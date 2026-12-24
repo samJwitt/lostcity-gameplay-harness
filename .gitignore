@@ -1,0 +1,43 @@
+# Owner's private details: server addresses, accounts, keys
+LOCAL.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Real play data: databases, logs, traces, screenshots
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+logs/
+traces/
+screenshots/
+/data/
+/results/
+
+# Uncleaned recordings (cleaned ones go in fixtures/)
+*.raw.json
+*.raw.jsonl
+fixtures/raw/
+
+# Game data built from Content or downloaded from a server
+knowledge.sqlite
+/content/
+/cache/
+
+# Build output and dependencies
+node_modules/
+dist/
+out/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local tools
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

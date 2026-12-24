@@ -1,0 +1,802 @@
+# Qwen game harness: build plan
+
+A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted Lost City (RuneScape, revision 289) world by itself, for months, without needing window focus.
+
+**It is only for servers people host themselves.** It must never connect to the live game or any other public server. [Section 4.6](#46-choosing-a-server) says how the code enforces this.
+
+This file is written for the coding agent that builds the app in [samJwitt/lostcity-gameplay-harness](https://github.com/samJwitt/lostcity-gameplay-harness). It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow).**
+
+The owner's own server address and machine details are in `LOCAL.md`, which stays out of git because the repository is public.
+
+## 0. Repository and workflow
+
+All code goes to `https://github.com/samJwitt/lostcity-gameplay-harness`. It is **public**, and was empty on December 24, 2026.
+
+**Starting point.** The session starts in a folder that holds only `PLAN.md` and `LOCAL.md`. It is not a git repository yet, and nothing has been cloned. This folder becomes the working copy.
+
+**Set up**
+
+1. Check that the folder is on a local disk (`df .`), not a network drive. `node_modules`, Electron and file watching are slow and unreliable over a network share. If it is on one, stop and ask the owner to move it.
+2. Run `gh auth status`. The owner's Mac was signed in as `samJwitt` with the `repo` and `workflow` scopes. If it is not signed in or access is refused, stop and ask the owner to run `gh auth login`. Never ask for a token or password in chat.
+3. Read `LOCAL.md`. If it is missing, or the model server's address is not filled in, ask the owner.
+4. Connect the folder to the repository. `git clone` refuses a folder that already has files in it, so use:
+
+   ```bash
+   git init -b main
+   git remote add origin https://github.com/samJwitt/lostcity-gameplay-harness.git
+   git fetch origin
+   ```
+
+5. Run `git ls-remote origin`. No output means the repository is still empty: continue with the first commit. If it lists a `main` branch, the owner has added something, such as a license. Run `git checkout main` to get it, and build on it. If git says a local file would be overwritten, compare the two versions and ask the owner; do not force it.
+
+**First commit**
+
+1. Write `.gitignore` before staging anything. It must cover `LOCAL.md` and everything else under "Never commit" below. Confirm with `git check-ignore LOCAL.md`, which must print the name.
+2. Write `README.md`, with the self-hosted-only rule near the top. Add a `LICENSE` once the owner has chosen one.
+3. Stage `.gitignore`, `README.md` and `PLAN.md` by name, check `git status`, commit, and run `git push -u origin main`. This is the only commit that goes straight to `main`, because an empty repository has no branch to start from.
+
+**After that**
+
+- Start each change from an up-to-date `main`, on a branch named `feature/…` or `fix/…`. Use at least one branch per milestone.
+- Commit in small steps and push the branch regularly, so no work exists only on one machine.
+- When the owner says to open a pull request: commit everything, push, open it, then switch back to `main`. The owner merges.
+- Run type checks, linting, tests and the server address tests in GitHub Actions on every pull request. CI has no access to the game or model servers.
+
+**Never commit**
+
+- `LOCAL.md`, server addresses other than examples, account names, passwords or keys.
+- Databases, logs, decision traces or screenshots from real play.
+- `knowledge.sqlite`, or game data copied from the Content repository or downloaded from a server.
+- Fixtures that have not been cleaned. The recorder must replace player names, chat text and server addresses before it writes a file.
+
+Check `git status` and the staged diff before each commit.
+
+## 1. Summary
+
+The Hermes attempt failed for two reasons, and this design removes both.
+
+| Problem | Fix |
+| --- | --- |
+| Qwen misses what it tries to click | Qwen never aims. The harness runs its own build of the web client, reads exact game state from memory, and triggers the same menu actions a click would. Qwen picks a target by ID. |
+| Qwen acts once every minute or two | Qwen is not asked for single actions. It picks a goal such as "mine iron until full, then bank", and coded skills carry it out for minutes at a time. Qwen thinks while the character is already working. |
+
+**Stack:** Electron and TypeScript. The game client is TypeScript that draws to a canvas, so it runs unmodified in Chromium, and the harness can import its types directly.
+
+### Decisions already made by the owner
+
+| Topic | Decision |
+| --- | --- |
+| Control | Structured state and actions by ID. Screenshots only when they help. |
+| Autonomy | Qwen plans, coded skills execute. |
+| Knowledge | Everything, including quest guides derived from the server's scripts. |
+| Finish line | All quests, plus level 99 in every skill. |
+| Game server | Configurable, so others can use the app with their own server. **Hard requirement:** it plays on the owner's existing world (address in `LOCAL.md`), unchanged, with an ordinary account at 1x XP. |
+| Live game | **Prohibited in code.** Self-hosted servers only, with no override. |
+| Running | Live view, unattended 24/7, and the ability to steer or take over. |
+| Other players | Ignore everyone. **No trading support.** The owner does any quest step that needs a trade by hand, see [section 12](#12-steps-the-owner-does-by-hand). |
+| Model | `unsloth/Qwen3.8-Flash-Next-GGUF`, quant `UD-Q4_K_XL`, on a Framework Desktop, served by gufo as a systemd unit, on a different machine from the harness. |
+
+### What "max everything" means in time
+
+This revision has 68 quests and 19 trainable skills (Slayer is not in the client's list of usable skills). Level 99 is 13,034,431 XP, so all 19 skills need about 248 million XP.
+
+| Average XP per hour | Non-stop days |
+| ---: | ---: |
+| 20,000 | 516 |
+| 30,000 | 344 |
+| 50,000 | 206 |
+
+The rates are assumptions, and the harness will replace them with measured ones. The conclusion holds either way: this is a run of many months, so staying alive unattended matters as much as playing well. All quests is a sensible first finish line.
+
+## 2. What has been tested
+
+A small prototype was run against a temporary copy of the server built from the same pinned commits. The last row was run against the real server, without logging in.
+
+| Claim | Result |
+| --- | --- |
+| The client can be instrumented without patching it | Works. A small entry file imports `Client` and exposes the instance. |
+| It runs with no visible window | Works. In an Electron window that was never shown, the loop ran at 49 Hz (50 is its design rate). |
+| Full state can be read from memory | Works. Position, NPCs, objects, interface text and tabs. Scanning the whole loaded area for usable objects took 2.4 ms. |
+| Actions work without a mouse or focus | Works. By ID alone, it accepted the character design, talked to the RuneScape Guide, clicked through six dialogue pages and walked to a tile. `document.hasFocus()` was false throughout. |
+| The client can be served by the harness while playing on another server | Works, through a small local proxy. |
+| The harness client works with the owner's server | It downloaded all game data from there and reached the title screen with no errors. The hosted client also reports revision 289. Logging in there is not tested yet. |
+
+Not tested: hidden running for longer than about ten seconds at a time, `WebContentsView` in place of a plain window, a Mac that is asleep or locked, and anything involving the Qwen server.
+
+**One trap found:** the client applies interface text over several packets, so reading mid-update gave a page that mixed old and new dialogue lines. Snapshots must wait for the state to settle (section 5.4).
+
+## 3. Architecture
+
+```
+┌──────────────────────────── Electron app (Mac) ────────────────────────────┐
+│                                                                            │
+│  UI view (React)             Game view (Chromium)                          │
+│  goal, plan, log, chat       instrumented client + bridge                  │
+│        ▲                          ▲  state  │ actions                      │
+│        │ IPC                      │         ▼                              │
+│  ┌─────┴───────────────── core (plain Node, no Electron) ──────────────┐   │
+│  │ strategist ─► operator ─► skill runner ─► reflexes ─► bridge client │   │
+│  │ knowledge pack · world router · memory · supervisor                 │   │
+│  └──────────┬──────────────────────────────────────┬───────────────────┘   │
+│             │                                      │ local proxy           │
+└─────────────┼──────────────────────────────────────┼───────────────────────┘
+              ▼                                      ▼
+     gufo on the Framework Desktop          Lost City server (unchanged)
+```
+
+Four layers decide what the character does. Faster layers always win.
+
+| Layer | Runs on | Speed | Job |
+| --- | --- | --- | --- |
+| Reflexes | Code | Every game tick (0.6 s) | Eat, flee, handle random events, close pop-ups |
+| Skills | Code | Every tick, for minutes | Travel, gather, craft, fight, bank, talk |
+| Operator | Qwen, no thinking | A few seconds, when something needs deciding | Choose the next skill and its settings |
+| Strategist | Qwen, thinking | A minute or more, a few times a day | Choose and order objectives |
+
+### Repository layout
+
+```
+apps/desktop/          Electron main process, preload, UI
+packages/core/         agent, skills, reflexes, router, memory, supervisor
+packages/bridge/       code that runs inside the game page
+packages/protocol/     shared types for snapshots, actions and events
+packages/model/        OpenAI-compatible client, gufo specifics
+packages/knowledge/    build scripts and query API for the knowledge pack
+vendor/webclient/      Client-TS at a pinned commit (git submodule)
+guides/                reviewed quest guides, one YAML file each
+fixtures/              recorded snapshots and model replies for tests
+```
+
+Rules that keep it testable:
+
+- `core` never imports Electron, so it runs from the command line and in tests.
+- The bridge contains no decisions. It reads state and performs actions.
+- All game access goes through one `GameBridge` interface, with a real and a fake implementation.
+
+Use pnpm workspaces, Vitest, SQLite, Zod for schemas, and React for the UI. Pin the Electron version (the prototype used 45.8.2). Bun is needed only to build the client; install it as a dev dependency.
+
+## 4. The game client
+
+**Only the client program is the harness's own. The world, the account and all game data are the real server's.** The harness cannot use the hosted page (`/rs2.cgi`) as it is, for two reasons:
+
+- The hosted client is a production build: its internal names are scrambled, and the page keeps the running game in a private scope. Nothing outside can read its state or call its actions, which would leave only screenshots and clicks, the approach that already failed.
+- Changing the hosted client would mean changing the server.
+
+To the server, the harness's client is an ordinary web client. It is built from the same source and sends the same packets.
+
+### 4.1 Pins
+
+The client must match the server's revision. Use the commits from the server fork's `Dockerfile`:
+
+| Repository | Commit |
+| --- | --- |
+| LostCityRS/Client-TS | `55331b2c18ab3769c0130d7f34cc2df5fef12225` |
+| LostCityRS/Content | `24911c335772288cc8cf18e1b3d886d72261bf4f` |
+| LostCityRS/Engine-TS | `407eacb13a03237e8c07f49f3725e04fe7e00d40` |
+
+These match the `main` branch of the server fork as of December 24, 2026. The upstream branches for revision 289 have newer commits; follow the server's `Dockerfile`, not upstream. Keep the commits in one `game-version.json`. When the server moves to a new revision, update that file and rebuild the client and knowledge pack. A mismatch shows up as login response 6; report it in plain words. All three repositories are MIT licensed.
+
+### 4.2 Entry file
+
+No patch to the client is needed. TypeScript's `private` does not exist at run time, and the `dev` build keeps property names (the production build renames them, so never use it here).
+
+```ts
+// vendor/webclient/src/client/HarnessEntry.ts  (copied in by the build script)
+import { Client } from '#/client/Client.js';
+import LocType from '#/config/LocType.js';
+import NpcType from '#/config/NpcType.js';
+import ObjType from '#/config/ObjType.js';
+import IfType from '#/config/IfType.js';
+import { canvas } from '#/graphics/Canvas.js';
+
+(globalThis as any).H = { LocType, NpcType, ObjType, IfType, canvas };
+(globalThis as any).H.c = new (Client as any)(10, 0, true); // node id, low memory, members
+```
+
+Use high-memory mode (`0`), even though the owner plays with `?lowmem=1`. Low-memory mode leaves scenery on other floors and some detailed tiles out of the loaded area, so the harness could miss things Qwen needs. It is only a client setting. Turn music and sound off separately.
+
+Build it by copying `bundle.ts`, replacing the `Client.ts` entry point with `HarnessEntry.ts`, dropping `MapView.ts`, and running `bun run bundle.harness.ts dev`.
+
+Read private fields through one typed file, `bridge/src/client-access.ts`. On start-up it checks that every field it uses exists and stops with a clear message if not.
+
+### 4.3 Local proxy
+
+The client connects to `window.location.host` for both its files and its game socket, so the harness serves it from `http://127.0.0.1:<fixed port>`:
+
+- `/` returns a minimal page with a 765×503 canvas.
+- `/client/*` returns the harness build, `tinymidipcm.wasm` and `SCC1_Florestan.sf2`.
+- Everything else, including the WebSocket upgrade, is forwarded to the game server. The address comes from the server settings and must pass the check in section 4.6.
+
+Bind to loopback only. Keep the port fixed, because the client's cache is stored per origin. If the server sets `web.allowedOrigin`, the proxy must send that value as `Origin`.
+
+### 4.4 Running without focus
+
+- Create the game view with `backgroundThrottling: false`.
+- Closing the main window hides it. Only Quit stops the app.
+- Hold `powerSaveBlocker.start('prevent-app-suspension')` while running. The display may sleep; the Mac may not. A laptop with its lid closed still sleeps, so tell the user to keep it open or use a desktop Mac.
+- Never use macOS accessibility, synthetic system events or the real mouse.
+
+### 4.5 Idle logout
+
+The 10-minute idle limit lives in the web client (`patches/webclient/0001-idle-logout-10-minutes.patch`), **not** in the server. The harness's own client build would go back to 90 seconds. So the bridge sets `client.idleTimer = performance.now()` once a second while the harness is in charge, and logging out becomes a deliberate choice by the supervisor.
+
+### 4.6 Choosing a server
+
+The server is a setting, with no default. The owner enters theirs from `LOCAL.md` on first run. Accept a pasted game link, such as `http://myserver:8888/rs2.cgi?lowmem=1`, and use only its host and port.
+
+**Settings per server**
+
+| Setting | Source |
+| --- | --- |
+| Address | Entered by the user |
+| Node ID and members flag | Read from the `new Client(id, lowmem, members)` line in the server's `/rs2.cgi` |
+| Revision and source commits | 289 at first, from `game-version.json`. Other revisions need their own client build and knowledge pack. |
+| Login public key | The client's built-in key, or the user's own if their server uses a different one |
+| Account | Entered by the user, stored encrypted per server |
+
+Keep the database, facts and progress separate for each server.
+
+**First-run check:** the address is allowed, the server answers, the client reaches the title screen, and the data checksums from `/crc1` are compared with the knowledge pack. If they differ, warn that the server's content may have been changed and that guides and routes may be wrong. Ask for an account only after this passes. Show the connected server in the top bar.
+
+**Only self-hosted servers.** Two rules, both required:
+
+1. **Allow by address.** The server must be on this computer, a private network or a VPN such as Tailscale. Every public internet address is refused, which covers the live game and all other public servers without having to list them.
+2. **Refuse by name.** `runescape.com`, `jagex.com`, `lostcity.rs` and `2004scape.org`, with all their subdomains, are refused even if they appear to resolve to a private address.
+
+This code has been run against 27 allowed and refused addresses, and accepts the owner's server:
+
+```ts
+import dns from 'node:dns/promises';
+import net from 'node:net';
+
+// Addresses that can only be the user's own machine, home network or VPN.
+const allowed = new net.BlockList();
+allowed.addSubnet('127.0.0.0', 8, 'ipv4');    // this machine
+allowed.addSubnet('10.0.0.0', 8, 'ipv4');     // private networks
+allowed.addSubnet('172.16.0.0', 12, 'ipv4');
+allowed.addSubnet('192.168.0.0', 16, 'ipv4');
+allowed.addSubnet('100.64.0.0', 10, 'ipv4');  // Tailscale and similar
+allowed.addSubnet('169.254.0.0', 16, 'ipv4'); // link-local
+allowed.addAddress('::1', 'ipv6');
+allowed.addSubnet('fc00::', 7, 'ipv6');       // private IPv6
+allowed.addSubnet('fe80::', 10, 'ipv6');
+
+// Refused by name whatever they resolve to, subdomains included.
+const blockedDomains = ['runescape.com', 'jagex.com', 'lostcity.rs', '2004scape.org'];
+
+export type Target = { hostname: string; port: number; address: string; family: 4 | 6 };
+type Lookup = (host: string) => Promise<{ address: string; family: number }[]>;
+
+export class ServerNotAllowed extends Error {}
+
+export async function resolveServer(
+  input: string,
+  lookup: Lookup = h => dns.lookup(h, { all: true })
+): Promise<Target> {
+  let url: URL;
+  try {
+    url = new URL(input.includes('://') ? input : `http://${input}`);
+  } catch {
+    throw new ServerNotAllowed('That is not a valid server address.');
+  }
+  if (url.protocol !== 'http:') throw new ServerNotAllowed('Use an http:// address.');
+  if (url.username || url.password) throw new ServerNotAllowed('Remove the user name and password from the address.');
+
+  const hostname = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  if (blockedDomains.some(d => hostname === d || hostname.endsWith(`.${d}`))) {
+    throw new ServerNotAllowed('This app only plays on a server you host yourself.');
+  }
+
+  const found = net.isIP(hostname) ? [{ address: hostname, family: net.isIP(hostname) }] : await lookup(hostname);
+  const own = found.find(a => allowed.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'));
+  if (!own) {
+    throw new ServerNotAllowed('This app only plays on a server on your own computer, home network or VPN.');
+  }
+  // Connect to this address, not to the name, so a later DNS change has no effect.
+  return { hostname, port: Number(url.port || 80), address: own.address, family: own.family as 4 | 6 };
+}
+```
+
+Rules for using it:
+
+- The proxy is the only code that connects to a game server. It calls `resolveServer` for every new connection, HTTP and WebSocket, and connects to the returned `address`.
+- It never follows redirects.
+- The game page may contact the local proxy and nothing else. Enforce this in Electron with `session.webRequest` and a content security policy. The stock client also looks up the last login address through Cloudflare; this blocks that too. The client then falls back to showing the IP address, and the failed lookup is logged as an unhandled rejection, which must not count as a crash.
+- **There is no override:** no setting, environment variable, command-line flag or debug build turns the check off. The block list is a constant in the source.
+- Tests cover each allowed range and its edges, public IPv4 and IPv6, IPv4 written as a number or inside IPv6, blocked names in mixed case or with a trailing dot, names with both public and private addresses, and a name that changes address after the check.
+- Say it in the README, on the first-run screen and next to the address field: "For servers you host yourself. Connecting to RuneScape, Old School RuneScape or any public server is prohibited and blocked."
+
+Someone who hosts their server on a rented machine can reach it through a VPN or an SSH tunnel to their own computer.
+
+**Limits.** This stops accidental and casual misuse. It cannot stop someone who edits the source, or who tunnels a public server to a private address. As a second barrier, the app speaks only this old revision's protocol, which today's live games do not use. Do not add support for theirs.
+
+## 5. The bridge
+
+### 5.1 Logging in
+
+The client is ready once `Client.loopCycle` is above zero. Then set `loginUser` and `loginPass` on the instance and call `login(user, pass, false)`. Set both fields even though they are also passed as arguments, because the client's own reconnect reads them. Success is `ingame === true` and `sceneState === 2`; otherwise read `loginMes1` and `loginMes2`.
+
+### 5.2 Reading state
+
+| Data | Where in `Client` |
+| --- | --- |
+| Own position | `mapBuildBaseX + localPlayer.routeX[0]`, same for Z, level is `minusedlevel` |
+| NPCs | `npc[npcIds[i]]` for `i < npcCount`; options in `type.op`; sent by the server within about 15 tiles |
+| Scenery ("locs") | `world.wallType`, `sceneType`, `gdType`, `decorType` for each of 104×104 tiles; type ID is `(typecode >> 14) & 0x7fff` |
+| Ground items | `groundObj[level][x][z]` |
+| Inventory, worn, bank, shop | `IfType.list[id].linkObjType` (item ID plus one) and `linkObjNumber` |
+| Skills | `statXP`, `statBaseLevel`, `statEffectiveLevel` |
+| Open interfaces | `mainModalId`, `chatModalId`, `sideModalId`, `mainOverlayId`, `tutComId`, `sideIcon[]` |
+| Interface text and buttons | Walk `IfType.list[id].children`, skip `hide`; `text`, `buttonType`, `buttonText`; evaluate `getIfActive` where the text depends on it |
+| Chat and game messages | `chatText`, `chatType`, `chatUsername` |
+| Run energy, weight | `runenergy`, `runweight` |
+| Hint arrow | `hintType`, `hintNpc`, `hintTileX`, `hintTileZ` |
+| Collision | `collision[level].flags` |
+| Quest status | Colour of each entry in the `questlist` interface: red, yellow or green |
+
+Some traps:
+
+- `decorType` takes `(level, z, x)`, not `(level, x, z)`.
+- Locs with `multiloc` change by variable. Resolve them as `addWorldOptions` does.
+- Resolve interface names through `content/pack/interface.pack`. Never hard-code numeric component IDs, which change between revisions.
+- **Quest progress is mostly not sent to the client.** Of 159 quest variables, only 11 are transmitted. Read the stage from the quest list colour, the journal text (open it by pressing the quest's entry), inventory and dialogue.
+
+### 5.3 Acting
+
+`Client.doAction(index)` is the client's own menu dispatcher. Put an entry in the menu arrays and call it, and the client does its normal pathfinding and sends its normal packets:
+
+```ts
+function act(action: number, a: number, b: number, c: number) {
+  const cl = H.c;
+  cl.menuAction[0] = action;
+  cl.menuParamA[0] = a;
+  cl.menuParamB[0] = b;
+  cl.menuParamC[0] = c;
+  cl.doAction(0);
+}
+```
+
+| Intent | `action` (from `MiniMenuAction.ts`) | a, b, c |
+| --- | --- | --- |
+| NPC option 1–5 | 242, 209, 309, 852, 793 | NPC index, 0, 0 |
+| Scenery option 1–5 | 625, 721, 743, 357, 1071 | typecode, local x, local z |
+| Ground item option 1–5 | 139, 778, 617, 224, 662 | item ID, local x, local z |
+| Held item option 1–5 | 694, 962, 795, 681, 100 | item ID, slot, component |
+| Interface item button 1–5 | 582, 113, 555, 331, 354 | item ID, slot, component |
+| Press a button | 231 | 0, 0, component |
+| Continue dialogue | 997 | 0, 0, component |
+| Select item to use | 102 | item ID, slot, component |
+| Use selected item on NPC, scenery, ground item, held item | 829, 810, 111, 398 | as for that target |
+| Select a spell | 274 | 0, 0, component |
+| Cast selected spell on NPC, scenery, ground item, held item | 240, 899, 370, 563 | as for that target |
+| Close the open window | 737 | 0, 0, 0 |
+
+Walking calls `tryMove(fromX, fromZ, toX, toZ, true, 0, 0, 0, 0, 0, 0)` with local tile coordinates. When `dialogInputOpen` is true ("Enter amount"), push the digits' character codes and then 10 (Enter) into `keyQueue`, advancing `keyQueueWritePos`, as `onkeydown` does.
+
+Rules for every action:
+
+1. **Look the target up again** just before acting. If it is gone, return `stale` with the nearest alternatives.
+2. **Send at most two interactions per tick.** The server decodes at most five user packets a tick, and one interaction is usually two packets.
+3. **Watch for the result** (movement, animation, dialogue, XP, item change, or a message such as "I can't reach that!") and report `ok`, `failed` or `timeout` with the reason.
+4. **Offer no way to send public chat or commands.** Reject any text starting with `::`. The AI's account should have `staffmodlevel` 0 as well.
+
+### 5.4 Snapshots and events
+
+- Poll cheaply every 100 ms and emit a snapshot once per game tick.
+- A snapshot is settled when the client's incoming packets have paused for 60 ms and interface text is the same in two successive reads. Cap the wait at 600 ms and mark it `unsettled` if reached.
+- Emit events for changes: `xp`, `level_up`, `item_gained`, `item_lost`, `hp`, `dialogue_opened`, `interface_opened`, `message`, `npc_targeting_me`, `died`, `quest_colour_changed`, `disconnected`.
+- Give each entity an ID that lasts while it is visible: `n12` for NPCs, `l7` for scenery, `g3` for ground items, `i5` for inventory slots.
+
+### 5.5 Screenshots
+
+`canvas.toDataURL('image/png')` works while hidden. For vision requests, optionally draw numbered labels on nearby objects, using the client's own projection (`getOverlayPos`). Qwen answers with a label, never with coordinates.
+
+## 6. Skills
+
+A skill is a coded routine that runs for seconds to many minutes and needs no model calls.
+
+```ts
+interface Skill<P> {
+  name: string;
+  params: z.ZodType<P>;
+  check(ctx: Ctx, p: P): Problem[];              // missing level, tool, item, coins
+  run(ctx: Ctx, p: P): AsyncGenerator<Progress, Result>;
+}
+type Result = { status: 'done' | 'blocked' | 'interrupted' | 'stuck'; reason: string; gained: Delta };
+```
+
+Shared behaviour, written once in the runner:
+
+- Validate parameters and run `check` first, so a bad request fails at once with a useful reason.
+- Pause for reflexes, then resume or restart the current step.
+- Detect being stuck: no change in position, XP, inventory or interface for 20 seconds. Try the skill's own recovery once, then return `stuck`.
+- Record duration, XP, items, coins and food used.
+
+### Skill list
+
+| Skill | Main parameters | Notes |
+| --- | --- | --- |
+| `travel` | place or coordinates | Uses the world router (section 7) |
+| `talk` | NPC, purpose | Clicks through, stops at a choice unless a guide gives the answer |
+| `choose` | option number | |
+| `interact` | target, option | One-off action on anything visible |
+| `use_item` | item, target | |
+| `gather` | resource, area, stop condition | Mining, woodcutting, fishing; drop or bank |
+| `make` | product, amount | Cooking, smithing, crafting, fletching, herblore, runecraft, firemaking |
+| `fight` | NPC, area, style, stop condition | Food rules, loot list, retreat point |
+| `cast` | spell, target, amount | Includes alchemy and teleports |
+| `thieve` | target, stop condition | |
+| `agility` | course, laps | |
+| `pray` | bones, method | |
+| `bank` | deposit, withdraw | Goes to the nearest reachable bank |
+| `shop` | buy or sell list | |
+| `equip` | items or "best for melee" | |
+| `loot` | item list, radius | |
+| `quest_step` | quest | Performs the next guide step |
+| `train` | skill, target level | Picks a method from the methods table, or takes one |
+| `wait` | condition, limit | |
+
+`train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
+
+### Reflexes
+
+These run every tick and can interrupt any skill.
+
+| Trigger | Response |
+| --- | --- |
+| Hitpoints below threshold (default 50%, higher when the enemy hits hard) | Eat |
+| No food and hitpoints below 35%, or a surprise attacker well above own level | Run to the retreat point, or teleport |
+| Poisoned | Cure if possible, otherwise raise the food threshold |
+| "Continue" box, level-up message or quest scroll with nothing pending | Dismiss |
+| Trade or duel request | Ignore |
+| Run energy above 60% while travelling | Turn run on |
+| Random event | Run its handler |
+| Death | Record cause, item losses and place, then run recovery |
+
+**Random events.** The server rolls every 500 ticks (5 minutes): 1 in 24, or 1 in 12 after staying in the same area. Expect one every one to two hours on average, so on a months-long run there will be thousands.
+
+- **Harmless if answered:** genie, drunken dwarf, mysterious old man. Talk to them promptly; ignoring the genie teleports the character to a random place.
+- **Hostile:** swarm, rock golem, river troll, tree spirit, zombie, shade, watchman. Fight or run, depending on level.
+- **Tool and place hazards:** gas from rocks, whirlpool, lost axe head or pickaxe head, poisonous chest. Stop, move away, or recover the part.
+- **Puzzles:** strange box (it multiplies in the inventory until solved), mime, maze. Take the logic from `content/scripts/macro events/scripts/general/`. Use a screenshot only if the state does not contain the answer.
+
+**Death.** The three most valuable items are kept, or none if skulled. Everything else drops at the spot. The character reappears in Lumbridge. Recovery compares the value of the lost items with the risk, then fetches or writes them off. The best defence is a rule that skills carry only what they need.
+
+## 7. Knowledge pack
+
+A build script turns the pinned Content repository into one read-only `knowledge.sqlite`. Make it runnable from the app on each user's machine, so the game data itself need not be shipped (see section 15).
+
+| Data | Source in Content |
+| --- | --- |
+| Names and IDs | `pack/*.pack` |
+| Items, NPCs, scenery | `scripts/**/*.obj`, `*.npc`, `*.loc` |
+| Where things are | `maps/*.jm2`: 534 map squares with `MAP`, `LOC`, `NPC` and `OBJ` sections |
+| Shops | `.inv` stock, plus `owned_shop` and price parameters on NPCs |
+| Drops | `scripts/drop tables`, `[ai_queue3,…]` triggers |
+| Skill requirements and XP | `.dbrow`, `.struct` and `.param` files under `scripts/skill_*` |
+| Spells and prayers | `magic_spells.dbrow`, `prayers.dbrow` |
+| Quests | `scripts/quests/quest_*`, `scripts/general/scripts/quests.rs2` |
+
+**Check it against the live server.** `GET /crc1` on the server returns checksums of its data files. Compared with a fresh build from the pinned commits, configs, interfaces, textures, media, sounds and the title matched. The version list, which covers models, animations and maps, did not. The cause is not known, and may only be compression differences. Before relying on the router, compare the maps the client downloads with the ones built from Content.
+
+It is searched by the `lookup` tool with SQLite full-text search. Return short, ranked answers, such as "Iron ore: mined at level 15, 35 XP; nearest rocks 14 tiles north-east".
+
+### 7.1 World router
+
+The client can only path inside the 104×104 tiles it has loaded, so long trips need a global map.
+
+1. Build walkability for every tile from `maps/*.jm2`. Port the logic in the engine's `src/engine/GameMap.ts` and `src/engine/routefinder/`, rather than writing new rules.
+2. Add links that are not walking: doors, gates, ladders, stairs, boats, carts, gliders, teleports, agility shortcuts. Extract the regular ones from `ladders+stairs` and `doors`, and keep a reviewed table for the rest. Each link has requirements (level, quest, item, coins) and a cost in ticks.
+3. Precompute a region graph, then search it with A* and refine locally.
+4. Weight dangerous places by monster level and aggression against the character's own level. Exclude the Wilderness unless a goal needs it.
+5. Follow the route in hops of about 20–40 tiles. Replan if blocked, and remember blocked links for a while.
+
+Doors change while playing, so always trust the live collision data over the precomputed map.
+
+### 7.2 Quest guides
+
+Write one YAML file per quest. They are drafted by a model from the quest's `.rs2` scripts and journal file, then checked by a script and reviewed.
+
+```yaml
+id: cook
+name: Cook's Assistant
+requires: { quests: [], skills: {}, quest_points: 0 }
+items:
+  - { obj: egg, count: 1, how: "ground spawn at the chicken farm" }
+  - { obj: bucket_milk, count: 1, how: "use a bucket on a dairy cow" }
+  - { obj: pot_flour, count: 1, how: "grind grain at the mill" }
+steps:
+  - id: start
+    when: { colour: red }
+    do: { talk: cook, at: lumbridge_castle_kitchen, choose: ["What's wrong?", "Yes, I'll help you."] }
+    done: { colour: yellow }
+  - id: deliver
+    when: { colour: yellow, has: [egg, bucket_milk, pot_flour] }
+    do: { talk: cook }
+    done: { colour: green }
+```
+
+The checker must confirm that:
+
+- every NPC, item, scenery and interface name exists in the packs;
+- every place resolves to a reachable tile;
+- every dialogue choice matches text in the scripts;
+- every journal stage in the script is covered by a step.
+
+The journal scripts map each stage to its text, for example `if(%cookquest = 1) { $text = "It's the Duke of Lumbridge's…" }`. Extract these pairs automatically: they are how the harness works out the current stage after a restart.
+
+When a guide step fails twice, give Qwen the guide, the live dialogue and the relevant script excerpt, and let it work the step out with basic skills. Save what worked as a proposed fix for the owner to review.
+
+### 7.3 Training methods
+
+A table of ways to train each skill: level range, requirements, inputs, outputs, place, expected XP per hour and risk. Start with one safe method per band of levels for all 19 skills. Expected rates are replaced by measured ones as the run goes on.
+
+## 8. The model
+
+### 8.1 Why it was slow
+
+These are likely causes, to be confirmed in milestone 0 by reading `timings` from gufo:
+
+- **Thinking.** On gufo, Flash-Next thinks by default at `xhigh` effort. A few thousand hidden tokens at around 50 tokens per second is a minute or more.
+- **Prompt cache misses.** Qwen 3.8 can only resume from an exact prefix. A client that edits earlier messages, changes its tools or puts the time in the system prompt pays for the whole prompt again.
+- **Large screenshots** of a whole desktop.
+
+### 8.2 Expected speed
+
+gufo publishes these figures for Flash-Next at `UD-Q4_K_XL`, with thinking off and its default draft model: about 1,600–1,700 tokens per second reading, and 48–59 writing new text for one user. They were measured on a newer chip than the Framework Desktop's Strix Halo, but gufo reports the two within about 5% of each other on the last build it measured on both.
+
+A decision that adds 900 tokens and writes 120 should therefore take about 3–4 seconds, plus network time.
+
+**Setup notes for this model**
+
+- It uses 86–91 GiB of memory, so do not plan on a second model beside it.
+- Check that the draft model (DFlash2) is loaded. It is what brings writing from about 35 up to 48–59 tokens per second.
+- Check that the image projector (`mmproj-BF16.gguf`) is loaded. `/v1/models` says whether images are accepted.
+- gufo's own quality report puts this model's image encoder slightly outside its accuracy limit on a test image. That is one more reason to use vision only as a helper.
+- `--cache-disk` keeps conversations warm across gufo restarts.
+
+**Targets:** operator decisions under 5 seconds at the median and under 15 at the 95th percentile. Character idle for less than 10% of play time.
+
+### 8.3 Request rules
+
+| Rule | Reason |
+| --- | --- |
+| Operator: `reasoning_effort: "none"`. Strategist: thinking on, with `reasoning_budget_tokens` set. | Effort is part of the prompt, so keep it constant within a conversation. |
+| Operator and strategist are separate conversations. Run gufo with `--sessions 2` or more. | Each keeps its own warm cache. |
+| Only append. Never edit or remove earlier messages. | One change reprocesses everything after it. |
+| No clock, coordinates or other changing data in the system prompt. | Same. |
+| Send new state as `user` or tool messages, never `system`. | gufo moves later system messages to the front for Qwen, which forces a full reprocess. |
+| Keep the tool list fixed, in the same order. | Tools are part of the prompt. |
+| `tool_choice: "required"`, `parallel_tool_calls: false`, `strict: true` | gufo then constrains output to valid calls. In strict schemas every property is required, so use null for optional ones. |
+| Vision goes in a separate one-off request whose text answer is added to the main conversation. | Images stay out of the long history. |
+| Stream, and cancel by disconnecting when a reply is no longer wanted. | gufo stops work when the client disconnects. |
+
+Start a new conversation when an objective ends or the prompt passes about 24,000 tokens. Open it with the system prompt, the current objective, and a short summary written by code from the database, not by the model.
+
+Wrap this in a `ModelProvider` interface. Put gufo-specific fields in one adapter, so any OpenAI-compatible server can be used.
+
+### 8.4 Failure handling
+
+| Signal | Action |
+| --- | --- |
+| 503 with `Retry-After` | Loading. Poll `/ready`. |
+| 429 | Back off and retry. |
+| Connection reset on a reused connection | Retry once. gufo closes idle connections after 5 seconds. |
+| `finish_reason: "length"` or invalid arguments | Retry once with the error added, then use the fallback. |
+| No answer for 60 seconds (operator) | Cancel and use the fallback. |
+| Server down | Finish the current skill, then follow the fallback policy. |
+
+**Fallback policy:** continue the current objective with its default method for up to 30 minutes, then go to a bank and log out. Try the model every minute and resume when it returns.
+
+gufo has no authentication, so keep its port on the home network.
+
+### 8.5 Operator
+
+The operator is called only when a decision is needed: a skill ended, a dialogue choice has no known answer, something unexpected happened, or the owner sent a message.
+
+**Decide ahead.** When a skill is about 80% done, ask for the next one early. Accept a queue of up to three skills, each with a condition for when it still applies. This is what hides the model's delay.
+
+What it sees, as compact text of about 400–900 tokens:
+
+```
+OBJECTIVE Mining to 30 (now 21, 61%). Then: Doric's Quest.
+LAST gather iron_ore → done: 27 ore in 6m10s, +945 xp
+YOU (3285,3368,0) Varrock east mine · HP 24/24 · run 71% · not in combat
+BAG 27/28: iron_ore×27, bronze_pickaxe
+NEAR n4 Guard lvl21 (6 tiles) · l2 Iron rocks [Mine] · l9 Copper rocks [Mine]
+SCREEN no dialogue, no window
+NOTES bank: Varrock east, 71 tiles
+```
+
+Its tools are the skills in section 6, plus:
+
+| Tool | Use |
+| --- | --- |
+| `lookup` | Search the knowledge pack |
+| `look` | Ask a question about a screenshot |
+| `remember` | Save a fact or lesson |
+| `finish_objective` | Claim completion; code verifies it against the game state |
+| `request_replan` | Send the problem to the strategist |
+| `ask_owner` | Ask a question and carry on with something else |
+
+Every tool call has a `why` field of at most 20 words, which is shown in the app. Keep the total number of tools below 30.
+
+### 8.6 Strategist
+
+Code does the arithmetic and Qwen makes the choice. The planner keeps a dependency graph of 68 quests and 19 skills, and works out which objectives are possible now. It gives the strategist up to eight candidates with estimated time, benefits and risks. Qwen orders the next three to five and says why.
+
+It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours.
+
+Suggested default order: Tutorial Island, early free quests, basic combat and gathering levels, coins and equipment, quests as their requirements are met, then 99s with the slowest skills spread out to avoid months of one activity.
+
+### 8.7 Vision
+
+Use a screenshot only when:
+
+- an unknown window is open and its text does not explain it;
+- a puzzle's answer is not in the state;
+- a skill has been stuck twice;
+- Qwen or the owner asks.
+
+## 9. Memory and progress
+
+One SQLite database in `~/Library/Application Support/<app>/`:
+
+| Table | Contents |
+| --- | --- |
+| `objectives` | Goal, source (Qwen, owner or code), status, reason, times |
+| `decisions` | Input, tool call, `why`, latency, tokens, cache hits |
+| `skill_runs` | Parameters, result, XP, items, coins, duration |
+| `events` | Level-ups, quests, deaths, random events, disconnects |
+| `facts` | Saved lessons, with source, confidence and last use |
+| `progress` | XP per skill and quest status, every 10 minutes |
+| `bank` | Last seen contents and time |
+
+- Show Qwen only facts that match the current objective, place or NPC, at most ten.
+- Let facts expire or be contradicted. A wrong lesson must not last for months.
+- Keep detailed logs for 14 days and summaries for ever.
+- Save a full trace (snapshot, prompt, reply, result) for each decision in that window. It is needed for debugging and for test fixtures.
+
+## 10. The app
+
+**Main window**
+
+- **Left:** the live game, scalable, with an optional overlay showing the current target and route.
+- **Right, tabs:**
+  - *Now:* objective, plan, current skill with progress, Qwen's last reason, time since last progress, and steps waiting for the owner.
+  - *Steer:* chat with Qwen, plus a goal queue to reorder, add to or delete from.
+  - *Timeline:* decisions, level-ups, deaths and quests; click one to see its trace.
+  - *Progress:* quests done, all skill levels, XP per hour, estimated time to finish.
+  - *Model:* delay, tokens per second, cache hit rate, errors.
+  - *Settings:* server address, model address, account, thresholds, retention.
+- **Top bar:** Run, Pause, Take over, and Stop safely (go somewhere safe, then log out).
+
+**Menu bar icon** with status and the same four controls, so the window can stay closed.
+
+**Notifications** for a quest completed, a death, a step waiting for the owner, needing help, or no progress for 30 minutes.
+
+**Steering.** A message from the owner reaches the operator at its next decision. "Do it now" interrupts the current skill. Goals from the owner come before Qwen's own.
+
+**Taking over.** While the harness plays, a transparent layer blocks mouse and keyboard input to the game, so a stray click cannot disturb it. "Take over" stops the skill, sends no more actions and removes the layer. "Hand back" takes a fresh snapshot and tells Qwen what changed while the owner was playing.
+
+**Account.** Keep the password encrypted with Electron's `safeStorage`. Never put it in a log, trace or prompt. With the server's current settings, an unknown name is registered automatically at first login, so check the spelling. Names have up to 12 characters and passwords up to 20.
+
+## 11. Staying up for months
+
+A supervisor owns one state machine: `starting → logging_in → playing ⇄ paused / owner_control → recovering → logged_out`.
+
+| Failure | Response |
+| --- | --- |
+| Connection lost | The client reconnects itself. If that fails, log in again. |
+| "Already logged in" (5) | Wait 60 seconds and retry. Seen in the prototype. |
+| Login limit (16) | Back off. The server allows four attempts in 15 seconds per device and 29 a minute per address. |
+| Version mismatch (6) | Stop and notify: the pins need updating. |
+| Server restarting | Poll it and log in when it answers. |
+| Game page crashed or loop stalled for 10 seconds | Reload the page and log in. |
+| Core crashed | Restart it and restore the objective and plan from the database. |
+| Mac woke from sleep | Check the connection, then recover as above. |
+| Memory growth | Reload the game page once a day at a safe spot. |
+
+**No-progress ladder.** Progress is XP, quest stage, new items or distance towards a destination.
+
+1. After 5 minutes without any, ask the operator again with the failure history.
+2. After 15, ask the strategist to replan.
+3. After 30, block that objective for 24 hours, notify the owner, and train something safe.
+
+The harness never waits for a person. Asking for help always comes with switching to other work.
+
+**Guardrails in code, not in the prompt:** never drop or sell items on a protected list, keep a coin reserve, stay out of the Wilderness unless the objective needs it, and limit any one objective to a time budget.
+
+## 12. Steps the owner does by hand
+
+The harness has no trading code at all. It ignores every trade and duel request, and no tool or skill can start one.
+
+Two quests cannot be finished alone, and two more depend on them:
+
+- *Shield of Arrav:* each gang gives a different half of the shield, and the curator needs both.
+- *Hero's Quest:* needs a member of the other gang to get the candlestick, and requires Shield of Arrav first.
+- *Legends' Quest* and *Throne of Miscellania* both require Hero's Quest.
+
+**How it works**
+
+1. Guides mark such steps with `owner: true`, plus plain instructions and the check that proves the step is done, usually an item in the inventory.
+2. Qwen plays the quest up to that step. The app then notifies the owner, lists the step under "Waiting for you" and works on other objectives. It never idles while waiting.
+3. The owner presses Take over, does the step with a second account, and presses Hand back.
+4. The harness checks the result. If the step is done, it continues the quest; if not, it says what is missing.
+
+Until the owner acts, the other 64 quests and all skills go ahead. The planner should reach Shield of Arrav early, because three other quests wait behind it.
+
+## 13. Milestones
+
+Each ends with something that can be shown working. Do not start one until the previous one passes.
+
+### M0. Measure the model
+A command-line script that sends 20 recorded decisions to gufo and prints delay, tokens and cache hits, with thinking on and off.
+**Done when** the median is under 5 seconds with thinking off, at least 95% of replies are valid tool calls, and the second and later turns show cache hits. This also confirms or corrects section 8.1.
+
+### M1. Client in a window
+Build pipeline, proxy, Electron shell, login, live view, Pause and Take over.
+Includes the server settings and the address check from section 4.6.
+**Done when** the character stays logged in on the owner's server for 8 hours with the window closed and the screen locked, the loop rate stays above 45 Hz, and all address tests pass.
+
+### M2. Bridge
+Snapshots, events, actions, settling, recorded fixtures.
+**Done when** a script with no model finishes Tutorial Island using only bridge calls.
+
+### M3. First skills and the operator
+`travel` (local only), `talk`, `interact`, `bank`, `gather`, `fight`; runner, stuck detection, operator loop, deciding ahead, the Now and Timeline tabs.
+**Done when** Qwen, told "get 15 Mining and 15 Woodcutting", does it without help, with under 10% idle time.
+
+### M4. Knowledge and world router
+Content build, `lookup`, global routing with doors, ladders and boats.
+**Done when** 50 random pairs of places reachable by a low-level character are travelled with at least 48 successes.
+
+### M5. Unattended running
+Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
+**Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
+
+### M6. Strategist and quests
+Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
+**Done when** Cook's Assistant and nine more free quests are completed from an empty plan. Then extend to all quests, reviewing guides in batches of ten, with the "Waiting for you" list for owner steps.
+
+### M7. All skills to 99
+Methods for all 19 skills, remaining skills, equipment and money planning.
+**Done when** each skill has gained at least five levels unattended, and measured XP rates drive the estimates.
+
+### M8. Finish
+Signed app, start at login, log clean-up, documentation for other users, including the self-hosted-only rule. Any OpenAI-compatible model server can be set, with a warning that speed and quality were tuned for Flash-Next on gufo.
+**Done when** it runs for 14 days with fewer than one request for help a day.
+
+## 14. Testing
+
+There is no separate test world by the owner's choice, so most testing must not need a server.
+
+- **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
+- **Fixtures:** record them from the first day of M2. Every bug found live becomes one.
+- **Decision set:** about 50 recorded situations with acceptable answers. Run it whenever a prompt, tool or model changes, and track the score.
+- **Knowledge checks:** every guide and every router link is checked in CI.
+- **Live checks:** a short script on the AI's own account: log in, walk, bank, talk, log out.
+
+Developing against a live world is slow for rare events and high levels. If that becomes painful, the server image also runs locally with Docker, which would leave the live world untouched. It is not part of this plan.
+
+## 15. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Quest guides are the largest single piece of work | Draft with a model, check by script, fix in batches; most skills do not depend on them |
+| Hidden running fails after hours, not seconds | M1 tests this first, before anything is built on it |
+| Qwen repeats a failing plan | No-progress ladder, blocked objectives, failure history in the prompt |
+| A server update changes the client's fields | Pins, plus a start-up check of every field used |
+| Someone points the app at a public server | Address check with no override, tested in CI, and stated in the README |
+| Sharing game data with the app raises rights questions | The code is MIT licensed, but game text, maps and art come from RuneScape. Before publishing, prefer building the knowledge pack on each user's machine to shipping it. |
+| The run takes most of a year | All quests as the first finish line; estimates from measured rates |
+
+## 16. Notes for the implementing agent
+
+- Follow section 0 for every commit. The repository is public.
+- Read these first: `Client.ts` (`doAction`, `addWorldOptions`, `addComponentOptions`, `tryMove`, `gameLoop`, `login`), `MiniMenuAction.ts`, `IfType.ts`, and gufo's `docs/cache.md`, `docs/server/text.md` and `docs/server/tools.md`.
+- Never weaken, bypass or add an exception to the self-hosted server check in section 4.6, even for testing.
+- Never modify the game server or its repository.
+- Do not add admin commands, direct packets or any action a normal player could not perform.
+- When something here disagrees with the source at the pinned commits, trust the source and update this file.
+- Build M0 to M3 as one thin slice before widening anything.
