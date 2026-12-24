@@ -6,6 +6,8 @@ const IF_BUTTON = 231; // MiniMenuAction.IF_BUTTON
 const CC_LOGOUT = 205; // ClientCode.CC_LOGOUT
 /** The hosted client's own idle limit, kept while the owner is playing. */
 const OWNER_IDLE_MS = 10 * 60_000;
+/** The most that the arrow keys allow. */
+const STEEPEST = 383;
 const SAMPLES = 6;
 /** Downloads count as finished after this many seconds without a progress message. */
 const QUIET_SECONDS = 3;
@@ -49,6 +51,8 @@ export function createHarness(parts: ClientParts, page: PageParts) {
     if (Client.loopCycle > 0 && quietSeconds < QUIET_SECONDS) {
       quietSeconds = client.onDemand?.message ? 0 : quietSeconds + 1;
     }
+    // Only for the picture: actions do not depend on where the camera looks.
+    if (!ownerControl) client.orbitCameraPitch = STEEPEST;
     client.midiActive = false;
     client.waveEnabled = false;
   });

@@ -3,10 +3,13 @@ import {
   distance,
   findPlace,
   findResource,
+  isGathered,
   nearestPlace,
+  places,
   sources,
   type Resource,
 } from '../facts.ts';
+import { DISTURBED } from '../player.ts';
 import { drop, useBank } from './bank.ts';
 import {
   blocked,
@@ -32,17 +35,25 @@ export interface GatherArgs {
 const AREA = 30;
 const RESPAWN_TICKS = 40;
 const FRUITLESS = 8;
+/** Return trips to expect when choosing a place to work. */
+const BANK_TRIPS = 6;
 
 const hasTool = (s: Snapshot, r: Resource) =>
   [...s.inventory, ...s.worn].some((i) => r.tool.test(i.name));
 
-/** Where to work: the area asked for, a source in view, or the nearest known place. */
-function workplace(s: Snapshot, r: Resource, area: string | null) {
+/** Where to work: the area asked for, or where there is the least walking to do. */
+function workplace(s: Snapshot, r: Resource, area: string | null, banks: boolean) {
   if (area) return findPlace(area, s.me);
   const near = sources(s, r)[0];
-  if (near && near.steps! <= AREA) return { name: 'here', x: near.x, z: near.z, level: s.me.level };
-  const place = nearestPlace(s.me, (p) => p.has.includes(r.item));
-  return place && { ...place, level: 0 };
+  const here = { name: 'here', x: near?.x ?? 0, z: near?.z ?? 0, level: s.me.level };
+  const known = places.filter((p) => p.has.includes(r.item)).map((p) => ({ ...p, level: 0 }));
+  const all = near && near.steps! <= AREA ? [here, ...known] : known;
+  // The way there is walked once, the way to the bank again and again.
+  const cost = (p: Tile) => {
+    const bank = nearestPlace(p, (b) => b.bank === true)!;
+    return distance(s.me, p) + (banks ? BANK_TRIPS * distance(p, bank) : 0);
+  };
+  return all.sort((a, b) => cost(a) - cost(b))[0] ?? null;
 }
 
 /** The head of an axe or pickaxe can fly off. Find it and put it back. */
@@ -75,7 +86,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   };
   const state = () =>
     tally(args.until, r.skill, start, { s: player.now!, at: Date.now(), count: got() });
-  const found = workplace(start.s, r, args.area);
+  const found = workplace(start.s, r, args.area, args.when_full === 'bank');
   if (!found) return blocked(`No place is known for ${r.item}. Name an area.`);
   let base: Tile & { name: string; level: number } = found;
   const useless = new Set<string>();
@@ -86,7 +97,13 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     const s = player.now!;
     const { share, over } = state();
     ctx.within = share;
-    if (over) return done(`${over} ${got()} ${r.item} in all.`);
+    if (over) {
+      const reason = `${over} ${got()} ${r.item} in all.`;
+      if (args.when_full !== 'bank' || !s.inventory.some(isGathered)) return done(reason);
+      // Bring in the last load too.
+      const banked = await useBank(ctx, isGathered);
+      return banked.status === 'done' ? done(`${reason} ${banked.reason}`) : banked;
+    }
     ctx.progress(share, `${r.item}: ${got()} so far`);
 
     if (!hasTool(s, r) && !(await repairTool(ctx, r))) {
@@ -99,7 +116,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         await drop(ctx, [r.item]);
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
       } else {
-        const banked = await useBank(ctx, (i) => i.name === r.item || /^uncut /i.test(i.name));
+        const banked = await useBank(ctx, isGathered);
         if (banked.status !== 'done') return banked;
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
         const back = await travelTo(ctx, base, 10);
@@ -145,7 +162,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     if (got() > before) {
       fruitless = 0;
       waited = 0;
-    } else {
+    } else if (outcome.reason !== DISTURBED) {
       if (outcome.status !== 'ok') useless.add(target.id);
       if (++fruitless >= FRUITLESS) {
         return {

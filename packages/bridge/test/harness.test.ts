@@ -73,6 +73,16 @@ describe('page harness', () => {
     expect(t.client.idleTimer).toBe(t.now());
   });
 
+  it('looks from high up, but leaves the camera to the owner while they play', () => {
+    const t = setup();
+    t.pass(1);
+    expect(t.client.orbitCameraPitch).toBe(383);
+    t.harness.setOwnerControl(true);
+    t.client.orbitCameraPitch = 200;
+    t.pass(5);
+    expect(t.client.orbitCameraPitch).toBe(200);
+  });
+
   it('gives the owner the usual ten minutes', () => {
     const t = setup();
     t.harness.setOwnerControl(true);

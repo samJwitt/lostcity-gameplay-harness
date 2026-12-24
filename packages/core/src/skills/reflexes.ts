@@ -1,7 +1,7 @@
 import type { Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import type { Guard } from '../player.ts';
-import { closeWindow, Interrupted, Stuck, words, type Ctx } from './skill.ts';
+import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
 /** Friendly random events. They want a word, and get unpleasant when ignored. */
 const VISITORS = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
@@ -12,6 +12,9 @@ const FLEE_TILES = 15;
 const STUCK_TICKS = 33;
 const EAT_EVERY_TICKS = 3;
 const CLOSE_EVERY_TICKS = 10;
+const RUN_EVERY_TICKS = 20;
+/** An attacker that this many tries have not hurt is left alone. */
+const FIGHT_BACK_TRIES = 3;
 
 const health = (s: Snapshot) => {
   const hp = s.stats['hitpoints'];
@@ -33,6 +36,8 @@ export function reflexes(ctx: Ctx): Guard {
   const { player } = ctx;
   let ateAt = -Infinity;
   let closedAt = -Infinity;
+  let ranAt = -Infinity;
+  const vainly = new Map<string, number>();
   let same = 0;
   let before = '';
   const visited = new Set<string>();
@@ -70,6 +75,28 @@ export function reflexes(ctx: Ctx): Guard {
       );
     }
 
+    // On the move it is better to go on. Standing still, it would only go on biting.
+    const biter = s.npcs.find(
+      (n) =>
+        n.target === 'me' &&
+        n.level > 0 &&
+        n.health !== 0 &&
+        n.steps !== null &&
+        n.options.includes('Attack') &&
+        (vainly.get(n.id) ?? 0) < FIGHT_BACK_TRIES,
+    );
+    if (biter && !ctx.fighting && !ctx.windows && !s.me.moving && !s.dialogue) {
+      await fightBack(biter.id);
+      player.disturbed = true;
+    }
+
+    if (s.me.moving && couldRun(s) && s.tick - ranAt >= RUN_EVERY_TICKS) {
+      ranAt = s.tick;
+      await turnRunOn(player);
+      // The game forgets where the character was going when the button is pressed.
+      player.disturbed = true;
+    }
+
     const visitor = s.npcs.find(
       (n) =>
         VISITORS.has(n.name) &&
@@ -87,6 +114,7 @@ export function reflexes(ctx: Ctx): Guard {
           turned(player.now!),
         );
       }
+      player.disturbed = true;
     }
 
     const now = JSON.stringify([
@@ -106,6 +134,18 @@ export function reflexes(ctx: Ctx): Guard {
       throw new Stuck('Nothing has changed for 20 seconds.');
     }
   };
+
+  /** Returns when it is over, or when there is a need to eat or run first. */
+  async function fightBack(id: string): Promise<void> {
+    const xp = () => Object.values(player.now!.stats).reduce((n, stat) => n + stat.xp, 0);
+    const before = xp();
+    await player.do({ do: 'interact', target: id, option: 'Attack' }, (now) => {
+      const it = now.npcs.find((n) => n.id === id);
+      if (!it || it.health === 0) return 'It is dead.';
+      return health(now) < EAT_BELOW ? 'Hurt.' : null;
+    });
+    if (xp() === before) vainly.set(id, (vainly.get(id) ?? 0) + 1);
+  }
 
   /** Run directly away, or to wherever is open if that way is closed. */
   async function flee(from: { x: number; z: number; id: string }): Promise<void> {

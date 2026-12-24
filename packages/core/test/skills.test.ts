@@ -159,6 +159,50 @@ describe('gather', () => {
     expect(t.actions.filter((a) => a.do === 'interact' && a.option === 'Drop')).toHaveLength(4);
   });
 
+  it('banks what it gathered, the last load too', async () => {
+    const booth = thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
+    const t = mine();
+    const { act } = t.bridge;
+    const open = {
+      window: {
+        component: 1,
+        design: false,
+        text: ['The Bank of RuneScape'],
+        buttons: [],
+        items: [],
+      },
+      side: { component: 2, design: false, text: [], buttons: [], items: [] },
+    };
+    t.bridge.act = async (a) => {
+      const s = t.game.now;
+      if (a.do === 'close') t.game.now = { ...s, window: null, side: null };
+      else if (a.do === 'interact' && a.option === 'Use-quickly') {
+        const items = s.inventory.map((i) => ({ ...i, id: `s${i.id}`, options: ['Deposit All'] }));
+        t.game.now = { ...s, ...open, side: { ...open.side, items } };
+      } else if (a.do === 'interact' && a.option === 'Deposit All') {
+        const name = s.side!.items.find((i) => i.id === a.target)!.name;
+        const others = (i: { name: string }) => i.name !== name;
+        t.game.now = {
+          ...s,
+          inventory: s.inventory.filter(others),
+          side: { ...s.side!, items: s.side!.items.filter(others) },
+        };
+      } else return act(a);
+      return { ok: true };
+    };
+    const seen = t.bridge.snapshot;
+    t.bridge.snapshot = async () => {
+      const s = (await seen())!;
+      return { ...s, scenery: [...s.scenery, booth] };
+    };
+    const until = { ...never, count: 3 };
+    const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
+    const report = await runSkill(player(t), 'gather', args);
+    expect(report).toMatchObject({ status: 'done', items: {} });
+    expect(report.reason).toMatch(/^Got 3.*Deposited 1 kinds/);
+    expect(t.game.now.inventory).toEqual([pick]);
+  });
+
   it('stops at a full bag if told to, or if it cannot make room', async () => {
     const full = Array.from({ length: 27 }, (_, i) => item(`i${i + 1}`, 'Bucket', ['Drop']));
     const inventory = [pick, ...full];
@@ -327,6 +371,58 @@ describe('reflexes', () => {
     );
     await runSkill(player(t), 'wait', wait);
     expect(t.actions).toEqual([{ do: 'interact', target: 'i3', option: 'Eat' }]);
+  });
+
+  it('fights back against something small, then goes on', async () => {
+    const spider = npc('n1', 'Giant spider', ['Attack'], { level: 2, target: 'me', steps: 1 });
+    const tree = (n: number) => thing(`l${n}`, 'Tree', ['Chop down'], { steps: 1 });
+    const t = fakeBridge(
+      snapshot({ scenery: [tree(1)], inventory: [item('i0', 'Bronze axe')] }),
+      (a, s) => {
+        if (a.do !== 'interact') return {};
+        if (a.target === 'n1') return { npcs: [], ...gained(s, 'attack', 20) };
+        // It comes at the first swing, before there is any wood.
+        if (t.actions.length === 1) return { npcs: [spider] };
+        return { inventory: [...s.inventory, item('i1', 'Logs')], scenery: [tree(2)] };
+      },
+    );
+    const until = { ...never, count: 1 };
+    const args = { resource: 'logs', area: null, when_full: 'drop', until };
+    expect(await runSkill(player(t), 'gather', args)).toMatchObject({ status: 'done' });
+    expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['l1', 'n1', 'l1']);
+  });
+
+  it('leaves alone what it cannot hurt', async () => {
+    const spider = npc('n1', 'Giant spider', ['Attack'], { level: 2, target: 'me', steps: 1 });
+    const t = fakeBridge(snapshot({ npcs: [spider] }), () => ({}));
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toHaveLength(3);
+  });
+
+  it('runs when there is energy for it, at the start and on the way', async () => {
+    const run = {
+      component: 153,
+      kind: 'select' as const,
+      text: 'Run',
+      sets: { variable: 173, value: 1 },
+    };
+    const side = { component: 147, design: false, text: [], buttons: [run], items: [] };
+    const me = { ...snapshot().me, running: false, energy: 10 };
+    const t = fakeBridge(
+      snapshot({ me, side, openTabs: ['inventory', 'controls'] }),
+      (a, s) => (a.do === 'press' ? { me: { ...s.me, running: true } } : {}),
+      (s) => (s.tick === 5 ? { me: { ...s.me, moving: true, energy: 40 } } : {}),
+    );
+    await runSkill(player(t), 'wait', wait);
+    const press = { do: 'press', component: 153 };
+    expect(t.actions).toEqual([
+      { do: 'tab', tab: 'controls' },
+      press,
+      { do: 'tab', tab: 'inventory' },
+    ]);
+    t.game.now = { ...t.game.now, me: { ...me, energy: 90 } };
+    await runSkill(player(t), 'wait', wait);
+    expect(actions(t, 'press')).toEqual([press, press]);
   });
 
   it('runs from what is far too strong, and tells why', async () => {

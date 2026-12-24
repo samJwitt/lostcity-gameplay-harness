@@ -5,7 +5,16 @@ import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { reflexes } from './reflexes.ts';
 import { choose, equip, interact, loot, talk, useItem, wait } from './simple.ts';
-import { closeWindow, Interrupted, Stuck, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import {
+  closeWindow,
+  couldRun,
+  Interrupted,
+  Stuck,
+  turnRunOn,
+  type Ctx,
+  type Skill,
+  type SkillEnd,
+} from './skill.ts';
 import { travel } from './travel.ts';
 
 /** The skills that exist, by the names of the operator's tools. */
@@ -94,6 +103,7 @@ export async function runSkill(
     };
     try {
       if (!ctx.windows) await closeWindow(player);
+      if (couldRun(player.now!)) await turnRunOn(player);
       return report(await skill.run(ctx, args as never));
     } catch (error) {
       if (error instanceof Interrupted) {

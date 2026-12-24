@@ -3,26 +3,10 @@ import { distance, findPlace, roadTo } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { blocked, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 
-/** The game variable that the walk and run buttons set. */
-const RUN = 173;
-const RUN_FROM_ENERGY = 40;
 /** Each door is tried this often on one journey. */
 const DOOR_TRIES = 2;
 /** Points on the road are only passed by. */
 const NEAR_ROAD = 8;
-
-/** Turn running on when there is energy for it. Not worth a word if it fails. */
-async function run({ player }: Ctx): Promise<void> {
-  const s = await player.state();
-  if (s.me.running || s.me.energy < RUN_FROM_ENERGY || !s.openTabs.includes('controls')) return;
-  await player.send({ do: 'tab', tab: 'controls' });
-  await player.next();
-  const button = player.now!.side?.buttons.find(
-    (b) => b.sets?.variable === RUN && b.sets.value === 1,
-  );
-  if (button) await player.send({ do: 'press', component: button.component });
-  await player.next();
-}
 
 /** Walk to a place on the same floor, along the roads if it is far, opening doors on the way. */
 export async function travelTo(
@@ -72,7 +56,6 @@ async function walkTo(
   let s = player.now!;
   while (distance(s.me, goal) > within) {
     report(distance(s.me, goal));
-    if (distance(s.me, goal) > 20) await run(ctx);
     const before = player.now!.me;
     const walked = await player.do(
       { do: 'walk', x: goal.x, z: goal.z, near: true },

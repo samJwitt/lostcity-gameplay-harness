@@ -47,6 +47,26 @@ export async function closeWindow(player: Player): Promise<void> {
   await player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
 }
 
+/** The game variable that the walk and run buttons set. */
+const RUN = 173;
+const RUN_FROM_ENERGY = 30;
+
+/** The game turns running off when the energy is used up, and leaves it off. */
+export const couldRun = (s: Snapshot) =>
+  !s.me.running && s.me.energy >= RUN_FROM_ENERGY && s.openTabs.includes('controls') && !s.window;
+
+export async function turnRunOn(player: Player): Promise<void> {
+  const { tab } = await player.state();
+  await player.send({ do: 'tab', tab: 'controls' });
+  await player.next();
+  const button = player.now!.side?.buttons.find(
+    (b) => b.sets?.variable === RUN && b.sets.value === 1,
+  );
+  if (button) await player.send({ do: 'press', component: button.component });
+  if (tab) await player.send({ do: 'tab', tab });
+  await player.next();
+}
+
 export const words = (news: GameEvent[]) =>
   news.flatMap((e) => (e.type === 'message' || e.type === 'dialogue_opened' ? [e.text] : []));
 

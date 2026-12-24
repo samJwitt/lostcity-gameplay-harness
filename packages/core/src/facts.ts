@@ -16,7 +16,7 @@ export const places: Place[] = [
   { name: 'Lumbridge', x: 3222, z: 3219, has: ['Logs'], note: 'castle; trees around it' },
   { name: 'Lumbridge church', x: 3243, z: 3208, has: [], note: 'Father Aereck' },
   { name: 'Lumbridge goblins', x: 3252, z: 3233, has: ['Logs'], note: 'goblins, low level' },
-  { name: 'Draynor bank', x: 3093, z: 3244, has: ['Willow logs'], bank: true },
+  { name: 'Draynor bank', x: 3093, z: 3244, has: ['Logs', 'Oak logs', 'Willow logs'], bank: true },
   { name: 'Draynor fishing', x: 3087, z: 3229, has: ['Raw shrimps', 'Willow logs'] },
   { name: 'Al Kharid mine', x: 3296, z: 3296, has: ['Iron ore'], note: 'scorpions attack' },
   {
@@ -26,8 +26,8 @@ export const places: Place[] = [
     has: ['Copper ore', 'Tin ore', 'Iron ore', 'Logs'],
   },
   { name: 'Varrock west mine', x: 3182, z: 3371, has: ['Clay', 'Tin ore', 'Iron ore'] },
-  { name: 'Varrock east bank', x: 3253, z: 3420, has: [], bank: true },
-  { name: 'Varrock west bank', x: 3185, z: 3440, has: [], bank: true },
+  { name: 'Varrock east bank', x: 3253, z: 3420, has: ['Logs', 'Oak logs'], bank: true },
+  { name: 'Varrock west bank', x: 3185, z: 3440, has: ['Logs', 'Oak logs'], bank: true },
   { name: 'Varrock square', x: 3212, z: 3424, has: [] },
 ];
 
@@ -220,6 +220,10 @@ export function findPlace(text: string, at: Tile): (Tile & { name: string; level
   const found = exact ?? loose;
   return found ? { ...found, level: 0 } : null;
 }
+
+/** Something that gathering gives. */
+export const isGathered = (item: { name: string }) =>
+  resources.some((r) => r.item === item.name) || /^uncut /i.test(item.name);
 
 /** Items that skills need, and that are therefore not dropped or banked with the rest. */
 export const isTool = (name: string) =>

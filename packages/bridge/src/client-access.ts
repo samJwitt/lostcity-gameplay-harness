@@ -78,6 +78,8 @@ export interface GameClient {
   loginMes1: string;
   loginMes2: string;
   idleTimer: number;
+  /** From 128, the lowest view, to 383, the steepest. */
+  orbitCameraPitch: number;
   /** When the last packet arrived. */
   timeoutTimer: number;
   midiActive: boolean;
@@ -209,6 +211,7 @@ const instanceFields: (keyof GameClient)[] = [
   'loginMes1',
   'loginMes2',
   'idleTimer',
+  'orbitCameraPitch',
   'timeoutTimer',
   'midiActive',
   'waveEnabled',

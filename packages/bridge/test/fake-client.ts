@@ -57,6 +57,7 @@ export function fakeClient(change: Partial<GameClient> = {}) {
     loginMes1: '',
     loginMes2: '',
     idleTimer: 0,
+    orbitCameraPitch: 128,
     timeoutTimer: 0,
     midiActive: true,
     waveEnabled: true,

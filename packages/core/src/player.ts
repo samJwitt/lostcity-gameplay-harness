@@ -26,6 +26,9 @@ const LONGEST_TICKS = 100;
 /** Recording the whole state at every action would fill the disk during long jobs. */
 const SNAPSHOT_EVERY_TICKS = 50;
 
+/** The reason given when a reflex got in between. The action may have to be done again. */
+export const DISTURBED = 'Something else came first.';
+
 export class NotPlaying extends Error {}
 
 /** Looks at every new state, and may act on it or throw to end the current skill. */
@@ -38,6 +41,8 @@ export type Until = (s: Snapshot, news: GameEvent[]) => string | null;
 export class Player {
   now: Snapshot | null = null;
   guard: Guard | null = null;
+  /** Set by the guard when it has done something that ends what the character was doing. */
+  disturbed = false;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
   readonly #signal: AbortSignal;
@@ -97,6 +102,7 @@ export class Player {
 
   /** Do something, then wait until it has finished, failed, or the game wants an answer. */
   async do(action: Action, until: Until = () => null): Promise<Outcome> {
+    if (!this.#guarding) this.disturbed = false;
     const refused = await this.send(action);
     const outcome: Outcome =
       refused === null
@@ -118,6 +124,10 @@ export class Player {
       const now = this.now!;
       events.push(...news);
 
+      if (this.disturbed) {
+        this.disturbed = false;
+        return { status: 'ok', reason: DISTURBED, events };
+      }
       const enough = until(now, news);
       if (enough !== null) return { status: 'ok', reason: enough, events };
       const said = news.find((e) => e.type === 'message' && refusal.test(e.text));
