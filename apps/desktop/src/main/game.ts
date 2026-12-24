@@ -1,0 +1,174 @@
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { app, powerMonitor } from 'electron';
+import {
+  GameServer,
+  Heartbeat,
+  randomName,
+  readServerInfo,
+  Screenshots,
+  serverOrigin,
+  startProxy,
+  Supervisor,
+  type Proxy,
+  type ServerInfo,
+} from '@harness/core';
+import type { Check } from '@harness/protocol';
+import { GameView } from './game-view.ts';
+import type { Settings } from './settings.ts';
+
+const PORT = 28943;
+const KEEP_SCREENSHOT_DAYS = 14;
+const MAX_NEW_NAMES = 5;
+
+const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export interface FoundServer {
+  server: GameServer;
+  origin: string;
+  info: ServerInfo;
+}
+
+/** One server with its page, account, records and supervisor. */
+export class Game {
+  readonly origin: string;
+  readonly checks: Check[];
+  readonly view: GameView;
+  readonly supervisor: Supervisor;
+  readonly screenshots: Screenshots;
+  readonly screenshotDir: string;
+  lowestLoopHz: number | null = null;
+
+  readonly #proxy: Proxy;
+  readonly #heartbeat: Heartbeat;
+  readonly #timer: NodeJS.Timeout;
+  #locked = false;
+  #newNames = 0;
+  #recording = false;
+
+  /** Check the address and the server. Throws with a plain reason. */
+  static async check(input: string): Promise<FoundServer> {
+    const server = new GameServer(input);
+    const origin = serverOrigin(await server.resolve());
+    try {
+      return { server, origin, info: await readServerInfo(server) };
+    } catch (error) {
+      throw new Error(`The server at ${origin} did not answer as expected: ${text(error)}`, {
+        cause: error,
+      });
+    }
+  }
+
+  /** Load the game from a server that has been checked. */
+  static async open(
+    { server, origin, info }: FoundServer,
+    settings: Settings,
+    windowHidden: () => boolean,
+  ): Promise<Game> {
+    const checks: Check[] = [
+      { name: 'Address', ok: true, detail: 'On your own computer, network or VPN' },
+      {
+        name: 'Server',
+        ok: true,
+        detail: `World ${info.nodeId}${info.members ? ', members' : ''}`,
+      },
+    ];
+    const clientDir = path.join(import.meta.dirname, 'client');
+    const proxy = await startProxy({ port: PORT, server, info, clientDir });
+    return new Game(origin, checks, proxy, settings, windowHidden);
+  }
+
+  private constructor(
+    origin: string,
+    checks: Check[],
+    proxy: Proxy,
+    settings: Settings,
+    windowHidden: () => boolean,
+  ) {
+    this.origin = origin;
+    this.checks = checks;
+    this.#proxy = proxy;
+    const key = createHash('sha256').update(origin).digest('hex').slice(0, 12);
+    const dir = path.join(app.getPath('userData'), 'servers', key);
+    this.screenshotDir = path.join(dir, 'screenshots');
+
+    this.view = new GameView(proxy.origin, `persist:game-${key}`, () => {
+      void this.supervisor.pageCrashed();
+    });
+    this.supervisor = new Supervisor({
+      bridge: this.view,
+      account: () => {
+        const account = settings.account(origin);
+        return account && { name: account.name, password: settings.password(account) };
+      },
+      onRefused: async () => {
+        const account = settings.account(origin);
+        // Only a name the app made up and never used may be replaced.
+        if (!account?.generated || account.confirmed || this.#newNames >= MAX_NEW_NAMES)
+          return false;
+        this.#newNames++;
+        settings.setAccount(origin, randomName(), settings.password(account), true);
+        return true;
+      },
+      onLogin: () => settings.confirmAccount(origin),
+    });
+    this.screenshots = new Screenshots({
+      bridge: this.view,
+      dir: this.screenshotDir,
+      keepDays: KEEP_SCREENSHOT_DAYS,
+    });
+    this.#heartbeat = new Heartbeat(path.join(dir, 'heartbeat.jsonl'));
+
+    powerMonitor.on('lock-screen', this.#onLock);
+    powerMonitor.on('unlock-screen', this.#onUnlock);
+    this.view.load().catch(() => {}); // the supervisor sees that it is not ready, and tries again
+    this.#timer = setInterval(() => void this.#second(windowHidden()), 1000);
+  }
+
+  async #second(windowHidden: boolean): Promise<void> {
+    await this.supervisor.tick();
+    if (this.#recording) return;
+    this.#recording = true;
+    try {
+      const { state, status, reconnects, loggedInSince } = this.supervisor;
+      const loopHz = status?.loopHz ?? null;
+      // The first seconds after a login include loading, which says nothing about throttling.
+      const settled = loggedInSince !== null && Date.now() - loggedInSince > 15_000;
+      if (settled && loopHz !== null) {
+        this.lowestLoopHz = Math.min(this.lowestLoopHz ?? Infinity, loopHz);
+      }
+      await this.#heartbeat.tick({
+        state,
+        ingame: status?.ingame ?? false,
+        loopHz: settled ? loopHz : null,
+        drawHz: settled ? (status?.drawHz ?? null) : null,
+        windowHidden,
+        screenLocked: this.#locked,
+        reconnects,
+        memoryMb: this.#memory(),
+      });
+      await this.screenshots.tick(state, status?.sceneReady ?? false);
+    } catch (error) {
+      console.error(`Recording failed: ${text(error)}`);
+    } finally {
+      this.#recording = false;
+    }
+  }
+
+  #memory(): number | null {
+    const pid = this.view.view.webContents.getOSProcessId();
+    const process = app.getAppMetrics().find((m) => m.pid === pid);
+    return process ? Math.round(process.memory.workingSetSize / 1024) : null;
+  }
+
+  async close(): Promise<void> {
+    clearInterval(this.#timer);
+    powerMonitor.off('lock-screen', this.#onLock);
+    powerMonitor.off('unlock-screen', this.#onUnlock);
+    this.view.close();
+    await this.#proxy.close();
+  }
+
+  readonly #onLock = () => void (this.#locked = true);
+  readonly #onUnlock = () => void (this.#locked = false);
+}

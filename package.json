@@ -14,12 +14,16 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "bench:model": "node --env-file-if-exists=.env packages/model/src/bench/cli.ts",
-    "bench:image": "node --env-file-if-exists=.env packages/model/src/bench/image.ts"
+    "bench:image": "node --env-file-if-exists=.env packages/model/src/bench/image.ts",
+    "app": "pnpm --filter @harness/desktop start",
+    "build": "pnpm --filter @harness/desktop build",
+    "soak:report": "node apps/desktop/soak.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
+    "fflate": "^0.8.2",
     "prettier": "^3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",

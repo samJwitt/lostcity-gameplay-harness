@@ -1,0 +1,3 @@
+[submodule "vendor/webclient"]
+	path = vendor/webclient
+	url = https://github.com/LostCityRS/Client-TS.git

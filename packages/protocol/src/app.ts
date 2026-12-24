@@ -1,0 +1,41 @@
+export type SupervisorState =
+  'starting' | 'logging_in' | 'playing' | 'paused' | 'owner_control' | 'recovering' | 'logged_out';
+
+/** What the owner has asked for. */
+export type Mode = 'run' | 'pause' | 'owner' | 'stop';
+
+export interface Check {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+/** Everything the window shows. Never contains a password. */
+export interface AppState {
+  server: { address: string; checks: Check[] } | null;
+  modelUrl: string;
+  account: { name: string; generated: boolean } | null;
+  mode: Mode;
+  state: SupervisorState;
+  /** Why the app is in this state, in plain words. */
+  detail: string;
+  /** The harness cannot go on until the owner does something. */
+  needsOwner: boolean;
+  loggedInSince: number | null;
+  loopHz: number | null;
+  drawHz: number | null;
+  lowestLoopHz: number | null;
+  reconnects: number;
+  lastScreenshot: number | null;
+}
+
+/** What the window may ask the app to do. Each returns an error text, or null. */
+export interface AppCommands {
+  setServer(address: string): Promise<string | null>;
+  setModelUrl(url: string): Promise<string | null>;
+  setAccount(name: string, password: string): Promise<string | null>;
+  createAccount(): Promise<string | null>;
+  copyPassword(): Promise<string | null>;
+  setMode(mode: Mode): Promise<string | null>;
+  openScreenshots(): Promise<string | null>;
+}

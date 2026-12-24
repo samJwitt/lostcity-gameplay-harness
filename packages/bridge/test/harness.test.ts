@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createHarness, type ClientParts, type GameClient } from '../src/index.ts';
+
+function setup(change: Partial<GameClient> = {}) {
+  const client: GameClient = {
+    ingame: false,
+    sceneState: 0,
+    loginUser: '',
+    loginPass: '',
+    loginMes1: '',
+    loginMes2: '',
+    idleTimer: 0,
+    midiActive: true,
+    waveEnabled: true,
+    errorStarted: false,
+    errorLoading: false,
+    errorHost: false,
+    errorMessage: null,
+    menuAction: [],
+    menuParamA: [],
+    menuParamB: [],
+    menuParamC: [],
+    login: vi.fn(async () => {
+      client.ingame = true;
+    }),
+    doAction: vi.fn(),
+    ...change,
+  };
+  const Client = { loopCycle: 1, drawCycle: 1 };
+  const canvas = { focus: vi.fn(), blur: vi.fn(), toDataURL: () => 'data:image/webp;base64,AA==' };
+  const parts = {
+    client,
+    Client,
+    canvas,
+    IfType: { list: [null, { id: 1, clientCode: 0 }, { id: 2458, clientCode: 205 }] },
+  } as unknown as ClientParts;
+  let now = 0;
+  let everySecond = () => {};
+  let input = () => false;
+  const setShield = vi.fn();
+  const harness = createHarness(parts, {
+    now: () => now,
+    every: (_, run) => (everySecond = run),
+    onOwnerInput: (handler) => (input = handler),
+    setShield,
+  });
+  const pass = (seconds: number, loops = 50, draws = 50) => {
+    for (let i = 0; i < seconds; i++) {
+      now += 1000;
+      Client.loopCycle += loops;
+      Client.drawCycle += draws;
+      everySecond();
+    }
+  };
+  return { harness, client, Client, parts, setShield, pass, input: () => input(), now: () => now };
+}
+
+describe('page harness', () => {
+  it('names every missing client field', () => {
+    const { parts } = setup();
+    delete (parts.client as Partial<GameClient>).idleTimer;
+    const page = { now: () => 0, every: () => {}, onOwnerInput: () => {}, setShield: () => {} };
+    expect(createHarness(parts, page).status().fault).toContain('client.idleTimer');
+  });
+
+  it('measures the loop and draw rates separately', () => {
+    const t = setup();
+    expect(t.harness.status().loopHz).toBeNull();
+    t.pass(10, 50, 12);
+    expect(t.harness.status()).toMatchObject({ loopHz: 50, drawHz: 12 });
+  });
+
+  it('keeps the player from going idle while the harness is in charge', () => {
+    const t = setup();
+    t.pass(3600);
+    expect(t.client.idleTimer).toBe(t.now());
+  });
+
+  it('gives the owner the usual ten minutes', () => {
+    const t = setup();
+    t.harness.setOwnerControl(true);
+    t.pass(700);
+    expect(t.now() - t.client.idleTimer).toBeGreaterThan(90_000);
+    t.input();
+    t.pass(1);
+    expect(t.client.idleTimer).toBe(t.now());
+  });
+
+  it('blocks real input until the owner takes over', () => {
+    const t = setup();
+    expect(t.input()).toBe(true);
+    expect(t.setShield).toHaveBeenLastCalledWith(true);
+    t.harness.setOwnerControl(true);
+    expect(t.input()).toBe(false);
+    expect(t.setShield).toHaveBeenLastCalledWith(false);
+    t.harness.setOwnerControl(false);
+    expect(t.input()).toBe(true);
+  });
+
+  it('logs in with the fields the client reconnects with', async () => {
+    const t = setup();
+    t.harness.login('bot', 'secret');
+    expect(t.client).toMatchObject({ loginUser: 'bot', loginPass: 'secret' });
+    expect(t.harness.status().loginBusy).toBe(true);
+    await vi.waitFor(() => expect(t.harness.status().loginBusy).toBe(false));
+    expect(t.harness.status()).toMatchObject({ ingame: true, reconnecting: false });
+    t.client.ingame = false; // connection lost: the client retries by itself
+    expect(t.harness.status().reconnecting).toBe(true);
+  });
+
+  it('is not "reconnecting" after a refused or failed login', async () => {
+    const refused = setup({
+      login: vi.fn(async () => {}),
+      loginMes2: 'Invalid username or password.',
+    });
+    refused.harness.login('bot', 'wrong');
+    await vi.waitFor(() => expect(refused.harness.status().loginBusy).toBe(false));
+    expect(refused.harness.status()).toMatchObject({
+      reconnecting: false,
+      loginMessage: 'Invalid username or password.',
+    });
+    expect(refused.client.loginPass).toBe('');
+
+    const failed = setup({ login: vi.fn(async () => Promise.reject(new Error('eof'))) });
+    failed.harness.login('bot', 'x');
+    await vi.waitFor(() => expect(failed.harness.status().loginMessage).toBe('Login failed: eof'));
+  });
+
+  it("presses the game's own logout button", () => {
+    const t = setup({ ingame: true });
+    t.harness.logout();
+    expect(t.client.menuAction[0]).toBe(231);
+    expect(t.client.menuParamC[0]).toBe(2458);
+    expect(t.client.doAction).toHaveBeenCalledWith(0);
+  });
+});

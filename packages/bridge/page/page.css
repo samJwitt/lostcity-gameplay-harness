@@ -1,0 +1,31 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+body {
+  display: grid;
+  place-items: center;
+}
+canvas {
+  display: block;
+  width: min(100vw, calc(100vh * 765 / 503));
+  height: auto;
+  outline: none;
+  user-select: none;
+}
+#shield {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  cursor: default;
+}
+#shield[hidden] {
+  display: none;
+}
+/* The client adds this for phones. It also lets a stray click type into the game. */
+body > input {
+  display: none;
+}

@@ -1,0 +1,36 @@
+/** What the harness reads from the game page about once a second. */
+export interface ClientStatus {
+  /** The client has loaded and its main loop runs. */
+  ready: boolean;
+  /** Something is wrong that a reload may not fix, such as a missing client field. */
+  fault: string | null;
+  loopCycle: number;
+  /** Game loop steps per second over the last seconds; the design rate is 50. */
+  loopHz: number | null;
+  /** Frames drawn per second. Drops first when the page is throttled. */
+  drawHz: number | null;
+  ingame: boolean;
+  /** The world around the character has loaded. */
+  sceneReady: boolean;
+  /** A login started by the harness is under way. */
+  loginBusy: boolean;
+  /** The client lost its connection and is trying to get it back by itself. */
+  reconnecting: boolean;
+  /** Text on the login screen. */
+  loginMessage: string;
+}
+
+/** All access to the running game goes through this. */
+export interface GameBridge {
+  status(): Promise<ClientStatus>;
+  /** Start logging in. The outcome shows in status(). */
+  login(name: string, password: string): Promise<void>;
+  /** Press the game's own logout button. */
+  logout(): Promise<void>;
+  /** Let the owner's mouse and keyboard through to the game, or block them. */
+  setOwnerControl(on: boolean): Promise<void>;
+  /** The game canvas as a WebP image. */
+  screenshot(): Promise<Uint8Array>;
+  /** Load the game page again. */
+  reload(): Promise<void>;
+}

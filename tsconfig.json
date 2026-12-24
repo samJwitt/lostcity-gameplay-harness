@@ -14,7 +14,8 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx"
   },
-  "include": ["packages/*/src", "packages/*/test", "*.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/*.ts"]
 }

@@ -1,0 +1,26 @@
+{
+  "name": "@harness/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.ts",
+    "start": "node build.ts && electron ."
+  },
+  "dependencies": {
+    "@harness/bridge": "workspace:*",
+    "@harness/core": "workspace:*",
+    "@harness/model": "workspace:*",
+    "@harness/protocol": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "electron": "45.8.2",
+    "esbuild": "~0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

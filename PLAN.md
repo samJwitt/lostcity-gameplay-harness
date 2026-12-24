@@ -153,7 +153,7 @@ Rules that keep it testable:
 - The bridge contains no decisions. It reads state and performs actions.
 - All game access goes through one `GameBridge` interface, with a real and a fake implementation.
 
-Use pnpm workspaces, Vitest, SQLite, Zod for schemas, and React for the UI. Pin the Electron version (the prototype used 45.8.2). Bun is needed only to build the client; install it as a dev dependency.
+Use pnpm workspaces, Vitest, SQLite, Zod for schemas, and React for the UI. Pin the Electron version (the prototype used 45.8.2). esbuild builds everything, the client included, so Bun is not needed.
 
 ## 4. The game client
 
@@ -180,8 +180,9 @@ These match the `main` branch of the server fork as of December 24, 2026. The up
 
 No patch to the client is needed. TypeScript's `private` does not exist at run time, and the `dev` build keeps property names (the production build renames them, so never use it here).
 
+The entry file is `packages/bridge/page/entry.ts`. In outline:
+
 ```ts
-// vendor/webclient/src/client/HarnessEntry.ts  (copied in by the build script)
 import { Client } from '#/client/Client.js';
 import LocType from '#/config/LocType.js';
 import NpcType from '#/config/NpcType.js';
@@ -195,7 +196,7 @@ import { canvas } from '#/graphics/Canvas.js';
 
 Use high-memory mode (`0`), even though the owner plays with `?lowmem=1`. Low-memory mode leaves scenery on other floors and some detailed tiles out of the loaded area, so the harness could miss things Qwen needs. It is only a client setting. Turn music and sound off separately.
 
-Build it by copying `bundle.ts`, replacing the `Client.ts` entry point with `HarnessEntry.ts`, dropping `MapView.ts`, and running `bun run bundle.harness.ts dev`.
+`apps/desktop/build.ts` bundles it with esbuild, unminified, using the client's own `tsconfig.json`. Nothing is copied into the submodule, so it stays clean. The build stops if the submodule is not at the pinned commit.
 
 Read private fields through one typed file, `bridge/src/client-access.ts`. On start-up it checks that every field it uses exists and stops with a clear message if not.
 
@@ -204,7 +205,7 @@ Read private fields through one typed file, `bridge/src/client-access.ts`. On st
 The client connects to `window.location.host` for both its files and its game socket, so the harness serves it from `http://127.0.0.1:<fixed port>`:
 
 - `/` returns a minimal page with a 765×503 canvas.
-- `/client/*` returns the harness build, `tinymidipcm.wasm` and `SCC1_Florestan.sf2`.
+- `/client/*` returns the harness build and `tinymidipcm.wasm`. `SCC1_Florestan.sf2` is not in the client's repository, so it is forwarded like other game files.
 - Everything else, including the WebSocket upgrade, is forwarded to the game server. The address comes from the server settings and must pass the check in section 4.6.
 
 Bind to loopback only. Keep the port fixed, because the client's cache is stored per origin. If the server sets `web.allowedOrigin`, the proxy must send that value as `Origin`.
@@ -214,6 +215,9 @@ Bind to loopback only. Keep the port fixed, because the client's cache is stored
 - Create the game view with `backgroundThrottling: false`.
 - Closing the main window hides it. Only Quit stops the app.
 - Hold `powerSaveBlocker.start('prevent-app-suspension')` while running. The display may sleep; the Mac may not. A laptop with its lid closed still sleeps, so tell the user to keep it open or use a desktop Mac.
+- Electron's `ready` event comes only after the main file has loaded, so never await `app.whenReady()` at its top level.
+- Do not let uncaught errors open Electron's error dialog, which waits for a person. Log them.
+- The window can be destroyed instead of hidden. The game must go on without it.
 - Never use macOS accessibility, synthetic system events or the real mouse.
 
 ### 4.5 Idle logout
@@ -231,8 +235,8 @@ The server is a setting, with no default. The owner enters theirs from `LOCAL.md
 | Address | Entered by the user |
 | Node ID and members flag | Read from the `new Client(id, lowmem, members)` line in the server's `/rs2.cgi` |
 | Revision and source commits | 289 at first, from `game-version.json`. Other revisions need their own client build and knowledge pack. |
-| Login public key | The client's built-in key, or the user's own if their server uses a different one |
-| Account | Entered by the user, stored encrypted per server |
+| Login public key | The client's built-in key. A setting for servers with a different one is planned for M8. |
+| Account | Created by the app or entered by the user, stored encrypted per server |
 
 Keep the database, facts and progress separate for each server.
 
@@ -388,6 +392,8 @@ Rules for every action:
 - Give each entity an ID that lasts while it is visible: `n12` for NPCs, `l7` for scenery, `g3` for ground items, `i5` for inventory slots.
 
 ### 5.5 Screenshots
+
+**One a minute.** At the owner's request, the app saves a picture of the game every minute while the account is being played, by Qwen or by the owner, but not while paused. They are WebP files of about 75 KB in `servers/<server>/screenshots/<day>/`, kept for 14 days. They may show other players' names and chat, so they never go into git.
 
 `canvas.toDataURL('image/png')` works while hidden. For vision requests, optionally draw numbered labels on nearby objects, using the client's own projection (`getOverlayPos`). Qwen answers with a label, never with coordinates.
 
@@ -690,7 +696,7 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 
 **Taking over.** While the harness plays, a transparent layer blocks mouse and keyboard input to the game, so a stray click cannot disturb it. "Take over" stops the skill, sends no more actions and removes the layer. "Hand back" takes a fresh snapshot and tells Qwen what changed while the owner was playing.
 
-**Account.** Keep the password encrypted with Electron's `safeStorage`. Never put it in a log, trace or prompt. With the server's current settings, an unknown name is registered automatically at first login, so check the spelling. Names have up to 12 characters and passwords up to 20.
+**Account.** Keep the password encrypted with Electron's `safeStorage`. Never put it in a log, trace or prompt. With the server's current settings, an unknown name is registered automatically at first login, so check the spelling. The app uses this to create the AI's account: the model picks the name, code makes a random password that the model never sees, and a taken name is replaced by another. Names have up to 12 characters and passwords up to 20.
 
 ## 11. Staying up for months
 
@@ -750,6 +756,7 @@ A command-line script that sends 20 recorded decisions to gufo and prints delay,
 Build pipeline, proxy, Electron shell, login, live view, Pause and Take over.
 Includes the server settings and the address check from section 4.6.
 **Done when** the character stays logged in on the owner's server for 8 hours with the window closed and the screen locked, the loop rate stays above 45 Hz, and all address tests pass.
+**Status, December 24, 2026:** built. The title screen loads from the owner's server, and login, reconnecting, Take over and hidden running were tested against a local stand-in. The 8-hour run on the real server is still to do; judge it with `pnpm soak:report`.
 
 ### M2. Bridge
 Snapshots, events, actions, settling, recorded fixtures.
