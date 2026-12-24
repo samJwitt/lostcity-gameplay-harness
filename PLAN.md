@@ -32,15 +32,15 @@ All code goes to `https://github.com/samJwitt/lostcity-gameplay-harness`. It is 
 **First commit**
 
 1. Write `.gitignore` before staging anything. It must cover `LOCAL.md` and everything else under "Never commit" below. Confirm with `git check-ignore LOCAL.md`, which must print the name.
-2. Write `README.md`, with the self-hosted-only rule near the top. Add a `LICENSE` once the owner has chosen one.
-3. Stage `.gitignore`, `README.md` and `PLAN.md` by name, check `git status`, commit, and run `git push -u origin main`. This is the only commit that goes straight to `main`, because an empty repository has no branch to start from.
+2. Write `README.md`, with the self-hosted-only rule near the top. The license is MIT, chosen by the owner.
+3. Stage `.gitignore`, `README.md` and `PLAN.md` by name, check `git status`, commit, and run `git push -u origin main`.
 
 **After that**
 
-- Start each change from an up-to-date `main`, on a branch named `feature/…` or `fix/…`. Use at least one branch per milestone.
-- Commit in small steps and push the branch regularly, so no work exists only on one machine.
-- When the owner says to open a pull request: commit everything, push, open it, then switch back to `main`. The owner merges.
-- Run type checks, linting, tests and the server address tests in GitHub Actions on every pull request. CI has no access to the game or model servers.
+- **For now, commit and push straight to `main`, without pull requests.** The owner chose this on December 24, 2026, while the project is new.
+- Commit in small steps and push regularly, so no work exists only on one machine. Run `pnpm check` before each push.
+- When the owner asks for pull requests again: start each change from an up-to-date `main` on a `feature/…` or `fix/…` branch, push it, open the pull request when told to, then switch back to `main`. The owner merges.
+- Run type checks, linting, tests and the server address tests in GitHub Actions on every push to `main` and every pull request. CI has no access to the game or model servers.
 
 **Never commit**
 

@@ -27,6 +27,10 @@ pnpm bench:image                 # what a screenshot costs
 
 `bench:model` exits with an error if the thinking-off run misses the M0 targets in [PLAN.md](PLAN.md). Run the benchmarks one at a time while nothing else uses the model server. Results are saved in `results/`, which git ignores.
 
+## License
+
+[MIT](LICENSE). It covers this code only, not RuneScape game data.
+
 ## Private files
 
 `LOCAL.md` holds your own server addresses. It is ignored by git: never commit it, or any account names, passwords, game data, logs or screenshots from real play.
