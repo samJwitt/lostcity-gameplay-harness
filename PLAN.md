@@ -535,11 +535,20 @@ A table of ways to train each skill: level range, requirements, inputs, outputs,
 
 ### 8.1 Why it was slow
 
-These are likely causes, to be confirmed in milestone 0 by reading `timings` from gufo:
+Measured in milestone 0 on the owner's server (gufo 0.33.0, December 24, 2026), with 20 hand-written decisions in one conversation. Most likely cause first:
 
-- **Thinking.** On gufo, Flash-Next thinks by default at `xhigh` effort. A few thousand hidden tokens at around 50 tokens per second is a minute or more.
-- **Prompt cache misses.** Qwen 3.8 can only resume from an exact prefix. A client that edits earlier messages, changes its tools or puts the time in the system prompt pays for the whole prompt again.
-- **Large screenshots** of a whole desktop.
+- **Large screenshots.** A 2560×1440 image is 3,622 tokens and takes 16.9 seconds. The 765×503 game canvas is 406 tokens and takes 0.8 seconds.
+- **Thinking on open questions.** Asked to order five objectives, with no tools, it was still thinking when it hit a limit of 4,000 tokens after 83 seconds. Operator decisions are far cheaper, because the rules are short and a tool call is required: about 80 thinking tokens at the default effort.
+- **Prompt cache misses.** With a clock in the system prompt, the delay before the first token grew from 1.1 to 3.2 seconds over ten turns, instead of staying near 0.6. The tool list comes before the system prompt, so it stayed cached; a client that also changes its tools pays more.
+
+| Setting | Decisions | Median | 95th percentile | Valid calls | Sensible choices |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Thinking off | 20 | 1.6 s | 2.3 s | 100% | 80% |
+| Default effort | 20 | 3.1 s | 6.0 s | 100% | 80% |
+| `xhigh` effort | 6 | 9.6 s | 14.4 s | 100% | 50% |
+| Thinking off, clock in the system prompt | 10 | 3.0 s | 4.3 s | 100% | 80% |
+
+The default effort is not `xhigh`, as this plan first assumed: gufo adds no effort instruction unless one is sent. "Sensible" means the call was on a short hand-written list, so treat it as a rough guide. Six and ten decisions are small samples.
 
 ### 8.2 Expected speed
 
@@ -568,6 +577,8 @@ A decision that adds 900 tokens and writes 120 should therefore take about 3–4
 | Send new state as `user` or tool messages, never `system`. | gufo moves later system messages to the front for Qwen, which forces a full reprocess. |
 | Keep the tool list fixed, in the same order. | Tools are part of the prompt. |
 | `tool_choice: "required"`, `parallel_tool_calls: false`, `strict: true` | gufo then constrains output to valid calls. In strict schemas every property is required, so use null for optional ones. |
+| Always send `model`, taken from `/v1/models`. | gufo 0.33.0 refuses requests without it, although its newer documentation calls it optional. |
+| Send the 765×503 canvas, never a larger image. | Section 8.1: 0.8 seconds against 16.9. |
 | Vision goes in a separate one-off request whose text answer is added to the main conversation. | Images stay out of the long history. |
 | Stream, and cancel by disconnecting when a reply is no longer wanted. | gufo stops work when the client disconnects. |
 
@@ -733,6 +744,7 @@ Each ends with something that can be shown working. Do not start one until the p
 ### M0. Measure the model
 A command-line script that sends 20 recorded decisions to gufo and prints delay, tokens and cache hits, with thinking on and off.
 **Done when** the median is under 5 seconds with thinking off, at least 95% of replies are valid tool calls, and the second and later turns show cache hits. This also confirms or corrects section 8.1.
+**Passed** on December 24, 2026: median 1.6 seconds, 100% valid, cache hits on all 19 later turns. The decisions are hand-written, since nothing can be recorded before M2.
 
 ### M1. Client in a window
 Build pipeline, proxy, Electron shell, login, live view, Pause and Take over.

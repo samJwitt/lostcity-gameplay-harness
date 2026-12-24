@@ -1,4 +1,4 @@
-/** Measure decision speed: pnpm bench:model [--mode fast,default,budget,clock] [--url …] */
+/** Measure decision speed: pnpm bench:model [--mode fast,default,xhigh,budget,clock] [--url …] */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,10 @@ import { failedTargets, runMode, summarise, type DecisionSet, type Mode } from '
 const modes: Record<string, Mode> = {
   fast: { name: 'Operator: thinking off', request: { effort: 'none', maxTokens: 1000 } },
   default: { name: "Thinking on: server's default effort", request: { maxTokens: 16000 } },
+  xhigh: {
+    name: 'Thinking on: xhigh effort',
+    request: { effort: 'xhigh', maxTokens: 16000 },
+  },
   budget: {
     name: 'Thinking on: at most 1,024 thinking tokens',
     request: { thinkingBudget: 1024, maxTokens: 3000 },
