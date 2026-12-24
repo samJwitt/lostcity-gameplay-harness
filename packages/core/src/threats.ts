@@ -28,6 +28,13 @@ export const health = (s: Snapshot) => {
 };
 export const nearlyDead = (s: Snapshot) => (s.stats['hitpoints']?.now ?? 10) <= FEW;
 
+/** Attacks this character right now. Some have no level to show, but visitors cannot be fought. */
+export const isAttacker = (n: NpcSeen) =>
+  n.target === 'me' && n.health !== 0 && (n.level > 0 || n.options.includes('Attack'));
+
+/** A swarm, say. It is next to impossible to kill, but gives up after a few tiles. */
+export const isPest = (n: NpcSeen) => isAttacker(n) && n.level === 0;
+
 /** Far too strong for this character. */
 export const isStrong = (s: Snapshot, { level }: { level: number }) =>
   level > s.me.combatLevel * 1.5 + 6;
@@ -35,8 +42,8 @@ export const isStrong = (s: Snapshot, { level }: { level: number }) =>
 const range = (n: NpcSeen) => (hunters[n.name]?.range ?? 1) + ROOM;
 
 const attacks = (s: Snapshot, n: NpcSeen) => {
+  if (isAttacker(n)) return true;
   if (n.level === 0 || n.health === 0) return false;
-  if (n.target === 'me') return true;
   const hunter = hunters[n.name];
   return hunter !== undefined && (hunter.always === true || s.me.combatLevel <= n.level * 2);
 };
@@ -44,7 +51,7 @@ const attacks = (s: Snapshot, n: NpcSeen) => {
 /** Whoever attacks this character or would, and is better kept away from. Nearest first. */
 export const threats = (s: Snapshot): NpcSeen[] =>
   s.npcs
-    .filter((n) => attacks(s, n) && (isStrong(s, n) || health(s) < 0.5))
+    .filter((n) => attacks(s, n) && (isPest(n) || isStrong(s, n) || health(s) < 0.5))
     .sort((a, b) => distance(a, s.me) - distance(b, s.me));
 
 /** The places to walk round. */
@@ -64,5 +71,5 @@ export function direction(from: { x: number; z: number }, to: { x: number; z: nu
 export const describeThreats = (s: Snapshot): string[] =>
   threats(s).map(
     (n) =>
-      `${n.name} lvl${n.level}, ${distance(n, s.me)} tiles ${direction(s.me, n)}${n.target === 'me' ? ', attacking' : ''}`,
+      `${n.name}${n.level > 0 ? ` lvl${n.level}` : ''}, ${distance(n, s.me)} tiles ${direction(s.me, n)}${n.target === 'me' ? ', attacking' : ''}`,
   );

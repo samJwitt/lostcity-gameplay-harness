@@ -1,7 +1,7 @@
 import type { Entity, Snapshot } from '@harness/protocol';
 import { distance, findResource, nearestPlace, oreIn, places, resources } from '../facts.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
-import { describeThreats } from '../threats.ts';
+import { describeThreats, isAttacker } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { parts, type ParsedGoal } from './goal.ts';
 
@@ -62,7 +62,7 @@ export function describe(
       : ` ${distance(place, me)} tiles from ${place.name}`
     : '';
   const hp = s.stats['hitpoints'];
-  const attackers = s.npcs.filter((n) => n.target === 'me' && n.level > 0).map((n) => n.name);
+  const attackers = s.npcs.filter(isAttacker).map((n) => n.name);
   lines.push(
     `YOU (${me.x},${me.z},${me.level})${near} · HP ${hp?.now}/${hp?.level} · run ${me.energy}% · combat level ${me.combatLevel}${attackers.length > 0 ? ` · attacked by ${attackers.join(', ')}` : ''}`,
   );

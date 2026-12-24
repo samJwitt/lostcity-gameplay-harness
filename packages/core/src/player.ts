@@ -1,5 +1,6 @@
 import type { Action, GameBridge, GameEvent, Snapshot } from '@harness/protocol';
 import { eventsBetween } from './events.ts';
+import { isAttacker } from './threats.ts';
 
 export interface Outcome {
   status: 'ok' | 'failed' | 'timeout';
@@ -112,7 +113,7 @@ export class Player {
     this.now = after;
     const events = before ? eventsBetween(before, after) : [];
     if (events.length > 0) this.#record({ events });
-    const attackers = after.npcs.filter((n) => n.target === 'me' && n.level > 0);
+    const attackers = after.npcs.filter(isAttacker);
     const worst = attackers.sort((a, b) => b.level - a.level)[0];
     if (worst) this.#attacker = { name: worst.name, level: worst.level };
     if (before && events.some((e) => e.type === 'died')) {

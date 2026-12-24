@@ -1,5 +1,5 @@
 import type { Tile } from '@harness/protocol';
-import { threats, toAvoid } from '../threats.ts';
+import { threats, toAvoid, isAttacker } from '../threats.ts';
 import { distance, findPlace, roadTo } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { blocked, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
@@ -93,8 +93,8 @@ async function walkTo(
         if (seen.some((n) => !known.has(n.id))) return LOOK;
         const ticks = now.tick - from;
         if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;
-        const attacker = now.npcs.find((n) => n.target === 'me' && n.id === now.me.target);
-        return attacker && attacker.level > 0 && ticks >= 2 ? LOOK : null;
+        const attacker = now.npcs.find((n) => isAttacker(n) && n.id === now.me.target);
+        return attacker && ticks >= 2 ? LOOK : null;
       },
     );
     s = player.now!;

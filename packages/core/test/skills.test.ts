@@ -210,6 +210,34 @@ describe('gather', () => {
     expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Copper ore']);
   });
 
+  it('opens the bank again if a swarm drives it away', async () => {
+    const t = mine({ inventory: [item('i6', 'Bronze axe'), item('i7', 'Bucket')] });
+    const inside = withBank(t, ['Bronze pickaxe']);
+    const { act } = t.bridge;
+    t.bridge.act = async (a) => {
+      const s = t.game.now;
+      const come = { target: 'me' as const, x: s.me.x + 1, z: s.me.z };
+      const swarm = npc('n1', 'Swarm', ['Attack'], come);
+      if (a.do === 'walk') {
+        t.game.now = { ...s, npcs: [], window: null, side: null, ...at(s, a.x, a.z) };
+        return { ok: true };
+      }
+      const result = await act(a);
+      if (a.do === 'interact' && a.option === 'Deposit All' && inside().length === 2) {
+        t.game.now = { ...t.game.now, npcs: [swarm] };
+      }
+      return result;
+    };
+    const p = player(t);
+    const report = await runSkill(p, 'bank', {
+      deposit: 'all',
+      withdraw: [{ item: 'Bronze pickaxe', amount: null }],
+    });
+    expect(report).toMatchObject({ status: 'done' });
+    expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze pickaxe']);
+    expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Bucket']);
+  });
+
   it('takes the best tool that it can use out of the bank', async () => {
     const t = mine({ inventory: [] });
     withBank(t, ['Bronze axe', 'Bronze pickaxe', 'Iron pickaxe', 'Rune pickaxe']);
@@ -457,6 +485,31 @@ describe('reflexes', () => {
     );
     expect(await runSkill(player(t), 'wait', wait)).toMatchObject({ status: 'done' });
     expect(t.game.now.me.x).toBeLessThan(3095);
+  });
+
+  it('walks away from a swarm, which shows no level, and then goes on', async () => {
+    const swarm = npc('n1', 'Swarm', ['Attack'], { target: 'me', x: 3101, z: 3095 });
+    const rocks = thing('l1', 'Rocks', ['Mine'], { kind: COPPER, steps: 1 });
+    const t = fakeBridge(
+      snapshot({ npcs: [swarm], scenery: [rocks], inventory: [item('i0', 'Bronze pickaxe')] }),
+      (a, s) => {
+        if (a.do === 'walk') return { npcs: [], ...at(s, a.x, a.z) };
+        return { inventory: [...s.inventory, item('i1', 'Copper ore')] };
+      },
+    );
+    const until = { ...never, count: 1 };
+    const args = { resource: 'copper_ore', area: null, when_full: 'drop', until };
+    expect(await runSkill(player(t), 'gather', args)).toMatchObject({ status: 'done' });
+    expect(t.actions[0]).toMatchObject({ do: 'walk' });
+    expect(t.actions.some((a) => 'option' in a && a.option === 'Attack')).toBe(false);
+    expect(t.actions.at(-1)).toMatchObject({ option: 'Mine' });
+  });
+
+  it('does not run from a visitor, which shows no level either', async () => {
+    const dwarf = npc('n1', 'Drunken Dwarf', ['Talk-to'], { target: 'me', steps: 1 });
+    const t = fakeBridge(snapshot({ npcs: [dwarf] }), () => ({}));
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toEqual([{ do: 'interact', target: 'n1', option: 'Talk-to' }]);
   });
 
   it('does not run from one danger into another', async () => {

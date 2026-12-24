@@ -1,6 +1,6 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
-import { health, isStrong, nearlyDead } from '../threats.ts';
+import { health, isPest, isStrong, nearlyDead } from '../threats.ts';
 import { flee } from './flee.ts';
 import type { Guard } from '../player.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
@@ -54,6 +54,16 @@ export function reflexes(ctx: Ctx): Guard {
     }
 
     const food = s.inventory.find(isFood);
+    // On the way somewhere it is left behind anyway.
+    const pest = s.npcs.find(isPest);
+    if (pest && !(ctx.hurry && s.me.moving)) {
+      await flee(player, ctx.goal);
+      if (player.now!.npcs.some(isPest) && ++flights >= MOST_FLIGHTS) {
+        throw new Interrupted(`Could not get away from ${pest.name}.`);
+      }
+      player.disturbed = true;
+      return;
+    }
     const enemy = s.npcs
       .filter((n) => n.target === 'me' && n.level > 0 && distance(n, s.me) <= 10)
       .sort((a, b) => b.level - a.level)[0];

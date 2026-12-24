@@ -1,4 +1,5 @@
 import type { GameEvent, ItemSlot, Snapshot } from '@harness/protocol';
+import { isAttacker } from './threats.ts';
 
 function totals(items: ItemSlot[]): Map<string, number> {
   const all = new Map<string, number>();
@@ -53,7 +54,7 @@ export function eventsBetween(before: Snapshot, after: Snapshot): GameEvent[] {
 
   const already = new Set(before.npcs.filter((n) => n.target === 'me').map((n) => n.id));
   for (const npc of after.npcs) {
-    if (npc.target === 'me' && npc.level > 0 && !already.has(npc.id)) {
+    if (isAttacker(npc) && !already.has(npc.id)) {
       events.push({ type: 'npc_targeting_me', npc: npc.id });
     }
   }

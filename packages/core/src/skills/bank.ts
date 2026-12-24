@@ -55,7 +55,7 @@ async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<numbe
       { do: 'interact', target: next.id, option: next.options.find(isDeposit)! },
       (now) => (total(now) === 0 ? 'Deposited.' : null),
     );
-    if (total(player.now!) === 0) stacks++;
+    if (isOpen(player.now!) && total(player.now!) === 0) stacks++;
   }
 }
 
@@ -75,6 +75,9 @@ async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<
   return took(player.now!) ? null : `${name} could not be withdrawn.`;
 }
 
+/** How often to open the bank again if something closes it. */
+const VISITS = 3;
+
 interface Take {
   item: string;
   amount: number | null;
@@ -89,23 +92,32 @@ export async function useBank(
   const { windows } = ctx;
   ctx.ownDialogue = ctx.windows = true;
   try {
-    const failed = await open(ctx);
-    if (failed) return failed;
-    ctx.progress(0.7, 'Using the bank');
-    // The contents arrive just after the window.
-    await ctx.player.next();
-    const stacks = await deposit(ctx, which);
-    const problems: string[] = [];
+    let stacks = 0;
+    const taken = new Set<string>();
     const inside = () => ctx.player.now!.window?.items ?? [];
-    const wanted = typeof take === 'function' ? take(inside().map((i) => i.name)) : take;
-    for (const { item, amount } of wanted) {
-      const problem = await withdraw(ctx, item, amount);
-      if (problem) problems.push(problem);
+    for (let visit = 0; visit < VISITS; visit++) {
+      const failed = await open(ctx);
+      if (failed) return failed;
+      ctx.progress(0.7, 'Using the bank');
+      // The contents arrive just after the window.
+      await ctx.player.next();
+      stacks += await deposit(ctx, which);
+      const problems: string[] = [];
+      const wanted = typeof take === 'function' ? take(inside().map((i) => i.name)) : take;
+      for (const { item, amount } of wanted) {
+        if (taken.has(item)) continue;
+        const problem = await withdraw(ctx, item, amount);
+        if (problem) problems.push(problem);
+        else taken.add(item);
+      }
+      // Whoever has to run away closes the bank.
+      if (!isOpen(ctx.player.now!)) continue;
+      ctx.player.bank = Object.fromEntries(inside().map((i) => [i.name, i.count]));
+      await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
+      const summary = `Deposited ${stacks} kinds of items.`;
+      return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
     }
-    ctx.player.bank = Object.fromEntries(inside().map((i) => [i.name, i.count]));
-    await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
-    const summary = `Deposited ${stacks} kinds of items.`;
-    return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
+    return blocked('The bank closed each time before all was done.');
   } finally {
     ctx.ownDialogue = false;
     ctx.windows = windows;
