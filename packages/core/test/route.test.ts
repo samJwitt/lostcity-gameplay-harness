@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -234,6 +234,33 @@ describe('travel with a known world', () => {
 });
 
 describe('the journey test', () => {
+  it('goes on to the same place after a loading screen', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'journeys-'));
+    const file = path.join(dir, 'journeys.jsonl');
+    const { world } = atlas(at(3300), (from) => line(from.x, 3300));
+    const north: FoundPlace = { name: 'North', ...at(3300, 0, 3300) };
+    world.places = () => [{ name: 'Goal', ...at(3300) }];
+    let abort = new AbortController();
+    let loading = true;
+    const t = fakeBridge(snapshot(me(snapshot(), at(3200))), (a, s) => {
+      if (a.do !== 'walk') return {};
+      if (s.me.x > 3230 && loading) abort.abort();
+      return me(s, at(a.x));
+    });
+    const journeys = new Journeys(file, 1);
+    const play = () =>
+      journeys.play(new Player(t.bridge, abort.signal, undefined, () => world), async () => {});
+    await expect(play()).rejects.toThrow();
+    expect(journeys.finished).toBe(false);
+    world.places = () => [north];
+    abort = new AbortController();
+    loading = false;
+    await play();
+    const [result] = readFileSync(file, 'utf8').trim().split('\n');
+    expect(JSON.parse(result!)).toMatchObject({ from: '3200,3218,0', to: 'Goal', ok: true });
+    rmSync(dir, { recursive: true });
+  });
+
   it('travels between places, keeps the results and goes on after a break', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'journeys-'));
     const file = path.join(dir, 'journeys.jsonl');

@@ -52,6 +52,8 @@ export class Journeys {
   readonly #count: number;
   readonly #random: () => number;
   #done: Journey[];
+  /** Under way. It goes on after a loading screen or a turn of the owner, which end play. */
+  #current: { to: FoundPlace; steps: number; from: string; ms: number } | null = null;
   activity: string | null = null;
 
   constructor(file: string, count: number, random: () => number = Math.random) {
@@ -99,21 +101,32 @@ export class Journeys {
         this.#recheck(world);
         continue;
       }
-      const next = world && nextJourney(world, s.me, traveller(s), this.#random);
-      if (!next) {
+      if (!this.#current && world) {
+        const next = nextJourney(world, s.me, traveller(s), this.#random);
+        const { x, z, level } = s.me;
+        this.#current = next && { ...next, from: `${x},${z},${level}`, ms: 0 };
+      }
+      const current = this.#current;
+      if (!current) {
         this.activity = world ? 'No place to travel to' : 'Waiting for the knowledge pack';
         await sleep(RETRY_MS);
         await player.next();
         continue;
       }
       await closeWindow(player);
-      const { to, steps } = next;
-      const from = `${s.me.x},${s.me.z},${s.me.level}`;
+      const { to, steps, from } = current;
       this.activity = `Journey ${this.#done.length + 1} of ${this.#count}: to ${to.name}. ${this.summary}`;
-      const report = await runSkill(player, 'travel', { place: `${to.x},${to.z},${to.level}` });
+      const start = Date.now();
+      let report;
+      try {
+        report = await runSkill(player, 'travel', { place: `${to.x},${to.z},${to.level}` });
+      } finally {
+        current.ms += Date.now() - start;
+      }
+      this.#current = null;
       const { me } = player.now!;
       const ok = report.status === 'done' && me.level === to.level && distance(me, to) <= THERE;
-      const seconds = Math.round(report.ms / 1000);
+      const seconds = Math.round(current.ms / 1000);
       const journey = { from, to: to.name, ok, steps, seconds, reason: report.reason };
       this.#done.push(journey);
       appendFileSync(this.#file, `${JSON.stringify(journey)}\n`);
