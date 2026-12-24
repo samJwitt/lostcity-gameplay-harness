@@ -1,3 +1,4 @@
+import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Snapshot } from '@harness/protocol';
 import { distance, findResource, isGathered, nearestPlace } from '../facts.ts';
 import type { Death } from '../player.ts';
@@ -133,10 +134,10 @@ export class Memory {
   #danger(who: { name: string; level: number }, at: { x: number; z: number }, what: string): void {
     // To the nearest ten tiles, so that one creature does not make a fact for every step.
     const [x, z] = [Math.round(at.x / 10) * 10, Math.round(at.z / 10) * 10];
-    const place = nearestPlace(at);
+    const place = nearestPlace(aboveGround(at));
     const near =
-      place && distance(place, at) <= 60
-        ? `, ${distance(place, { x, z })} tiles from ${place.name}`
+      place && distance(place, aboveGround(at)) <= 60
+        ? `, ${isUnderground(at) ? 'underground, ' : ''}${distance(place, aboveGround({ x, z }))} tiles from ${place.name}`
         : '';
     this.#store.addFact({
       kind: 'danger',
@@ -178,7 +179,7 @@ export class Memory {
   /** Those that matter here and now: nearby, or about something in view or in the goal. */
   #facts(s: Snapshot, objective: string): Fact[] {
     const now =
-      `${objective} ${s.npcs.map((n) => n.name).join(' ')} ${nearestPlace(s.me)?.name} ${s.inventory.map((i) => i.name).join(' ')}`.toLowerCase();
+      `${objective} ${s.npcs.map((n) => n.name).join(' ')} ${nearestPlace(aboveGround(s.me))?.name} ${s.inventory.map((i) => i.name).join(' ')}`.toLowerCase();
     const fits = (f: Fact) =>
       f.x !== null && f.z !== null
         ? distance({ x: f.x, z: f.z }, s.me) <= NEARBY

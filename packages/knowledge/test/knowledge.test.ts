@@ -183,6 +183,10 @@ describe('lookup', () => {
     expect(atlas.lookup('where is a pretty gem', at(5, 5), who)).toMatch(
       /^Pretty gem \(item\): It shines\. Worth 70 coins.*right here/,
     );
+    // From the cellar, the ogre is not underground but above.
+    const cellar = { x: 3225, z: 9625, level: 0 };
+    expect(atlas.lookup('ogre', cellar, who)).toMatch(/Nearest: above ground at 3225,3230,0, near/);
+    expect(atlas.near(cellar)).toEqual(atlas.near(at(25, 25)));
     expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
     expect(atlas.lookup('"; DROP', at(5, 5), who)).toMatch(/^Nothing/);
     expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);

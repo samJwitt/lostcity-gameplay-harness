@@ -136,3 +136,11 @@ export const inWilderness = ({ x, z }: Tile) =>
   x >= 2944 && x < 3392 && ((z >= 3520 && z < 3968) || (z >= 9920 && z < 10368));
 
 export const spotKey = ({ x, z, level }: Spot) => `${x},${z},${level}`;
+
+/** On the map, caves and cellars lie this far north of what they are under. */
+const UNDER = 6400;
+export const isUnderground = ({ z }: { z: number }): boolean => z >= UNDER;
+
+/** The same place, or what is above it. Only for saying where something is, not for walking. */
+export const aboveGround = <T extends { z: number }>(at: T): T =>
+  isUnderground(at) ? { ...at, z: at.z - UNDER } : at;

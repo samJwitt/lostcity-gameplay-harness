@@ -1,3 +1,4 @@
+import { aboveGround, isUnderground } from '@harness/protocol';
 import type { FoundPlace, Resource, Snapshot, Spot, Workplace, World } from '@harness/protocol';
 import { comesWith, distance, nearestPlace, resources } from './facts.ts';
 import { direction } from './threats.ts';
@@ -45,11 +46,9 @@ export const workplacesFor = (world: World, s: Snapshot, r: Resource, banks = tr
     banks,
   );
 
-const UNDER = 6400;
 /** What a spot is called, by the nearest thing with a name. */
 export function callSpot(world: World, at: Spot): string {
-  // Caves and cellars lie this far north of what they are under.
-  if (at.z >= UNDER) return `underground, ${callSpot(world, { ...at, z: at.z - UNDER })}`;
+  if (isUnderground(at)) return `underground, ${callSpot(world, aboveGround(at))}`;
   const ours = at.level === 0 ? nearestPlace(at) : null;
   if (ours && distance(ours, at) <= 15) return ours.name;
   const theirs = world.near(at);
@@ -176,7 +175,10 @@ export function look(
   const bank = bankNear(world, s, place);
   const here: Workplace = site ?? {
     ...{ item: r.item, x: place.x, z: place.z, level: place.level, count: found.here },
-    ...{ bank: { name: bank.name, steps: distance(bank, place) }, attackers: [] },
+    ...{
+      bank: { name: bank.name, steps: distance(aboveGround(bank), aboveGround(place)) },
+      attackers: [],
+    },
     way: distance(s.me, place),
   };
   // The middle of the place will do, if there is something near it.

@@ -903,6 +903,23 @@ describe('describe', () => {
     expect(text).not.toContain('Iron ore');
   });
 
+  it('does not take the depth of a cave for a distance', () => {
+    const bank = { name: 'Some bank', x: 3000, z: 3360, level: 0 };
+    const world = {
+      near: () => ({ name: 'Ice Mountain', x: 3010, z: 3478, level: 0 }),
+      nearestBank: () => bank,
+      route: () => ({ steps: Array(137).fill(bank), cost: 137, short: 0 }),
+      workplaces: () => [],
+    } as unknown as World;
+    const s = snapshot();
+    const cave = { ...s, me: { ...s.me, x: 3025, z: 9848 } };
+    const text = describeState(cave, null, [], world);
+    expect(text).toContain('YOU (3025,9848,0) underground, 30 tiles from Ice Mountain');
+    expect(text).toContain('nearest bank: Some bank, 137 steps from here');
+    const lost = { ...world, route: () => null } as unknown as World;
+    expect(describeState(cave, null, [], lost)).toMatch(/nearest bank: Some bank$/m);
+  });
+
   it('lists what can be gathered, the best places first, and what comes next', () => {
     const site = (item: string, x: number, steps: number, way: number): Workplace => ({
       ...{ item, x, z: 3300, level: 0, count: 5, bank: { name: 'Some bank', steps } },

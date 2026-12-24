@@ -1,10 +1,11 @@
+import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Entity, Snapshot, World } from '@harness/protocol';
 import { distance, oreIn, resources } from '../facts.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
-import { bankNear, placeAt } from '../whereabouts.ts';
+import { bankNear, placeAt, traveller } from '../whereabouts.ts';
 import { parts, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
@@ -75,10 +76,12 @@ export function describe(
   }
   lines.push(...memory);
   const place = placeAt(world, me);
+  const under = isUnderground(me) ? 'underground, ' : '';
+  const tiles = place ? distance(place, aboveGround(me)) : 0;
   const near = place
-    ? distance(place, me) <= 15
-      ? ` at ${place.name}`
-      : ` ${distance(place, me)} tiles from ${place.name}`
+    ? tiles <= 15
+      ? ` ${under}at ${place.name}`
+      : ` ${under}${tiles} tiles from ${place.name}`
     : '';
   const hp = s.stats['hitpoints'];
   const attackers = s.npcs.filter(isAttacker).map((n) => n.name);
@@ -125,7 +128,15 @@ export function describe(
   lines.push(`SCREEN ${screen.join(' · ') || 'no dialogue, no window'}`);
 
   const bank = bankNear(world, s);
-  lines.push(`NOTES nearest bank: ${bank.name}, ${distance(bank, me)} tiles`);
+  // From a cave, only the way out says how far it is.
+  const wayOut = isUnderground(me) !== isUnderground(bank);
+  const steps = wayOut ? world?.route(me, bank, traveller(s))?.steps.length : undefined;
+  const far = !wayOut
+    ? `, ${distance(bank, me)} tiles`
+    : steps === undefined
+      ? ''
+      : `, ${steps} steps from here`;
+  lines.push(`NOTES nearest bank: ${bank.name}${far}`);
   const said = [...new Set(s.messages.map((m) => m.text))].slice(-MOST_MESSAGES);
   if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
 

@@ -1,3 +1,4 @@
+import { aboveGround } from '@harness/protocol';
 import type { FoundPlace, Snapshot, Spot, Tile, Traveller, World } from '@harness/protocol';
 import { distance, findPlace, nearestPlace, places } from './facts.ts';
 import { carried } from './player.ts';
@@ -26,8 +27,9 @@ export function bankNear(world: World | null, s: Snapshot, at: Spot = s.me): Fou
   return known ?? { ...nearestPlace(at, (p) => p.bank === true)!, level: 0 };
 }
 
-/** The nearest place with a name, as the crow flies. */
-export function placeAt(world: World | null, at: Spot): (Tile & { name: string }) | null {
+/** The nearest place with a name, as the crow flies. For a cave, what is above it. */
+export function placeAt(world: World | null, spot: Spot): (Tile & { name: string }) | null {
+  const at = aboveGround(spot);
   const [ours, theirs] = [nearestPlace(at), world?.near(at)];
   if (!ours || !theirs) return ours ?? theirs ?? null;
   // The hand-written places are smaller, so they say more.

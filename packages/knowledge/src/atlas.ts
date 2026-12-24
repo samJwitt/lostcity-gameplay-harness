@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { aboveGround, isUnderground } from '@harness/protocol';
 import type {
   FoundPlace,
   Resource,
@@ -231,7 +232,8 @@ export class Atlas implements World {
     return this.#places.map(asFound);
   }
 
-  near(at: Spot): FoundPlace | null {
+  near(spot: Spot): FoundPlace | null {
+    const at = aboveGround(spot);
     // A town says more than a pond that happens to be nearer.
     const away = (p: PlaceRow) => far(p, at) - (p.town === 1 ? TOWN : 0);
     const [town] = this.#places
@@ -325,10 +327,13 @@ export class Atlas implements World {
   #place(at: Spot, from: Spot): string {
     const steps = far(at, from);
     const floor = at.level === from.level ? '' : `, floor ${at.level}`;
-    // Cellars and dungeons lie far off on the map.
-    if (Math.abs(at.z - from.z) > 3000) return `underground at ${at.x},${at.z},${at.level}`;
     const town = this.near(at);
-    const near = town && far(town, at) < 80 ? `, near ${town.name}` : '';
+    const near = town && far(town, aboveGround(at)) < 80 ? `, near ${town.name}` : '';
+    // Between a cave and the world above it, tiles and directions say nothing.
+    if (isUnderground(at) !== isUnderground(from)) {
+      const where = isUnderground(at) ? 'underground' : 'above ground';
+      return `${where} at ${at.x},${at.z},${at.level}${near}`;
+    }
     const way = steps < 3 ? 'right here' : `${steps} tiles ${direction(from, at)}`;
     return `${way} at ${at.x},${at.z},${at.level}${floor}${near}`;
   }
