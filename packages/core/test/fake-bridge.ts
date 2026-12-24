@@ -7,6 +7,7 @@ import type {
   NpcSeen,
   Snapshot,
 } from '@harness/protocol';
+import './resources.ts';
 
 export const snapshot = (change: Partial<Snapshot> = {}): Snapshot => ({
   settled: true,

@@ -1,6 +1,6 @@
 export * from './config.ts';
 export * from './events.ts';
-export { gives, resources, type Resource } from './facts.ts';
+export { comesWith, gives, learnResources, resources, serves } from './facts.ts';
 export * from './fixture.ts';
 export * from './game-server.ts';
 export * from './heartbeat.ts';

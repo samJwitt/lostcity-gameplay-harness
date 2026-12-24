@@ -276,10 +276,20 @@ describe('Operator', () => {
       lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
       nearestBank: () => null,
       near: () => null,
+      workplaces: () => [
+        {
+          ...{ item: 'Iron ore', x: 3285, z: 3368, level: 0, count: 4, way: 178 },
+          ...{ bank: { name: 'Varrock east bank', steps: 92 }, attackers: [] },
+        },
+      ],
     } as unknown as World;
     o.operator.setGoal('get rich');
     await o.playUntil(() => o.requests.length === 6);
-    expect(last(o.requests[1]!)).toMatch(/^FOUND\nIron ore: mined at level 15\.\nOBJECTIVE/);
+    // Where there is work is said once, and again when something is asked about.
+    expect(last(o.requests[0]!)).toMatch(/^WORK, .*\n- LATER Iron ore from mining 15/);
+    expect(last(o.requests[1]!)).toMatch(
+      /^FOUND\nIron ore \(mining level 15, .*3285,3368 \(.*\nIron ore: mined at level 15\.\nOBJECTIVE/,
+    );
     expect(last(o.requests[5]!)).toMatch(/^ENOUGH LOOKED UP/);
     expect(queries).toEqual(Array(4).fill('iron ore'));
     o.wellFormed();

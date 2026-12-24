@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Player, runSkill } from '@harness/core';
+import { learnResources, Player, runSkill } from '@harness/core';
 import { Atlas, buildKnowledge } from '@harness/knowledge';
 import { files } from '../../knowledge/test/world.ts';
 import { Game, Land, type GameOptions } from '../src/index.ts';
@@ -18,6 +18,7 @@ beforeAll(() => {
   const file = path.join(dir, 'knowledge.sqlite');
   buildKnowledge(files, file, 'test');
   atlas = new Atlas(file);
+  learnResources(atlas.resources);
   land = new Land(files);
 });
 afterAll(() => {
@@ -144,6 +145,15 @@ describe('the simulated game', () => {
     expect(both.reason).toMatch(/^Bought Statue×1 for 130 coins.*Nothing was sold/);
   });
 
+  it('says once that there is one already, and then does as it is told', async () => {
+    const { game, run } = play({ coins: 40 });
+    game.bank.clear();
+    game.bank.set('Bronze pickaxe', 1);
+    const args = { shop: "Bert's Picks", buy: [{ item: 'Bronze pickaxe', amount: 1 }], sell: [] };
+    expect((await run('shop', args)).reason).toContain('There is Bronze pickaxe×1 already');
+    expect(await run('shop', args)).toMatchObject({ status: 'done' });
+  });
+
   it('says once that few coins would be left, and then does as it is told', async () => {
     const { game, run } = play({ coins: 140 });
     game.bank.clear();
@@ -152,10 +162,18 @@ describe('the simulated game', () => {
     expect(await run('shop', args)).toMatchObject({ status: 'done' });
   });
 
+  it('mines where the map has rocks, and brings it all to the bank', async () => {
+    const { game, run } = play({ items: ['Bronze pickaxe'] });
+    const until = { count: 30, level: null, minutes: 20 };
+    const args = { resource: 'pretty gem', area: null, when_full: 'bank', until };
+    expect((await run('gather', args)).status).toBe('done');
+    expect(game.bank.get('Pretty gem')).toBeGreaterThanOrEqual(27);
+  });
+
   it('says where to buy a missing tool, and leaves the choice to the model', async () => {
     const { game, run } = play();
     const until = { count: 1, level: null, minutes: 1 };
-    const args = { resource: 'copper_ore', area: '3205,3205', when_full: 'bank', until };
+    const args = { resource: 'pretty_gem', area: '3240,3208', when_full: 'bank', until };
     const text = async (coins: number) => {
       game.bank.clear();
       game.bank.set('Coins', coins);

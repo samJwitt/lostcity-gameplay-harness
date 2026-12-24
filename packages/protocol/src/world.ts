@@ -65,6 +65,34 @@ export interface Shop extends FoundPlace {
   pays: number;
 }
 
+/** Something that can be mined, cut or caught. */
+export interface Resource {
+  /** The item it gives. */
+  item: string;
+  skill: 'mining' | 'woodcutting' | 'fishing';
+  level: number;
+  /** Experience for one. */
+  xp: number;
+  /** The option to click. */
+  option: string;
+  /** Items that have to be worn or carried: a tool, and bait that is used up. */
+  needs: string[];
+  /** The game's numbers for the rocks, trees or fishing spots that give it. */
+  kinds: number[];
+}
+
+/** Rocks, trees or fishing spots of one kind that are close together. */
+export interface Workplace extends Spot {
+  item: string;
+  count: number;
+  /** The nearest bank that can be got to without a toll, or null if there is none. */
+  bank: { name: string; steps: number } | null;
+  /** What the way there costs, in steps, with danger counted in. */
+  way: number;
+  /** Who attacks this character there. */
+  attackers: { name: string; level: number }[];
+}
+
 /** What is known about the game's world, from the pinned content. */
 export interface World {
   /** The best way, or null if there is none. `closed` are spots of doors, ladders and tiles. */
@@ -81,7 +109,7 @@ export interface World {
   /** All shops that can be got to, the nearest first. */
   shops(from: Spot, who: Traveller): Shop[];
   /**
-   * Where an item is gathered, or a creature lives: at how many spots near to `at`, and at which
+   * Where an item is gathered or a creature lives: at how many spots near to `at`, and at which
    * one outside of that is nearest to it. Null if nothing is known about it.
    */
   around(
@@ -91,6 +119,10 @@ export interface World {
     within: number,
     who: Traveller,
   ): { here: number; nearest: FoundPlace | null } | null;
+  /** Everything that can be gathered somewhere. */
+  readonly resources: Resource[];
+  /** All places to work that can be got to, in no order. */
+  workplaces(from: Spot, who: Traveller): Workplace[];
   /** What an item is worth in coins, by the game's own list. */
   value(item: string): number | null;
   /** A short answer to a question about the game. */

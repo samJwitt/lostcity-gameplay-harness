@@ -158,6 +158,20 @@ describe('places', () => {
     expect(atlas.around('item', 'Coins', at(5, 5), 10, who)).toBeNull();
   });
 
+  it('say what can be gathered, and where', () => {
+    expect(atlas.resources).toEqual([
+      {
+        ...{ item: 'Pretty gem', skill: 'mining', level: 1, xp: 5, option: 'Mine' },
+        ...{ needs: ['pickaxe'], kinds: [10] },
+      },
+    ]);
+    const [rock, ...others] = atlas.workplaces(at(5, 5), who);
+    expect(others).toEqual([]);
+    expect(rock).toMatchObject({ item: 'Pretty gem', ...at(40, 8), count: 1, attackers: [] });
+    expect(rock!.bank).toMatchObject({ name: 'Hometown bank' });
+    expect(rock!.way).toBeGreaterThan(30);
+  });
+
   it('say who attacks first', () => {
     expect(atlas.hunters).toEqual({ Ogre: { range: 3 } });
   });

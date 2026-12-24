@@ -1,0 +1,195 @@
+import type { FoundPlace, Resource, Snapshot, Spot, Workplace, World } from '@harness/protocol';
+import { comesWith, distance, nearestPlace, resources } from './facts.ts';
+import { direction } from './threats.ts';
+import { bankNear, traveller } from './whereabouts.ts';
+
+/** What is further than this from the middle of the work place is left alone. */
+export const AREA = 30;
+/** Return trips to the bank to expect. The way there is only walked once. */
+const BANK_TRIPS = 6;
+/** Waiting for the only tree to grow back takes about as long as this many steps. */
+const WAITING = 300;
+const NO_BANK = 1000;
+/** Being attacked by something as strong as the character is as bad as this many steps. */
+const DANGER = 100;
+const MOST_DANGER = 400;
+/** A place is only worth a warning if there is one that is this much better. */
+const MUCH = 200;
+const AT_BANK = 10;
+
+const level = (s: Snapshot, r: Resource) => s.stats[r.skill]?.level ?? 1;
+export const canGather = (s: Snapshot, r: Resource) => level(s, r) >= r.level;
+
+/** What it takes to work somewhere, in steps. */
+function cost(s: Snapshot, w: Omit<Workplace, 'item'>, banks: boolean): number {
+  const strongest = Math.max(0, ...w.attackers.map((a) => a.level));
+  return (
+    w.way +
+    (banks ? BANK_TRIPS * (w.bank?.steps ?? NO_BANK) : 0) +
+    WAITING / w.count +
+    Math.min(MOST_DANGER, (DANGER * strongest) / Math.max(1, s.me.combatLevel))
+  );
+}
+
+const ranked = (s: Snapshot, all: Workplace[], banks: boolean) =>
+  all
+    .map((w) => ({ w, cost: cost(s, w, banks) }))
+    .sort((a, b) => a.cost - b.cost)
+    .map(({ w }) => w);
+
+/** All places for a resource that can be got to, the best first. */
+export const workplacesFor = (world: World, s: Snapshot, r: Resource, banks = true): Workplace[] =>
+  ranked(
+    s,
+    world.workplaces(s.me, traveller(s)).filter((w) => w.item === r.item),
+    banks,
+  );
+
+const UNDER = 6400;
+/** What a spot is called, by the nearest thing with a name. */
+export function callSpot(world: World, at: Spot): string {
+  // Caves and cellars lie this far north of what they are under.
+  if (at.z >= UNDER) return `underground, ${callSpot(world, { ...at, z: at.z - UNDER })}`;
+  const ours = at.level === 0 ? nearestPlace(at) : null;
+  if (ours && distance(ours, at) <= 15) return ours.name;
+  const theirs = world.near(at);
+  const [near] = [ours, theirs]
+    .filter((p) => p !== null)
+    .sort((a, b) => distance(a, at) - distance(b, at));
+  return near ? `${distance(near, at)} tiles ${direction(near, at)} of ${near.name}` : 'far off';
+}
+
+/** One place in a few words. The numbers in front can be given as an area. */
+export function describeWorkplace(world: World, w: Workplace): string {
+  const spot = `${w.x},${w.z}${w.level > 0 ? `,${w.level}` : ''}`;
+  const bank = w.bank ? `${w.bank.steps} steps from ${w.bank.name}` : 'no bank without a toll';
+  const who = w.attackers.map((a) => `${a.name} lvl${a.level}`).join(', ');
+  return `${spot} (${callSpot(world, w)}; ${w.count} there; ${w.way} steps away; ${bank}${who ? `; ATTACKED BY ${who}` : ''})`;
+}
+
+const list = (world: World, all: Workplace[], most: number) =>
+  all
+    .slice(0, most)
+    .map((w) => describeWorkplace(world, w))
+    .join(' · ');
+
+/** Where to gather one thing, for whoever asks about it. */
+export function whereToGather(world: World, s: Snapshot, r: Resource): string {
+  const places = list(world, workplacesFor(world, s, r), 3);
+  return `${r.item} (${r.skill} level ${r.level}, ${r.xp} xp, needs only ${r.needs.join(' and ')}): ${places || 'no way to any place is known'}`;
+}
+
+const MOST_KINDS = 4;
+
+/** What the character can gather and where, and what it will be able to gather next. */
+export function describeWork(world: World, s: Snapshot): string {
+  const all = world.workplaces(s.me, traveller(s));
+  const lines: string[] = [];
+  const later: string[] = [];
+  for (const skill of ['mining', 'woodcutting', 'fishing'] as const) {
+    const kinds = resources.filter((r) => r.skill === skill && all.some((w) => w.item === r.item));
+    const now = kinds.filter((r) => canGather(s, r)).sort((a, b) => b.xp - a.xp);
+    // Fish that come up together are one line.
+    const alone = now.filter(
+      (r) => comesWith(r).find((q) => now.includes(q) && q.xp > r.xp) === undefined,
+    );
+    for (const r of alone.slice(0, MOST_KINDS)) {
+      const places = ranked(
+        s,
+        all.filter((w) => w.item === r.item),
+        true,
+      );
+      const needs = skill === 'fishing' ? `, needs only ${r.needs.join(' and ')}` : '';
+      const others = comesWith(r).filter((q) => q !== r && now.includes(q));
+      const also = others.map((q) => `, also gives ${q.item}, ${q.xp} xp`).join('');
+      lines.push(`- ${r.item} (${skill}, ${r.xp} xp${needs}${also}): ${list(world, places, 2)}`);
+    }
+    const [next] = kinds.filter((r) => !canGather(s, r)).sort((a, b) => a.level - b.level);
+    if (next) later.push(`${next.item} from ${skill} ${next.level} (${next.xp} xp)`);
+  }
+  return [
+    'WORK, the best places first, by the way there, the bank, danger and how many there are:',
+    ...lines,
+    ...(later.length > 0 ? [`- LATER ${later.join(', ')}`] : []),
+  ].join('\n');
+}
+
+/** What a place is there for, if it is for mining or fishing. Trees are nearly everywhere. */
+function purpose(all: Workplace[], at: Spot): { skill: string; items: string[] } | null {
+  const near = all.filter((w) => w.level === at.level && distance(w, at) <= AREA / 2);
+  for (const [skill, least] of [
+    ['mining', 5],
+    ['fishing', 2],
+  ] as const) {
+    const items = new Map<string, number>();
+    for (const r of resources.filter((q) => q.skill === skill)) {
+      const count = near.filter((w) => w.item === r.item).reduce((n, w) => n + w.count, 0);
+      if (count > 0) items.set(r.item, count);
+    }
+    const counts = [...items.values()];
+    // One fishing spot gives several kinds of fish.
+    const total = skill === 'fishing' ? Math.max(0, ...counts) : counts.reduce((n, c) => n + c, 0);
+    if (total >= least) return { skill, items: [...items.keys()] };
+  }
+  return null;
+}
+
+const nameOthers = (world: World, r: Resource, others: Workplace[]) =>
+  others.length > 0
+    ? ` Other places for ${r.item}: ${list(world, others, 3)}.`
+    : ' No other place is known that can be got to.';
+
+/** Where else to go for something that cannot be had here. */
+export const elsewhere = (world: World, s: Snapshot, r: Resource, here: Spot): string =>
+  nameOthers(
+    world,
+    r,
+    workplacesFor(world, s, r).filter((w) => w.level !== here.level || distance(w, here) > AREA),
+  );
+
+/** Where to work around a place that was asked for, and what the model may not know about it. */
+export function look(
+  world: World,
+  s: Snapshot,
+  r: Resource,
+  place: FoundPlace,
+  banks: boolean,
+): { at: Spot; doubt: string | null } {
+  const all = world.workplaces(s.me, traveller(s));
+  const isHere = (w: Spot) => w.level === place.level && distance(w, place) <= AREA;
+  const places = ranked(
+    s,
+    all.filter((w) => w.item === r.item),
+    banks,
+  );
+  const others = places.filter((w) => !isHere(w));
+  const found = world.around('item', r.item, place, AREA, traveller(s));
+  const other = others[0];
+  const instead = nameOthers(world, r, others);
+  if (!found || found.here === 0) {
+    const doubt = `No ${r.item} can be had within ${AREA} tiles of ${place.name}.${instead}`;
+    return { at: place, doubt };
+  }
+
+  const site = places.find(isHere);
+  // A few here and there make no place to work, but they are something.
+  const bank = bankNear(world, s, place);
+  const here: Workplace = site ?? {
+    ...{ item: r.item, x: place.x, z: place.z, level: place.level, count: found.here },
+    ...{ bank: { name: bank.name, steps: distance(bank, place) }, attackers: [] },
+    way: distance(s.me, place),
+  };
+  // The middle of the place will do, if there is something near it.
+  const at = !site || distance(site, place) <= AREA / 2 ? place : site;
+  const [mine, theirs] = [cost(s, here, banks), other ? cost(s, other, banks) : Infinity];
+  // Around a bank there is something of everything.
+  const use = distance(bank, place) <= AT_BANK ? null : purpose(all, place);
+  const odd = use !== null && use.skill !== r.skill && theirs < mine;
+  const poor = theirs * 2 < mine && mine - theirs > MUCH;
+  if (!odd && !poor) return { at, doubt: null };
+  const known = odd ? ` ${place.name} is a place for ${use.skill}: ${use.items.join(', ')}.` : '';
+  return {
+    at,
+    doubt: `${r.item} at ${place.name}: ${describeWorkplace(world, here)}.${known}${instead}`,
+  };
+}

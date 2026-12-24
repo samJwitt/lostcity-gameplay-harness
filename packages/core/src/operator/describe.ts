@@ -1,5 +1,5 @@
 import type { Entity, Snapshot, World } from '@harness/protocol';
-import { distance, findResource, oreIn, places, resources } from '../facts.ts';
+import { distance, oreIn, resources } from '../facts.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
@@ -12,6 +12,7 @@ const MOST_THINGS = 12;
 const MOST_OUT_OF_REACH = 4;
 const MOST_ITEMS = 6;
 const MOST_MESSAGES = 4;
+const MOST_WAYS = 4;
 
 const tally = (all: Record<string, number>) =>
   Object.entries(all).map(([name, n]) => `${n > 0 ? '+' : ''}${n} ${name}`);
@@ -51,6 +52,8 @@ function toGo(s: Snapshot, skill: string, goal: number): string {
   if (!stat || stat.level >= goal || left <= 0) return '';
   const ways = resources
     .filter((r) => r.skill === skill && r.level <= stat.level)
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, MOST_WAYS)
     .map((r) => `${Math.ceil(left / r.xp)} ${r.item}`);
   return `: ${left} xp to go${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
 }
@@ -130,24 +133,6 @@ export function describe(
   return others.reduce((text, name) => text.replaceAll(name, 'someone'), lines.join('\n'));
 }
 
-const withLevel = (item: string) => {
-  const level = findResource(item)?.level ?? 1;
-  return level > 1 ? `${item} (only from level ${level})` : item;
-};
-const placeLines = places.map((p) =>
-  [
-    `- ${p.name} (${p.x},${p.z})`,
-    p.bank ? 'has a bank' : `about ${p.toBank} steps from a bank`,
-    p.has.length > 0 ? `has ${p.has.map(withLevel).join(', ')}` : '',
-    p.note ?? '',
-  ]
-    .filter(Boolean)
-    .join('; '),
-);
-const resourceLines = resources.map(
-  (r) => `${r.item} (needs level ${r.level} ${r.skill}, gives ${r.xp} xp)`,
-);
-
 /** Never changes during play, so that the model server can reuse it (PLAN.md, section 8.3). */
 export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fantasy role-playing world in the style of 2004. You choose what the character does next; code carries it out and reports back.
 
@@ -161,9 +146,10 @@ How to choose:
 - The harness only carries out what you decide and tells you the facts. If it says NOT STARTED YET, it tells you something you may not have known: ask for something better, or for the same again if you still want it.
 - Sell something only if coins are short for what you want to buy, or if the objective is to get coins. Coins in the bank count too.
 - shop sells first and then buys, and takes the items and coins it needs out of the bank by itself. General stores buy anything, for less the more they have of it. lookup says who sells something.
-- Bank trips take time, so gather near a bank. area null picks a good place.
-- Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
-- gather knows the names under PLACES and RESOURCES. travel also goes to any other town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way. IDs such as l7 are only valid in the newest state.
+- WORK lists what the character can gather and the best places for it, from the game's own map. Choose among them by xp, the way to the bank, how many there are and who attacks there. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
+- Gather only what is listed after CAN GATHER. If that has something which is not in WORK, lookup says where it is.
+- WORK says all that is needed for a kind of fish. Call gather before buying anything: it takes what it needs out of the bank, or says what is missing and who sells it.
+- travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way. IDs such as l7 are only valid in the newest state.
 - lookup answers from the game's own data: where something is, who sells or drops it, what a skill, spell or quest needs. Use it before going somewhere new instead of guessing, with a name of one to three words. One lookup is usually enough: then act on it.
 - UNFINISHED is work that was begun and stopped, often by danger. The reason for it still holds: finish it first, by another way or at another place if the same one keeps failing. Never drop it just because something attacked.
 - REMEMBER is what was learned earlier, here or days ago. Use remember to save a lesson that will still matter tomorrow, such as a better place or method. Do not save what the state already shows.
@@ -174,10 +160,4 @@ How to choose:
 - If something was refused or blocked, read the reason and do something different. Do not repeat it.
 - "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.
 - Call finish_objective only when all of the objective is done.
-- why is for the owner: one short, plain sentence.
-
-PLACES
-${placeLines.join('\n')}
-
-RESOURCES
-${resourceLines.map((r) => `- ${r}`).join('\n')}`;
+- why is for the owner: one short, plain sentence.`;

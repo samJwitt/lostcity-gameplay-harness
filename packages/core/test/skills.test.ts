@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, ItemSlot, Snapshot, World } from '@harness/protocol';
+import type { Action, ItemSlot, Snapshot, Spot, Workplace, World } from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
+import { describeWork } from '../src/workplaces.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
@@ -288,78 +289,120 @@ describe('gather', () => {
       runSkill(player(mine(start)), 'gather', { ...copper, resource, until: never });
     expect(await run('iron_ore')).toMatchObject({ status: 'blocked' });
     expect(await run('unobtainium')).toMatchObject({ status: 'blocked' });
-    const west = { ...copper, area: 'Varrock west mine', until: never };
-    expect(await runSkill(player(mine()), 'gather', west)).toMatchObject({
-      reason: 'Varrock west mine has no Copper ore. It is at: Varrock east mine.',
-    });
     // The bank is known to hold none, so there is no use in going there.
     const p = player(mine({ inventory: [] }));
     p.bank = { Coins: 25 };
     expect(await runSkill(p, 'gather', { ...copper, until: never })).toMatchObject({
-      reason: expect.stringContaining('no tool') as unknown,
+      reason: expect.stringContaining('cannot be had without pickaxe') as unknown,
     });
   });
 
-  it('says once that others are nearer to a bank, and then does as it is told', async () => {
-    const stats = { ...snapshot().stats, woodcutting: { level: 15, now: 15, xp: 2411 } };
-    const start = { stats, inventory: [item('i1', 'Bronze axe')] };
-    const args = { ...copper, resource: 'Oak logs', area: 'Varrock east mine' };
-    const until = { ...never, minutes: 0.001 };
-    const p = player(mine(start));
-    const banked = { ...args, when_full: 'bank', until };
-    const far = await runSkill(p, 'gather', banked);
-    expect(far).toMatchObject({ status: 'blocked' });
-    expect(far.reason).toMatch(/tiles from a bank.*Varrock west bank/);
-    expect((await runSkill(p, 'gather', banked)).reason).not.toContain('tiles from a bank');
+  const place = (item: string, x: number, z: number, more: Partial<Workplace> = {}) => ({
+    ...{ item, x, z, level: 0, count: 5, bank: { name: 'Some bank', steps: 30 } },
+    ...{ way: 50, attackers: [], ...more },
   });
-
-  /** Knows how many there are around a place. */
-  const map = (here: number) => {
+  /** Knows some places to work, and how many of anything there are around a place. */
+  const map = (here: number, sites: Workplace[] = [], asked: Spot[] = []) => {
     const nearest = { name: 'Elsewhere', x: 3300, z: 3301, level: 0 };
     const nobody = {
       nearestBank: () => null,
-      route: () => null,
       near: () => null,
       missing: () => null,
     };
     const world = {
       ...nobody,
       ...{ find: () => null, places: () => [], hunters: {}, shops: () => [] },
+      workplaces: () => sites,
+      route: (_: Spot, to: Spot) => (asked.push(to), null),
       around: () => ({ here, nearest: here > 0 ? null : nearest }),
     } as unknown as World;
     return (t: Game) => new Player(t.bridge, new AbortController().signal, undefined, () => world);
   };
 
-  it('says once what a place is not known for, whatever the place and the resource', async () => {
+  it('says once what speaks against a place, whatever the place and the resource', async () => {
     const levels = Object.fromEntries(
       ['mining', 'woodcutting', 'fishing'].map((n) => [n, { level: 60, now: 60, xp: 273742 }]),
     );
     const start = { stats: { ...snapshot().stats, ...levels } };
     const until = { ...never, minutes: 0.001 };
-    const warning = async (here: number, resource: string, area: string) => {
-      const p = map(here)(mine(start));
-      const args = { resource, area, when_full: 'drop', until };
+    const told = async (here: number, sites: Workplace[], resource: string, area: string) => {
+      const p = map(here, sites)(mine(start));
+      const args = { resource, area, when_full: 'bank', until };
       const { reason } = await runSkill(p, 'gather', args);
       // It is only said once.
       expect((await runSkill(p, 'gather', args)).reason).not.toContain('NOT STARTED YET');
       return reason;
     };
-    expect(await warning(3, 'Willow logs', 'Varrock west mine')).toMatch(
-      /west mine is not known for Willow logs, but for Clay.*: 3 within.*Known for .*Draynor bank/,
+    const good = place('Oak logs', 3161, 3416);
+    // There is none.
+    expect(await told(0, [good], 'Oak logs', '3200,3200')).toMatch(
+      /No Oak logs can be had within 30 tiles of 3200,3200. Other places .*: 3161,3416 \(/,
     );
-    expect(await warning(2, 'Tin ore', 'Al Kharid mine')).toMatch(/not known for Tin ore/);
-    expect(await warning(0, 'Raw shrimps', 'Varrock square')).toMatch(
-      /No Raw shrimps can be had .*Known for Raw shrimps: Draynor fishing/,
+    // It is far from a bank, or under attack, and somewhere else is much better.
+    const far = place('Oak logs', 3205, 3200, { bank: { name: 'Some bank', steps: 200 } });
+    expect(await told(5, [far, good], 'Oak logs', '3200,3200')).toMatch(/200 steps from Some bank/);
+    const bad = place('Oak logs', 3205, 3200, { attackers: [{ name: 'Troll', level: 90 }] });
+    expect(await told(5, [bad, good], 'Oak logs', '3200,3200')).toMatch(/BY Troll lvl90/);
+    // A mine is an odd place for trees, even if it has some.
+    const trees = place('Oak logs', 3290, 3360, { way: 60 });
+    const rocks = [place('Copper ore', 3285, 3362), place('Tin ore', 3284, 3362)];
+    expect(await told(5, [trees, ...rocks, good], 'Oak logs', 'Varrock east mine')).toMatch(
+      /Varrock east mine is a place for mining: Copper ore, Tin ore\./,
     );
-    // No place is written down for it, so there is only the map to go by.
-    expect(await warning(0, 'Yew logs', '3200,3200')).toMatch(/nearest is at 3300,3301,0/);
-    for (const [resource, area] of [
-      ['Oak logs', 'Varrock west bank'],
-      ['Coal', 'Al Kharid mine'],
-      ['Yew logs', '3200,3200'],
-    ] as const) {
-      expect(await warning(3, resource, area)).not.toContain('NOT STARTED YET');
-    }
+    // Nothing is wrong with these.
+    const near = place('Oak logs', 3205, 3200, { way: 60 });
+    expect(await told(5, [near, good], 'Oak logs', '3200,3200')).not.toContain('NOT STARTED');
+    expect(await told(5, [far], 'Oak logs', '3200,3200')).not.toContain('NOT STARTED');
+    expect(await told(5, rocks, 'Tin ore', 'Varrock east mine')).not.toContain('NOT STARTED');
+  });
+
+  it('goes to the best place by itself if none is named', async () => {
+    const t = mine({ ...at(snapshot(), 3285, 3300), scenery: [] });
+    const sites = [
+      place('Tin ore', 3285, 3301),
+      place('Copper ore', 3400, 3300, { way: 120 }),
+      place('Copper ore', 3285, 3362, { way: 65 }),
+    ];
+    const until = { ...never, minutes: 0.002 };
+    const asked: Spot[] = [];
+    await runSkill(map(5, sites, asked)(t), 'gather', { ...copper, until });
+    expect(asked[0]).toMatchObject({ x: 3285, z: 3362 });
+  });
+
+  it('does not mind that a net brings up other fish too', async () => {
+    const stats = { ...snapshot().stats, fishing: { level: 15, now: 15, xp: 2411 } };
+    const net = item('i0', 'Small fishing net');
+    const spot = npc('n1', 'Fishing spot', ['Net'], { steps: 1 });
+    let casts = 0;
+    const t = fakeBridge(snapshot({ stats, npcs: [spot], inventory: [net] }), (a, s) => {
+      if (a.do !== 'interact') return {};
+      if (a.option === 'Drop') return { inventory: s.inventory.filter((i) => i.id !== a.target) };
+      const name = ++casts > 12 ? 'Raw anchovies' : 'Raw shrimps';
+      // The spot moves after each catch.
+      return {
+        ...gained(s, 'fishing', 10),
+        npcs: [{ ...spot, id: `n${casts + 1}` }],
+        inventory: [...s.inventory, item(`f${casts}`, name, ['Drop'])],
+      };
+    });
+    const args = { resource: 'anchovies', area: null, when_full: 'drop' };
+    const report = await runSkill(player(t), 'gather', { ...args, until: { ...never, count: 1 } });
+    expect(report).toMatchObject({ status: 'done', items: { 'Raw anchovies': 1 } });
+  });
+
+  it('takes a rod and all of the bait out of the bank, and names what is missing', async () => {
+    const stats = { ...snapshot().stats, fishing: { level: 20, now: 20, xp: 4470 } };
+    const trout = { resource: 'trout', area: '3285,3362', when_full: 'bank', until: never };
+    const t = mine({ inventory: [], stats });
+    withBank(t, ['Fly fishing rod', 'Feather', 'Feather']);
+    await runSkill(player(t), 'gather', { ...trout, until: { ...never, minutes: 0.02 } });
+    expect(t.game.now.inventory.map((i) => i.name)).toEqual(
+      expect.arrayContaining(['Fly fishing rod', 'Feather']),
+    );
+    const p = player(mine({ inventory: [item('i0', 'Fly fishing rod')], stats }));
+    p.bank = { Coins: 25 };
+    const { reason } = await runSkill(p, 'gather', trout);
+    expect(reason).toContain('Raw trout cannot be had without Feather, which');
   });
 
   it('says once that a creature does not live where it is to be fought', async () => {
@@ -403,7 +446,8 @@ describe('gather', () => {
         return {};
       },
     );
-    const report = await runSkill(player(t), 'gather', { ...copper, until: never });
+    const args = { ...copper, area: '3285,3362', until: never };
+    const report = await runSkill(player(t), 'gather', args);
     expect(actions(t, 'use')).toEqual([{ do: 'use', item: 'i1', target: 'i0' }]);
     expect(report.items).toMatchObject({ 'Bronze pickaxe': 1, 'Pickaxe handle': -1 });
   });
@@ -857,5 +901,29 @@ describe('describe', () => {
     expect(text).not.toContain('Bot');
     expect(text).toMatch(/CAN GATHER .*Copper ore/);
     expect(text).not.toContain('Iron ore');
+  });
+
+  it('lists what can be gathered, the best places first, and what comes next', () => {
+    const site = (item: string, x: number, steps: number, way: number): Workplace => ({
+      ...{ item, x, z: 3300, level: 0, count: 5, bank: { name: 'Some bank', steps } },
+      ...{ way, attackers: [{ name: 'Mugger', level: 6 }] },
+    });
+    const world = {
+      near: () => null,
+      workplaces: () => [
+        site('Copper ore', 3301, 90, 20),
+        site('Copper ore', 3302, 20, 150),
+        site('Copper ore', 3303, 95, 300),
+        site('Iron ore', 3304, 20, 20),
+        site('Coal', 3305, 20, 20),
+      ],
+    } as unknown as World;
+    const text = describeWork(world, snapshot());
+    expect(text).toMatch(
+      /- Copper ore \(mining, 17.5 xp\): 3302,3300 \(.*; 5 there; 150 steps away; 20 steps from Some bank; ATTACKED BY Mugger lvl6\) · 3301,/,
+    );
+    expect(text).not.toContain('3303');
+    expect(text).toContain('LATER Iron ore from mining 15 (35 xp)');
+    expect(text).not.toContain('Coal');
   });
 });

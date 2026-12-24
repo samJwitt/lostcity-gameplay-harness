@@ -10,7 +10,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { learnHunters, Operator, Player, runSkill, Store } from '@harness/core';
+import { learnHunters, learnResources, Operator, Player, runSkill, Store } from '@harness/core';
 import {
   Atlas,
   buildKnowledge,
@@ -59,6 +59,7 @@ const who: Traveller = { combat: 3, levels: {}, items: { Coins: coins } };
 const { files, folder } = await content();
 const atlas = new Atlas(knowledge(files, folder));
 learnHunters(atlas.hunters);
+learnResources(atlas.resources);
 const land = new Land(files);
 
 /** Mulberry32: the same numbers again for the same seed. */

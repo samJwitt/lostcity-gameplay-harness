@@ -1,6 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { FoundPlace, Route, Shop, Spot, Traveller, World } from '@harness/protocol';
+import type {
+  FoundPlace,
+  Resource,
+  Route,
+  Shop,
+  Spot,
+  Traveller,
+  Workplace,
+  World,
+} from '@harness/protocol';
 import { SCHEMA } from './build.ts';
+import { attackersAt, type Site } from './gathering.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
 import type { ShopType } from './shops.ts';
@@ -79,6 +89,9 @@ export class Atlas implements World {
   readonly #links: Link[];
   readonly #places: PlaceRow[];
   readonly #shops: ShopType[];
+  readonly resources: Resource[];
+  readonly #sites: Site[];
+  readonly #hunters: Hunter[];
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file, { readOnly: true });
@@ -90,7 +103,10 @@ export class Atlas implements World {
     );
     this.#links = json<Link>('link');
     this.#shops = json<ShopType>('shop');
+    this.resources = json<Resource>('resource');
+    this.#sites = json<Site>('site');
     const hunters = json<Hunter>('hunter');
+    this.#hunters = hunters;
     this.#router = new Router({
       squares: new Map(squares.map((s) => [s.id, s])),
       doors: all<Door>('SELECT * FROM door'),
@@ -172,14 +188,7 @@ export class Atlas implements World {
     within: number,
     who: Traveller,
   ): { here: number; nearest: FoundPlace | null } | null {
-    const subject = this.#subject(`${kind}:${name}`) ?? this.#subject(`${kind}:${singular(name)}`);
-    if (!subject) return null;
-    // An item is gathered from scenery and fishing spots. Whoever else has it only drops it.
-    const from = (JSON.parse(subject.see) as string[]).filter((key) =>
-      /^(scenery:|npc:Fishing spot)/.test(key),
-    );
-    const ids = kind === 'npc' ? [subject.id] : from.map((key) => this.#subject(key)?.id ?? -1);
-    const all = ids.flatMap((id) => this.#spawns(id));
+    const all = kind === 'item' ? this.#sources(name) : this.#homes(name);
     if (all.length === 0) return null;
     const isHere = (p: Spot) => p.level === at.level && far(p, at) <= within;
     const others = all.filter((p) => !isHere(p));
@@ -190,6 +199,26 @@ export class Atlas implements World {
       here,
       nearest: next && { ...next, name: this.near(next)?.name ?? 'nowhere in particular' },
     };
+  }
+
+  #sources(item: string): Spot[] {
+    return this.#db
+      .prepare('SELECT x, z, level FROM source WHERE item = ? COLLATE NOCASE')
+      .all(item) as unknown as Spot[];
+  }
+
+  #homes(npc: string): Spot[] {
+    const subject = this.#subject(`npc:${npc}`) ?? this.#subject(`npc:${singular(npc)}`);
+    return subject ? this.#spawns(subject.id) : [];
+  }
+
+  workplaces(from: Spot, who: Traveller): Workplace[] {
+    const cost = this.#router.measure(from, who);
+    return this.#sites.flatMap((site) => {
+      const way = cost(site, 3);
+      if (way === null) return [];
+      return [{ ...site, way, attackers: attackersAt(site, this.#hunters, who.combat) }];
+    });
   }
 
   value(item: string): number | null {

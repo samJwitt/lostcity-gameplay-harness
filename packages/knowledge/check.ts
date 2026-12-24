@@ -78,22 +78,29 @@ for (const item of ['Bronze pickaxe', 'Bronze axe', 'Small fishing net']) {
   }
 }
 if (!shops.some((p) => p.general)) problems.push('There is no way to a general store');
-for (const p of places) {
-  for (const item of p.has) {
-    if (!atlas.around('item', item, { ...p, level: 0 }, 30, beginner)?.here) {
-      problems.push(`There is no ${item} at ${p.name}`);
-    }
-  }
+/** Everything that the game lets players gather, by how many kinds there have to be at least. */
+const skills = { mining: 10, woodcutting: 6, fishing: 12 };
+for (const [skill, least] of Object.entries(skills)) {
+  const count = atlas.resources.filter((r) => r.skill === skill).length;
+  if (count < least) problems.push(`Only ${count} things for ${skill} are known`);
 }
-/** Pays no toll, and does not have to go round what only attacks the weak. */
-const walker: Traveller = { combat: 20, levels: {}, items: {} };
-for (const p of places) {
+const sites = atlas.workplaces(lumbridge, beginner);
+for (const r of atlas.resources) {
+  const all = sites.filter((w) => w.item === r.item);
+  if (all.length === 0) problems.push(`There is no place for ${r.item} that can be got to`);
+  if (all.every((w) => w.bank === null)) problems.push(`No place for ${r.item} is near a bank`);
+}
+/** The hand-written names have to be where they say. */
+const mines = places.filter((p) => p.name.endsWith(' mine'));
+for (const p of mines) {
+  const near = sites.filter((w) => Math.max(Math.abs(w.x - p.x), Math.abs(w.z - p.z)) <= 15);
+  if (!near.some((w) => w.item.endsWith(' ore'))) problems.push(`There is no ore at ${p.name}`);
+}
+for (const p of places.filter((q) => q.bank)) {
   const at = { x: p.x, z: p.z, level: 0 };
-  const bank = atlas.nearestBank(at, walker);
-  const steps = (bank && atlas.route(at, bank, walker)?.steps.length) ?? Infinity;
-  if (Math.abs(steps - (p.toBank ?? 0)) > 15) {
-    problems.push(`${p.name} is ${steps} steps from a bank, not ${p.toBank ?? 0}`);
-  }
+  const bank = atlas.nearestBank(at, beginner);
+  const steps = (bank && atlas.route(at, bank, beginner)?.steps.length) ?? Infinity;
+  if (steps > 15) problems.push(`${p.name} is ${steps} steps from a bank`);
 }
 // The four places in the maze where the character may begin.
 for (const [x, z] of [

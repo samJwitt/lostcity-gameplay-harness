@@ -13,13 +13,15 @@ export interface Subject {
   see: string[];
 }
 
+/** Experience is written down in tenths. */
+export const xpOf = (tenths: string | undefined) => Number(tenths ?? 0) / 10;
 const xp = (tenths: string | undefined) => (tenths ? `${Number(tenths) / 10} xp` : '');
 const list = (parts: (string | false | undefined | null)[]) => parts.filter(Boolean).join(', ');
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The value of a table row's column. */
-const col = (c: Config, name: string) =>
+export const col = (c: Config, name: string) =>
   c.lines.find(([k, v]) => k === 'data' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);
-const cols = (c: Config, name: string) =>
+export const cols = (c: Config, name: string) =>
   c.lines
     .filter(([k, v]) => k === 'data' && v.startsWith(`${name},`))
     .map(([, v]) => v.slice(name.length + 1));
@@ -28,7 +30,7 @@ const cols = (c: Config, name: string) =>
  * What fishing spots give, by the kind of spot: option, tool, fish, level, and experience. The
  * scripts have it spread out, so this is written down by hand.
  */
-const spots: Record<
+export const spots: Record<
   string,
   [how: string, tool: string, fish: string, level: number, xp: number][]
 > = {

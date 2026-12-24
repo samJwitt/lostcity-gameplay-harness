@@ -1,5 +1,5 @@
 import { inWilderness, type ItemSlot, type Shop, type Snapshot } from '@harness/protocol';
-import { distance, isFood, isTool, named } from '../facts.ts';
+import { distance, isFood, isTool, named, serves } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { doorTowards } from '../tutorial.ts';
 import { traveller } from '../whereabouts.ts';
@@ -69,6 +69,16 @@ function findShop(shops: Shop[], text: string): Shop | undefined {
 /** Coins in the bag and, as far as is known, in the bank. */
 const wealth = ({ now, bank }: Player) => count(now!, COINS) + (bank?.[COINS] ?? 0);
 const priceAt = (shop: Shop, item: string) => shop.sells.find((g) => named(item)({ name: g.item }));
+
+/** How many of something are carried, worn or in the bank. */
+const owned = ({ now, bank }: Player, item: string) =>
+  [
+    ...now!.inventory,
+    ...now!.worn,
+    ...Object.entries(bank ?? {}).map(([name, n]) => ({ name, count: n })),
+  ]
+    .filter(named(item))
+    .reduce((n, i) => n + i.count, 0);
 
 /** Take out of the bank what is sold and what is needed to pay. */
 async function fetch(ctx: Ctx, { buy, sell }: Deal, cost: number): Promise<SkillEnd | null> {
@@ -278,14 +288,14 @@ function purse(player: Player, cost: number): string {
 }
 
 /**
- * Where a tool can be bought, for how much, and whether there are coins for it. What to buy, and
+ * Where a tool or bait can be bought, for how much, and whether there are coins for it. What to buy, and
  * what to sell for it, is for the model to decide.
  */
-export function whereToBuy(player: Player, tool: RegExp, level: number): string {
+export function whereToBuy(player: Player, need: string, level: number): string {
   if (!player.world) return NO_PACK;
   const offers = shopsFor(player).flatMap((p) => {
     const fit = p.sells
-      .filter((g) => g.count > 0 && tool.test(g.item) && bestTool([g.item], level))
+      .filter((g) => g.count > 0 && serves(g.item, need) && bestTool([g.item], level))
       .sort((a, b) => a.price - b.price);
     const list = fit.map((g) => `${g.item} for ${g.price} coins`).join(', ');
     return list ? [{ price: fit[0]!.price, text: `${p.name} (${list})` }] : [];
@@ -357,11 +367,15 @@ export const shop: Skill<Deal & { shop: string }> = {
     const left = wealth(player) - cost;
     const tools = buy.every(({ item }) => isTool(item));
     const scant = sell.length === 0 && !tools && left >= 0 && left < FARE;
-    const doubt = warnOnce(
-      player,
-      `buy ${JSON.stringify(buy)}`,
-      scant ? `This would leave ${left} coins, and a ship costs ${FARE}.` : null,
-    );
+    const has = buy.flatMap(({ item, amount }) => {
+      const n = owned(player, item);
+      return n >= (amount ?? 1) ? [`${item}×${n}`] : [];
+    });
+    const says = [
+      has.length > 0 && `There is ${has.join(', ')} already, in the bag or the bank.`,
+      scant && `This would leave ${left} coins, and a ship costs ${FARE}.`,
+    ].filter(Boolean);
+    const doubt = warnOnce(player, `buy ${JSON.stringify(buy)}`, says.join(' ') || null);
     if (doubt) return doubt;
     // Things are sold to pay for something only if that is needed.
     const enough = buy.length > 0 && left >= 0;

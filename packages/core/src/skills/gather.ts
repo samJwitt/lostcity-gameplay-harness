@@ -1,17 +1,19 @@
-import type { Snapshot, Spot, Tile, World } from '@harness/protocol';
+import type { Resource, Snapshot, Spot } from '@harness/protocol';
 import {
+  comesWith,
   distance,
   findResource,
   isFood,
   isGathered,
-  places,
+  resources,
+  serves,
   sources,
-  type Resource,
 } from '../facts.ts';
-import { DISTURBED } from '../player.ts';
+import { DISTURBED, type Player } from '../player.ts';
 import { isBroken } from '../random-events.ts';
 import { describeThreats, isSafe } from '../threats.ts';
-import { bankNear, locate, traveller } from '../whereabouts.ts';
+import { bankNear, locate } from '../whereabouts.ts';
+import { AREA, callSpot, elsewhere, look, workplacesFor } from '../workplaces.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
 import { whereToBuy } from './shop.ts';
@@ -36,46 +38,48 @@ export interface GatherArgs {
   until: UntilArgs;
 }
 
-/** Sources further than this from the work place are left alone. */
-const AREA = 30;
 const RESPAWN_TICKS = 40;
 const FRUITLESS = 8;
-/** Return trips to expect when choosing a place to work. */
-const BANK_TRIPS = 6;
+/** How long to wait for the knowledge pack, which is built when the app first starts. */
+const PACK_TICKS = 200;
 
 /** A bank this near is worth a visit before starting, to be rid of what is not needed. */
 const BANK_NEAR = 20;
 
-/** Work this far from a bank wants a good reason, if there is some nearer to one. */
-const BANK_FAR = 40;
-
-/** Other places to name: enough for a choice. */
-const MOST_NAMED = 3;
-
 /** Fewer things than this are not worth a walk to the bank. They go along with the next load. */
 const SMALL_LOAD = 14;
 
-const hasTool = (s: Snapshot, r: Resource) =>
-  [...s.inventory, ...s.worn].some((i) => r.tool.test(i.name));
+/** What the job needs and is neither carried nor worn. */
+const lacking = (s: Snapshot, r: Resource) =>
+  r.needs.filter((need) => ![...s.inventory, ...s.worn].some((i) => serves(i.name, need)));
+const isEquipped = (s: Snapshot, r: Resource) => lacking(s, r).length === 0;
 
-/** Where to work: the area asked for, or where there is the least walking to do. */
-function workplace(
-  world: World | null,
-  s: Snapshot,
+type Base = Spot & { name: string };
+
+/** Where to work, and what the model may not know about the place that it asked for. */
+function whereToWork(
+  player: Player,
   r: Resource,
-  area: string | null,
-  banks: boolean,
-) {
-  if (area) return locate(world, s, area);
+  { area, when_full }: GatherArgs,
+): { base: Base; doubt: string | null } | null {
+  const { world } = player;
+  const s = player.now!;
+  const banks = when_full === 'bank';
+  if (area) {
+    const place = locate(world, s, area)!;
+    if (!world) return { base: place, doubt: null };
+    const { at, doubt } = look(world, s, r, place, banks);
+    return { base: { x: at.x, z: at.z, level: at.level, name: place.name }, doubt };
+  }
+  const best = world && workplacesFor(world, s, r, banks)[0];
+  if (best) {
+    const { x, z, level } = best;
+    return { base: { x, z, level, name: callSpot(world, best) }, doubt: null };
+  }
   const near = sources(s, r)[0];
-  const here = { name: 'here', x: near?.x ?? 0, z: near?.z ?? 0, level: s.me.level };
-  const known = places.filter((p) => p.has.includes(r.item)).map((p) => ({ ...p, level: 0 }));
-  const all = near && near.steps! <= AREA ? [here, ...known] : known;
-  // The way there is walked once, the way to the bank again and again.
-  const cost = (p: Spot) =>
-    distance(s.me, p) + (banks ? BANK_TRIPS * distance(p, bankNear(world, s, p)) : 0);
-  const [best] = all.map((p) => ({ p, cost: cost(p) })).sort((a, b) => a.cost - b.cost);
-  return best?.p ?? null;
+  return near
+    ? { base: { name: 'here', x: near.x, z: near.z, level: s.me.level }, doubt: null }
+    : null;
 }
 
 /** The head of an axe or pickaxe can fly off. Find it and put it back. */
@@ -90,31 +94,39 @@ async function repairTool({ player }: Ctx, r: Resource): Promise<boolean> {
   }
   const [a, b] = [head(), handle()];
   if (a && b) await player.do({ do: 'use', item: a.id, target: b.id });
-  return hasTool(player.now!, r);
+  return isEquipped(player.now!, r);
 }
 
 /** What this job does not need: anything but its tool, the parts of a broken one, and food. */
 function unneeded(s: Snapshot, r: Resource): (i: { name: string }) => boolean {
   const food = new Set(s.inventory.filter(isFood).map((i) => i.name));
-  return ({ name }) => !r.tool.test(name) && !/axe (handle|head)$/i.test(name) && !food.has(name);
+  return ({ name }) =>
+    !r.needs.some((need) => serves(name, need)) &&
+    !/axe (handle|head)$/i.test(name) &&
+    !food.has(name);
 }
 
 /** Bank all that the job does not need, and take the tool out if it is there. */
 function visitBank(ctx: Ctx, r: Resource): Promise<SkillEnd> {
   const s = ctx.player.now!;
-  return useBank(ctx, unneeded(s, r), (holds) => {
-    if (hasTool(ctx.player.now!, r)) return [];
-    const tool = bestTool(
-      holds.filter((name) => r.tool.test(name)),
-      s.stats[r.skill]?.level ?? 1,
-    );
-    return tool ? [{ item: tool, amount: 1 }] : [];
-  });
+  return useBank(ctx, unneeded(s, r), (holds) =>
+    lacking(ctx.player.now!, r).flatMap((need) => {
+      const item = bestTool(
+        holds.filter((name) => serves(name, need)),
+        s.stats[r.skill]?.level ?? 1,
+      );
+      // One tool, but all of the bait.
+      return item ? [{ item, amount: need === r.needs[0] ? 1 : null }] : [];
+    }),
+  );
 }
 
-/** Whether the bank may hold the tool, as far as is known. */
-const bankMayHave = ({ player }: Ctx, r: Resource) =>
-  player.bank === null || Object.keys(player.bank).some((name) => r.tool.test(name));
+/** Whether the bank may hold what is lacking, as far as is known. */
+const bankMayHave = ({ player }: Ctx, r: Resource) => {
+  const { bank } = player;
+  const holds = (need: string) => Object.keys(bank ?? {}).some((name) => serves(name, need));
+  return bank === null || lacking(player.now!, r).every(holds);
+};
 
 /** Who mends a tool that a random event broke, if there is one. */
 function mending({ player }: Ctx, r: Resource): string {
@@ -128,61 +140,25 @@ function mending({ player }: Ctx, r: Resource): string {
   return ` The ${broken.toLowerCase()} can be mended: talk to ${who}, who takes coins for it.`;
 }
 
-/** What the model may not have known when it chose the place, or null if nothing speaks against it. */
-function doubts(world: World | null, s: Snapshot, r: Resource, args: GatherArgs): string | null {
-  const place = args.area ? locate(world, s, args.area) : null;
-  if (!place) return null;
-  const toBank = (p: Tile) => {
-    const spot = { x: p.x, z: p.z, level: 0 };
-    return distance(spot, bankNear(world, s, spot));
-  };
-  const others = places.filter((p) => p.name !== place.name && p.has.includes(r.item));
-  const known = places.find((p) => p.name === place.name);
-  const found = world?.around('item', r.item, place, AREA, traveller(s));
-  const says: string[] = [];
-  let better = others;
-  if (found?.here === 0) {
-    const { nearest } = found;
-    says.push(`No ${r.item} can be had within ${AREA} tiles of ${place.name}.`);
-    if (nearest && others.length === 0) {
-      says.push(
-        `The nearest is at ${nearest.x},${nearest.z},${nearest.level}, near ${nearest.name}.`,
-      );
-    }
-  } else if (known && !known.has.includes(r.item) && others.length > 0) {
-    const has = known.has.length > 0 ? `, but for ${known.has.join(', ')}` : '';
-    says.push(`${place.name} is not known for ${r.item}${has}.`);
-    if (found)
-      says.push(`The map has some around it all the same: ${found.here} within ${AREA} tiles.`);
-  } else better = [];
-  if (args.when_full === 'bank' && found?.here !== 0) {
-    const far = toBank(place);
-    const nearer = others.filter((p) => toBank(p) < far / 2);
-    if (far > BANK_FAR && nearer.length > 0) {
-      says.push(`${place.name} is ${far} tiles from a bank.`);
-      better = nearer;
-    }
-  }
-  if (says.length === 0) return null;
-  const list = better
-    .map((p) => ({ name: p.name, far: toBank(p) }))
-    .sort((a, b) => a.far - b.far)
-    .slice(0, MOST_NAMED)
-    .map((p) => `${p.name} (${p.far <= 5 ? 'by a bank' : `${p.far} tiles from a bank`})`);
-  if (list.length > 0) says.push(`Known for ${r.item}: ${list.join(', ')}.`);
-  return says.join(' ');
-}
-
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
-  const r = findResource(args.resource)!;
+  for (let i = 0; !player.world && resources.length === 0 && i < PACK_TICKS; i++) {
+    ctx.progress(null, 'Waiting for the knowledge pack');
+    ctx.patient = true;
+    await player.next();
+    ctx.patient = false;
+  }
   const start = { s: await player.state(), at: Date.now() };
-  const doubt = warnOnce(
-    player,
-    `gather ${r.item} at ${args.area}`,
-    doubts(player.world, start.s, r, args),
-  );
+  // Before there was a pack, nothing could be said about it.
+  const no = gather.check!(start.s, args, player.world);
+  if (no) return blocked(no);
+  const r = findResource(args.resource);
+  if (!r) return blocked('What can be gathered is not known, because there is no knowledge pack.');
+  const work = whereToWork(player, r, args);
+  if (!work) return blocked(`No place is known for ${r.item}. Name an area.`);
+  const doubt = warnOnce(player, `gather ${r.item} at ${args.area}`, work.doubt);
   if (doubt) return doubt;
+  let { base } = work;
   let total = 0;
   let held = count(start.s, r.item);
   /** How many have been gathered. Counts what appears in the bag, however much is dropped. */
@@ -194,9 +170,6 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   };
   const state = () =>
     tally(args.until, r.skill, start, { s: player.now!, at: Date.now(), count: got() });
-  const found = workplace(player.world, start.s, r, args.area, args.when_full === 'bank');
-  if (!found) return blocked(`No place is known for ${r.item}. Name an area.`);
-  let base: Tile & { name: string; level: number } = found;
   const bank = bankNear(player.world, start.s);
   const junk = start.s.inventory.some(unneeded(start.s, r));
   if (args.when_full === 'bank' && junk && distance(bank, start.s.me) <= BANK_NEAR) {
@@ -208,7 +181,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   let fruitless = 0;
   let waited = 0;
   /** Where something was gathered last. The middle of the work place may be well beyond it. */
-  let last: typeof base | null = null;
+  let last: Base | null = null;
 
   for (;;) {
     const s = player.now!;
@@ -226,22 +199,27 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     }
     ctx.progress(share, `${r.item}: ${got()} so far`);
 
-    if (!hasTool(s, r) && !(await repairTool(ctx, r))) {
+    if (!isEquipped(s, r) && !(await repairTool(ctx, r))) {
       if (bankMayHave(ctx, r)) {
         const fetched = await visitBank(ctx, r);
         if (fetched.status !== 'done') return fetched;
       }
-      if (hasTool(player.now!, r)) continue;
-      const buy = whereToBuy(player, r.tool, s.stats[r.skill]?.level ?? 1);
+      const missing = lacking(player.now!, r);
+      if (missing.length === 0) continue;
+      const level = s.stats[r.skill]?.level ?? 1;
+      const buy = missing.map((need) => `${need}: ${whereToBuy(player, need, level)}`).join(' ');
       return blocked(
-        `There is no tool for ${r.item}, neither in the bag nor in the bank.${mending(ctx, r)} ${buy}`,
+        `${r.item} cannot be had without ${missing.join(' and ')}, which is neither in the bag nor in the bank.${mending(ctx, r)} ${buy}`,
       );
     }
     if (isFull(s)) {
       if (args.when_full === 'stop') return done(`The bag is full. ${got()} ${r.item} in all.`);
       if (args.when_full === 'drop') {
         ctx.progress(share, `Dropping ${r.item}`);
-        await drop(ctx, [r.item]);
+        await drop(
+          ctx,
+          comesWith(r).map((q) => q.item),
+        );
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
       } else {
         const banked = await visitBank(ctx, r);
@@ -268,7 +246,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       } else {
         const why = describeThreats(s).join('; ');
         return blocked(
-          `There is no ${r.item} to be had near ${base.name}.${why ? ` In the way: ${why}.` : ''}`,
+          `There is no ${r.item} to be had near ${base.name}.${why ? ` In the way: ${why}.` : ''}${player.world ? elsewhere(player.world, s, r, base) : ''}`,
         );
       }
       continue;
@@ -277,6 +255,8 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     if (base.name === 'here' && got() === 0) base = { ...base, x: target.x, z: target.z };
 
     const before = got();
+    const xp = () => player.now!.stats[r.skill]?.xp ?? 0;
+    const learned = xp();
     const heard: string[] = [];
     const outcome = await player.do(
       { do: 'interact', target: target.id, option: r.option },
@@ -291,8 +271,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       },
     );
     const no = heard.find((t) => /you need an? .*(level|axe|pickaxe)/i.test(t));
-    if (no && hasTool(player.now!, r)) return blocked(no);
-    if (got() > before) {
+    if (no && isEquipped(player.now!, r)) return blocked(no);
+    // Another fish than the one that was wanted shows that the place is right.
+    if (got() > before || xp() > learned) {
       last = { ...base, x: target.x, z: target.z, level: s.me.level };
       fruitless = 0;
       waited = 0;
@@ -310,21 +291,13 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
 
 export const gather: Skill<GatherArgs> = {
   check(s, { resource, area }, world) {
+    // It may still be on its way, and is waited for.
+    if (!world && resources.length === 0) return null;
     const r = findResource(resource);
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
     if (level < r.level) return `${r.item} needs level ${r.level} ${r.skill}; it is ${level} now.`;
-    if (area) {
-      const place = locate(world, s, area);
-      if (!place) return `Unknown place "${area}".`;
-      // With the map at hand, `doubts` knows better.
-      const known = world ? null : places.find((p) => p.name === place.name);
-      // The rocks of the known places are all listed. Trees are not.
-      if (known && 'kinds' in r.source && !known.has.includes(r.item)) {
-        const names = places.filter((p) => p.has.includes(r.item)).map((p) => p.name);
-        return `${known.name} has no ${r.item}. It is at: ${names.join(', ') || 'no known place'}.`;
-      }
-    }
+    if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     return null;
   },
   run,

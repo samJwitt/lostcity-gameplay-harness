@@ -6,7 +6,7 @@ import {
   type PlayState,
   type Snapshot,
 } from '@harness/protocol';
-import { findResource, isGathered } from '../facts.ts';
+import { findResource, isGathered, resources } from '../facts.ts';
 import { carried, NotPlaying, type Death, type Player } from '../player.ts';
 import { eventNow } from '../random-events.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
@@ -14,6 +14,7 @@ import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
+import { canGather, describeWork, whereToGather } from '../workplaces.ts';
 import { callText, type StoryKind, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport, duration } from './describe.ts';
@@ -516,6 +517,18 @@ export class Operator {
     this.#carried = this.#advice = null;
   }
 
+  /** What could be gathered when the model was last told where. */
+  #workTold = '';
+
+  /** The places to work, if the model does not know them yet or something new can be gathered. */
+  #describeWork({ world, now }: Player): string {
+    if (!world) return '';
+    const known = resources.filter((r) => canGather(now!, r)).map((r) => r.item);
+    if (this.#workTold === known.join()) return '';
+    this.#workTold = known.join();
+    return `${describeWork(world, now!)}\n`;
+  }
+
   #describe(player: Player): string {
     this.#memory.bank = player.bank;
     const objective = this.#objective;
@@ -525,12 +538,13 @@ export class Operator {
       text = `${MEANWHILE} for the next ${hours} hours. What to train, and where, is your choice. "${this.#aside.text}" led nowhere, so it rests until then: do not work on it now.`;
     }
     const lost = this.#describeLost(player);
-    return describe(
+    const state = describe(
       player.now!,
       objective && { text, parsed: this.#goal },
       [...(lost ? [lost] : []), ...this.#memory.lines(player.now!, objective?.text ?? '')],
       player.world,
     );
+    return this.#describeWork(player) + state;
   }
 
   /** How long what was lost at the last death still lies there, in milliseconds. */
@@ -572,7 +586,10 @@ export class Operator {
       return { status: 'refused', text: 'ENOUGH LOOKED UP. Now do something with it.' };
     }
     const s = player.now!;
-    return { status: 'done', text: `FOUND\n${player.world.lookup(query, s.me, traveller(s))}` };
+    const found = player.world.lookup(query, s.me, traveller(s));
+    const r = findResource(query);
+    const work = r ? `${whereToGather(player.world, s, r)}\n` : '';
+    return { status: 'done', text: `FOUND\n${work}${found}` };
   }
 
   /** Take note of a death. Whether to go back is for the model to decide, if there is one. */
@@ -810,6 +827,7 @@ export class Operator {
   /** Start a conversation with the objective, what has been done for it, and the state. */
   #open(player: Player, running: string | null): Conversation {
     const talk = new Conversation();
+    this.#workTold = '';
     const runs = this.#o.store.lastRuns(this.#objective!.id, REMEMBERED_RUNS);
     const before = runs.map(
       (r) => `- ${callText(r.tool, JSON.parse(r.args) as object)} → ${describeReport(r.report)}`,

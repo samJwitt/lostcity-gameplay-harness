@@ -10,6 +10,7 @@ import type {
   ItemSlot,
   NpcSeen,
   OpenWindow,
+  Resource,
   Scenery,
   Snapshot,
   Spot,
@@ -25,8 +26,8 @@ import {
   kinds,
   mimicry,
   resources,
+  serves,
   xpForLevel,
-  type Resource,
 } from '@harness/core';
 import { shopPrice, STEPS, type Collision, type Link, type ShopType } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
@@ -789,7 +790,7 @@ export class Game implements GameBridge {
       if (this.#shop) this.#window = 'shop';
       return;
     }
-    const caught = this.#resource({ ...b, id: '', steps: 0 });
+    const caught = this.#resource({ ...b, id: '', steps: 0 }, option);
     if (caught) return this.#gather(caught, null);
     this.#job = null;
     if (b.name === 'Genie') {
@@ -801,8 +802,16 @@ export class Game implements GameBridge {
     this.#talk = { text, choices: [], ...(b.crew && { link: b.crew, given: 0 }) };
   }
 
-  #resource = (seen: Entity & { kind?: number }): Resource | undefined =>
-    resources.find((r) => gives(r, seen as Scenery));
+  /** What a click gives. A net brings up any fish that the level allows. */
+  #resource(seen: Entity & { kind?: number }, option: string): Resource | undefined {
+    const [first, ...others] = resources
+      .filter((r) => r.option === option && gives(r, seen as Scenery))
+      .sort((a, b) => a.level - b.level);
+    const possible = others.filter((r) => this.level(r.skill) >= r.level);
+    return possible.length === 0 || this.#o.random() < 0.5
+      ? first
+      : possible[Math.floor(this.#o.random() * possible.length)];
+  }
 
   #use(t: Thing, option: string): void {
     const gas = this.#gas.get(t.key);
@@ -814,8 +823,8 @@ export class Game implements GameBridge {
       return;
     }
     if (this.#taken?.by === 'Maze' && option === 'Touch') return this.#return();
-    const resource = this.#resource(this.#seenThing(t));
-    if (resource && option === resource.option) return this.#gather(resource, t);
+    const resource = this.#resource(this.#seenThing(t), option);
+    if (resource) return this.#gather(resource, t);
     this.#job = null;
     const link = this.#land.link(t, option, this.me);
     if (link && link.answers.length > 0) {
@@ -845,13 +854,17 @@ export class Game implements GameBridge {
       return;
     }
     if (this.level(r.skill) < r.level) return stop(`You need a ${r.skill} level of ${r.level}.`);
-    if (![...this.bag.map((b) => b.name), ...this.worn].some((name) => r.tool.test(name))) {
+    const has = [...this.bag.map((b) => b.name), ...this.worn];
+    if (!r.needs.every((need) => has.some((name) => serves(name, need)))) {
       return stop('You do not have the tool for this.');
     }
     if (this.bag.length >= BAG) return stop('Your inventory is too full to hold any more.');
     this.#busy = true;
     if (this.tick % 4 !== 0 || this.#o.random() > 0.35) return;
     this.give(r.item);
+    // Bait and feathers are used up.
+    const [, bait] = r.needs;
+    if (bait) this.#take(bait, 1);
     this.#say(`You get some ${r.item.toLowerCase()}.`);
     if (from) {
       this.#empty.set(from.key, this.tick + (r.skill === 'mining' ? 5 + r.level : 60));

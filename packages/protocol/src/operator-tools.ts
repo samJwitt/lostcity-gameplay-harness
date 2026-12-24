@@ -76,7 +76,10 @@ export const operatorTools = [
   }),
   tool('gather', 'Mine, chop or fish repeatedly until a condition is met.', {
     resource: z.string().describe('For example iron_ore, oak_logs, raw_shrimps'),
-    area: z.string().nullable().describe('null = the best place'),
+    area: z
+      .string()
+      .nullable()
+      .describe('Numbers from WORK such as "3285,3368", or a name; null = first place in WORK'),
     when_full: z
       .enum(['bank', 'drop', 'stop'])
       .describe('bank = keep what is gathered, the usual choice; drop = throw it away'),

@@ -30,6 +30,8 @@ const world = (steps = 50): World => ({
   value: (name) => values[name] ?? null,
   lookup: () => '',
   hunters: {},
+  resources: [],
+  workplaces: () => [],
 });
 
 describe('poison', () => {
