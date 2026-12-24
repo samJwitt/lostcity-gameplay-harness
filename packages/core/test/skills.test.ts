@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, Snapshot } from '@harness/protocol';
+import type { Action, ItemSlot, Snapshot } from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
@@ -79,7 +79,7 @@ describe('travel', () => {
         open = true;
         return { scenery: [], messages: [{ seq: 1, text: 'Creak.' }] };
       }
-      if (a.do === 'walk' && open) return at(s, 3222, 3219);
+      if (a.do === 'walk' && open) return at(s, 3233, 3221);
       return { ok: false, reason: 'no_path', detail: 'No open way.' };
     });
     const report = await runSkill(player(t), 'travel', { place: 'Lumbridge' });
@@ -159,48 +159,64 @@ describe('gather', () => {
     expect(t.actions.filter((a) => a.do === 'interact' && a.option === 'Drop')).toHaveLength(4);
   });
 
-  it('banks what it gathered, the last load too', async () => {
+  /** Puts a bank booth in view, with a bank behind it that works. */
+  function withBank(t: ReturnType<typeof fakeBridge>, holds: string[] = []) {
     const booth = thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
-    const t = mine();
-    const { act } = t.bridge;
-    const open = {
-      window: {
-        component: 1,
-        design: false,
-        text: ['The Bank of RuneScape'],
-        buttons: [],
-        items: [],
-      },
-      side: { component: 2, design: false, text: [], buttons: [], items: [] },
+    let inside = holds;
+    const show = (s: Snapshot): Snapshot => {
+      const named = (id: string, name: string, option: string) => item(id, name, [option]);
+      const part = { design: false, buttons: [], component: 1 };
+      const items = inside.map((name, n) => named(`c${n}`, name, 'Withdraw All'));
+      const bagged = s.inventory.map((i) => named(`s${i.id}`, i.name, 'Deposit All'));
+      const window = { ...part, text: ['The Bank of RuneScape'], items };
+      return { ...s, window, side: { ...part, text: [], items: bagged } };
     };
+    const { act, snapshot: seen } = t.bridge;
     t.bridge.act = async (a) => {
       const s = t.game.now;
+      const find = (all: ItemSlot[] = []) => all.find((i) => 'target' in a && i.id === a.target);
+      const [bagged, banked] = [find(s.side?.items), find(s.window?.items)];
       if (a.do === 'close') t.game.now = { ...s, window: null, side: null };
-      else if (a.do === 'interact' && a.option === 'Use-quickly') {
-        const items = s.inventory.map((i) => ({ ...i, id: `s${i.id}`, options: ['Deposit All'] }));
-        t.game.now = { ...s, ...open, side: { ...open.side, items } };
-      } else if (a.do === 'interact' && a.option === 'Deposit All') {
-        const name = s.side!.items.find((i) => i.id === a.target)!.name;
-        const others = (i: { name: string }) => i.name !== name;
-        t.game.now = {
-          ...s,
-          inventory: s.inventory.filter(others),
-          side: { ...s.side!, items: s.side!.items.filter(others) },
-        };
+      else if (a.do === 'interact' && a.option === 'Use-quickly') t.game.now = show(s);
+      else if (bagged) {
+        inside = [...inside, bagged.name];
+        const inventory = s.inventory.filter((i) => i.name !== bagged.name);
+        t.game.now = show({ ...s, inventory });
+      } else if (banked) {
+        inside = inside.filter((name) => name !== banked.name);
+        t.game.now = show({ ...s, inventory: [...s.inventory, item('i9', banked.name)] });
       } else return act(a);
       return { ok: true };
     };
-    const seen = t.bridge.snapshot;
     t.bridge.snapshot = async () => {
       const s = (await seen())!;
       return { ...s, scenery: [...s.scenery, booth] };
     };
+    return () => inside;
+  }
+
+  it('banks all but its tool and food, the last load too', async () => {
+    const bread = item('i7', 'Bread', ['Eat', 'Drop']);
+    const t = mine({ inventory: [pick, item('i6', 'Bronze axe'), bread] });
+    const inside = withBank(t);
     const until = { ...never, count: 3 };
     const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
-    const report = await runSkill(player(t), 'gather', args);
-    expect(report).toMatchObject({ status: 'done', items: {} });
-    expect(report.reason).toMatch(/^Got 3.*Deposited 1 kinds/);
-    expect(t.game.now.inventory).toEqual([pick]);
+    const p = player(t);
+    const report = await runSkill(p, 'gather', args);
+    expect(report).toMatchObject({ status: 'done' });
+    expect(report.reason).toMatch(/^Got 3.*Deposited 2 kinds/);
+    expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze pickaxe', 'Bread']);
+    expect(inside()).toEqual(['Bronze axe', 'Copper ore']);
+    expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Copper ore']);
+  });
+
+  it('takes the best tool that it can use out of the bank', async () => {
+    const t = mine({ inventory: [] });
+    withBank(t, ['Bronze axe', 'Bronze pickaxe', 'Iron pickaxe', 'Rune pickaxe']);
+    const until = { ...never, count: 1 };
+    const report = await runSkill(player(t), 'gather', { ...copper, until });
+    expect(report).toMatchObject({ status: 'done' });
+    expect(t.game.now.inventory[0]).toMatchObject({ name: 'Iron pickaxe' });
   });
 
   it('stops at a full bag if told to, or if it cannot make room', async () => {
@@ -236,7 +252,14 @@ describe('gather', () => {
       runSkill(player(mine(start)), 'gather', { ...copper, resource, until: never });
     expect(await run('iron_ore')).toMatchObject({ status: 'blocked' });
     expect(await run('unobtainium')).toMatchObject({ status: 'blocked' });
-    expect(await run('copper_ore', { inventory: [] })).toMatchObject({
+    const west = { ...copper, area: 'Varrock west mine', until: never };
+    expect(await runSkill(player(mine()), 'gather', west)).toMatchObject({
+      reason: 'Varrock west mine has no Copper ore. It is at: Varrock east mine.',
+    });
+    // The bank is known to hold none, so there is no use in going there.
+    const p = player(mine({ inventory: [] }));
+    p.bank = { Coins: 25 };
+    expect(await runSkill(p, 'gather', { ...copper, until: never })).toMatchObject({
       reason: expect.stringContaining('no tool') as unknown,
     });
   });

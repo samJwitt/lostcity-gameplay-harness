@@ -140,7 +140,8 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 How to choose:
 - Work towards OBJECTIVE. If it names several things, do them one after another.
 - For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null unless you want to stop earlier.
-- gather walks to a place that has the resource, uses the tool in the bag, and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept, and the last load is banked too. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
+- gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept, and the last load is banked too. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
+- gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds.
 - Bank trips take time, so gather near a bank. area null picks a good place.
 - Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
 - Use the names under PLACES and RESOURCES. IDs such as l7 are only valid in the newest state.

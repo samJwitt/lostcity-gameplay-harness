@@ -13,7 +13,7 @@ export interface Place extends Tile {
 }
 
 export const places: Place[] = [
-  { name: 'Lumbridge', x: 3222, z: 3219, has: ['Logs'], note: 'castle; trees around it' },
+  { name: 'Lumbridge', x: 3233, z: 3221, has: ['Logs'], note: 'castle; trees around it' },
   { name: 'Lumbridge church', x: 3243, z: 3208, has: [], note: 'Father Aereck' },
   { name: 'Lumbridge goblins', x: 3252, z: 3233, has: ['Logs'], note: 'goblins, low level' },
   {
@@ -43,12 +43,19 @@ export const places: Place[] = [
  * of dead ends. The road over the toll gate to Al Kharid is left out, because it costs money.
  */
 const roads: Record<string, { x: number; z: number; to: string[] }> = {
-  lumbridge: { x: 3232, z: 3234, to: ['mill', 'lumbridgeWest'] },
-  mill: { x: 3240, z: 3280, to: ['fork'] },
-  fork: { x: 3240, z: 3302, to: ['varrockSouth', 'eastRoad'] },
+  lumbridge: { x: 3232, z: 3234, to: ['mill', 'lumbridgeWest', 'castle'] },
+  castle: { x: 3239, z: 3220, to: [] },
+  mill: { x: 3240, z: 3280, to: ['fork', 'goblins'] },
+  goblins: { x: 3252, z: 3255, to: ['lumbridge'] },
+  fork: { x: 3240, z: 3302, to: ['southField', 'eastRoad'] },
+  southField: { x: 3229, z: 3312, to: ['varrockSouth'] },
   varrockSouth: { x: 3223, z: 3324, to: ['varrockGate'] },
   varrockGate: { x: 3212, z: 3373, to: ['varrockSquare', 'westMine', 'eastMine'] },
-  westMine: { x: 3185, z: 3369, to: [] },
+  westMine: { x: 3185, z: 3369, to: ['mineNorth'] },
+  // Outside the city wall, straight up to the west gate.
+  mineNorth: { x: 3179, z: 3386, to: ['westWall'] },
+  westWall: { x: 3171, z: 3406, to: ['westGate'] },
+  westGate: { x: 3172, z: 3426, to: ['varrockWest', 'barbarianEast'] },
   varrockSquare: { x: 3212, z: 3411, to: ['varrockWest', 'varrockEast'] },
   varrockEast: { x: 3248, z: 3428, to: ['eastGate'] },
   eastGate: { x: 3287, z: 3411, to: ['eastMine'] },
@@ -65,7 +72,7 @@ const roads: Record<string, { x: number; z: number; to: string[] }> = {
   draynorNorth: { x: 3074, z: 3278, to: ['westRoad'] },
   westRoad: { x: 3073, z: 3341, to: ['barbarians'] },
   barbarians: { x: 3081, z: 3391, to: ['barbarianEast'] },
-  barbarianEast: { x: 3117, z: 3420, to: ['varrockWest'] },
+  barbarianEast: { x: 3117, z: 3420, to: [] },
   varrockWest: { x: 3180, z: 3429, to: [] },
 };
 /** A place this near is walked to directly. */

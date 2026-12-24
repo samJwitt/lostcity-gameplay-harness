@@ -75,11 +75,16 @@ async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<
   return took(player.now!) ? null : `${name} could not be withdrawn.`;
 }
 
+interface Take {
+  item: string;
+  amount: number | null;
+}
+
 /** Go to a bank if there is none here, and put things in or take them out. */
 export async function useBank(
   ctx: Ctx,
   which: (i: ItemSlot) => boolean,
-  take: { item: string; amount: number | null }[] = [],
+  take: Take[] | ((holds: string[]) => Take[]) = [],
 ): Promise<SkillEnd> {
   const { windows } = ctx;
   ctx.ownDialogue = ctx.windows = true;
@@ -91,13 +96,15 @@ export async function useBank(
     await ctx.player.next();
     const stacks = await deposit(ctx, which);
     const problems: string[] = [];
-    for (const { item, amount } of take) {
+    const inside = () => ctx.player.now!.window?.items ?? [];
+    const wanted = typeof take === 'function' ? take(inside().map((i) => i.name)) : take;
+    for (const { item, amount } of wanted) {
       const problem = await withdraw(ctx, item, amount);
       if (problem) problems.push(problem);
     }
-    const holds = (ctx.player.now!.window?.items ?? []).map((i) => `${i.name}×${i.count}`);
+    ctx.player.bank = Object.fromEntries(inside().map((i) => [i.name, i.count]));
     await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
-    const summary = `Deposited ${stacks} kinds of items. The bank holds: ${holds.slice(0, 40).join(', ') || 'nothing'}.`;
+    const summary = `Deposited ${stacks} kinds of items.`;
     return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
   } finally {
     ctx.ownDialogue = false;

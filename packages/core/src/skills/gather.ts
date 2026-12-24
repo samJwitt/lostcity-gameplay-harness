@@ -3,6 +3,7 @@ import {
   distance,
   findPlace,
   findResource,
+  isFood,
   isGathered,
   nearestPlace,
   places,
@@ -12,6 +13,7 @@ import {
 import { DISTURBED } from '../player.ts';
 import { describeThreats, isSafe } from '../threats.ts';
 import { drop, useBank } from './bank.ts';
+import { bestTool } from './gear.ts';
 import {
   blocked,
   count,
@@ -38,6 +40,9 @@ const RESPAWN_TICKS = 40;
 const FRUITLESS = 8;
 /** Return trips to expect when choosing a place to work. */
 const BANK_TRIPS = 6;
+
+/** A bank this near is worth a visit before starting, to be rid of what is not needed. */
+const BANK_NEAR = 20;
 
 const hasTool = (s: Snapshot, r: Resource) =>
   [...s.inventory, ...s.worn].some((i) => r.tool.test(i.name));
@@ -72,6 +77,29 @@ async function repairTool({ player }: Ctx, r: Resource): Promise<boolean> {
   return hasTool(player.now!, r);
 }
 
+/** What this job does not need: anything but its tool, the parts of a broken one, and food. */
+function unneeded(s: Snapshot, r: Resource): (i: { name: string }) => boolean {
+  const food = new Set(s.inventory.filter(isFood).map((i) => i.name));
+  return ({ name }) => !r.tool.test(name) && !/axe (handle|head)$/i.test(name) && !food.has(name);
+}
+
+/** Bank all that the job does not need, and take the tool out if it is there. */
+function visitBank(ctx: Ctx, r: Resource): Promise<SkillEnd> {
+  const s = ctx.player.now!;
+  return useBank(ctx, unneeded(s, r), (holds) => {
+    if (hasTool(ctx.player.now!, r)) return [];
+    const tool = bestTool(
+      holds.filter((name) => r.tool.test(name)),
+      s.stats[r.skill]?.level ?? 1,
+    );
+    return tool ? [{ item: tool, amount: 1 }] : [];
+  });
+}
+
+/** Whether the bank may hold the tool, as far as is known. */
+const bankMayHave = ({ player }: Ctx, r: Resource) =>
+  player.bank === null || Object.keys(player.bank).some((name) => r.tool.test(name));
+
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const r = findResource(args.resource)!;
@@ -90,6 +118,13 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const found = workplace(start.s, r, args.area, args.when_full === 'bank');
   if (!found) return blocked(`No place is known for ${r.item}. Name an area.`);
   let base: Tile & { name: string; level: number } = found;
+  const bank = nearestPlace(start.s.me, (p) => p.bank === true)!;
+  const junk = start.s.inventory.some(unneeded(start.s, r));
+  if (args.when_full === 'bank' && junk && distance(bank, start.s.me) <= BANK_NEAR) {
+    const rid = await visitBank(ctx, r);
+    if (rid.status !== 'done') return rid;
+    held = count(player.now!, r.item);
+  }
   const useless = new Set<string>();
   let fruitless = 0;
   let waited = 0;
@@ -102,13 +137,18 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       const reason = `${over} ${got()} ${r.item} in all.`;
       if (args.when_full !== 'bank' || !s.inventory.some(isGathered)) return done(reason);
       // Bring in the last load too.
-      const banked = await useBank(ctx, isGathered);
+      const banked = await visitBank(ctx, r);
       return banked.status === 'done' ? done(`${reason} ${banked.reason}`) : banked;
     }
     ctx.progress(share, `${r.item}: ${got()} so far`);
 
     if (!hasTool(s, r) && !(await repairTool(ctx, r))) {
-      return blocked(`The tool for ${r.item} is missing.`);
+      if (bankMayHave(ctx, r)) {
+        const fetched = await visitBank(ctx, r);
+        if (fetched.status !== 'done') return fetched;
+      }
+      if (hasTool(player.now!, r)) continue;
+      return blocked(`There is no tool for ${r.item}, neither in the bag nor in the bank.`);
     }
     if (isFull(s)) {
       if (args.when_full === 'stop') return done(`The bag is full. ${got()} ${r.item} in all.`);
@@ -117,7 +157,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         await drop(ctx, [r.item]);
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
       } else {
-        const banked = await useBank(ctx, isGathered);
+        const banked = await visitBank(ctx, r);
         if (banked.status !== 'done') return banked;
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
         const back = await travelTo(ctx, base, 10);
@@ -186,10 +226,16 @@ export const gather: Skill<GatherArgs> = {
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
     if (level < r.level) return `${r.item} needs level ${r.level} ${r.skill}; it is ${level} now.`;
-    if (!hasTool(s, r) && !s.inventory.some((i) => /axe handle$/i.test(i.name))) {
-      return `There is no tool for ${r.item} in the bag.`;
+    if (area) {
+      const place = findPlace(area, s.me);
+      if (!place) return `Unknown place "${area}".`;
+      const known = places.find((p) => p.name === place.name);
+      // The rocks of the known places are all listed. Trees are not.
+      if (known && 'kinds' in r.source && !known.has.includes(r.item)) {
+        const others = places.filter((p) => p.has.includes(r.item)).map((p) => p.name);
+        return `${known.name} has no ${r.item}. It is at: ${others.join(', ') || 'no known place'}.`;
+      }
     }
-    if (area && !findPlace(area, s.me)) return `Unknown place "${area}".`;
     return null;
   },
   run,

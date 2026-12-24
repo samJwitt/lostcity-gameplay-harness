@@ -32,6 +32,9 @@ const OWNER_PLAYS = 'The owner is playing.';
 /** The reason given when a reflex got in between. The action may have to be done again. */
 export const DISTURBED = 'Something else came first.';
 
+/** Longer than this without a world is no loading any more. */
+const LOADING_MS = 20_000;
+
 export class NotPlaying extends Error {}
 
 /** Ends whatever goes on, however deep inside a reflex. */
@@ -67,6 +70,8 @@ export class Player {
   disturbed = false;
   /** Set when the character dies, until someone has dealt with it. */
   death: Death | null = null;
+  /** What the bank held when it was last open, or null if that is not known. */
+  bank: Record<string, number> | null = null;
   #attacker: Death['by'] = null;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
@@ -95,7 +100,13 @@ export class Player {
   async next(): Promise<GameEvent[]> {
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     const before = this.now;
-    const after = await this.#bridge.snapshot();
+    let after = await this.#bridge.snapshot();
+    // Crossing into another part of the world, the game shows "Loading" for a moment.
+    const since = Date.now();
+    while (!after && !this.#signal.aborted && Date.now() - since < LOADING_MS) {
+      await new Promise((done) => setTimeout(done, 50));
+      after = await this.#bridge.snapshot();
+    }
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     if (!after) throw new NotPlaying('The world is not loaded.');
     this.now = after;

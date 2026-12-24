@@ -105,6 +105,15 @@ describe('Player', () => {
     expect(player.now!.tick).toBe(2);
   });
 
+  it('waits while the world is loading', async () => {
+    const t = fakeBridge(snapshot(), () => ({}));
+    const { snapshot: look } = t.bridge;
+    let looks = 0;
+    t.bridge.snapshot = async () => (++looks <= 3 ? null : look());
+    await new Player(t.bridge, new AbortController().signal).next();
+    expect(looks).toBe(4);
+  });
+
   it('stops when told to', async () => {
     const abort = new AbortController();
     const t = fakeBridge(snapshot(), () => {

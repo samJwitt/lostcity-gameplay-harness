@@ -103,6 +103,8 @@ async function until(enough: () => boolean): Promise<void> {
 function setup(...replies: Reply[]) {
   const model = fakeModel(...replies);
   const store = new Store(':memory:');
+  // The bank is known to be empty, so nobody goes there for a tool.
+  store.keep('bank', '{}');
   const operator = new Operator({
     model: () => model.provider,
     store,
@@ -277,7 +279,7 @@ describe('Operator', () => {
 
   it('drops what it chose ahead if the skill then goes wrong', async () => {
     const o = setup(gather('copper_ore', { count: 10 }), (r) => {
-      // The pickaxe disappears while the model thinks.
+      // The pickaxe disappears while the model thinks, and the bank has no other.
       o.t.game.now = { ...o.t.game.now, inventory: [item('i0', 'Bronze axe')] };
       void r;
       return gather('logs', { count: 10 });

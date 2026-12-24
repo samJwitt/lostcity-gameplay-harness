@@ -33,6 +33,17 @@ function rate(name: string): { place: Place; worth: number; level: number } | nu
   return null;
 }
 
+/** The best of these axes or pickaxes that can be used at a level. */
+export function bestTool(names: string[], level: number): string | null {
+  const metal = (name: string) => metals.findIndex(([m]) => name.toLowerCase().startsWith(m));
+  return (
+    names
+      // From steel on, tools need one level more than weapons.
+      .filter((n) => (metals[metal(n)]?.[1] ?? 1) <= Math.max(1, level - 1))
+      .sort((a, b) => metal(b) - metal(a))[0] ?? null
+  );
+}
+
 /** Things in the bag that are better than what is worn in their place, if anything is. */
 export function betterGear(s: Snapshot): ItemSlot[] {
   const worn = s.worn.flatMap((i) => rate(i.name) ?? []);

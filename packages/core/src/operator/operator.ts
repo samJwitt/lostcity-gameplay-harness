@@ -134,6 +134,7 @@ export class Operator {
       if (call) this.#answer(call, 'not run', `NOT RUN. ${reason}`);
     };
     try {
+      player.bank = this.#memory.bank;
       await player.next();
       // The welcome window, or whatever the owner left open.
       await closeWindow(player);
@@ -283,6 +284,7 @@ export class Operator {
   }
 
   #describe(player: Player): string {
+    this.#memory.bank = player.bank;
     return describe(
       player.now!,
       this.#objective && { text: this.#objective.text, parsed: this.#goal },

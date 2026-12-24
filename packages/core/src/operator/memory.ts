@@ -1,5 +1,5 @@
 import type { Snapshot } from '@harness/protocol';
-import { distance, isGathered, nearestPlace } from '../facts.ts';
+import { distance, findResource, isGathered, nearestPlace } from '../facts.ts';
 import type { Death } from '../player.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { callText, type Fact, type Store } from '../store.ts';
@@ -17,12 +17,14 @@ interface Unfinished extends Call {
 }
 
 const KEY = 'unfinished';
+const BANK = 'bank';
 /** What is worth coming back to. Single steps only make sense at the time. */
 const LASTING = new Set(['bank', 'gather', 'fight', 'travel']);
 /** Going somewhere is only a means, so doing one of these settles it. */
 const PURPOSES = new Set(['bank', 'gather', 'fight']);
 const MOST_UNFINISHED = 3;
 const MOST_FACTS = 10;
+const MOST_BANKED = 30;
 const NEARBY = 120;
 const DAY_MS = 24 * 3_600_000;
 const FACT_DAYS = 30;
@@ -34,11 +36,24 @@ export class Memory {
   readonly #store: Store;
   readonly #now: () => number;
   #unfinished: Unfinished[];
+  #bank: Record<string, number> | null;
 
   constructor(store: Store, now: () => number) {
     this.#store = store;
     this.#now = now;
+    this.#bank = JSON.parse(store.recall(BANK) ?? 'null') as Record<string, number> | null;
     this.#unfinished = JSON.parse(store.recall(KEY) ?? '[]') as Unfinished[];
+  }
+
+  /** What the bank held when it was last open. */
+  get bank(): Record<string, number> | null {
+    return this.#bank;
+  }
+
+  set bank(holds: Record<string, number> | null) {
+    if (JSON.stringify(holds) === JSON.stringify(this.#bank)) return;
+    this.#bank = holds;
+    this.#store.keep(BANK, JSON.stringify(holds));
   }
 
   #save(all: Unfinished[]): void {
@@ -64,6 +79,9 @@ export class Memory {
       );
     } else if (report.status !== 'blocked') {
       this.stopped(call, report.reason);
+    } else if (call.tool !== 'bank') {
+      // It cannot be done so, and the model has been told why.
+      this.#save(this.#unfinished.filter((u) => about(u) !== about(call)));
     }
   }
 
@@ -111,11 +129,18 @@ export class Memory {
 
   /** What to put before the model with every state. */
   lines(s: Snapshot, objective: string): string[] {
-    const open = this.#unfinished.filter(
+    const open = this.#unfinished.filter((u) => {
       // Nothing is left to bank if it was lost or dropped.
-      (u) => u.tool !== 'bank' || s.inventory.some(isGathered),
+      if (u.tool === 'bank') return s.inventory.some(isGathered);
+      const skill = findResource(String(u.args['resource']))?.skill;
+      const level = (u.args['until'] as { level?: number | null } | undefined)?.level;
+      return !skill || !level || (s.stats[skill]?.level ?? 1) < level;
+    });
+    const bank = Object.entries(this.bank ?? {}).map(([name, n]) =>
+      n > 1 ? `${name}×${n}` : name,
     );
     return [
+      ...(this.bank ? [`BANK ${bank.slice(0, MOST_BANKED).join(', ') || 'empty'}`] : []),
       ...open.map(
         (u) =>
           `UNFINISHED ${callText(u.tool, u.args)} ("${u.why}") · stopped: ${u.stopped} · tried ${u.tries === 1 ? 'once' : `${u.tries} times`}`,
