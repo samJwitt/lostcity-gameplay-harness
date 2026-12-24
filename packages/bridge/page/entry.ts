@@ -2,7 +2,11 @@
 // Entry point of the harness's own build of the game client. Bundled with the client's
 // tsconfig, so "#/" means vendor/webclient/src. Not type checked with the rest.
 import { Client } from '#/client/Client.js';
+import { default as Skills } from '#/client/Skills.js';
 import IfType from '#/config/IfType.js';
+import LocType from '#/config/LocType.js';
+import ObjType from '#/config/ObjType.js';
+import VarBitType from '#/config/VarBitType.js';
 import { canvas } from '#/graphics/Canvas.js';
 import { createHarness } from '../src/harness.ts';
 
@@ -16,9 +20,20 @@ const inputs = [
 ];
 
 (globalThis as any).harness = createHarness(
-  { client, Client: Client as any, IfType: IfType as any, canvas },
+  {
+    client,
+    Client: Client as any,
+    IfType: IfType as any,
+    LocType,
+    ObjType,
+    VarBitType,
+    skillNames: Skills.names,
+    skillUsed: Skills.used,
+    canvas,
+  },
   {
     now: () => performance.now(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     every: (ms, run) => void setInterval(run, ms),
     onOwnerInput(handler) {
       for (const type of inputs) {

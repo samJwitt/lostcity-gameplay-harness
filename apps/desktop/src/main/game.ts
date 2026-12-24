@@ -4,8 +4,10 @@ import { app, powerMonitor } from 'electron';
 import {
   GameServer,
   Heartbeat,
+  Pilot,
   randomName,
   readServerInfo,
+  Recorder,
   Screenshots,
   serverOrigin,
   startProxy,
@@ -19,6 +21,7 @@ import type { Settings } from './settings.ts';
 
 const PORT = 28943;
 const KEEP_SCREENSHOT_DAYS = 14;
+const KEEP_RECORDING_DAYS = 7;
 const MAX_NEW_NAMES = 5;
 
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -43,6 +46,7 @@ export class Game {
   readonly checks: Check[];
   readonly view: GameView;
   readonly supervisor: Supervisor;
+  readonly pilot: Pilot;
   readonly screenshots: Screenshots;
   readonly screenshotDir: string;
   lowestLoopHz: number | null = null;
@@ -119,6 +123,8 @@ export class Game {
       },
       onLogin: () => settings.confirmAccount(origin),
     });
+    const recorder = new Recorder(path.join(dir, 'recordings'), KEEP_RECORDING_DAYS);
+    this.pilot = new Pilot({ bridge: this.view, record: recorder.add });
     this.screenshots = new Screenshots({
       bridge: this.view,
       dir: this.screenshotDir,
@@ -134,6 +140,11 @@ export class Game {
 
   async #second(windowHidden: boolean): Promise<void> {
     await this.supervisor.tick();
+    this.pilot.tick(
+      this.supervisor.mode === 'run' &&
+        this.supervisor.state === 'playing' &&
+        (this.supervisor.status?.sceneReady ?? false),
+    );
     if (this.#recording) return;
     this.#recording = true;
     try {
@@ -170,6 +181,7 @@ export class Game {
 
   async close(): Promise<void> {
     clearInterval(this.#timer);
+    this.pilot.tick(false);
     powerMonitor.off('lock-screen', this.#onLock);
     powerMonitor.off('unlock-screen', this.#onUnlock);
     this.view.close();

@@ -31,6 +31,8 @@ function setup(
     }),
     logout: vi.fn(async () => void (page.ingame = false)),
     setOwnerControl: vi.fn(async () => {}),
+    snapshot: vi.fn(async () => null),
+    act: vi.fn(async () => ({ ok: true as const })),
     screenshot: vi.fn(async () => new Uint8Array()),
     reload: vi.fn(async () => {
       world.running = true;

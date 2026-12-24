@@ -1,4 +1,5 @@
-import type { ClientStatus } from '@harness/protocol';
+import type { Action, ActResult, ClientStatus, Snapshot } from '@harness/protocol';
+import { createGame } from './game.ts';
 import { missingFields, type ClientParts } from './client-access.ts';
 
 const IF_BUTTON = 231; // MiniMenuAction.IF_BUTTON
@@ -12,6 +13,7 @@ const QUIET_SECONDS = 3;
 /** The parts of the page that the harness uses. */
 export interface PageParts {
   now(): number;
+  sleep(ms: number): Promise<void>;
   every(ms: number, run: () => void): void;
   /** Runs for each real mouse or key event; returning true blocks it. */
   onOwnerInput(handler: () => boolean): void;
@@ -30,6 +32,8 @@ export function createHarness(parts: ClientParts, page: PageParts) {
   let loginBusy = false;
   let loginError: string | null = null;
 
+  const game = createGame(parts, page, () => !ownerControl);
+
   page.setShield(true);
   page.onOwnerInput(() => {
     lastOwnerInput = page.now();
@@ -47,6 +51,10 @@ export function createHarness(parts: ClientParts, page: PageParts) {
     }
     client.midiActive = false;
     client.waveEnabled = false;
+  });
+
+  page.every(20, () => {
+    if (missing.length === 0 && client.ingame) game.poll();
   });
 
   function rate(of: 'loop' | 'draw'): number | null {
@@ -130,6 +138,11 @@ export function createHarness(parts: ClientParts, page: PageParts) {
         }
       }
     },
+
+    /** Null while the world is not loaded. */
+    snapshot: (): Promise<Snapshot | null> => game.snapshot(),
+
+    act: (action: Action): Promise<ActResult> => game.act(action),
 
     screenshot(): string {
       return canvas.toDataURL('image/webp', 0.9);

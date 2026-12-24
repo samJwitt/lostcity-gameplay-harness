@@ -1,10 +1,11 @@
-/** Build the game client, the app and its window into dist/. */
+/** Build the game client, the app and its window into dist/, or into the folder given. */
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { build, type BuildOptions } from 'esbuild';
 
 const root = new URL('../../', import.meta.url).pathname;
-const out = `${root}apps/desktop/dist`;
+const out = path.resolve(process.argv[2] ?? `${root}apps/desktop/dist`);
 const client = `${root}vendor/webclient`;
 
 const pins = JSON.parse(await readFile(`${root}game-version.json`, 'utf8')) as {

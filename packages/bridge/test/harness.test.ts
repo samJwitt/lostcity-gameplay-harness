@@ -1,47 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHarness, type ClientParts, type GameClient } from '../src/index.ts';
+import { createHarness, type GameClient } from '../src/index.ts';
+import { com, fakeClient } from './fake-client.ts';
 
 function setup(change: Partial<GameClient> = {}) {
-  const client: GameClient = {
-    ingame: false,
-    sceneState: 0,
-    loginUser: '',
-    loginPass: '',
-    loginMes1: '',
-    loginMes2: '',
-    idleTimer: 0,
-    midiActive: true,
-    waveEnabled: true,
-    errorStarted: false,
-    errorLoading: false,
-    errorHost: false,
-    errorMessage: null,
-    onDemand: { message: '' },
-    menuAction: [],
-    menuParamA: [],
-    menuParamB: [],
-    menuParamC: [],
-    login: vi.fn(async () => {
-      client.ingame = true;
-    }),
-    doAction: vi.fn(),
-    ...change,
-  };
-  const Client = { loopCycle: 1, drawCycle: 1 };
-  const canvas = { focus: vi.fn(), blur: vi.fn(), toDataURL: () => 'data:image/webp;base64,AA==' };
-  const parts = {
-    client,
-    Client,
-    canvas,
-    IfType: { list: [null, { id: 1, clientCode: 0 }, { id: 2458, clientCode: 205 }] },
-  } as unknown as ClientParts;
+  const { client, Client, parts, show } = fakeClient(change);
+  client.login = change.login ?? vi.fn(client.login);
+  client.doAction = vi.fn();
+  show(com(1), com(2458, { clientCode: 205 }));
   let now = 0;
   let everySecond = () => {};
+
   let input = () => false;
   const setShield = vi.fn();
   const harness = createHarness(parts, {
+    sleep: async () => {},
     now: () => now,
-    every: (_, run) => (everySecond = run),
+    every: (ms, run) => {
+      if (ms === 1000) everySecond = run;
+    },
     onOwnerInput: (handler) => (input = handler),
     setShield,
   });
@@ -60,7 +36,13 @@ describe('page harness', () => {
   it('names every missing client field', () => {
     const { parts } = setup();
     delete (parts.client as Partial<GameClient>).idleTimer;
-    const page = { now: () => 0, every: () => {}, onOwnerInput: () => {}, setShield: () => {} };
+    const page = {
+      now: () => 0,
+      sleep: async () => {},
+      every: () => {},
+      onOwnerInput: () => {},
+      setShield: () => {},
+    };
     expect(createHarness(parts, page).status().fault).toContain('client.idleTimer');
   });
 

@@ -757,11 +757,12 @@ A command-line script that sends 20 recorded decisions to gufo and prints delay,
 Build pipeline, proxy, Electron shell, login, live view, Pause and Take over.
 Includes the server settings and the address check from section 4.6.
 **Done when** the character stays logged in on the owner's server for 30 minutes with the window closed and the screen locked, the loop rate stays above 45 Hz, and all address tests pass.
-**Status, December 24, 2026:** built. The title screen loads from the owner's server, and login, reconnecting, Take over and hidden running were tested against a local stand-in. On the real server the account was created and logged in. The 30-minute run is judged with `pnpm soak:report`. The owner shortened it from 8 hours, because it already covers throttling and the idle limits; slow memory growth and long connections need one overnight run (`pnpm soak:report 480`) before M5.
+**Passed** on December 24, 2026, by the owner's decision. The title screen loads from the owner's server, and login, reconnecting, Take over and hidden running were tested against a local stand-in. On the real server the account was created and logged in. It then stayed logged in for over 30 minutes with no reconnects and the loop at 48.4 Hz or more. The longest stretch with the window closed and the screen locked was 16 minutes, not 30; the owner accepted that because it is longer than both idle limits and showed no throttling. Slow memory growth and long connections still need one overnight run (`pnpm soak:report 480`) before M5.
 
 ### M2. Bridge
 Snapshots, events, actions, settling, recorded fixtures.
 **Done when** a script with no model finishes Tutorial Island using only bridge calls.
+**Code complete** on December 24, 2026; the live run on the owner's server is still to do. Reading windows and tabs, and the menu actions for items, were checked against the real game data in a test copy of the app. NPCs, scenery, walking and the script itself have only been tested against fakes. The first fixtures come from the live run.
 
 ### M3. First skills and the operator
 `travel` (local only), `talk`, `interact`, `bank`, `gather`, `fight`; runner, stuck detection, operator loop, deciding ahead, the Now and Timeline tabs.

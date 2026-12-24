@@ -4,6 +4,72 @@
  * TypeScript's `private` does not exist at run time, and the harness build keeps property
  * names. A client update can still rename a field, so `missingFields` checks them all.
  */
+type Numbers = ArrayLike<number>;
+type Strings = ArrayLike<string | null>;
+type WritableNumbers = Record<number, number>;
+
+export interface ClientEntity {
+  /** Local tile; index 0 is where the server says it is. */
+  routeX: Numbers;
+  routeZ: Numbers;
+  routeLength: number;
+  primaryAnim: number;
+  /** An NPC index, a player slot plus 32768, or -1. */
+  faceEntity: number;
+  health: number;
+  totalHealth: number;
+  combatCycle: number;
+}
+
+export interface NpcType {
+  id: number;
+  name: string | null;
+  op: Strings | null;
+  vislevel: number;
+  size: number;
+}
+
+export interface LocType {
+  name: string | null;
+  op: Strings | null;
+  active: boolean;
+  width: number;
+  length: number;
+  forceapproach: number;
+  multiloc: Numbers | null;
+  multivarbit: number;
+}
+
+export interface ObjType {
+  id: number;
+  name: string | null;
+  op: Strings | null;
+  iop: Strings | null;
+}
+
+export interface CollisionMap {
+  flags: Numbers;
+  testWall(x: number, z: number, dx: number, dz: number, shape: number, angle: number): boolean;
+  testWDecor(x: number, z: number, dx: number, dz: number, shape: number, angle: number): boolean;
+  testLoc(
+    ...args: [x: number, z: number, dx: number, dz: number, w: number, l: number, side: number]
+  ): boolean;
+}
+
+export interface World {
+  wallType(level: number, x: number, z: number): number;
+  sceneType(level: number, x: number, z: number): number;
+  gdType(level: number, x: number, z: number): number;
+  /** Takes z before x. */
+  decorType(level: number, z: number, x: number): number;
+  typeCode2(level: number, x: number, z: number, typecode: number): number;
+}
+
+interface LinkList<T> {
+  tail(): T | null;
+  prev(): T | null;
+}
+
 export interface GameClient {
   ingame: boolean;
   sceneState: number;
@@ -12,6 +78,8 @@ export interface GameClient {
   loginMes1: string;
   loginMes2: string;
   idleTimer: number;
+  /** When the last packet arrived. */
+  timeoutTimer: number;
   midiActive: boolean;
   waveEnabled: boolean;
   errorStarted: boolean;
@@ -20,22 +88,104 @@ export interface GameClient {
   errorMessage: string | null;
   /** Downloads game files; `message` is its progress on the login screen. */
   onDemand: { message: string } | null;
-  menuAction: number[];
-  menuParamA: number[];
-  menuParamB: number[];
-  menuParamC: number[];
+
+  localPlayer: (ClientEntity & { name: string | null; combatLevel: number }) | null;
+  selfSlot: number;
+  mapBuildBaseX: number;
+  mapBuildBaseZ: number;
+  minusedlevel: number;
+  npc: ArrayLike<(ClientEntity & { type: NpcType | null }) | null>;
+  npcCount: number;
+  npcIds: Numbers;
+  players: ArrayLike<(ClientEntity & { name: string | null; combatLevel: number }) | null>;
+  playerCount: number;
+  playerIds: Numbers;
+  world: World | null;
+  collision: ArrayLike<CollisionMap | null>;
+  groundObj: ArrayLike<
+    ArrayLike<ArrayLike<LinkList<{ id: number; count: number }> | null>> | undefined
+  >;
+  statXP: Numbers;
+  statBaseLevel: Numbers;
+  statEffectiveLevel: Numbers;
+  runenergy: number;
+  runweight: number;
+  var: Numbers;
+
+  mainModalId: number;
+  chatModalId: number;
+  sideModalId: number;
+  sideIcon: number[];
+  activeIcon: number;
+  tutComId: number;
+  tutComMessage: string | null;
+  tutFlashIcon: number;
+  hintType: number;
+  hintNpc: number;
+  hintTileX: number;
+  hintTileZ: number;
+  chatType: Numbers;
+  chatText: Strings;
+  dialogInputOpen: boolean;
+  resumedPauseButton: boolean;
+  redrawChat: boolean;
+  redrawSide: boolean;
+  redrawIcons: boolean;
+  keyQueue: number[];
+  keyQueueWritePos: number;
+
+  menuAction: WritableNumbers;
+  menuParamA: WritableNumbers;
+  menuParamB: WritableNumbers;
+  menuParamC: WritableNumbers;
+
   login(user: string, pass: string, reconnect: boolean): Promise<void>;
   doAction(index: number): void | Promise<void>;
+  tryMove(
+    ...args: [
+      fromX: number,
+      fromZ: number,
+      toX: number,
+      toZ: number,
+      nearest: boolean,
+      width: number,
+      length: number,
+      angle: number,
+      shape: number,
+      side: number,
+      type: number,
+    ]
+  ): boolean;
+  getIfActive(com: InterfaceType): boolean;
+  getIfVar(com: InterfaceType, script: number): number;
 }
 
 export interface GameClientClass {
   loopCycle: number;
   drawCycle: number;
+  readbit: Numbers;
 }
 
 export interface InterfaceType {
   id: number;
   clientCode: number;
+  type: number;
+  buttonType: number;
+  hide: boolean;
+  children: Numbers | null;
+  linkObjType: Numbers | null;
+  linkObjNumber: Numbers | null;
+  objOps: boolean;
+  objUse: boolean;
+  iop: Strings | null;
+  text: string | null;
+  text2: string | null;
+  buttonText: string | null;
+  targetVerb: string | null;
+  targetBase: string | null;
+  targetMask: number;
+  scripts: ArrayLike<Numbers | null> | null;
+  scriptOperand: Numbers | null;
 }
 
 /** What the page entry file hands over. */
@@ -43,6 +193,11 @@ export interface ClientParts {
   client: GameClient;
   Client: GameClientClass;
   IfType: { list: (InterfaceType | null | undefined)[] };
+  LocType: { list(id: number): LocType };
+  ObjType: { list(id: number): ObjType };
+  VarBitType: { list: { basevar: number; startbit: number; endbit: number }[] };
+  skillNames: string[];
+  skillUsed: boolean[];
   canvas: HTMLCanvasElement;
 }
 
@@ -54,6 +209,7 @@ const instanceFields: (keyof GameClient)[] = [
   'loginMes1',
   'loginMes2',
   'idleTimer',
+  'timeoutTimer',
   'midiActive',
   'waveEnabled',
   'errorStarted',
@@ -61,15 +217,59 @@ const instanceFields: (keyof GameClient)[] = [
   'errorHost',
   'errorMessage',
   'onDemand',
+  'localPlayer',
+  'selfSlot',
+  'mapBuildBaseX',
+  'mapBuildBaseZ',
+  'minusedlevel',
+  'npc',
+  'npcCount',
+  'npcIds',
+  'players',
+  'playerCount',
+  'playerIds',
+  'world',
+  'collision',
+  'groundObj',
+  'statXP',
+  'statBaseLevel',
+  'statEffectiveLevel',
+  'runenergy',
+  'runweight',
+  'var',
+  'mainModalId',
+  'chatModalId',
+  'sideModalId',
+  'sideIcon',
+  'activeIcon',
+  'tutComId',
+  'tutComMessage',
+  'tutFlashIcon',
+  'hintType',
+  'hintNpc',
+  'hintTileX',
+  'hintTileZ',
+  'chatType',
+  'chatText',
+  'dialogInputOpen',
+  'resumedPauseButton',
+  'redrawChat',
+  'redrawSide',
+  'redrawIcons',
+  'keyQueue',
+  'keyQueueWritePos',
   'menuAction',
   'menuParamA',
   'menuParamB',
   'menuParamC',
   'login',
   'doAction',
+  'tryMove',
+  'getIfActive',
+  'getIfVar',
 ];
 
-const classFields: (keyof GameClientClass)[] = ['loopCycle', 'drawCycle'];
+const classFields: (keyof GameClientClass)[] = ['loopCycle', 'drawCycle', 'readbit'];
 
 export function missingFields({ client, Client, IfType }: ClientParts): string[] {
   return [

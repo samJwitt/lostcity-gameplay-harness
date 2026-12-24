@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import type { GameClient } from '../src/index.ts';
+import { distances, stepsToTile } from '../src/index.ts';
+import { createGame } from '../src/game.ts';
+import { BASE, com, entity, fakeClient, layer } from './fake-client.ts';
+
+function setup(change: Partial<GameClient> = {}) {
+  const t = fakeClient({ ingame: true, sceneState: 2, ...change });
+  let now = 1000;
+  let inCharge = true;
+  const clock = {
+    now: () => now,
+    sleep: async (ms: number) => {
+      now += ms;
+      game.poll();
+    },
+  };
+  const game = createGame(t.parts, clock, () => inCharge);
+  /** Data arrives from the server. */
+  const packet = () => {
+    now += 600;
+    t.client.timeoutTimer = now;
+    game.poll();
+  };
+  packet();
+  return {
+    ...t,
+    game,
+    packet,
+    now: () => now,
+    owner: () => void (inCharge = false),
+    async look() {
+      packet();
+      return (await game.snapshot())!;
+    },
+  };
+}
+
+const npc = (x: number, z: number, change: object = {}) => ({
+  ...entity(x, z, change),
+  type: { id: 5, name: 'Giant rat', op: [null, 'Attack', null, null, null], vislevel: 3, size: 1 },
+});
+
+describe('snapshot', () => {
+  it('reads the character, skills and world positions', async () => {
+    const t = setup();
+    expect(await t.look()).toMatchObject({
+      settled: true,
+      me: { name: 'Bot', x: BASE.x + 50, z: BASE.z + 50, moving: false, target: null },
+      stats: { defence: { level: 10, now: 7, xp: 1154 } },
+    });
+  });
+
+  it('is null until the world has loaded', async () => {
+    expect(await setup({ sceneState: 1 }).look()).toBeNull();
+  });
+
+  it('waits for the next data from the server', async () => {
+    const t = setup();
+    const first = await t.look();
+    const before = t.now();
+    const second = await t.game.snapshot(); // no new data comes
+    expect(t.now() - before).toBeGreaterThanOrEqual(1500);
+    expect(second!.tick).toBe(first.tick);
+  });
+
+  it('keeps the ID of an NPC while it stays in view', async () => {
+    const t = setup({ npc: [null, npc(52, 50)], npcCount: 1, npcIds: [1] });
+    const [rat] = (await t.look()).npcs;
+    expect(rat).toMatchObject({ name: 'Giant rat', options: ['Attack'], steps: 1, target: null });
+    t.client.npc = [null, npc(55, 50, { faceEntity: 32768 + 9 })];
+    const [moved] = (await t.look()).npcs;
+    expect(moved).toMatchObject({ id: rat!.id, steps: 4, target: 'me' });
+  });
+
+  it('shows no way to something behind a wall', async () => {
+    const t = setup();
+    t.scenery(60, 50, 3);
+    // Close off the tiles around it.
+    for (let x = 58; x <= 62; x++) {
+      for (let z = 48; z <= 52; z++) {
+        if (x === 58 || x === 62 || z === 48 || z === 52) t.flags[x * 104 + z] = 0x100;
+      }
+    }
+    expect((await t.look()).scenery[0]).toMatchObject({ name: 'Tree', steps: null });
+  });
+
+  it('reads dialogue: text, then choices', async () => {
+    const t = setup({ chatModalId: 1 });
+    t.show(
+      layer(1, 2, 3, 4),
+      com(2, { text: '@blu@Hello, %1!' }),
+      com(3, { text: 'Click here to continue', buttonType: 6, buttonText: 'Continue' }),
+    );
+    expect((await t.look()).dialogue).toEqual({
+      text: ['Hello, 42!'],
+      canContinue: true,
+      choices: [],
+    });
+    t.client.resumedPauseButton = true;
+    expect((await t.look()).dialogue!.canContinue).toBe(false);
+    t.show(
+      com(3, { text: 'Yes.', buttonType: 1, buttonText: 'Ok' }),
+      com(4, { text: 'No.', buttonType: 1, buttonText: 'Ok' }),
+    );
+    expect((await t.look()).dialogue!.choices).toEqual(['Yes.', 'No.']);
+  });
+
+  it("numbers the game's messages and leaves out other players' chat", async () => {
+    const t = setup();
+    t.say(0, 'Welcome.');
+    await t.look();
+    t.say(2, 'buying gf');
+    t.say(0, 'You get some logs.');
+    t.say(0, 'You get some logs.');
+    expect((await t.look()).messages).toEqual([
+      { seq: 1, text: 'Welcome.' },
+      { seq: 2, text: 'You get some logs.' },
+      { seq: 3, text: 'You get some logs.' },
+    ]);
+  });
+});
+
+describe('act', () => {
+  const withItems = () => {
+    const t = setup();
+    t.client.sideIcon[3] = 10;
+    t.client.sideIcon[4] = 12;
+    t.show(
+      layer(10, 11),
+      com(11, {
+        type: 2,
+        linkObjType: [1, 2, 0, 3],
+        linkObjNumber: [1, 1, 0, 1],
+        objOps: true,
+        objUse: true,
+      }),
+    );
+    return t;
+  };
+
+  it('uses the menu entry a player would click', async () => {
+    const t = setup();
+    const typecode = t.scenery(52, 50, 3);
+    const { scenery } = await t.look();
+    const chop = { do: 'interact', target: scenery[0]!.id, option: 'chop down' } as const;
+    expect(await t.game.act(chop)).toEqual({ ok: true });
+    expect(t.calls).toEqual([[625, typecode, 52, 50]]);
+  });
+
+  it('says so when the target has gone, and what else is there', async () => {
+    const t = setup();
+    t.scenery(52, 50, 3);
+    t.scenery(55, 50, 3);
+    const { scenery } = await t.look();
+    t.remove(52, 50);
+    expect(
+      await t.game.act({ do: 'interact', target: scenery[0]!.id, option: 'Chop down' }),
+    ).toEqual({
+      ok: false,
+      reason: 'stale',
+      detail: `${scenery[0]!.id} is no longer in view.`,
+      alternatives: [`${scenery[1]!.id} Tree`],
+    });
+    expect(t.calls).toEqual([]);
+  });
+
+  it('refuses an option that is not in the menu', async () => {
+    const t = withItems();
+    const result = await t.game.act({ do: 'interact', target: 'i3', option: 'Eat' });
+    expect(result).toMatchObject({ ok: false, reason: 'no_option' });
+    expect(result.ok ? '' : result.detail).toContain('Wield, Drop');
+  });
+
+  it('opens the inventory before using an item on another', async () => {
+    const t = withItems();
+    t.client.activeIcon = 4;
+    expect((await t.look()).inventory.map((i) => i.id)).toEqual(['i0', 'i1', 'i3']);
+    await t.game.act({ do: 'use', item: 'i1', target: 'i0' });
+    expect(t.client.activeIcon).toBe(3);
+    expect(t.calls).toEqual([
+      [102, 1, 1, 11],
+      [398, 0, 0, 11],
+    ]);
+  });
+
+  it('casts a spell only on what it can be cast on', async () => {
+    const t = setup({ npc: [npc(52, 50)], npcCount: 1, npcIds: [0] });
+    const typecode = t.scenery(54, 50, 3);
+    expect(typecode).not.toBe(0);
+    t.client.sideIcon[6] = 20;
+    t.show(
+      layer(20, 21),
+      com(21, { type: 5, buttonType: 2, targetBase: 'Wind Strike', targetMask: 2 }),
+    );
+    const s = await t.look();
+    const cast = (target: string) => t.game.act({ do: 'cast', spell: 'wind strike', target });
+    expect(await cast(s.scenery[0]!.id)).toMatchObject({ ok: false, reason: 'not_allowed' });
+    expect(await cast(s.npcs[0]!.id)).toEqual({ ok: true });
+    expect(t.calls).toEqual([
+      [274, 0, 0, 21],
+      [240, 0, 0, 0],
+    ]);
+  });
+
+  it('presses only buttons that are on screen and meant for the AI', async () => {
+    const t = setup({ mainModalId: 30 });
+    t.show(
+      layer(30, 31, 32),
+      com(31, { buttonType: 1, buttonText: 'Accept', clientCode: 326 }),
+      com(32, { buttonType: 1, buttonText: 'Add friend', clientCode: 201 }),
+      com(33, { buttonType: 1, buttonText: 'Elsewhere' }),
+    );
+    expect((await t.look()).window).toMatchObject({ design: true, buttons: [{ component: 31 }] });
+    expect(await t.game.act({ do: 'press', component: 32 })).toMatchObject({ ok: false });
+    expect(await t.game.act({ do: 'press', component: 33 })).toMatchObject({ ok: false });
+    expect(await t.game.act({ do: 'press', component: 31 })).toEqual({ ok: true });
+    expect(t.calls).toEqual([[231, 0, 0, 31]]);
+  });
+
+  it('does at most two things a tick', async () => {
+    const t = setup();
+    const start = t.now();
+    for (let i = 0; i < 6; i++) await t.game.act({ do: 'walk', x: BASE.x + 40, z: BASE.z + 40 });
+    expect(t.calls).toHaveLength(6);
+    expect(t.now() - start).toBeGreaterThanOrEqual(1200);
+  });
+
+  it('does nothing while the owner plays', async () => {
+    const t = setup();
+    t.owner();
+    expect(await t.game.act({ do: 'close' })).toMatchObject({ ok: false, reason: 'not_allowed' });
+    expect(t.calls).toEqual([]);
+  });
+
+  it('types an amount only when asked for one', async () => {
+    const t = setup();
+    expect(await t.game.act({ do: 'amount', value: 15 })).toMatchObject({ ok: false });
+    t.client.dialogInputOpen = true;
+    await t.game.act({ do: 'amount', value: 15 });
+    expect(t.client.keyQueue).toEqual([49, 53, 10]);
+  });
+});
+
+describe('distances', () => {
+  it('goes around a wall and not through its corners', () => {
+    const { parts, flags } = fakeClient();
+    const map = parts.client.collision[0]!;
+    expect(stepsToTile(distances(map, 50, 50), 54, 53)).toBe(4);
+    for (let z = 40; z <= 60; z++) flags[52 * 104 + z] = 0x100;
+    expect(stepsToTile(distances(map, 50, 50), 54, 50)).toBeGreaterThan(11);
+    expect(stepsToTile(distances(map, 50, 50), 52, 50)).toBeNull();
+  });
+});

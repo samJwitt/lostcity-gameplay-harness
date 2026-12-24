@@ -1,0 +1,141 @@
+import type { Action, GameBridge, Snapshot } from '@harness/protocol';
+import { NotPlaying, Player, type PlayerRecord } from './player.ts';
+import { doorTowards, tutorialStep, type Step } from './tutorial.ts';
+
+export interface PilotOptions {
+  bridge: GameBridge;
+  record?: (entry: PlayerRecord) => void;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+/** Give up waiting after this many ticks in which nothing at all happens. */
+const IDLE_TICKS = 15;
+/** An instruction that is not understood may just be about to change. */
+const PUZZLED_TICKS = 10;
+const TRIES_BEFORE_MOVING = 4;
+const TRIES_BEFORE_SLOWING = 20;
+const SLOW_MS = 30_000;
+const ERROR_MS = 5_000;
+
+/** What shows that the character is getting somewhere. */
+const progress = (s: Snapshot) =>
+  JSON.stringify([
+    s.tutorial,
+    s.dialogue,
+    s.window?.component,
+    s.tab,
+    s.inventory,
+    s.worn,
+    Object.values(s.stats).map((stat) => stat.xp),
+  ]);
+
+/**
+ * Plays while the character is the harness's to play. Until the operator exists (M3), that
+ * means finishing Tutorial Island and then standing still.
+ */
+export class Pilot {
+  /** What it is doing, in plain words. */
+  activity: string | null = null;
+  finished = false;
+  readonly #o: PilotOptions;
+  #abort: AbortController | null = null;
+
+  constructor(options: PilotOptions) {
+    this.#o = options;
+  }
+
+  /** Call about once a second with whether it may play now. */
+  tick(mayPlay: boolean): void {
+    if (!mayPlay) {
+      this.#abort?.abort();
+      this.#abort = null;
+      this.activity = null;
+      // Someone else has the character now, so look again afterwards.
+      this.finished = false;
+    } else if (!this.#abort && !this.finished) {
+      const abort = (this.#abort = new AbortController());
+      void this.#play(abort.signal).finally(() => {
+        if (this.#abort === abort) this.#abort = null;
+      });
+    }
+  }
+
+  async #play(signal: AbortSignal): Promise<void> {
+    try {
+      await this.#tutorial(new Player(this.#o.bridge, signal, this.#o.record));
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!(error instanceof NotPlaying)) console.error('Playing failed:', error);
+      this.activity = 'Looking around';
+      await this.#sleep(ERROR_MS);
+    }
+  }
+
+  async #tutorial(player: Player): Promise<void> {
+    let idle = 0;
+    let puzzled = 0;
+    let tries = 0;
+    let before = '';
+    let instruction: Snapshot['tutorial'] = null;
+
+    for (;;) {
+      const news = await player.next();
+      const s = player.now!;
+      if (s.tutorial && !s.tutorial.title.startsWith('Please wait')) instruction = s.tutorial;
+
+      let step = tutorialStep(s);
+      if (step === 'finished') {
+        this.finished = true;
+        this.activity = 'Tutorial Island is finished';
+        return;
+      }
+      if (step === 'wait') {
+        idle = news.length > 0 || s.me.moving || s.me.animating ? 0 : idle + 1;
+        if (idle < IDLE_TICKS) continue;
+        // "Please wait" stays on screen if the job was interrupted. Go by what came before.
+        step = tutorialStep({ ...s, dialogue: null, tutorial: instruction });
+        if (typeof step === 'string') step = this.#stepAside(s);
+      }
+      idle = 0;
+      if ('stuck' in step) {
+        if (++puzzled < PUZZLED_TICKS) continue;
+        this.activity = `Stuck: ${step.stuck}`;
+        await this.#sleep(SLOW_MS);
+        continue;
+      }
+      puzzled = 0;
+
+      const now = progress(s);
+      tries = now === before ? tries + 1 : 0;
+      before = now;
+      if (tries >= TRIES_BEFORE_SLOWING) {
+        this.activity = `Stuck: ${step.why} does not work`;
+        await this.#sleep(SLOW_MS);
+      } else if (tries > 0 && tries % TRIES_BEFORE_MOVING === 0) {
+        step = this.#stepAside(s);
+      }
+
+      this.activity = step.why;
+      const outcome = await player.do(step.act);
+      if (outcome.status === 'failed' && step.act.do === 'walk') {
+        const door = doorTowards(player.now!, step.act);
+        if (door) await player.do(door.act);
+      }
+    }
+  }
+
+  /** Something small and harmless, for when the same thing keeps not working. */
+  #stepAside(s: Snapshot): Extract<Step, { act: Action }> {
+    const random = this.#o.random ?? Math.random;
+    const offset = () => Math.round(random() * 6) - 3;
+    return {
+      act: { do: 'walk', x: s.me.x + offset(), z: s.me.z + offset() },
+      why: 'Step aside and try again',
+    };
+  }
+
+  #sleep(ms: number): Promise<void> {
+    return (this.#o.sleep ?? ((t) => new Promise((done) => setTimeout(done, t))))(ms);
+  }
+}

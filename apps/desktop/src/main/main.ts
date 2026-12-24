@@ -56,6 +56,7 @@ function appState(): AppState {
     mode: s?.mode ?? 'run',
     state: s?.state ?? 'starting',
     detail: s?.detail ?? connectProblem,
+    activity: game?.pilot.activity ?? null,
     needsOwner: s?.needsOwner ?? false,
     loggedInSince: s?.loggedInSince ?? null,
     loopHz: s?.status?.loopHz ?? null,

@@ -121,7 +121,9 @@ function Now({ state }: { state: AppState }) {
     at === null ? 'None yet' : `${duration(Date.now() - at)} ago`;
   return (
     <section>
-      <p className={state.needsOwner && state.account ? 'notice' : ''}>{state.detail}</p>
+      <p className={state.needsOwner && state.account ? 'notice' : ''}>
+        {state.activity ?? state.detail}
+      </p>
       {!loaded && (
         <ul className="checks">
           {state.server.checks.map((c) => (

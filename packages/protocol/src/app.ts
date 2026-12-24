@@ -21,6 +21,8 @@ export interface AppState {
   state: SupervisorState;
   /** Why the app is in this state, in plain words. */
   detail: string;
+  /** What the AI is doing in the game, or null when it is not playing. */
+  activity: string | null;
   /** The harness cannot go on until the owner does something. */
   needsOwner: boolean;
   loggedInSince: number | null;

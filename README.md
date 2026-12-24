@@ -31,11 +31,15 @@ The app connects to the servers in `.env` by itself, and always plays the accoun
 
 On first start macOS asks whether Electron may find devices on your local network. Allow it, or the app cannot reach your servers. To change it later: System Settings > Privacy & Security > Local Network > Electron.
 
-Closing the window hides it and the game goes on; quit the app to log out. Settings, records and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
+Closing the window hides it and the game goes on; quit the app to log out. Settings, records, recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
+
+In Run mode the character finishes Tutorial Island by itself, by a script and without the model, and then stands still: playing with the model comes in a later milestone.
 
 **The unattended test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 
 `bench:model` exits with an error if the thinking-off run misses the M0 targets in [PLAN.md](PLAN.md). Run the benchmarks one at a time while nothing else uses the model server. Results are saved in `results/`, which git ignores.
+
+`pnpm fixture <recording> <fixture>` turns a recording into a test fixture without player names. Read the result before committing it.
 
 ## License
 

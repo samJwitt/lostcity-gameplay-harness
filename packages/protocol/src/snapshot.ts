@@ -1,0 +1,175 @@
+/** What the harness sees of the game at one moment. Positions are world tiles. */
+export interface Tile {
+  x: number;
+  z: number;
+}
+
+/** Something in the world that can be acted on. IDs last while the thing stays in view. */
+export interface Entity extends Tile {
+  /** `n12` for NPCs, `l7` for scenery, `g3` for items on the ground. */
+  id: string;
+  name: string;
+  /** Menu options, without "Examine". */
+  options: string[];
+  /** Steps to a tile from which it can be used, or null if there is no open path. */
+  steps: number | null;
+}
+
+export interface NpcSeen extends Entity {
+  /** Combat level; 0 if it cannot be fought. */
+  level: number;
+  /** Share of hitpoints left while its health bar shows, 0 to 1. */
+  health: number | null;
+  animating: boolean;
+  /** What it is facing: this character, someone else, or nothing. */
+  target: 'me' | 'other' | null;
+}
+
+export interface GroundItem extends Entity {
+  count: number;
+}
+
+export interface ItemSlot {
+  /** `i5` for inventory slot 5, `w3` for worn, `c<component>_<slot>` elsewhere. */
+  id: string;
+  name: string;
+  count: number;
+  options: string[];
+}
+
+export interface Stat {
+  level: number;
+  /** After boosts, drains and damage. */
+  now: number;
+  xp: number;
+}
+
+/** A button in an open window or tab. */
+export interface Button {
+  component: number;
+  kind: 'press' | 'toggle' | 'select' | 'close' | 'continue' | 'spell';
+  text: string;
+  /** For toggles and choices: the game variable it sets, and to what. */
+  sets: { variable: number; value: number } | null;
+}
+
+export interface OpenWindow {
+  component: number;
+  text: string[];
+  buttons: Button[];
+  items: ItemSlot[];
+  /** The character design window, which only shows for a new account. */
+  design: boolean;
+}
+
+export interface Dialogue {
+  text: string[];
+  canContinue: boolean;
+  /** Choices, in the order shown. */
+  choices: string[];
+}
+
+export interface GameMessage {
+  /** Counts up from the page load. */
+  seq: number;
+  text: string;
+}
+
+export const tabs = [
+  'combat',
+  'skills',
+  'quests',
+  'inventory',
+  'worn',
+  'prayer',
+  'magic',
+  'unused',
+  'friends',
+  'ignore',
+  'logout',
+  'options',
+  'controls',
+  'music',
+] as const;
+export type Tab = (typeof tabs)[number];
+
+export interface Snapshot {
+  /** False if the game was still changing when the wait ran out. */
+  settled: boolean;
+  /** Counts bursts of data from the server, so about one per game tick. */
+  tick: number;
+  me: Tile & {
+    name: string;
+    level: number;
+    combatLevel: number;
+    moving: boolean;
+    animating: boolean;
+    /** ID of the NPC the character is facing or fighting. */
+    target: string | null;
+    energy: number;
+    weight: number;
+  };
+  stats: Record<string, Stat>;
+  npcs: NpcSeen[];
+  /** Other players: names and places only. There are no actions on players. */
+  players: (Tile & { name: string; level: number })[];
+  scenery: Entity[];
+  ground: GroundItem[];
+  inventory: ItemSlot[];
+  worn: ItemSlot[];
+  dialogue: Dialogue | null;
+  /** The large window over the game view, such as a bank or a shop. */
+  window: OpenWindow | null;
+  /** What the side panel shows. */
+  side: OpenWindow | null;
+  tab: Tab;
+  openTabs: Tab[];
+  /** A tab icon that flashes because the game wants it opened. */
+  flashingTab: Tab | null;
+  /** The game's instructions on Tutorial Island: the title, then the text. */
+  tutorial: { title: string; text: string } | null;
+  /** The yellow arrow. */
+  hint: { npc: string } | Tile | null;
+  /** The game asks for an amount. */
+  asksAmount: boolean;
+  messages: GameMessage[];
+}
+
+/**
+ * Everything the harness can do in the game. All of it is what a player can do with the
+ * mouse. There is deliberately no public chat, no command and no action on other players.
+ */
+export type Action =
+  | ({ do: 'walk' } & Tile)
+  /** Choose a menu option of an NPC, scenery or an item. */
+  | { do: 'interact'; target: string; option: string }
+  | { do: 'use'; item: string; target: string }
+  | { do: 'cast'; spell: string; target: string | null }
+  | { do: 'continue' }
+  /** Counted from 1. */
+  | { do: 'choose'; option: number }
+  | { do: 'press'; component: number }
+  | { do: 'tab'; tab: Tab }
+  | { do: 'amount'; value: number }
+  | { do: 'close' };
+
+export type ActResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: 'stale' | 'no_option' | 'no_path' | 'not_allowed' | 'not_open';
+      detail: string;
+      /** For `stale`: what else of the same kind is in view. */
+      alternatives?: string[];
+    };
+
+export type GameEvent =
+  | { type: 'xp'; skill: string; gained: number }
+  | { type: 'level_up'; skill: string; level: number }
+  | { type: 'item_gained' | 'item_lost'; item: string; count: number }
+  | { type: 'hp'; from: number; to: number }
+  | { type: 'dialogue_opened' | 'window_opened'; text: string }
+  | { type: 'tutorial'; title: string }
+  | { type: 'message'; text: string }
+  | { type: 'npc_targeting_me'; npc: string }
+  | { type: 'died' | 'disconnected' };

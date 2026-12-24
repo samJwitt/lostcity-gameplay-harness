@@ -1,3 +1,5 @@
+import type { ActResult, Action, Snapshot } from './snapshot.ts';
+
 /** What the harness reads from the game page about once a second. */
 export interface ClientStatus {
   /** The client has loaded and its main loop runs. */
@@ -33,6 +35,13 @@ export interface GameBridge {
   setOwnerControl(on: boolean): Promise<void>;
   /** The game canvas as a WebP image. */
   screenshot(): Promise<Uint8Array>;
+  /**
+   * The state after the next burst of data from the server, once it has settled.
+   * Null while the world is not loaded.
+   */
+  snapshot(): Promise<Snapshot | null>;
+  /** Do one thing in the game. Success means it was sent, not that it worked. */
+  act(action: Action): Promise<ActResult>;
   /** Load the game page again. */
   reload(): Promise<void>;
 }

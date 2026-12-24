@@ -1,5 +1,5 @@
 import { session, WebContentsView } from 'electron';
-import type { ClientStatus, GameBridge } from '@harness/protocol';
+import type { Action, ActResult, ClientStatus, GameBridge, Snapshot } from '@harness/protocol';
 
 const ANSWER_MS = 5_000;
 
@@ -61,6 +61,14 @@ export class GameView implements GameBridge {
   async setOwnerControl(on: boolean): Promise<void> {
     await this.#run(`globalThis.harness?.setOwnerControl(${on})`);
     if (on) this.view.webContents.focus();
+  }
+
+  snapshot(): Promise<Snapshot | null> {
+    return this.#run('harness.snapshot()');
+  }
+
+  act(action: Action): Promise<ActResult> {
+    return this.#run(`harness.act(${JSON.stringify(action)})`);
   }
 
   async screenshot(): Promise<Uint8Array> {
