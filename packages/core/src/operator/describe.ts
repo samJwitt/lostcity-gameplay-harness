@@ -1,0 +1,146 @@
+import type { Entity, Snapshot } from '@harness/protocol';
+import { distance, findResource, nearestPlace, oreIn, places, resources } from '../facts.ts';
+import { INVENTORY_SIZE } from '../skills/skill.ts';
+import type { SkillReport } from '../skills/runner.ts';
+import { parts, type ParsedGoal } from './goal.ts';
+
+const MOST_NPCS = 10;
+const MOST_THINGS = 12;
+const MOST_OUT_OF_REACH = 4;
+const MOST_ITEMS = 6;
+const MOST_MESSAGES = 4;
+
+const tally = (all: Record<string, number>) =>
+  Object.entries(all).map(([name, n]) => `${n > 0 ? '+' : ''}${n} ${name}`);
+
+export function duration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${seconds % 60}s`;
+}
+
+/** One line about what a skill came to. */
+export function describeReport(r: SkillReport): string {
+  const xp = tally(r.xp).map((t) => `${t} xp`);
+  return [`${r.status} after ${duration(r.ms)}: ${r.reason}`, ...xp, ...tally(r.items)].join(', ');
+}
+
+/** The nearest of each kind, with how many there are. */
+function group<T extends Entity>(all: T[], name: (t: T) => string, most: number): [T, string][] {
+  const groups = new Map<string, T[]>();
+  for (const t of [...all].sort((a, b) => (a.steps ?? 99) - (b.steps ?? 99))) {
+    const key = `${name(t)} [${t.options.join(', ')}]`;
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  return [...groups]
+    .slice(0, most)
+    .map(([key, [first, ...more]]) => [
+      first!,
+      more.length > 0 ? `${key} and ${more.length} more` : key,
+    ]);
+}
+
+const away = (t: Entity) => (t.steps === null ? 'no way there' : `${t.steps} steps`);
+
+/** The state as compact text (PLAN.md, section 8.5). No player names. */
+export function describe(s: Snapshot, goal: { text: string; parsed: ParsedGoal } | null): string {
+  const lines: string[] = [];
+  const { me } = s;
+  if (goal) {
+    const levels = parts(s, goal.parsed).map((p) => `${p.label} ${p.now}/${p.goal}`);
+    lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join(', ')})` : ''}`);
+  }
+  const place = nearestPlace(me);
+  const near = place
+    ? distance(place, me) <= 15
+      ? ` at ${place.name}`
+      : ` ${distance(place, me)} tiles from ${place.name}`
+    : '';
+  const hp = s.stats['hitpoints'];
+  const attackers = s.npcs.filter((n) => n.target === 'me' && n.level > 0).map((n) => n.name);
+  lines.push(
+    `YOU (${me.x},${me.z},${me.level})${near} · HP ${hp?.now}/${hp?.level} · run ${me.energy}% · combat level ${me.combatLevel}${attackers.length > 0 ? ` · attacked by ${attackers.join(', ')}` : ''}`,
+  );
+  const trained = Object.entries(s.stats).filter(([, stat]) => stat.level > 1);
+  lines.push(`LEVELS ${trained.map(([n, stat]) => `${n} ${stat.level}`).join(', ')}; others 1`);
+  const possible = resources.filter((r) => (s.stats[r.skill]?.level ?? 1) >= r.level);
+  lines.push(`CAN GATHER ${possible.map((r) => r.item).join(', ')}`);
+
+  const bag = new Map<string, number>();
+  for (const i of s.inventory) bag.set(i.name, (bag.get(i.name) ?? 0) + i.count);
+  const items = [...bag].map(([name, n]) => (n > 1 ? `${name}×${n}` : name));
+  lines.push(`BAG ${s.inventory.length}/${INVENTORY_SIZE}: ${items.join(', ') || 'empty'}`);
+  if (s.worn.length > 0) lines.push(`WORN ${s.worn.map((i) => i.name).join(', ')}`);
+
+  const seen = [
+    ...group(s.npcs, (n) => (n.level > 0 ? `${n.name} lvl${n.level}` : n.name), MOST_NPCS),
+    ...group(
+      s.scenery.filter((t) => t.name !== 'Rocks' || oreIn(t.kind)),
+      (t) => (t.name === 'Rocks' ? `Rocks with ${oreIn(t.kind)!.item}` : t.name),
+      MOST_THINGS + MOST_OUT_OF_REACH,
+    ).filter(([t], i, all) => {
+      const inReach = all.filter(([other]) => other.steps !== null).length;
+      return t.steps !== null ? i < MOST_THINGS : i < inReach + MOST_OUT_OF_REACH;
+    }),
+    ...group(s.ground, (g) => `${g.name} on the ground`, MOST_ITEMS),
+  ];
+  lines.push(
+    `NEAR ${seen.map(([t, text]) => `${t.id} ${text} (${away(t)})`).join(' · ') || 'nothing'}`,
+  );
+
+  const screen: string[] = [];
+  if (s.dialogue) {
+    const choices = s.dialogue.choices.map((c, i) => `${i + 1}. ${c}`);
+    screen.push(`dialogue "${s.dialogue.text.join(' ')}" ${choices.join(' ')}`.trim());
+  }
+  if (s.window) screen.push(`window "${s.window.text.slice(0, 6).join(' ')}"`);
+  lines.push(`SCREEN ${screen.join(' · ') || 'no dialogue, no window'}`);
+
+  const bank = nearestPlace(me, (p) => p.bank === true);
+  if (bank) lines.push(`NOTES nearest bank: ${bank.name}, ${distance(bank, me)} tiles`);
+  const said = [...new Set(s.messages.map((m) => m.text))].slice(-MOST_MESSAGES);
+  if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
+
+  const others = [me.name, ...s.players.map((p) => p.name)].filter((n) => n.length > 2);
+  return others.reduce((text, name) => text.replaceAll(name, 'someone'), lines.join('\n'));
+}
+
+const withLevel = (item: string) => {
+  const level = findResource(item)?.level ?? 1;
+  return level > 1 ? `${item} (only from level ${level})` : item;
+};
+const placeLines = places.map((p) =>
+  [
+    `- ${p.name} (${p.x},${p.z})`,
+    p.bank ? 'has a bank' : '',
+    p.has.length > 0 ? `has ${p.has.map(withLevel).join(', ')}` : '',
+    p.note ?? '',
+  ]
+    .filter(Boolean)
+    .join('; '),
+);
+const resourceLines = resources.map(
+  (r) => `${r.item} (needs level ${r.level} ${r.skill}, gives ${r.xp} xp)`,
+);
+
+/** Never changes during play, so that the model server can reuse it (PLAN.md, section 8.3). */
+export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fantasy role-playing world in the style of 2004. You choose what the character does next; code carries it out and reports back.
+
+Reply with exactly one tool call. Each call starts a skill that runs by itself until it ends, so prefer long skills with a clear end over many small steps.
+
+How to choose:
+- Work towards OBJECTIVE. If it names several things, do them one after another.
+- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null unless you want to stop earlier.
+- gather walks to a place that has the resource, uses the tool in the bag, and carries on when the bag is full. when_full "drop" is much faster for levels. Use "bank" only if the items are wanted, "stop" if something must be done with them.
+- Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
+- Use the names under PLACES and RESOURCES. IDs such as l7 are only valid in the newest state.
+- Eating, running from danger, closing message boxes and opening doors happen by themselves.
+- If something was refused or blocked, read the reason and do something different. Do not repeat it.
+- "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.
+- Call finish_objective only when all of the objective is done.
+- why is for the owner: one short, plain sentence.
+
+PLACES
+${placeLines.join('\n')}
+
+RESOURCES
+${resourceLines.map((r) => `- ${r}`).join('\n')}`;

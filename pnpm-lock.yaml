@@ -255,6 +255,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@harness/model':
+        specifier: workspace:*
+        version: link:../model
       '@harness/protocol':
         specifier: workspace:*
         version: link:../protocol

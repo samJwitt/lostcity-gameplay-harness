@@ -4,6 +4,7 @@ import { app, powerMonitor } from 'electron';
 import {
   GameServer,
   Heartbeat,
+  Operator,
   Pilot,
   randomName,
   readServerInfo,
@@ -11,10 +12,12 @@ import {
   Screenshots,
   serverOrigin,
   startProxy,
+  Store,
   Supervisor,
   type Proxy,
   type ServerInfo,
 } from '@harness/core';
+import { GufoProvider } from '@harness/model';
 import type { Check } from '@harness/protocol';
 import { GameView } from './game-view.ts';
 import type { Settings } from './settings.ts';
@@ -47,6 +50,8 @@ export class Game {
   readonly view: GameView;
   readonly supervisor: Supervisor;
   readonly pilot: Pilot;
+  readonly operator: Operator;
+  readonly store: Store;
   readonly screenshots: Screenshots;
   readonly screenshotDir: string;
   lowestLoopHz: number | null = null;
@@ -124,7 +129,25 @@ export class Game {
       onLogin: () => settings.confirmAccount(origin),
     });
     const recorder = new Recorder(path.join(dir, 'recordings'), KEEP_RECORDING_DAYS);
-    this.pilot = new Pilot({ bridge: this.view, record: recorder.add });
+    this.store = new Store(path.join(dir, 'harness.sqlite'));
+    let model: { url: string; provider: GufoProvider } | null = null;
+    this.operator = new Operator({
+      store: this.store,
+      model: () => {
+        const url = settings.modelUrl;
+        if (!url) return null;
+        if (model?.url !== url) model = { url, provider: new GufoProvider({ baseUrl: url }) };
+        return model.provider;
+      },
+    });
+    this.pilot = new Pilot({
+      bridge: this.view,
+      operator: this.operator,
+      record: (entry) => {
+        recorder.add(entry);
+        if (entry.events) this.store.addEvents(entry.events);
+      },
+    });
     this.screenshots = new Screenshots({
       bridge: this.view,
       dir: this.screenshotDir,
@@ -186,6 +209,9 @@ export class Game {
     powerMonitor.off('unlock-screen', this.#onUnlock);
     this.view.close();
     await this.#proxy.close();
+    // The page is gone, so what the pilot waits for may never come.
+    await Promise.race([this.pilot.stopped(), new Promise((done) => setTimeout(done, 1000))]);
+    this.store.close();
   }
 
   readonly #onLock = () => void (this.#locked = true);

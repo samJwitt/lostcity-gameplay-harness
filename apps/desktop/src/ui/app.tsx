@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -6,7 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import type { AppState, Mode } from '@harness/protocol';
+import type { AppState, DecisionTrace, Mode, PlayState, TimelineEntry } from '@harness/protocol';
 import type { HarnessApi } from '../main/preload.ts';
 
 declare global {
@@ -30,9 +31,12 @@ const stateNames: Record<AppState['state'], string> = {
   logged_out: 'Logged out',
 };
 
+const tabs = { now: 'Now', timeline: 'Timeline', settings: 'Settings' };
+type Tab = keyof typeof tabs;
+
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
-  const [tab, setTab] = useState<'now' | 'settings'>('now');
+  const [tab, setTab] = useState<Tab>('now');
   useEffect(() => harness.onState(setState), []);
   if (!state) return null;
 
@@ -51,13 +55,15 @@ export function App() {
         </GameArea>
         <aside>
           <nav>
-            {(['now', 'settings'] as const).map((t) => (
+            {(Object.keys(tabs) as Tab[]).map((t) => (
               <button key={t} aria-current={tab === t} onClick={() => setTab(t)}>
-                {t === 'now' ? 'Now' : 'Settings'}
+                {tabs[t]}
               </button>
             ))}
           </nav>
-          {tab === 'now' ? <Now state={state} /> : <SettingsTab state={state} />}
+          {tab === 'now' && <Now state={state} />}
+          {tab === 'timeline' && <Timeline />}
+          {tab === 'settings' && <SettingsTab state={state} />}
         </aside>
       </main>
     </>
@@ -122,8 +128,9 @@ function Now({ state }: { state: AppState }) {
   return (
     <section>
       <p className={state.needsOwner && state.account ? 'notice' : ''}>
-        {state.activity ?? state.detail}
+        {state.activity ?? doing(state)}
       </p>
+      {loaded && state.account && state.play && <Play play={state.play} />}
       {!loaded && (
         <ul className="checks">
           {state.server.checks.map((c) => (
@@ -156,6 +163,130 @@ function Now({ state }: { state: AppState }) {
       </dl>
       <button onClick={() => void harness.command('openScreenshots')}>Open screenshots</button>
     </section>
+  );
+}
+
+function doing({ play, state, detail }: AppState): string {
+  if (state !== 'playing' || !play) return detail;
+  return play.doing ?? (play.objective ? 'Qwen is thinking' : 'Waiting for a goal');
+}
+
+function Play({ play }: { play: PlayState }) {
+  return (
+    <>
+      {play.problem && <p className="notice">{play.problem}</p>}
+      {play.doing && play.share !== null && <progress value={play.share} />}
+      {play.objective && (
+        <dl>
+          <dt>Goal</dt>
+          <dd>{play.objective}</dd>
+          {play.parts.map((p) => (
+            <Fragment key={p.label}>
+              <dt className="skill">{p.label}</dt>
+              <dd>
+                {p.now} of {p.goal}
+              </dd>
+            </Fragment>
+          ))}
+          {play.why && (
+            <>
+              <dt>Qwen says</dt>
+              <dd>{play.why}</dd>
+            </>
+          )}
+          {play.next && (
+            <>
+              <dt>Next</dt>
+              <dd>{play.next}</dd>
+            </>
+          )}
+          {play.idleShare !== null && (
+            <>
+              <dt>Idle</dt>
+              <dd>{Math.round(play.idleShare * 100)}% of the time</dd>
+            </>
+          )}
+        </dl>
+      )}
+      <CommandForm
+        title={play.objective ? 'Change the goal' : 'Give Qwen a goal'}
+        button="Set goal"
+        busy="Setting"
+        run={(form) => harness.command('setGoal', form.get('goal') as string)}
+      >
+        <label>
+          Goal
+          <input
+            name="goal"
+            required
+            maxLength={300}
+            placeholder="get 15 Mining and 15 Woodcutting"
+          />
+        </label>
+      </CommandForm>
+      {play.objective && (
+        <button onClick={() => void harness.command('setGoal', '')}>Remove the goal</button>
+      )}
+    </>
+  );
+}
+
+function Timeline() {
+  const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    const load = () => void harness.query('timeline').then(setEntries, () => {});
+    load();
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!entries) return null;
+  if (entries.length === 0) return <p>Nothing has been decided yet.</p>;
+  return (
+    <ol className="timeline">
+      {entries.map((e) => (
+        <li key={e.id} className={e.kind}>
+          <button
+            disabled={e.kind !== 'decision'}
+            aria-expanded={open === e.id}
+            onClick={() => setOpen(open === e.id ? null : e.id)}
+          >
+            <time>{new Date(e.at).toLocaleTimeString([], { timeStyle: 'short' })}</time>
+            <strong>{e.title}</strong>
+            {e.status && <span className={`status ${e.status.replace(' ', '-')}`}>{e.status}</span>}
+            <span className="text">{e.text}</span>
+            {e.result && <span className="quiet">{e.result}</span>}
+          </button>
+          {open === e.id && <Trace key={e.status} id={e.id} />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Trace({ id }: { id: string }) {
+  const [trace, setTrace] = useState<DecisionTrace | null>(null);
+  useEffect(() => void harness.query('trace', id).then(setTrace, () => {}), [id]);
+  if (!trace) return null;
+  const gains = Object.entries({ ...trace.items, ...trace.xp });
+  return (
+    <div className="trace">
+      <p className="quiet">
+        Qwen took {(trace.modelMs / 1000).toFixed(1)} s{trace.ahead && ', asked ahead'}.{' '}
+        {trace.promptTokens} tokens read, {trace.cachedTokens} of them cached;{' '}
+        {trace.completionTokens} written.
+        {trace.skillMs !== null && ` The skill ran for ${duration(trace.skillMs)}.`}
+      </p>
+      {gains.length > 0 && (
+        <p>{gains.map(([name, n]) => `${n > 0 ? '+' : ''}${n} ${name}`).join(', ')}</p>
+      )}
+      <h3>What Qwen was told</h3>
+      <pre>{trace.input || 'No longer kept'}</pre>
+      <h3>What it chose</h3>
+      <pre>{trace.call}</pre>
+      <h3>What came of it</h3>
+      <pre>{trace.result || 'Still going on, or no longer kept'}</pre>
+    </div>
   );
 }
 

@@ -682,7 +682,7 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 - **Left:** the live game, scalable, with an optional overlay showing the current target and route.
 - **Right, tabs:**
   - *Now:* objective, plan, current skill with progress, Qwen's last reason, time since last progress, and steps waiting for the owner.
-  - *Steer:* chat with Qwen, plus a goal queue to reorder, add to or delete from.
+  - *Steer:* a box to send Qwen a message, the conversation so far, and a goal queue to reorder, add to or delete from.
   - *Timeline:* decisions, level-ups, deaths and quests; click one to see its trace.
   - *Progress:* quests done, all skill levels, XP per hour, estimated time to finish.
   - *Model:* delay, tokens per second, cache hit rate, errors.
@@ -693,7 +693,14 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 
 **Notifications** for a quest completed, a death, a step waiting for the owner, needing help, or no progress for 30 minutes.
 
-**Steering.** A message from the owner reaches the operator at its next decision. "Do it now" interrupts the current skill. Goals from the owner come before Qwen's own.
+**Steering.** The message box is the owner's general way to change what Qwen does, in plain words. For example:
+
+- focus on something: "Work on Fishing for a while";
+- finish a particular quest: "Do Cook's Assistant next";
+- do the same thing better: "Drop the ore instead of banking it", or "Use the mine south of Varrock, it is closer";
+- a lasting wish: "Never go near the Wilderness".
+
+A message reaches the operator at its next decision, as a new `user` message, never as a change to the system prompt (section 8.3). "Do it now" interrupts the current skill. Qwen answers in a sentence, which is shown under the message, so the owner can see how it was understood. A message can change the method for the current objective, add or replace an objective, or set a lasting wish; objectives and wishes are saved, so they survive a new conversation and a restart. What the owner asks comes before Qwen's own goals, but does not switch off the reflexes or the rules in section 5.3.
 
 **Taking over.** While the harness plays, a transparent layer blocks mouse and keyboard input to the game, so a stray click cannot disturb it. "Take over" stops the skill, sends no more actions and removes the layer. "Hand back" takes a fresh snapshot and tells Qwen what changed while the owner was playing.
 
@@ -767,6 +774,7 @@ Snapshots, events, actions, settling, recorded fixtures.
 ### M3. First skills and the operator
 `travel` (local only), `talk`, `interact`, `bank`, `gather`, `fight`; runner, stuck detection, operator loop, deciding ahead, the Now and Timeline tabs.
 **Done when** Qwen, told "get 15 Mining and 15 Woodcutting", does it without help, with under 10% idle time.
+**Built, not yet passed** (December 24, 2026). In a simulated game made from the real map files, the real model reached the goal in every run, also with genies and lost axe heads. It has not been tried on the owner's server. Idle time is the share of playing time with no skill running, plus `wait`. For now the operator chooses one skill ahead, not three; travel uses a short hand-written list of places and roads until M4; and a model that stays away is covered by repeating the last good skill, while logging out after 30 minutes comes with M5.
 
 ### M4. Knowledge and world router
 Content build, `lookup`, global routing with doors, ladders and boats.
@@ -777,7 +785,7 @@ Reflexes, random events, death recovery, supervisor, no-progress ladder, notific
 **Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
 
 ### M6. Strategist and quests
-Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
+Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs. The Steer tab includes the owner's message box (section 10, "Steering"), which needs nothing else from this milestone and can be built earlier.
 **Done when** Cook's Assistant and nine more free quests are completed from an empty plan. Then extend to all quests, reviewing guides in batches of ten, with the "Waiting for you" list for owner steps.
 
 ### M7. All skills to 99

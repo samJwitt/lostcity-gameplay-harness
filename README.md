@@ -31,9 +31,9 @@ The app connects to the servers in `.env` by itself, and always plays the accoun
 
 On first start macOS asks whether Electron may find devices on your local network. Allow it, or the app cannot reach your servers. To change it later: System Settings > Privacy & Security > Local Network > Electron.
 
-Closing the window hides it and the game goes on; quit the app to log out. Settings, records, recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
+Closing the window hides it and the game goes on; quit the app to log out. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 
-In Run mode the character finishes Tutorial Island by itself, by a script and without the model, and then stands still: playing with the model comes in a later milestone.
+In Run mode the character finishes Tutorial Island by a script, without the model. After that, type a goal in the Now tab, such as "get 15 Mining and 15 Woodcutting". The model picks the skills to reach it; so far it can travel, talk, gather, fight, bank and handle items around Lumbridge, Draynor and Varrock. The Timeline tab shows each decision with its reason; click one for everything the model was told.
 
 **The unattended test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 

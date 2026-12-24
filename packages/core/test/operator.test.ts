@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
+import type { Snapshot } from '@harness/protocol';
+import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
+import { fakeBridge, item, snapshot, thing } from './fake-bridge.ts';
+
+type Reply = [tool: string, args: object] | string | Error | ((r: ChatRequest) => Reply);
+const never = { count: null, level: null, minutes: null };
+const gather = (resource: string, until: object): Reply => [
+  'gather',
+  { resource, area: null, when_full: 'drop', until: { ...never, ...until } },
+];
+const wait: Reply = ['wait', { condition: 'x', limit_seconds: 1 }];
+
+/** A model that gives these replies in order, then has nothing more to say. */
+function fakeModel(...replies: Reply[]) {
+  const requests: ChatRequest[] = [];
+  const provider: ModelProvider = {
+    ready: async () => 'fake',
+    chat: async (request, options) => {
+      requests.push(structuredClone(request));
+      let reply = replies.shift();
+      if (reply === undefined) {
+        return new Promise((_, fail) =>
+          options?.signal?.addEventListener('abort', () => fail(new Error('aborted'))),
+        );
+      }
+      while (typeof reply === 'function') reply = reply(request);
+      if (reply instanceof Error) throw reply;
+      const [name, args] = typeof reply === 'string' ? [reply, null] : reply;
+      return {
+        content: '',
+        thinking: '',
+        toolCalls: [
+          {
+            id: `call${requests.length}`,
+            type: 'function',
+            function: {
+              name,
+              arguments: args ? JSON.stringify({ why: 'Because.', ...args }) : '{',
+            },
+          },
+        ],
+        finishReason: 'tool_calls',
+        usage: {
+          promptTokens: 1000,
+          cachedTokens: 900,
+          completionTokens: 30,
+          thinkingTokens: 0,
+          queueMs: null,
+          promptMs: null,
+          generateMs: null,
+        },
+        totalMs: 1500,
+        firstTokenMs: null,
+      };
+    },
+  };
+  return { provider, requests };
+}
+
+/** A place with trees and copper rocks, where every swing gives one, and a whole level. */
+function world() {
+  const things = () => [
+    thing('l1', 'Tree', ['Chop down'], { steps: 1 }),
+    thing('l2', 'Rocks', ['Mine'], { kind: 2090, steps: 1 }),
+  ];
+  let swinging: string | null = null;
+  let n = 10;
+  const train = (s: Snapshot, skill: string) => {
+    const level = (s.stats[skill]?.level ?? 1) + 1;
+    return { ...s.stats, [skill]: { level, now: level, xp: (s.stats[skill]?.xp ?? 0) + 25 } };
+  };
+  return fakeBridge(
+    snapshot({
+      scenery: things(),
+      inventory: [item('i0', 'Bronze axe'), item('i1', 'Bronze pickaxe')],
+    }),
+    (a, s) => {
+      if (a.do === 'interact' && a.option === 'Drop') {
+        return { inventory: s.inventory.filter((i) => i.id !== a.target) };
+      }
+      if (a.do === 'interact') swinging = a.target;
+      return {};
+    },
+    (s) => {
+      if (!swinging) return {};
+      const wood = swinging === 'l1';
+      swinging = null;
+      return {
+        stats: train(s, wood ? 'woodcutting' : 'mining'),
+        inventory: [...s.inventory, item(`i${n++}`, wood ? 'Logs' : 'Copper ore', ['Drop'])],
+      };
+    },
+  );
+}
+
+async function until(enough: () => boolean): Promise<void> {
+  for (let i = 0; i < 4000 && !enough(); i++) await new Promise((done) => setImmediate(done));
+  expect(enough()).toBe(true);
+}
+
+function setup(...replies: Reply[]) {
+  const model = fakeModel(...replies);
+  const store = new Store(':memory:');
+  const operator = new Operator({
+    model: () => model.provider,
+    store,
+    sleep: () => new Promise((done) => setImmediate(done)),
+  });
+  const t = world();
+  let abort = new AbortController();
+  /** Play until something is so, then take the character away. */
+  const playUntil = async (enough: () => boolean) => {
+    abort = new AbortController();
+    const playing = operator.play(new Player(t.bridge, abort.signal), abort.signal).then(
+      () => {},
+      (error: unknown) => {
+        if (!(error instanceof NotPlaying)) throw error;
+      },
+    );
+    await until(enough);
+    abort.abort();
+    await playing;
+  };
+  const decisions = () =>
+    store
+      .timeline()
+      .filter((e) => e.kind === 'decision')
+      .reverse();
+  /** Every tool message answers the call right before it, and every call is answered. */
+  const wellFormed = () => {
+    for (const { messages } of model.requests) {
+      for (const [i, m] of messages.entries()) {
+        const before = messages[i - 1];
+        const called = before?.role === 'assistant' ? before.tool_calls?.[0]?.id : undefined;
+        expect(m.role === 'tool' ? m.tool_call_id : undefined).toBe(called);
+      }
+    }
+  };
+  return { ...model, store, operator, t, playUntil, decisions, wellFormed };
+}
+
+const last = (r: ChatRequest) => String(r.messages.at(-1)!.content);
+
+describe('Operator', () => {
+  it('reaches levels in two skills and ends the goal by itself', async () => {
+    const o = setup(gather('copper_ore', { level: 5 }), gather('logs', { level: 5 }));
+    o.operator.setGoal('get 5 Mining and 5 Woodcutting');
+    await o.playUntil(() => o.operator.state.objective === null);
+    expect(o.decisions()).toMatchObject([
+      { title: 'gather copper_ore to level 5', status: 'done' },
+      { title: 'gather logs to level 5', status: 'done' },
+    ]);
+    expect(o.requests[0]!.tools!.map((t) => t.function.name)).not.toContain('quest_step');
+    expect(o.requests[0]).toMatchObject({ effort: 'none' });
+    expect(o.store.timeline().at(-1)).toMatchObject({ kind: 'objective', status: 'done' });
+    o.wellFormed();
+  });
+
+  it('asks ahead, and only ever adds to the conversation', async () => {
+    const o = setup(
+      gather('copper_ore', { count: 10 }),
+      gather('logs', { count: 10 }),
+      gather('copper_ore', { count: 10 }),
+    );
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 4);
+    expect(last(o.requests[1]!)).toMatch(/^RUNNING gather copper_ore 10 times, \d+% done/);
+    // The result of the first is told together with the news about the second.
+    expect(last(o.requests[2]!)).toMatch(/^LAST gather copper_ore 10 times → done[^]*\nRUNNING/);
+    expect(o.store.trace('d2')).toMatchObject({ ahead: true, cachedTokens: 900 });
+    for (let i = 1; i < o.requests.length; i++) {
+      const before = o.requests[i - 1]!.messages;
+      expect(o.requests[i]!.messages.slice(0, before.length)).toEqual(before);
+    }
+    o.wellFormed();
+  });
+
+  it('drops what it chose ahead if the skill then goes wrong', async () => {
+    const o = setup(gather('copper_ore', { count: 10 }), (r) => {
+      // The pickaxe disappears while the model thinks.
+      o.t.game.now = { ...o.t.game.now, inventory: [item('i0', 'Bronze axe')] };
+      void r;
+      return gather('logs', { count: 10 });
+    });
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 3);
+    expect(o.decisions()).toMatchObject([{ status: 'blocked' }, { status: 'not run' }]);
+    expect(last(o.requests[2]!)).toMatch(/^NOT RUN[^]*→ blocked/);
+    o.wellFormed();
+  });
+
+  it('asks again after a reply that cannot be used', async () => {
+    const o = setup('gather', ['fly', {}], gather('logs', { count: 1 }));
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 4);
+    expect(last(o.requests[1]!)).toContain('not valid JSON');
+    expect(last(o.requests[2]!)).toContain('unknown tool "fly"');
+    expect(o.decisions()).toHaveLength(1);
+    o.wellFormed();
+  });
+
+  it('refuses a call that has failed three times', async () => {
+    const iron = gather('iron_ore', { count: 1 });
+    const o = setup(iron, iron, iron, iron);
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 5);
+    expect(o.decisions().map((d) => d.status)).toEqual([
+      'blocked',
+      'blocked',
+      'blocked',
+      'refused',
+    ]);
+    expect(last(o.requests[4]!)).toMatch(/^REFUSED/);
+  });
+
+  it('does not believe that a level is reached when it is not', async () => {
+    const done: Reply = ['finish_objective', { evidence: 'All done.' }];
+    const o = setup(done, gather('logs', { level: 3 }), done);
+    o.operator.setGoal('get 3 woodcutting for the house');
+    await o.playUntil(() => o.operator.state.objective === null);
+    expect(last(o.requests[1]!)).toMatch(/^NOT FINISHED: woodcutting is not 3 yet/);
+    expect(o.decisions().map((d) => d.status)).toEqual(['refused', 'done', 'done']);
+  });
+
+  it('stops at once for a new goal, and starts a new conversation', async () => {
+    const o = setup(gather('logs', { count: 9999 }), gather('copper_ore', { count: 1 }));
+    o.operator.setGoal('chop for ever');
+    const played = o.playUntil(() => o.requests.length === 3);
+    await until(() => o.operator.state.doing !== null);
+    o.operator.setGoal('mine one');
+    await played;
+    expect(o.decisions()[0]).toMatchObject({ status: 'interrupted' });
+    expect(o.requests[1]!.messages).toHaveLength(2);
+    expect(last(o.requests[1]!)).toContain('OBJECTIVE mine one');
+    expect(o.store.timeline().filter((e) => e.kind === 'objective')).toMatchObject([
+      { text: 'mine one', status: 'active' },
+      { text: 'chop for ever', status: 'dropped' },
+    ]);
+  });
+
+  it('goes on with the same goal after the owner has played', async () => {
+    const o = setup(gather('logs', { count: 9999 }), wait);
+    o.operator.setGoal('chop for ever');
+    await o.playUntil(() => o.operator.state.doing !== null);
+    expect(o.decisions()).toMatchObject([{ status: 'interrupted' }]);
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[1]!)).toMatch(/^You were away[^]*OBJECTIVE chop for ever/);
+    o.wellFormed();
+  });
+
+  it('repeats what last worked while the model is away', async () => {
+    const away = new ModelError('unreachable', 'No route.');
+    let now = 0;
+    const model = fakeModel(gather('logs', { count: 2 }), away, away, away);
+    const store = new Store(':memory:');
+    const operator = new Operator({
+      model: () => model.provider,
+      store,
+      now: () => now,
+      sleep: async () => void (now += 5000),
+    });
+    operator.setGoal('gather things');
+    const abort = new AbortController();
+    const playing = operator.play(new Player(world().bridge, abort.signal), abort.signal);
+    playing.catch(() => {});
+    const repeated = () => store.timeline().find((e) => /for 5 min/.test(e.title));
+    for (let i = 0; i < 2000 && !repeated(); i++) await new Promise((done) => setImmediate(done));
+    expect(repeated()).toMatchObject({ text: 'The model does not answer, so this goes on.' });
+    expect(operator.state.problem).toContain('No route.');
+    abort.abort();
+    await expect(playing).rejects.toThrow(NotPlaying);
+  });
+});
+
+describe('Store', () => {
+  it('forgets traces after two weeks, but not what happened', () => {
+    let now = 0;
+    const store = new Store(':memory:', () => now);
+    const { id } = store.startObjective('a goal', 'owner');
+    const usage = { modelMs: 1, promptTokens: 1, cachedTokens: 0, completionTokens: 1 };
+    const d = store.addDecision({
+      objectiveId: id,
+      tool: 'wait',
+      args: {},
+      why: 'Because.',
+      input: 'All of it.',
+      ahead: false,
+      ...usage,
+    });
+    store.endDecision(d, 'done', 'Waited.');
+    store.addEvents([{ type: 'level_up', skill: 'mining', level: 2 }, { type: 'died' }]);
+    expect(store.trace(`d${d}`)).toMatchObject({ input: 'All of it.', result: 'Waited.' });
+    now = 15 * 24 * 3_600_000;
+    store.prune();
+    expect(store.trace(`d${d}`)).toMatchObject({ input: '', result: '' });
+    expect(store.timeline()).toHaveLength(4);
+    expect(store.trace('e1')).toBeNull();
+  });
+});

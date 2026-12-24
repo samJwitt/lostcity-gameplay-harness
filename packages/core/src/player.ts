@@ -23,15 +23,27 @@ const NO_EFFECT_TICKS = 6;
 /** Long jobs, such as cutting a tree, end when the character has been still for this long. */
 const STILL_TICKS = 3;
 const LONGEST_TICKS = 100;
+/** Recording the whole state at every action would fill the disk during long jobs. */
+const SNAPSHOT_EVERY_TICKS = 50;
 
 export class NotPlaying extends Error {}
+
+/** Looks at every new state, and may act on it or throw to end the current skill. */
+export type Guard = (s: Snapshot, news: GameEvent[]) => Promise<void>;
+
+/** Ends the watching of an action early, by giving a reason. */
+export type Until = (s: Snapshot, news: GameEvent[]) => string | null;
 
 /** Acts through the bridge and watches what comes of it. */
 export class Player {
   now: Snapshot | null = null;
+  guard: Guard | null = null;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
   readonly #signal: AbortSignal;
+  #guarding = false;
+  #recordedAt = -Infinity;
+  #recordNext = true;
 
   constructor(
     bridge: GameBridge,
@@ -41,6 +53,12 @@ export class Player {
     this.#bridge = bridge;
     this.#signal = signal;
     this.#record = record;
+  }
+
+  /** The current state, read if there is none yet. */
+  async state(): Promise<Snapshot> {
+    if (!this.now) await this.next();
+    return this.now!;
   }
 
   /** Wait for the next tick. Returns what changed. */
@@ -53,26 +71,43 @@ export class Player {
     this.now = after;
     const events = before ? eventsBetween(before, after) : [];
     if (events.length > 0) this.#record({ events });
+    if (this.guard && !this.#guarding) {
+      this.#guarding = true;
+      try {
+        await this.guard(after, events);
+      } finally {
+        this.#guarding = false;
+      }
+    }
     return events;
   }
 
-  /** Do something, then wait until it has finished, failed, or the game wants an answer. */
-  async do(action: Action): Promise<Outcome> {
-    if (!this.now) await this.next();
-    this.#record({ snapshot: this.now!, action });
+  /** Do something without waiting for the outcome. Returns why it was refused, if it was. */
+  async send(action: Action): Promise<string | null> {
+    const s = await this.state();
+    const full =
+      this.#recordNext || s.tutorial !== null || s.tick - this.#recordedAt >= SNAPSHOT_EVERY_TICKS;
+    if (full) this.#recordedAt = s.tick;
+    this.#recordNext = false;
+    this.#record(full ? { snapshot: s, action } : { action });
     const sent = await this.#bridge.act(action);
-    const outcome = sent.ok
-      ? await this.#watch(action)
-      : {
-          status: 'failed' as const,
-          reason: [sent.detail, ...(sent.alternatives ?? [])].join(' '),
-          events: [],
-        };
+    if (this.#signal.aborted) throw new NotPlaying('Stopped.');
+    return sent.ok ? null : [sent.detail, ...(sent.alternatives ?? [])].join(' ');
+  }
+
+  /** Do something, then wait until it has finished, failed, or the game wants an answer. */
+  async do(action: Action, until: Until = () => null): Promise<Outcome> {
+    const refused = await this.send(action);
+    const outcome: Outcome =
+      refused === null
+        ? await this.#watch(action, until)
+        : { status: 'failed', reason: refused, events: [] };
+    this.#recordNext = outcome.status !== 'ok';
     this.#record({ outcome });
     return outcome;
   }
 
-  async #watch(action: Action): Promise<Outcome> {
+  async #watch(action: Action, until: Until): Promise<Outcome> {
     const events: GameEvent[] = [];
     const first = this.now!;
     let effect = false;
@@ -83,6 +118,8 @@ export class Player {
       const now = this.now!;
       events.push(...news);
 
+      const enough = until(now, news);
+      if (enough !== null) return { status: 'ok', reason: enough, events };
       const said = news.find((e) => e.type === 'message' && refusal.test(e.text));
       if (said?.type === 'message') return { status: 'failed', reason: said.text, events };
 

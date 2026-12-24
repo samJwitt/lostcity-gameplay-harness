@@ -1,3 +1,5 @@
+import type { DecisionTrace, PlayState, TimelineEntry } from './play.ts';
+
 export type SupervisorState =
   'starting' | 'logging_in' | 'playing' | 'paused' | 'owner_control' | 'recovering' | 'logged_out';
 
@@ -23,6 +25,8 @@ export interface AppState {
   detail: string;
   /** What the AI is doing in the game, or null when it is not playing. */
   activity: string | null;
+  /** The model's play, or null before there is a game. */
+  play: PlayState | null;
   /** The harness cannot go on until the owner does something. */
   needsOwner: boolean;
   loggedInSince: number | null;
@@ -42,4 +46,13 @@ export interface AppCommands {
   copyPassword(): Promise<string | null>;
   setMode(mode: Mode): Promise<string | null>;
   openScreenshots(): Promise<string | null>;
+  /** Give the AI something to do. An empty text takes the current goal away. */
+  setGoal(goal: string): Promise<string | null>;
+}
+
+/** What the window may ask to see. */
+export interface AppQueries {
+  /** Newest first. */
+  timeline(): Promise<TimelineEntry[]>;
+  trace(id: string): Promise<DecisionTrace | null>;
 }

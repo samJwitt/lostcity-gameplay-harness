@@ -171,3 +171,69 @@ dd {
   content: '✓ ';
   color: var(--good);
 }
+.skill {
+  text-transform: capitalize;
+}
+progress {
+  width: 100%;
+  accent-color: var(--act);
+}
+.timeline {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.timeline li {
+  border-bottom: 1px solid var(--line);
+}
+.timeline button {
+  width: 100%;
+  padding: 8px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  opacity: 1;
+}
+.timeline button:hover:not(:disabled) {
+  background: var(--panel);
+}
+.timeline time {
+  margin-right: 8px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.timeline .text,
+.timeline .quiet {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.event strong,
+.objective strong {
+  color: var(--act);
+}
+.status {
+  margin-left: 8px;
+  color: var(--wait);
+}
+.status.done {
+  color: var(--good);
+}
+.trace {
+  padding-bottom: 10px;
+}
+.trace h3 {
+  font-size: 12px;
+  margin: 10px 0 4px;
+}
+.trace pre {
+  margin: 0;
+  padding: 8px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #0f1113;
+  border-radius: 6px;
+  font-size: 11px;
+}

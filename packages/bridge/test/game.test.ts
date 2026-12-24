@@ -218,6 +218,15 @@ describe('act', () => {
     expect(t.calls).toEqual([[231, 0, 0, 31]]);
   });
 
+  it('walks towards a place outside the loaded area, if that gets it nearer', async () => {
+    const t = setup();
+    const far = { do: 'walk', near: true, x: BASE.x + 500, z: BASE.z + 50 } as const;
+    expect(await t.game.act(far)).toEqual({ ok: true });
+    expect(t.calls).toEqual([[102, 50]]);
+    const here = { do: 'walk', near: true, x: BASE.x + 50, z: BASE.z + 50 } as const;
+    expect(await t.game.act(here)).toMatchObject({ ok: false, reason: 'no_path' });
+  });
+
   it('does at most two things a tick', async () => {
     const t = setup();
     const start = t.now();

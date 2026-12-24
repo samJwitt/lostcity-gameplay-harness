@@ -1,0 +1,130 @@
+import type { ItemSlot, Snapshot } from '@harness/protocol';
+import { isTool, named, nearestPlace } from '../facts.ts';
+import { blocked, count, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import { travelTo } from './travel.ts';
+
+const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.test(t)) ?? false;
+const booth = (s: Snapshot) =>
+  s.scenery.find((l) => l.name === 'Bank booth' && l.steps !== null && l.options.length > 0);
+
+async function open(ctx: Ctx): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  let s = await player.state();
+  if (isOpen(s)) return null;
+  if (!booth(s) || booth(s)!.steps! > 15) {
+    const place = nearestPlace(s.me, (p) => p.bank === true)!;
+    const there = await travelTo(ctx, place, 6);
+    if (there.status !== 'done') return there;
+    s = player.now!;
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const target = booth(s);
+    if (!target) return blocked('There is no bank booth in reach here.');
+    const quick = target.options.find((o) => /^use-quickly$/i.test(o));
+    await player.do({ do: 'interact', target: target.id, option: quick ?? target.options[0]! });
+    // The slow way goes through the bank teller.
+    for (let i = 0; i < 6 && player.now!.dialogue && !isOpen(player.now!); i++) {
+      const { choices } = player.now!.dialogue;
+      const access = choices.findIndex((c) => /access|bank account/i.test(c));
+      await player.do(
+        choices.length > 0 ? { do: 'choose', option: Math.max(0, access) + 1 } : { do: 'continue' },
+      );
+    }
+    s = player.now!;
+    if (isOpen(s)) return null;
+  }
+  return blocked('The bank did not open.');
+}
+
+const bagged = (s: Snapshot) => (s.side?.items ?? []).filter((i) => i.options.some(isDeposit));
+const isDeposit = (o: string) => /^deposit all$/i.test(o);
+
+async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<number> {
+  const { player } = ctx;
+  let stacks = 0;
+  const tried = new Set<string>();
+  for (;;) {
+    const next = bagged(player.now!).find((i) => which(i) && !tried.has(i.name));
+    if (!next) return stacks;
+    tried.add(next.name);
+    const total = (s: Snapshot) =>
+      bagged(s)
+        .filter((i) => i.name === next.name)
+        .reduce((n, i) => n + i.count, 0);
+    await player.do(
+      { do: 'interact', target: next.id, option: next.options.find(isDeposit)! },
+      (now) => (total(now) === 0 ? 'Deposited.' : null),
+    );
+    if (total(player.now!) === 0) stacks++;
+  }
+}
+
+async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<string | null> {
+  const { player } = ctx;
+  const inBank = (s: Snapshot) => s.window?.items.find(named(name));
+  const stack = inBank(player.now!);
+  if (!stack) return `There is no ${name} in the bank.`;
+  const wanted = Math.min(amount ?? stack.count, stack.count);
+  const exact = [1, 5, 10].includes(wanted) ? `Withdraw ${wanted}` : 'Withdraw X';
+  const label = wanted === stack.count ? 'Withdraw All' : exact;
+  const option = stack.options.find((o) => o.toLowerCase() === label.toLowerCase());
+  if (!option) return `${name} cannot be withdrawn.`;
+  const took = (now: Snapshot) => ((inBank(now)?.count ?? 0) < stack.count ? 'Withdrawn.' : null);
+  await player.do({ do: 'interact', target: stack.id, option }, took);
+  if (player.now!.asksAmount) await player.do({ do: 'amount', value: wanted }, took);
+  return took(player.now!) ? null : `${name} could not be withdrawn.`;
+}
+
+/** Go to a bank if there is none here, and put things in or take them out. */
+export async function useBank(
+  ctx: Ctx,
+  which: (i: ItemSlot) => boolean,
+  take: { item: string; amount: number | null }[] = [],
+): Promise<SkillEnd> {
+  ctx.ownDialogue = true;
+  try {
+    const failed = await open(ctx);
+    if (failed) return failed;
+    ctx.progress(0.7, 'Using the bank');
+    // The contents arrive just after the window.
+    await ctx.player.next();
+    const stacks = await deposit(ctx, which);
+    const problems: string[] = [];
+    for (const { item, amount } of take) {
+      const problem = await withdraw(ctx, item, amount);
+      if (problem) problems.push(problem);
+    }
+    const holds = (ctx.player.now!.window?.items ?? []).map((i) => `${i.name}×${i.count}`);
+    await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
+    const summary = `Deposited ${stacks} kinds of items. The bank holds: ${holds.slice(0, 40).join(', ') || 'nothing'}.`;
+    return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
+  } finally {
+    ctx.ownDialogue = false;
+  }
+}
+
+export const bank: Skill<{
+  deposit: 'all' | 'all_except_tools' | 'none';
+  withdraw: { item: string; amount: number | null }[];
+}> = {
+  run: (ctx, args) =>
+    useBank(
+      ctx,
+      (i) => args.deposit === 'all' || (args.deposit === 'all_except_tools' && !isTool(i.name)),
+      args.withdraw,
+    ),
+};
+
+/** Drop every item of these names, two a tick. */
+export async function drop({ player }: Ctx, names: string[]): Promise<void> {
+  const left = () => names.reduce((n, name) => n + count(player.now!, name), 0);
+  for (let round = 0; round < 3 && left() > 0; round++) {
+    const slots = player.now!.inventory.filter((i) => names.includes(i.name));
+    for (const [index, slot] of slots.entries()) {
+      await player.send({ do: 'interact', target: slot.id, option: 'Drop' });
+      if (index % 2 === 1) await player.next();
+    }
+    await player.next();
+    await player.next();
+  }
+}

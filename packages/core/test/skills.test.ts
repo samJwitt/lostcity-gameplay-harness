@@ -1,0 +1,415 @@
+import { describe, expect, it } from 'vitest';
+import type { Action, Snapshot } from '@harness/protocol';
+import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
+import { Player, runSkill } from '../src/index.ts';
+import { describe as describeState } from '../src/operator/describe.ts';
+import { tally, xpForLevel } from '../src/skills/until.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
+
+type Game = ReturnType<typeof fakeBridge>;
+const COPPER = 2090;
+const never = { count: null, level: null, minutes: null };
+
+const player = (t: Game) => new Player(t.bridge, new AbortController().signal);
+const at = (s: Snapshot, x: number, z: number) => ({ me: { ...s.me, x, z } });
+const gained = (s: Snapshot, skill: string, xp: number, level = 1) => ({
+  stats: { ...s.stats, [skill]: { level, now: level, xp: (s.stats[skill]?.xp ?? 0) + xp } },
+});
+const actions = (t: Game, kind: Action['do']) => t.actions.filter((a) => a.do === kind);
+
+describe('facts', () => {
+  const here = { x: 3222, z: 3218 };
+
+  it('finds places by name, loosely, and by coordinates', () => {
+    expect(findPlace('lumbridge', here)).toMatchObject({ name: 'Lumbridge' });
+    expect(findPlace('the Varrock east mine', here)).toMatchObject({ name: 'Varrock east mine' });
+    expect(findPlace('nearest bank', here)).toMatchObject({ name: 'Draynor bank' });
+    expect(findPlace('3200,3201,1', here)).toMatchObject({ x: 3200, z: 3201, level: 1 });
+    expect(findPlace('Atlantis', here)).toBeNull();
+  });
+
+  it('finds resources by the names a model uses', () => {
+    for (const name of ['copper_ore', 'Copper', 'copper ore']) {
+      expect(findResource(name)).toMatchObject({ item: 'Copper ore' });
+    }
+    expect(findResource('trees')).toMatchObject({ item: 'Logs' });
+    expect(findResource('normal logs')).toMatchObject({ item: 'Logs' });
+    expect(findResource('oak_logs')).toMatchObject({ item: 'Oak logs' });
+    expect(findResource('raw_shrimps')).toMatchObject({ item: 'Raw shrimps' });
+    expect(findResource('gold bar')).toBeNull();
+    expect(oreIn(COPPER)).toMatchObject({ item: 'Copper ore' });
+  });
+
+  it('follows the roads over long distances only', () => {
+    expect(roadTo(here, { x: 3230, z: 3230 })).toEqual([]);
+    const mine = places.find((p) => p.name === 'Varrock east mine')!;
+    const way = roadTo(here, mine);
+    expect(way.length).toBeGreaterThan(2);
+    for (const [i, stop] of way.slice(1).entries()) {
+      expect(Math.abs(stop.z - way[i]!.z) + Math.abs(stop.x - way[i]!.x)).toBeLessThan(110);
+    }
+  });
+});
+
+describe('until', () => {
+  it('knows the experience for a level', () => {
+    expect([xpForLevel(2), xpForLevel(15), xpForLevel(99)]).toEqual([83, 2411, 13_034_431]);
+  });
+
+  it('ends at whichever comes first', () => {
+    const s = snapshot();
+    const start = { s, at: 0 };
+    const until = { count: 10, level: null, minutes: 5 };
+    expect(tally(until, 'mining', start, { s, at: 60_000, count: 5 })).toMatchObject({
+      share: 0.5,
+      over: null,
+    });
+    expect(tally(until, 'mining', start, { s, at: 60_000, count: 10 }).over).toBe('Got 10.');
+    expect(tally(until, 'mining', start, { s, at: 300_000, count: 1 }).over).toMatch(/5 minutes/);
+    expect(tally(never, 'mining', start, { s, at: 16 * 60_000, count: 1 }).over).toMatch(/15 min/);
+  });
+});
+
+describe('travel', () => {
+  it('opens a door when the way is closed', async () => {
+    let open = false;
+    const door = thing('l1', 'Door', ['Open'], { x: 3205, z: 3218, steps: 1 });
+    const t = fakeBridge(snapshot({ ...at(snapshot(), 3200, 3218), scenery: [door] }), (a, s) => {
+      if (a.do === 'interact') {
+        open = true;
+        return { scenery: [], messages: [{ seq: 1, text: 'Creak.' }] };
+      }
+      if (a.do === 'walk' && open) return at(s, 3222, 3219);
+      return { ok: false, reason: 'no_path', detail: 'No open way.' };
+    });
+    const report = await runSkill(player(t), 'travel', { place: 'Lumbridge' });
+    expect(report).toMatchObject({ status: 'done', reason: 'Arrived at Lumbridge.' });
+  });
+
+  it('says where it got stuck, and refuses other floors', async () => {
+    const closed = { ok: false, reason: 'no_path', detail: 'No open way.' } as const;
+    const t = fakeBridge(snapshot(at(snapshot(), 3200, 3218)), () => closed);
+    expect(await runSkill(player(t), 'travel', { place: 'Lumbridge' })).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringContaining('No way found from 3200,3218') as unknown,
+    });
+    expect(await runSkill(player(t), 'travel', { place: '3200,3218,1' })).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringContaining('another floor') as unknown,
+    });
+  });
+});
+
+describe('gather', () => {
+  const pick = item('i0', 'Bronze pickaxe', ['Wield', 'Drop']);
+  /** Rocks that give an ore on the second tick and are then empty. */
+  function mine(start: Partial<Snapshot> = {}) {
+    let rock = 1;
+    let busy = 0;
+    const rocks = () => [
+      thing(`l${rock}`, 'Rocks', ['Mine'], { kind: COPPER, x: 3285, z: 3363, steps: 1 }),
+      thing('l99', 'Rocks', ['Mine'], { kind: 450, x: 3284, z: 3363, steps: 0 }),
+    ];
+    const t: Game = fakeBridge(
+      snapshot({ ...at(snapshot(), 3285, 3362), inventory: [pick], scenery: rocks(), ...start }),
+      (a, s) => {
+        if (a.do !== 'interact') return {};
+        if (a.option === 'Drop') return { inventory: s.inventory.filter((i) => i.id !== a.target) };
+        busy = 2;
+        return {};
+      },
+      (s) => {
+        if (busy === 0 || --busy > 0) return { me: { ...s.me, animating: busy > 0 } };
+        rock++;
+        const id = `i${100 + rock}`;
+        return {
+          me: { ...s.me, animating: false },
+          scenery: rocks(),
+          inventory: [...s.inventory, item(id, 'Copper ore', ['Drop'])],
+          ...gained(s, 'mining', 17.5),
+        };
+      },
+    );
+    return t;
+  }
+  const copper = { resource: 'copper_ore', area: null, when_full: 'drop' };
+
+  it('mines only rocks that hold the ore, until it has enough', async () => {
+    const t = mine();
+    const shares: (number | null)[] = [];
+    const report = await runSkill(
+      player(t),
+      'gather',
+      { ...copper, until: { ...never, count: 4 } },
+      { progress: (share) => shares.push(share) },
+    );
+    expect(report).toMatchObject({ status: 'done', items: { 'Copper ore': 4 } });
+    expect(report.xp['mining']).toBe(70);
+    expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['l1', 'l2', 'l3', 'l4']);
+    expect(shares).toContain(0.75);
+  });
+
+  it('drops only what it gathered when the bag is full', async () => {
+    const other = Array.from({ length: 25 }, (_, i) => item(`i${i + 1}`, 'Bucket', ['Drop']));
+    const t = mine({ inventory: [pick, ...other] });
+    const until = { ...never, count: 5 };
+    const report = await runSkill(player(t), 'gather', { ...copper, until });
+    expect(report.status).toBe('done');
+    expect(t.game.now.inventory.filter((i) => i.name === 'Bucket')).toHaveLength(25);
+    expect(t.actions.filter((a) => a.do === 'interact' && a.option === 'Drop')).toHaveLength(4);
+  });
+
+  it('stops at a full bag if told to, or if it cannot make room', async () => {
+    const full = Array.from({ length: 27 }, (_, i) => item(`i${i + 1}`, 'Bucket', ['Drop']));
+    const inventory = [pick, ...full];
+    const until = { ...never, count: 5 };
+    expect(
+      await runSkill(player(mine({ inventory })), 'gather', {
+        ...copper,
+        when_full: 'stop',
+        until,
+      }),
+    ).toMatchObject({ status: 'done', reason: expect.stringContaining('bag is full') as unknown });
+    expect(
+      await runSkill(player(mine({ inventory })), 'gather', { ...copper, until }),
+    ).toMatchObject({ status: 'blocked' });
+  });
+
+  it('leaves a tree alone that is really a creature', async () => {
+    const ent = npc('n1', 'Tree', ['Chop down'], { steps: 1 });
+    const tree = thing('l1', 'Tree', ['Chop down'], { steps: 9 });
+    const t = fakeBridge(
+      snapshot({ npcs: [ent], scenery: [tree], inventory: [item('i0', 'Bronze axe')] }),
+      (_, s) => ({ inventory: [...s.inventory, item('i1', 'Logs')] }),
+    );
+    const until = { ...never, count: 1 };
+    await runSkill(player(t), 'gather', { ...copper, resource: 'logs', until });
+    expect(t.actions).toEqual([{ do: 'interact', target: 'l1', option: 'Chop down' }]);
+  });
+
+  it('refuses at once what cannot work', async () => {
+    const run = (resource: string, start?: Partial<Snapshot>) =>
+      runSkill(player(mine(start)), 'gather', { ...copper, resource, until: never });
+    expect(await run('iron_ore')).toMatchObject({ status: 'blocked' });
+    expect(await run('unobtainium')).toMatchObject({ status: 'blocked' });
+    expect(await run('copper_ore', { inventory: [] })).toMatchObject({
+      reason: expect.stringContaining('no tool') as unknown,
+    });
+  });
+
+  it('puts a lost pickaxe head back', async () => {
+    const t = fakeBridge(
+      snapshot({
+        ...at(snapshot(), 3285, 3362),
+        inventory: [item('i0', 'Pickaxe handle')],
+        ground: [{ ...thing('g1', 'Pickaxe head', ['Take']), count: 1 }],
+        scenery: [],
+      }),
+      (a, s) => {
+        if (a.do === 'use') return { inventory: [pick] };
+        if (a.do === 'interact' && a.option === 'Take') {
+          return { ground: [], inventory: [...s.inventory, item('i1', 'Pickaxe head')] };
+        }
+        return {};
+      },
+    );
+    const report = await runSkill(player(t), 'gather', { ...copper, until: never });
+    expect(actions(t, 'use')).toEqual([{ do: 'use', item: 'i1', target: 'i0' }]);
+    expect(report.items).toMatchObject({ 'Bronze pickaxe': 1, 'Pickaxe handle': -1 });
+  });
+});
+
+describe('bank', () => {
+  it('keeps the tools, deposits the rest and takes out an exact number', async () => {
+    const deposit = ['Deposit 1', 'Deposit All'];
+    const out = ['Withdraw 1', 'Withdraw 5', 'Withdraw 10', 'Withdraw All', 'Withdraw X'];
+    const side = (names: string[]) => ({
+      component: 2,
+      design: false,
+      text: [],
+      buttons: [],
+      items: names.map((n, i) => item(`s${i}`, n, deposit)),
+    });
+    const vault = (coins: number) => ({
+      component: 1,
+      design: false,
+      text: ['The Bank of RuneScape'],
+      buttons: [],
+      items: [item('b0', 'Coins', out, coins)],
+    });
+    const booth = thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
+    const t = fakeBridge(
+      snapshot({
+        scenery: [booth],
+        inventory: [item('i0', 'Bronze axe'), item('i1', 'Logs'), item('i2', 'Logs')],
+      }),
+      (a) => {
+        if (a.do === 'close') return { window: null, side: null };
+        if (a.do === 'amount') return { asksAmount: false, window: vault(100 - a.value) };
+        if (a.do !== 'interact') return {};
+        if (a.target === 'l1') {
+          return { window: vault(100), side: side(['Bronze axe', 'Logs', 'Logs']) };
+        }
+        if (a.option === 'Withdraw X') return { asksAmount: true };
+        return { side: side(['Bronze axe']), inventory: [item('i0', 'Bronze axe')] };
+      },
+    );
+    const report = await runSkill(player(t), 'bank', {
+      deposit: 'all_except_tools',
+      withdraw: [{ item: 'coins', amount: 30 }],
+    });
+    expect(report).toMatchObject({ status: 'done' });
+    expect(t.actions).toEqual([
+      { do: 'interact', target: 'l1', option: 'Use-quickly' },
+      { do: 'interact', target: 's1', option: 'Deposit All' },
+      { do: 'interact', target: 'b0', option: 'Withdraw X' },
+      { do: 'amount', value: 30 },
+      { do: 'close' },
+    ]);
+  });
+});
+
+describe('talk', () => {
+  it('reads on to a choice and says what the choices are', async () => {
+    const page = (text: string, choices: string[] = []) => ({
+      dialogue: { text: [text], choices, canContinue: choices.length === 0 },
+    });
+    const cook = npc('n1', 'Cook', ['Talk-to']);
+    const t = fakeBridge(snapshot({ npcs: [cook] }), (a) =>
+      a.do === 'continue' ? page('What will you do?', ['Help', 'Leave']) : page('Oh dear.'),
+    );
+    const report = await runSkill(player(t), 'talk', { npc: 'cook' });
+    expect(report.status).toBe('done');
+    expect(report.reason).toContain('1. Help 2. Leave');
+  });
+});
+
+describe('fight', () => {
+  it('counts kills and takes what is worth taking', async () => {
+    const goblin = (id: string) => npc(id, 'Goblin', ['Attack'], { level: 2, steps: 1 });
+    let alive = 1;
+    const t = fakeBridge(snapshot({ npcs: [goblin('n1')], openTabs: ['inventory'] }), (a, s) => {
+      if (a.do !== 'interact') return {};
+      if (a.option === 'Take') {
+        return { ground: [], inventory: [...s.inventory, item('i9', 'Coins', [], 5)] };
+      }
+      alive++;
+      return {
+        npcs: [goblin(`n${alive}`)],
+        ground: [
+          { ...thing('g1', 'Coins', ['Take']), count: 5 },
+          { ...thing('g2', 'Bones', ['Take']), count: 1 },
+        ],
+        ...gained(s, 'strength', 20),
+      };
+    });
+    const report = await runSkill(player(t), 'fight', {
+      npc: 'goblins',
+      area: null,
+      style: 'strength',
+      until: { ...never, count: 2 },
+    });
+    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['n1', 'g1', 'n2', 'g1']);
+  });
+});
+
+describe('reflexes', () => {
+  const wait = { limit_seconds: 1, condition: '' };
+  const hurt = (now: number) => ({
+    stats: { hitpoints: { level: 10, now, xp: 1154 } },
+  });
+
+  it('eats when half the hitpoints are gone', async () => {
+    const t = fakeBridge(
+      snapshot({ ...hurt(4), inventory: [item('i3', 'Bread', ['Eat', 'Drop'])] }),
+      () => ({ ...hurt(9), inventory: [] }),
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toEqual([{ do: 'interact', target: 'i3', option: 'Eat' }]);
+  });
+
+  it('runs from what is far too strong, and tells why', async () => {
+    const guard = npc('n1', 'Dark wizard', ['Attack'], {
+      level: 20,
+      target: 'me',
+      x: 3101,
+      z: 3095,
+    });
+    const t = fakeBridge(snapshot({ npcs: [guard] }), (a, s) =>
+      a.do === 'walk' ? { npcs: [], ...at(s, a.x, a.z) } : {},
+    );
+    const report = await runSkill(player(t), 'wait', wait);
+    expect(report).toMatchObject({
+      status: 'interrupted',
+      reason: expect.stringContaining('Ran away from Dark wizard') as unknown,
+    });
+    expect(t.game.now.me.x).toBeLessThan(3095);
+  });
+
+  it('closes message boxes and answers a genie', async () => {
+    const genie = npc('n1', 'Genie', ['Talk-to'], { target: 'me' });
+    const box = { text: ['Congratulations!'], choices: [], canContinue: true };
+    const t = fakeBridge(snapshot({ npcs: [genie], dialogue: box }), (a) =>
+      a.do === 'interact' ? { npcs: [], dialogue: box } : { dialogue: null },
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toEqual([
+      { do: 'continue' },
+      { do: 'interact', target: 'n1', option: 'Talk-to' },
+      { do: 'continue' },
+    ]);
+  });
+
+  it('stops for a question and for death', async () => {
+    const question = { text: ['Sure?'], choices: ['Yes', 'No'], canContinue: false };
+    const asked = fakeBridge(snapshot({ dialogue: question }), () => ({}));
+    expect(await runSkill(player(asked), 'travel', { place: 'Lumbridge' })).toMatchObject({
+      status: 'interrupted',
+    });
+    const dead = fakeBridge(
+      snapshot(),
+      () => ({}),
+      (s) => (s.tick === 3 ? { messages: [{ seq: 1, text: 'Oh dear, you are dead!' }] } : {}),
+    );
+    expect(await runSkill(player(dead), 'wait', wait)).toMatchObject({
+      status: 'interrupted',
+      reason: 'The character died.',
+    });
+  });
+
+  it('calls it stuck when nothing changes, after one more try', async () => {
+    // A page that never goes away, however often it is clicked.
+    const t = fakeBridge(snapshot({ scenery: [] }), () => ({}));
+    const page = { text: ['Please wait.'], choices: [], canContinue: false };
+    t.game.now = { ...t.game.now, npcs: [npc('n1', 'Cook', ['Talk-to'])], dialogue: page };
+    const report = await runSkill(player(t), 'talk', { npc: 'Cook' });
+    expect(report).toMatchObject({ status: 'stuck' });
+    expect(actions(t, 'walk')).toHaveLength(1);
+  });
+});
+
+describe('describe', () => {
+  it('names the ore in rocks, leaves out empty ones, and hides player names', () => {
+    const s = snapshot({
+      scenery: [
+        thing('l1', 'Rocks', ['Mine'], { kind: COPPER }),
+        thing('l2', 'Rocks', ['Mine'], { kind: COPPER, steps: 5 }),
+        thing('l3', 'Rocks', ['Mine'], { kind: 450 }),
+      ],
+      dialogue: { text: ['Hello there Bot!'], choices: ['Hi'], canContinue: false },
+      messages: [
+        { seq: 1, text: 'You swing.' },
+        { seq: 2, text: 'You swing.' },
+      ],
+    });
+    const text = describeState(s, null);
+    expect(text).toContain('l1 Rocks with Copper ore [Mine] and 1 more (3 steps)');
+    expect(text).not.toContain('l3');
+    expect(text).toContain('SCREEN dialogue "Hello there someone!" 1. Hi');
+    expect(text).toContain('MESSAGES You swing.');
+    expect(text).not.toContain('Bot');
+    expect(text).toMatch(/CAN GATHER .*Copper ore/);
+    expect(text).not.toContain('Iron ore');
+  });
+});

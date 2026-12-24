@@ -47,6 +47,35 @@ export function distances(map: CollisionMap, fromX: number, fromZ: number): Int3
   return distance;
 }
 
+/**
+ * The reachable tile nearest to a place that may lie outside the loaded area, or null if
+ * nowhere is nearer than where the character stands.
+ */
+export function nearestTile(
+  distance: Int32Array,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+): { x: number; z: number } | null {
+  const away = (x: number, z: number) => (x - to.x) ** 2 + (z - to.z) ** 2;
+  let best = away(from.x, from.z);
+  let steps = 0;
+  let found: { x: number; z: number } | null = null;
+  // The outermost tiles are left out: the area is loaded anew before they are reached.
+  for (let x = 1; x < SIZE - 1; x++) {
+    for (let z = 1; z < SIZE - 1; z++) {
+      const d = distance[index(x, z)]!;
+      if (d === FAR) continue;
+      const left = away(x, z);
+      if (left < best || (left === best && found && d < steps)) {
+        best = left;
+        steps = d;
+        found = { x, z };
+      }
+    }
+  }
+  return found;
+}
+
 /** The nearest tile around a w×l area from which `reaches` holds. */
 function nearest(
   distance: Int32Array,

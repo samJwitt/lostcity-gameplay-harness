@@ -25,6 +25,11 @@ export interface NpcSeen extends Entity {
   target: 'me' | 'other' | null;
 }
 
+export interface Scenery extends Entity {
+  /** The game's number for this type. Different ores all look like "Rocks" without it. */
+  kind: number;
+}
+
 export interface GroundItem extends Entity {
   count: number;
 }
@@ -107,13 +112,15 @@ export interface Snapshot {
     /** ID of the NPC the character is facing or fighting. */
     target: string | null;
     energy: number;
+    /** Set to run rather than walk. */
+    running: boolean;
     weight: number;
   };
   stats: Record<string, Stat>;
   npcs: NpcSeen[];
   /** Other players: names and places only. There are no actions on players. */
   players: (Tile & { name: string; level: number })[];
-  scenery: Entity[];
+  scenery: Scenery[];
   ground: GroundItem[];
   inventory: ItemSlot[];
   worn: ItemSlot[];
@@ -140,7 +147,8 @@ export interface Snapshot {
  * mouse. There is deliberately no public chat, no command and no action on other players.
  */
 export type Action =
-  | ({ do: 'walk' } & Tile)
+  /** With `near`, walk to the reachable tile nearest to a place that may be far away. */
+  | ({ do: 'walk'; near?: boolean } & Tile)
   /** Choose a menu option of an NPC, scenery or an item. */
   | { do: 'interact'; target: string; option: string }
   | { do: 'use'; item: string; target: string }

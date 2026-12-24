@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@harness/model": "workspace:*",
     "@harness/protocol": "workspace:*"
   }
 }

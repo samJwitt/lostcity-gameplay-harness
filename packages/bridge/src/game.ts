@@ -7,7 +7,7 @@ import {
   type Snapshot,
 } from '@harness/protocol';
 import type { ClientParts } from './client-access.ts';
-import { SIZE } from './paths.ts';
+import { distances, nearestTile, SIZE } from './paths.ts';
 import { createWindows, itemMenu, plain, type MenuEntry } from './windows.ts';
 import { createWorld, type Target } from './world.ts';
 
@@ -18,6 +18,8 @@ const USE_ITEM = 102;
 const SELECT_SPELL = 274;
 const USE_ON_ITEM = 398;
 const CAST_ON_ITEM = 563;
+/** The game variable behind the walk and run buttons. */
+const RUN = 173;
 const press = { press: 231, toggle: 435, select: 225, close: 737, continue: 997 } as const;
 
 /** A pause in the server's data of at least this long separates two game ticks. */
@@ -148,6 +150,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
         animating: me.primaryAnim !== -1,
         target: me.faceEntity >= 0 && me.faceEntity < 32768 ? world.npcId(me.faceEntity) : null,
         energy: client.runenergy,
+        running: client.var[RUN] === 1,
         weight: client.runweight,
       },
       stats: Object.fromEntries(
@@ -329,11 +332,23 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
   function perform(action: Action): void {
     switch (action.do) {
       case 'walk': {
-        const x = action.x - client.mapBuildBaseX;
-        const z = action.z - client.mapBuildBaseZ;
         const { routeX, routeZ } = client.localPlayer!;
+        const from = { x: routeX[0]!, z: routeZ[0]! };
+        const wanted = {
+          x: action.x - client.mapBuildBaseX,
+          z: action.z - client.mapBuildBaseZ,
+        };
+        const map = client.collision[client.minusedlevel]!;
+        const near = action.near && nearestTile(distances(map, from.x, from.z), from, wanted);
+        if (action.near && !near) {
+          throw new Refused({
+            reason: 'no_path',
+            detail: `No open way gets closer to ${action.x},${action.z}.`,
+          });
+        }
+        const { x, z } = near || wanted;
         const inside = x >= 0 && z >= 0 && x < SIZE && z < SIZE;
-        if (!inside || !client.tryMove(routeX[0]!, routeZ[0]!, x, z, true, 0, 0, 0, 0, 0, 0)) {
+        if (!inside || !client.tryMove(from.x, from.z, x, z, true, 0, 0, 0, 0, 0, 0)) {
           throw new Refused({
             reason: 'no_path',
             detail: `No open path to ${action.x},${action.z}${inside ? '' : ': it is too far away'}.`,

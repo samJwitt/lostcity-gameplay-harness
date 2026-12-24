@@ -1,7 +1,7 @@
 import type {
+  Scenery,
   Action,
   ActResult,
-  Entity,
   GameBridge,
   ItemSlot,
   NpcSeen,
@@ -21,6 +21,7 @@ export const snapshot = (change: Partial<Snapshot> = {}): Snapshot => ({
     animating: false,
     target: null,
     energy: 100,
+    running: true,
     weight: 0,
   },
   stats: { hitpoints: { level: 10, now: 10, xp: 1154 }, mining: { level: 1, now: 1, xp: 0 } },
@@ -54,8 +55,8 @@ export const thing = (
   id: string,
   name: string,
   options: string[],
-  change: Partial<Entity> = {},
-): Entity => ({ id, name, options, steps: 3, x: 3102, z: 3095, ...change });
+  change: Partial<Scenery> = {},
+): Scenery => ({ id, name, options, steps: 3, x: 3102, z: 3095, kind: 0, ...change });
 
 export const npc = (
   id: string,

@@ -1,0 +1,45 @@
+import type { GameEvent, Snapshot } from '@harness/protocol';
+import type { Player } from '../player.ts';
+
+export interface SkillEnd {
+  status: 'done' | 'blocked' | 'interrupted' | 'stuck';
+  reason: string;
+}
+
+export interface Ctx {
+  player: Player;
+  /** How far along the skill is, from 0 to 1, or null if that cannot be known. */
+  progress(share: number | null, doing: string): void;
+  /** How far along the whole skill is, while it uses another skill that would report its own. */
+  within: number | null;
+  /** This skill handles dialogue itself, so boxes are not clicked away. */
+  ownDialogue: boolean;
+  /** This skill is a fight, so being attacked is no surprise. */
+  fighting: boolean;
+  /** Waiting on purpose: standing still does not count as being stuck. */
+  patient: boolean;
+  /** What the last boxes and messages said, newest last. */
+  heard: string[];
+}
+
+export interface Skill<A> {
+  /** Why this cannot work, before anything is done. */
+  check?(s: Snapshot, args: A): string | null;
+  run(ctx: Ctx, args: A): Promise<SkillEnd>;
+}
+
+export const done = (reason: string): SkillEnd => ({ status: 'done', reason });
+export const blocked = (reason: string): SkillEnd => ({ status: 'blocked', reason });
+
+/** Ends the current skill because something else needs attention. */
+export class Interrupted extends Error {}
+export class Stuck extends Error {}
+
+export const words = (news: GameEvent[]) =>
+  news.flatMap((e) => (e.type === 'message' || e.type === 'dialogue_opened' ? [e.text] : []));
+
+export const count = (s: Snapshot, name: string) =>
+  s.inventory.filter((i) => i.name === name).reduce((n, i) => n + i.count, 0);
+
+export const INVENTORY_SIZE = 28;
+export const isFull = (s: Snapshot) => s.inventory.length >= INVENTORY_SIZE;

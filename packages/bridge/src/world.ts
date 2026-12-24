@@ -1,4 +1,4 @@
-import type { Entity, GroundItem, NpcSeen } from '@harness/protocol';
+import type { Entity, GroundItem, NpcSeen, Scenery } from '@harness/protocol';
 import type { ClientParts, LocType } from './client-access.ts';
 import { distances, SIZE, stepsToEntity, stepsToLoc, stepsToTile } from './paths.ts';
 import { menu, type MenuEntry } from './windows.ts';
@@ -109,9 +109,9 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
     });
   }
 
-  function scenery(from: ReturnType<typeof view>): Seen<Entity>[] {
+  function scenery(from: ReturnType<typeof view>): Seen<Scenery>[] {
     const { world, minusedlevel: level } = client;
-    const found: Seen<Entity>[] = [];
+    const found: Seen<Scenery>[] = [];
     if (!world) return found;
     const range = (at: number) => [Math.max(0, at - VIEW), Math.min(SIZE - 1, at + VIEW)] as const;
     const [x0, x1] = range(from.x);
@@ -137,6 +137,7 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
             entity: {
               id,
               name: type.name,
+              kind: locId,
               options: options.map((o) => o.option),
               // The loc itself, not what it currently looks like, has the shape for walking.
               steps: stepsToLoc(client, from.map, from.distance, {

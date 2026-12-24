@@ -14,7 +14,7 @@ import {
 } from 'electron';
 import { cleanName, randomName, randomPassword, readConfig } from '@harness/core';
 import { GufoProvider, suggestName } from '@harness/model';
-import type { AppCommands, AppState, Mode } from '@harness/protocol';
+import type { AppCommands, AppQueries, AppState, Mode } from '@harness/protocol';
 import { Game } from './game.ts';
 import { Settings } from './settings.ts';
 import type { Bounds } from './preload.ts';
@@ -27,6 +27,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const LOGOUT_WAIT_MS = 10_000;
+const MAX_GOAL = 300;
 const modes: Mode[] = ['run', 'pause', 'owner', 'stop'];
 
 let settings: Settings;
@@ -57,6 +58,7 @@ function appState(): AppState {
     state: s?.state ?? 'starting',
     detail: s?.detail ?? connectProblem,
     activity: game?.pilot.activity ?? null,
+    play: game?.operator.state ?? null,
     needsOwner: s?.needsOwner ?? false,
     loggedInSince: s?.loggedInSince ?? null,
     loopHz: s?.status?.loopHz ?? null,
@@ -194,6 +196,17 @@ const commands: {
     const failed = await shell.openPath(screenshotDir);
     if (failed) throw new Error(failed);
   },
+  async setGoal(goal) {
+    const clean = String(goal).replace(/\s+/g, ' ').trim();
+    if (clean.length > MAX_GOAL) throw new Error(`Use at most ${MAX_GOAL} characters.`);
+    if (clean && !settings.modelUrl) throw new Error('Set the model server first, under Settings.');
+    current().operator.setGoal(clean || null);
+  },
+};
+
+const queries: AppQueries = {
+  timeline: async () => game?.store.timeline() ?? [],
+  trace: async (id) => game?.store.trace(String(id)) ?? null,
 };
 
 function showWindow(): void {
@@ -250,6 +263,10 @@ function listen(): void {
     } finally {
       sendState();
     }
+  });
+  ipcMain.handle('query', async (event, name: keyof AppQueries, args: unknown[]) => {
+    if (!fromWindow(event) || !Object.hasOwn(queries, name)) throw new Error('Refused');
+    return (queries[name] as (...a: unknown[]) => Promise<unknown>)(...args);
   });
   ipcMain.on('ui-ready', (event) => fromWindow(event) && sendState());
   ipcMain.on('place-game', (event, bounds: Bounds | null) => {

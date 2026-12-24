@@ -1,0 +1,279 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { DecisionTrace, GameEvent, TimelineEntry } from '@harness/protocol';
+import type { SkillReport } from './skills/runner.ts';
+
+const DAY_MS = 24 * 3_600_000;
+const KEEP_TRACE_DAYS = 14;
+
+const SCHEMA = `
+  CREATE TABLE objectives (
+    id INTEGER PRIMARY KEY, text TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '', started_at INTEGER NOT NULL, ended_at INTEGER
+  ) STRICT;
+  CREATE TABLE decisions (
+    id INTEGER PRIMARY KEY, objective_id INTEGER NOT NULL, at INTEGER NOT NULL,
+    tool TEXT NOT NULL, args TEXT NOT NULL, why TEXT NOT NULL, input TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT '', status TEXT, ahead INTEGER NOT NULL,
+    model_ms INTEGER NOT NULL, prompt_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL,
+    completion_tokens INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE skill_runs (
+    id INTEGER PRIMARY KEY, decision_id INTEGER, objective_id INTEGER NOT NULL,
+    started_at INTEGER NOT NULL, ms INTEGER NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL,
+    status TEXT NOT NULL, reason TEXT NOT NULL, xp TEXT NOT NULL, items TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE events (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, type TEXT NOT NULL, detail TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX decisions_at ON decisions (at);
+  CREATE INDEX events_at ON events (at);
+  PRAGMA user_version = 1;
+`;
+
+export interface Objective {
+  id: number;
+  text: string;
+  startedAt: number;
+}
+
+export interface NewDecision {
+  objectiveId: number;
+  tool: string;
+  args: Record<string, unknown>;
+  why: string;
+  input: string;
+  ahead: boolean;
+  modelMs: number;
+  promptTokens: number;
+  cachedTokens: number;
+  completionTokens: number;
+}
+
+export interface PastRun {
+  tool: string;
+  args: string;
+  report: SkillReport;
+}
+
+type Row = Record<string, string | number | null>;
+
+/** What was wanted, decided and done on one server, in one SQLite file. */
+export class Store {
+  readonly #db: DatabaseSync;
+  readonly #now: () => number;
+
+  /** Use ":memory:" for a store that is not kept. */
+  constructor(file: string, now: () => number = Date.now) {
+    if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
+    this.#now = now;
+    this.#db = new DatabaseSync(file);
+    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    const version = (this.#db.prepare('PRAGMA user_version').get() as Row)['user_version'];
+    if (version === 0) this.#db.exec(`BEGIN; ${SCHEMA} COMMIT;`);
+    this.closeDecisions();
+    this.prune();
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  /** Full traces are kept for two weeks, the rest for ever. */
+  prune(): void {
+    this.#db
+      .prepare("UPDATE decisions SET input = '', result = '' WHERE at < ? AND input != ''")
+      .run(this.#now() - KEEP_TRACE_DAYS * DAY_MS);
+  }
+
+  objective(): Objective | null {
+    const row = this.#db
+      .prepare("SELECT * FROM objectives WHERE status = 'active' ORDER BY id DESC LIMIT 1")
+      .get() as Row | undefined;
+    return row
+      ? { id: Number(row['id']), text: String(row['text']), startedAt: Number(row['started_at']) }
+      : null;
+  }
+
+  startObjective(text: string, source: 'owner' | 'qwen' | 'code'): Objective {
+    const startedAt = this.#now();
+    const { lastInsertRowid } = this.#db
+      .prepare('INSERT INTO objectives (text, source, status, started_at) VALUES (?, ?, ?, ?)')
+      .run(text, source, 'active', startedAt);
+    return { id: Number(lastInsertRowid), text, startedAt };
+  }
+
+  endObjective(id: number, status: 'done' | 'dropped', reason: string): void {
+    this.#db
+      .prepare('UPDATE objectives SET status = ?, reason = ?, ended_at = ? WHERE id = ?')
+      .run(status, reason, this.#now(), id);
+  }
+
+  addDecision(d: NewDecision): number {
+    const { lastInsertRowid } = this.#db
+      .prepare(
+        `INSERT INTO decisions (objective_id, at, tool, args, why, input, ahead, model_ms,
+           prompt_tokens, cached_tokens, completion_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        d.objectiveId,
+        this.#now(),
+        d.tool,
+        JSON.stringify(d.args),
+        d.why,
+        d.input,
+        Number(d.ahead),
+        Math.round(d.modelMs),
+        d.promptTokens,
+        d.cachedTokens,
+        d.completionTokens,
+      );
+    return Number(lastInsertRowid);
+  }
+
+  /** Mark what was going on when play ended. */
+  closeDecisions(): void {
+    this.#db.exec("UPDATE decisions SET status = 'interrupted' WHERE status IS NULL");
+  }
+
+  endDecision(id: number, status: string, result: string): void {
+    this.#db
+      .prepare('UPDATE decisions SET status = ?, result = ? WHERE id = ?')
+      .run(status, result, id);
+  }
+
+  addRun(
+    decisionId: number | null,
+    objectiveId: number,
+    tool: string,
+    args: Record<string, unknown>,
+    r: SkillReport,
+  ): void {
+    this.#db
+      .prepare(
+        `INSERT INTO skill_runs (decision_id, objective_id, started_at, ms, tool, args, status,
+           reason, xp, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        decisionId,
+        objectiveId,
+        this.#now() - r.ms,
+        r.ms,
+        tool,
+        JSON.stringify(args),
+        r.status,
+        r.reason,
+        JSON.stringify(r.xp),
+        JSON.stringify(r.items),
+      );
+  }
+
+  /** The last skills run for an objective, oldest first. */
+  lastRuns(objectiveId: number, most: number): PastRun[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM skill_runs WHERE objective_id = ? ORDER BY id DESC LIMIT ?')
+      .all(objectiveId, most) as Row[];
+    return rows.reverse().map((row) => ({
+      tool: String(row['tool']),
+      args: String(row['args']),
+      report: {
+        status: row['status'] as SkillReport['status'],
+        reason: String(row['reason']),
+        ms: Number(row['ms']),
+        xp: counts(row['xp']),
+        items: counts(row['items']),
+      },
+    }));
+  }
+
+  /** Keep the events that tell the story: levels and deaths. */
+  addEvents(events: GameEvent[]): void {
+    for (const e of events) {
+      const detail =
+        e.type === 'level_up'
+          ? `${e.skill} ${e.level}`
+          : e.type === 'died'
+            ? 'The character died'
+            : '';
+      if (detail) {
+        this.#db
+          .prepare('INSERT INTO events (at, type, detail) VALUES (?, ?, ?)')
+          .run(this.#now(), e.type, detail);
+      }
+    }
+  }
+
+  /** Newest first. */
+  timeline(most = 100): TimelineEntry[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT * FROM (
+           SELECT 'd' || d.id AS id, d.at, 'decision' AS kind, d.tool AS title, d.args,
+             d.why AS text, coalesce(r.status, d.status) AS status, coalesce(r.reason, '') AS result
+           FROM decisions d LEFT JOIN skill_runs r ON r.decision_id = d.id
+           UNION ALL
+           SELECT 'e' || id, at, 'event', type, '', detail, NULL, '' FROM events
+           UNION ALL
+           SELECT 'o' || id, started_at, 'objective', 'objective', '', text, status, reason
+           FROM objectives
+         ) ORDER BY at DESC, id DESC LIMIT ?`,
+      )
+      .all(most) as Row[];
+    return rows.map((row) => ({
+      id: String(row['id']),
+      at: Number(row['at']),
+      kind: row['kind'] as TimelineEntry['kind'],
+      title:
+        row['kind'] === 'decision'
+          ? callText(String(row['title']), JSON.parse(String(row['args'])) as object)
+          : { level_up: 'Level up', died: 'Death', objective: 'Goal' }[String(row['title'])]!,
+      text: String(row['text']),
+      status: row['status'] === null ? null : String(row['status']),
+      result: String(row['result']),
+    }));
+  }
+
+  trace(id: string): DecisionTrace | null {
+    const row = this.#db
+      .prepare(
+        `SELECT d.*, r.ms, r.xp, r.items FROM decisions d
+         LEFT JOIN skill_runs r ON r.decision_id = d.id WHERE d.id = ?`,
+      )
+      .get(Number(id.replace(/^d/, '')) || 0) as Row | undefined;
+    if (!row || !id.startsWith('d')) return null;
+    return {
+      input: String(row['input']),
+      call: `${row['tool']} ${row['args']}`,
+      result: String(row['result']),
+      modelMs: Number(row['model_ms']),
+      promptTokens: Number(row['prompt_tokens']),
+      cachedTokens: Number(row['cached_tokens']),
+      completionTokens: Number(row['completion_tokens']),
+      ahead: row['ahead'] === 1,
+      skillMs: row['ms'] === null ? null : Number(row['ms']),
+      xp: counts(row['xp']),
+      items: counts(row['items']),
+    };
+  }
+}
+
+const counts = (json: unknown) =>
+  JSON.parse(typeof json === 'string' ? json : '{}') as Record<string, number>;
+
+/** A call in a few plain words, such as "gather iron_ore until level 15". */
+export function callText(tool: string, args: object): string {
+  const a = args as Record<string, unknown>;
+  const until = (a['until'] ?? {}) as Record<string, number | null>;
+  const main = ['place', 'npc', 'resource', 'item', 'target', 'option', 'items', 'evidence']
+    .filter((k) => a[k] !== undefined && a[k] !== null)
+    .map((k) => String(a[k]));
+  const area = a['area'] ? [`at ${String(a['area'])}`] : [];
+  const ends = [
+    until['level'] ? `to level ${until['level']}` : '',
+    until['count'] ? `${until['count']} times` : '',
+    until['minutes'] ? `for ${until['minutes']} min` : '',
+  ].filter(Boolean);
+  return [tool.replaceAll('_', ' '), ...main, ...area, ends.join(' or ')].filter(Boolean).join(' ');
+}

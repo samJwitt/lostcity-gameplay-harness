@@ -52,9 +52,13 @@ function tool<S extends z.ZodRawShape>(name: string, description: string, shape:
 }
 
 export const operatorTools = [
-  tool('travel', 'Walk to a named place or to coordinates, using doors, ladders and boats.', {
-    place: z.string().describe('Place name, or "x,z,level"'),
-  }),
+  tool(
+    'travel',
+    'Walk to a named place or to coordinates on the same floor, opening doors on the way.',
+    {
+      place: z.string().describe('Place name, or "x,z,level"'),
+    },
+  ),
   tool('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {
     npc: z.string().describe('Name, or an ID from NEAR such as n4'),
     purpose: z.string(),
@@ -159,16 +163,18 @@ export interface FunctionTool {
   function: { name: string; description: string; strict: true; parameters: object };
 }
 
-/** The tool list in the shape of the Chat Completions API. */
-export function operatorToolSchemas(): FunctionTool[] {
-  return operatorTools.map((t) => {
-    const parameters: Record<string, unknown> = z.toJSONSchema(t.params);
-    delete parameters['$schema'];
-    return {
-      type: 'function',
-      function: { name: t.name, description: t.description, strict: true, parameters },
-    };
-  });
+/** The tool list in the shape of the Chat Completions API: all tools, or only those named. */
+export function operatorToolSchemas(only?: readonly OperatorToolName[]): FunctionTool[] {
+  return operatorTools
+    .filter((t) => !only || only.includes(t.name))
+    .map((t) => {
+      const parameters: Record<string, unknown> = z.toJSONSchema(t.params);
+      delete parameters['$schema'];
+      return {
+        type: 'function',
+        function: { name: t.name, description: t.description, strict: true, parameters },
+      };
+    });
 }
 
 export type ParsedCall =

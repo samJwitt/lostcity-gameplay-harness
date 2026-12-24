@@ -1,9 +1,12 @@
 import type { Action, GameBridge, Snapshot } from '@harness/protocol';
+import type { Operator } from './operator/operator.ts';
 import { NotPlaying, Player, type PlayerRecord } from './player.ts';
 import { doorTowards, tutorialStep, type Step } from './tutorial.ts';
 
 export interface PilotOptions {
   bridge: GameBridge;
+  /** Plays on after Tutorial Island. Without one, the character then stands still. */
+  operator?: Operator;
   record?: (entry: PlayerRecord) => void;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
@@ -31,16 +34,14 @@ const progress = (s: Snapshot) =>
     Object.values(s.stats).map((stat) => stat.xp),
   ]);
 
-/**
- * Plays while the character is the harness's to play. Until the operator exists (M3), that
- * means finishing Tutorial Island and then standing still.
- */
+/** Plays while the character is the harness's to play: Tutorial Island, then the operator. */
 export class Pilot {
   /** What it is doing, in plain words. */
   activity: string | null = null;
   finished = false;
   readonly #o: PilotOptions;
   #abort: AbortController | null = null;
+  #playing: Promise<void> = Promise.resolve();
 
   constructor(options: PilotOptions) {
     this.#o = options;
@@ -56,15 +57,26 @@ export class Pilot {
       this.finished = false;
     } else if (!this.#abort && !this.finished) {
       const abort = (this.#abort = new AbortController());
-      void this.#play(abort.signal).finally(() => {
+      this.#playing = this.#play(abort.signal).finally(() => {
         if (this.#abort === abort) this.#abort = null;
       });
     }
   }
 
+  /** Resolves when nothing is being done any more. Call tick(false) first. */
+  stopped(): Promise<void> {
+    return this.#playing;
+  }
+
   async #play(signal: AbortSignal): Promise<void> {
     try {
-      await this.#tutorial(new Player(this.#o.bridge, signal, this.#o.record));
+      const player = new Player(this.#o.bridge, signal, this.#o.record);
+      await this.#tutorial(player);
+      if (this.#o.operator) {
+        this.activity = null;
+        await this.#o.operator.play(player, signal);
+      }
+      this.finished = true;
     } catch (error) {
       if (signal.aborted) return;
       if (!(error instanceof NotPlaying)) console.error('Playing failed:', error);
@@ -87,7 +99,6 @@ export class Pilot {
 
       let step = tutorialStep(s);
       if (step === 'finished') {
-        this.finished = true;
         this.activity = 'Tutorial Island is finished';
         return;
       }
