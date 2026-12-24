@@ -121,6 +121,10 @@ export function readWorld(content: Content) {
     ground,
     npcs,
     closed,
+    /** Without the doors that anyone can open, which are these. */
+    open,
+    doors,
+    types: byKey,
   };
 }
 

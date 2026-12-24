@@ -1,0 +1,112 @@
+import type { Spot } from '@harness/protocol';
+import {
+  Collision,
+  openContent,
+  readWorld,
+  squareOf,
+  type Creature,
+  type Files,
+  type Link,
+  type Placed,
+  type SceneryType,
+} from '@harness/knowledge';
+import { SIZE } from '@harness/bridge/paths';
+
+/** A piece of scenery on the map. */
+export interface Thing extends Placed {
+  key: number;
+  /** A door that opens for anyone. */
+  door: boolean;
+  /** What it looks like once opened, such as an open trapdoor. */
+  next: SceneryType | null;
+}
+
+export interface ItemType {
+  options: string[];
+  stacks: boolean;
+}
+
+const zoneOf = (level: number, x: number, z: number) => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
+const linkKey = ({ x, z, level }: Spot, option: string) => `${x},${z},${level},${option}`;
+
+/** What does not change in the world: the map, who lives where, and what leads where. */
+export class Land {
+  readonly spawns: readonly (Spot & { creature: Creature })[];
+  readonly #open: Collision;
+  readonly #zones = new Map<number, Thing[]>();
+  readonly #links = new Map<string, Link[]>();
+  readonly #crews = new Map<string, Link>();
+  readonly #items = new Map<string, ItemType>();
+
+  constructor(files: Files) {
+    const content = openContent(files);
+    const { data, scenery, doors, types, open, spawns } = readWorld(content);
+    this.#open = open;
+    this.spawns = spawns;
+    for (const [key, it] of scenery.entries()) {
+      const next = it.type.next ? (types.get(it.type.next) ?? null) : null;
+      const zone = zoneOf(it.level, it.x, it.z);
+      const thing = { ...it, key, door: doors.has(it), next };
+      this.#zones.set(zone, [...(this.#zones.get(zone) ?? []), thing]);
+    }
+    for (const link of data.links) {
+      const key = linkKey(link.use, link.use.option);
+      if (link.use.npc) this.#crews.set(key, link);
+      else this.#links.set(key, [...(this.#links.get(key) ?? []), link]);
+    }
+    for (const { lines } of content.configs('obj').values()) {
+      const get = (key: string) => lines.find(([k]) => k === key)?.[1];
+      const name = get('name');
+      if (!name || this.#items.has(name)) continue;
+      const options = [1, 2, 3, 4, 5].map((n) => get(`iop${n}`)).filter((o) => o !== undefined);
+      this.#items.set(name, {
+        options: options.includes('Drop') ? options : [...options, 'Drop'],
+        stacks: get('stackable') === 'yes',
+      });
+    }
+  }
+
+  item(name: string): ItemType {
+    return this.#items.get(name) ?? { options: ['Drop'], stacks: false };
+  }
+
+  /** Scenery at most about this far away. */
+  near({ x, z, level }: Spot, radius: number): Thing[] {
+    const found: Thing[] = [];
+    for (let zx = (x - radius) >> 3; zx <= (x + radius) >> 3; zx++) {
+      for (let zz = (z - radius) >> 3; zz <= (z + radius) >> 3; zz++) {
+        found.push(...(this.#zones.get(zoneOf(level, zx * 8, zz * 8)) ?? []));
+      }
+    }
+    return found;
+  }
+
+  /** Where using something leads from this tile. */
+  link(use: Spot, option: string, from: Spot): Link | undefined {
+    return this.#links
+      .get(linkKey(use, option))
+      ?.find((l) => l.from.x === from.x && l.from.z === from.z && l.from.level === from.level);
+  }
+
+  /** Where a character takes those who ask, if it does. */
+  crew(home: Spot): Link | undefined {
+    return this.#crews.get(linkKey(home, 'Talk-to'));
+  }
+
+  /** What stops walking in the loaded area, with these doors open. */
+  walls({ x, z, level }: Spot, isOpen: (door: Thing) => boolean): Collision {
+    const walls = new Collision();
+    for (let sx = x >> 6; sx <= (x + SIZE) >> 6; sx++) {
+      for (let sz = z >> 6; sz <= (z + SIZE) >> 6; sz++) {
+        const id = squareOf(level, sx * 64, sz * 64);
+        const square = this.#open.squares.get(id);
+        if (square) walls.squares.set(id, square.slice());
+      }
+    }
+    const middle = { x: x + SIZE / 2, z: z + SIZE / 2, level };
+    for (const thing of this.near(middle, SIZE / 2)) {
+      if (thing.door && !isOpen(thing)) walls.place(thing);
+    }
+    return walls;
+  }
+}

@@ -24,6 +24,8 @@ pnpm check                       # types, lint and tests; no servers needed
 cp .env.example .env             # then set your addresses and the account name
 pnpm journeys                    # the app, but it first travels between 50 random places
 pnpm knowledge                   # build the knowledge pack and check every route link
+pnpm sim journeys                # random journeys in a simulated game; no servers needed
+pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm bench:model                 # 20 decisions, thinking off and on
 pnpm bench:model --mode clock    # what a changing system prompt costs
 pnpm bench:image                 # what a screenshot costs

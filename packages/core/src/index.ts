@@ -1,5 +1,6 @@
 export * from './config.ts';
 export * from './events.ts';
+export { gives, resources, type Resource } from './facts.ts';
 export * from './fixture.ts';
 export * from './game-server.ts';
 export * from './heartbeat.ts';
@@ -15,7 +16,7 @@ export * from './recorder.ts';
 export * from './screenshots.ts';
 export * from './server-address.ts';
 export * from './skills/runner.ts';
-export { toNextLevel } from './skills/until.ts';
+export { toNextLevel, xpForLevel } from './skills/until.ts';
 export * from './store.ts';
 export * from './supervisor.ts';
 export { learnHunters } from './threats.ts';

@@ -33,7 +33,11 @@ function* exits(flags: ArrayLike<number>, x: number, z: number): Generator<numbe
 }
 
 /** Walking distance from one local tile to all others, by the same rules as the client's tryMove. */
-export function distances(map: CollisionMap, fromX: number, fromZ: number): Int32Array {
+export function distances(
+  map: Pick<CollisionMap, 'flags'>,
+  fromX: number,
+  fromZ: number,
+): Int32Array {
   const { flags } = map;
   const distance = new Int32Array(SIZE * SIZE).fill(FAR);
   const queue = new Int32Array(SIZE * SIZE);
@@ -63,7 +67,7 @@ const AVOIDED = 40;
  * itself always walks the shortest way, so this is the furthest point up to which that is as good.
  */
 export function detour(
-  map: CollisionMap,
+  map: Pick<CollisionMap, 'flags'>,
   from: { x: number; z: number },
   to: { x: number; z: number },
   avoid: { x: number; z: number; radius: number }[],

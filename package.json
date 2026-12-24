@@ -18,6 +18,7 @@
     "app": "pnpm --filter @harness/desktop start",
     "journeys": "pnpm --filter @harness/desktop start --journeys=50",
     "knowledge": "node packages/knowledge/check.ts",
+    "sim": "node --env-file-if-exists=.env packages/sim/cli.ts",
     "build": "pnpm --filter @harness/desktop build",
     "fixture": "node --env-file-if-exists=.env apps/desktop/fixture.ts",
     "soak:report": "node apps/desktop/soak.ts"

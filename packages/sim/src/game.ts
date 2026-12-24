@@ -1,0 +1,872 @@
+import type {
+  Action,
+  ActResult,
+  ClientStatus,
+  Dialogue,
+  Entity,
+  GameBridge,
+  GroundItem,
+  ItemSlot,
+  NpcSeen,
+  OpenWindow,
+  Scenery,
+  Snapshot,
+  Spot,
+  Stat,
+  Tab,
+  Tile,
+} from '@harness/protocol';
+import { detour, distances, nearestTile, SIZE } from '@harness/bridge/paths';
+import { gives, resources, xpForLevel, type Resource } from '@harness/core';
+import { STEPS, type Collision, type Link } from '@harness/knowledge';
+import type { Land, Thing } from './land.ts';
+
+const UNREACHED = 0x7fffffff;
+const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
+const BAG = 28;
+const RUN = { variable: 173, component: 153 };
+/** Rocks without ore. */
+const EMPTY_ROCK = 450;
+const SAIL_TICKS = 12;
+/** Things on the ground are gone after two minutes. */
+const LOOT_TICKS = 200;
+/** What a character that dies keeps: the three best, most precious first. */
+const PRECIOUS = ['Shortbow', 'Bronze sword', 'Wooden shield', 'Bronze pickaxe', 'Bronze axe'];
+
+/** What new characters have when they leave Tutorial Island, or near enough. */
+export const STARTER = [
+  ...['Bronze axe', 'Tinderbox', 'Small fishing net', 'Shrimps', 'Bucket', 'Pot', 'Bread'],
+  ...['Bronze pickaxe', 'Bronze dagger', 'Bronze sword', 'Wooden shield', 'Shortbow'],
+];
+
+export interface GameOptions {
+  start: Spot;
+  items?: string[];
+  coins?: number;
+  /** Creatures attack. True by default. */
+  danger?: boolean;
+  /** Genies, swarms and tools that break. */
+  mishaps?: boolean;
+  /** The share of doors that stand open at first. */
+  openDoors?: number;
+  /** How many times faster than normal experience comes. */
+  xpRate?: number;
+  /** How long a tick takes. By default as short as possible. */
+  tickMs?: number;
+  /** Numbers from 0 to 1. Give the same ones to get the same game. */
+  random?: () => number;
+}
+
+interface Being extends Spot {
+  key: number;
+  name: string;
+  options: string[];
+  /** Combat level. */
+  fights: number;
+  most: number;
+  hp: number;
+  hunts: { range: number; always: boolean } | null;
+  wander: number;
+  home: Spot;
+  crew: Link | undefined;
+  angry: boolean;
+  /** It is away until this tick. */
+  back: number;
+  nextHit: number;
+  calmUntil: number;
+}
+
+type Job = { option: string } & ({ thing: Thing } | { being: Being } | { loot: string });
+
+interface Talk {
+  text: string;
+  choices: string[];
+  /** The way that the conversation is about, and how many answers have been given. */
+  link?: Link;
+  given?: number;
+}
+
+const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+const ok: ActResult = { ok: true };
+const refuse = (
+  reason: 'stale' | 'no_path' | 'no_option' | 'not_open',
+  detail: string,
+): ActResult => ({
+  ok: false,
+  reason,
+  detail,
+});
+
+/**
+ * A stand-in for the game, client and server, on the real map. It knows walking, doors, ladders,
+ * ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, and dying. The
+ * numbers for fights and luck are rough guesses, not the game's own.
+ */
+export class Game implements GameBridge {
+  tick = 0;
+  me: Spot;
+  hp: number;
+  deaths = 0;
+  /** What a test may want to know. */
+  readonly counts = { doors: 0, links: 0, ships: 0, steps: 0, kills: 0 };
+  readonly damage: Record<string, number> = {};
+  bag: { name: string; count: number }[];
+  worn: string[] = [];
+  readonly bank = new Map<string, number>([['Coins', 25]]);
+  readonly loot: (Spot & { id: string; name: string; count: number; until: number })[] = [];
+  readonly #land: Land;
+  readonly #o: Required<GameOptions>;
+  readonly #xp: Record<string, number> = {
+    ...{ attack: 0, strength: 0, defence: 0, hitpoints: 1154 },
+    ...{ mining: 0, woodcutting: 0, fishing: 0 },
+  };
+  readonly #opened = new Set<number>();
+  /** Trees and rocks that are used up, until this tick. */
+  readonly #empty = new Map<number, number>();
+  #beings: Being[] = [];
+  readonly #all: Being[];
+  #keys = 0;
+  #base = { x: -SIZE, z: -SIZE };
+  #walls!: Collision;
+  #flags = new Int32Array(SIZE * SIZE);
+  #steps: Int32Array | null = null;
+  #path: Tile[] = [];
+  #job: Job | null = null;
+  #talk: Talk | null = null;
+  #window: 'bank' | 'ship' | null = null;
+  #asks: string | null = null;
+  #sails: { link: Link; at: number } | null = null;
+  #tab: Tab = 'inventory';
+  #running = false;
+  #energy = 100;
+  #busy = false;
+  #hitUntil = 0;
+  #mishapAt = 0;
+  #messages: { seq: number; text: string }[] = [];
+  #heard = 0;
+
+  constructor(land: Land, options: GameOptions) {
+    this.#land = land;
+    this.#o = {
+      ...{ items: [], coins: 0, danger: true, mishaps: false, openDoors: 0.3 },
+      ...{ xpRate: 1, tickMs: 0, random: Math.random },
+      ...options,
+    };
+    this.me = { ...options.start };
+    this.hp = this.level('hitpoints');
+    this.bag = this.#o.items.map((name) => ({ name, count: 1 }));
+    if (this.#o.coins > 0) this.give('Coins', this.#o.coins);
+    this.#all = land.spawns.map(({ creature: c, x, z, level }) =>
+      this.#being({
+        ...{ x, z, level, name: c.name, options: c.options },
+        ...{ fights: c.level, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
+        crew: land.crew({ x, z, level }),
+      }),
+    );
+    this.#load();
+  }
+
+  #being(b: Partial<Being> & Spot & { name: string; options: string[]; hp: number }): Being {
+    return {
+      ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: undefined },
+      ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
+      home: { x: b.x, z: b.z, level: b.level },
+      ...b,
+    };
+  }
+
+  // The character
+
+  level(skill: string): number {
+    let level = 1;
+    while (level < 99 && xpForLevel(level + 1) <= this.#xp[skill]!) level++;
+    return level;
+  }
+
+  get combatLevel(): number {
+    const [a, s, d, h] = ['attack', 'strength', 'defence', 'hitpoints'].map((n) => this.level(n));
+    return Math.floor((d! + h!) / 4 + (a! + s!) * 0.325);
+  }
+
+  gain(skill: string, xp: number): void {
+    const before = this.level(skill);
+    this.#xp[skill]! += xp * this.#o.xpRate;
+    const now = this.level(skill);
+    if (now === before) return;
+    this.#talk = { text: `You just advanced a ${skill} level! It is now ${now}.`, choices: [] };
+    this.#job = null;
+  }
+
+  /** False if the bag is full. */
+  give(name: string, count = 1): boolean {
+    const stack = this.#land.item(name).stacks && this.bag.find((b) => b.name === name);
+    if (stack) stack.count += count;
+    else if (this.bag.length >= BAG) return false;
+    else this.bag.push({ name, count });
+    return true;
+  }
+
+  has = (name: string) => this.bag.filter((b) => b.name === name).reduce((n, b) => n + b.count, 0);
+
+  /** Things of a kind that does not stack are in several slots. */
+  #take(name: string, count: number): void {
+    for (const b of this.bag.filter((q) => q.name === name)) {
+      const part = Math.min(count, b.count);
+      b.count -= part;
+      count -= part;
+    }
+    this.bag = this.bag.filter((b) => b.count > 0);
+  }
+
+  #say(text: string): void {
+    this.#messages = [...this.#messages, { seq: ++this.#heard, text }].slice(-10);
+  }
+
+  #jump(to: Spot): void {
+    this.me = { x: to.x, z: to.z, level: to.level };
+    this.#path = [];
+    this.#job = null;
+    this.#base = { x: -SIZE, z: -SIZE };
+    for (const b of this.#beings) b.angry = false;
+    this.#load();
+  }
+
+  #die(): void {
+    this.deaths++;
+    this.#say('Oh dear you are dead!');
+    const worth = (name: string) => (PRECIOUS.indexOf(name) + 99) % 99;
+    const all = [...this.bag, ...this.worn.map((name) => ({ name, count: 1 }))].sort(
+      (a, b) => worth(a.name) - worth(b.name),
+    );
+    for (const it of all.slice(3)) this.drop(it.name, it.count);
+    this.bag = all.slice(0, 3);
+    this.worn = [];
+    this.hp = this.level('hitpoints');
+    this.#energy = 100;
+    this.#jump(LUMBRIDGE);
+  }
+
+  /** Put something on the ground, here unless told otherwise. */
+  drop(name: string, count = 1, at: Spot = this.me): void {
+    const { x, z, level } = at;
+    const id = `g${++this.#keys}`;
+    this.loot.push({ id, name, count, x, z, level, until: this.tick + LOOT_TICKS });
+  }
+
+  // The area around
+
+  readonly #isOpen = (t: Thing) => this.#opened.has(t.key);
+
+  /** Load the area again when the character nears its edge, as the client does. */
+  #load(): void {
+    const { x, z, level } = this.me;
+    const [lx, lz] = [x - this.#base.x, z - this.#base.z];
+    if (lx >= 16 && lz >= 16 && lx < SIZE - 16 && lz < SIZE - 16) return;
+    this.#base = { x: ((x >> 3) - 6) * 8, z: ((z >> 3) - 6) * 8 };
+    this.#beings = this.#all.filter((b) => b.level === level && far(b.home, this.me) <= SIZE);
+    // With other scenery there would be too many to look at in each tick.
+    for (const t of this.#land.near(this.me, SIZE)) {
+      if (!t.door || this.#seen.has(t.key)) continue;
+      this.#seen.add(t.key);
+      if (this.#o.random() < this.#o.openDoors) this.#opened.add(t.key);
+    }
+    this.#build();
+  }
+  readonly #seen = new Set<number>();
+
+  #build(): void {
+    const { level } = this.me;
+    this.#walls = this.#land.walls({ ...this.#base, level }, this.#isOpen);
+    for (let x = 0; x < SIZE; x++) {
+      for (let z = 0; z < SIZE; z++) {
+        this.#flags[x * SIZE + z] = this.#walls.at(level, x + this.#base.x, z + this.#base.z);
+      }
+    }
+    this.#steps = null;
+  }
+
+  #local = ({ x, z }: Tile): Tile => ({ x: x - this.#base.x, z: z - this.#base.z });
+
+  /** Walking distance from the character, or null if there is no way. */
+  #stepsTo(at: Tile): number | null {
+    const here = this.#local(this.me);
+    this.#steps ??= distances({ flags: this.#flags }, here.x, here.z);
+    const { x, z } = this.#local(at);
+    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE) return null;
+    const steps = this.#steps[x * SIZE + z]!;
+    return steps === UNREACHED ? null : steps;
+  }
+
+  #nearest(tiles: Iterable<Tile>): { at: Tile; steps: number } | null {
+    let best: { at: Tile; steps: number } | null = null;
+    for (const at of tiles) {
+      const steps = this.#stepsTo(at);
+      if (steps !== null && (!best || steps < best.steps)) best = { at, steps };
+    }
+    return best;
+  }
+
+  #beside = ({ x, z }: Tile) => {
+    const around = STEPS.filter((s) => s.dx === 0 || s.dz === 0);
+    return this.#nearest(around.map(({ dx, dz }) => ({ x: x + dx, z: z + dz })));
+  };
+
+  /** Set out for a tile. False if there is no way. */
+  #walkTo(goal: Tile): boolean {
+    let steps = this.#stepsTo(goal);
+    if (steps === null) return false;
+    const path: Tile[] = [];
+    // Back along falling distance.
+    for (let at = goal; steps > 0; steps--) {
+      path.push(at);
+      const before = STEPS.map(({ dx, dz }, i) => ({ x: at.x - dx, z: at.z - dz, i })).find(
+        (t) =>
+          this.#stepsTo(t) === steps! - 1 &&
+          (this.#walls.exits(this.me.level, t.x, t.z) >> t.i) & 1,
+      );
+      if (!before) return false;
+      at = { x: before.x, z: before.z };
+    }
+    this.#path = path.reverse();
+    return true;
+  }
+
+  #optionsOf(t: Thing): string[] {
+    if (this.#isOpen(t))
+      return t.door ? ['Close'] : [...(t.next?.options ?? [])].filter((o) => o !== null);
+    return t.type.options.filter((o) => o !== null);
+  }
+
+  // Time
+
+  async snapshot(): Promise<Snapshot> {
+    const { tickMs } = this.#o;
+    await new Promise<void>((done) => (tickMs > 0 ? setTimeout(done, tickMs) : setImmediate(done)));
+    this.step();
+    return this.look();
+  }
+
+  /** One game tick. */
+  step(): void {
+    this.tick++;
+    this.bag = this.bag.filter((b) => b.count > 0);
+    this.#busy = false;
+    this.#walk();
+    this.#swingDoors();
+    this.#fight();
+    if (this.#o.mishaps) this.#mishap();
+    if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
+    if (this.#sails) {
+      if (this.tick < this.#sails.at) return;
+      this.#window = null;
+      this.#jump(this.#sails.link.to);
+      this.#sails = null;
+      this.counts.ships++;
+      this.#talk = { text: 'The ship arrives.', choices: [] };
+      return;
+    }
+    if (this.#job && this.#path.length === 0) this.#work(this.#job);
+  }
+
+  #walk(): void {
+    if (this.#path.length === 0) {
+      this.#energy = Math.min(100, this.#energy + 0.15);
+      return;
+    }
+    const runs = this.#running && this.#energy >= 1;
+    for (const next of this.#path.splice(0, runs ? 2 : 1)) {
+      this.me = { ...next, level: this.me.level };
+      this.counts.steps++;
+    }
+    if (runs) this.#energy -= 0.7;
+    else this.#running = false;
+    this.#steps = null;
+    this.#load();
+  }
+
+  /** Someone else opens or closes a door now and then. */
+  #swingDoors(): void {
+    if (this.#o.random() >= 0.01) return;
+    for (const t of this.#land.near(this.me, 10)) {
+      if (!t.door || this.#o.random() >= 0.3) continue;
+      if (!this.#opened.delete(t.key)) this.#opened.add(t.key);
+    }
+    this.#build();
+  }
+
+  #fight(): void {
+    const { random } = this.#o;
+    this.#beings = this.#beings.filter((b) => b.back !== Infinity);
+    for (const b of this.#beings) {
+      if (b.back > this.tick) continue;
+      if (b.back > 0) Object.assign(b, b.home, { back: 0, hp: b.most, angry: false });
+      if (b.fights === 0 && !b.angry) continue;
+      const away = far(b, this.me);
+      if (b.angry && (far(b, b.home) > b.wander + 5 || away > 14)) {
+        b.angry = false;
+        b.calmUntil = this.tick + 10;
+        // Swarms do not follow for long, and do not come back.
+        if (b.fights === 0) b.back = Infinity;
+      }
+      const wants =
+        b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);
+      if (wants && (b.hunts!.always || this.combatLevel <= b.fights * 2)) b.angry = true;
+      if (!b.angry) {
+        if (random() < 0.15) this.#stroll(b);
+      } else if (away > 1) {
+        b.x += Math.sign(this.me.x - b.x);
+        b.z += Math.sign(this.me.z - b.z);
+      } else if (this.tick >= b.nextHit) {
+        b.nextHit = this.tick + 5;
+        this.#hitUntil = this.tick + 8;
+        if (random() < 0.5 && this.#hurt(b)) return;
+      }
+    }
+  }
+
+  #stroll(b: Being): void {
+    const step = () => Math.floor(this.#o.random() * 3) - 1;
+    const to = { x: b.x + step(), z: b.z + step() };
+    if (far(to, b.home) > b.wander || !this.#walls.canStand(b.level, to.x, to.z)) return;
+    Object.assign(b, to);
+  }
+
+  /** True if it was the end. */
+  #hurt(b: Being): boolean {
+    const hit = 1 + Math.floor((this.#o.random() * b.fights) / 9);
+    this.hp -= hit;
+    this.damage[b.name] = (this.damage[b.name] ?? 0) + hit;
+    if (this.hp <= 0) {
+      this.#die();
+      return true;
+    }
+    // The character turns on whoever hits it, and drops what it was doing.
+    if (this.#path.length > 0 || !this.#job || !('being' in this.#job)) {
+      this.#path = [];
+      this.#job = { being: b, option: 'Attack' };
+    }
+    return false;
+  }
+
+  #mishap(): void {
+    const { random } = this.#o;
+    if (this.tick - this.#mishapAt < 400 || random() > 0.005 || this.#window) return;
+    this.#mishapAt = this.tick;
+    const at = { ...this.me, x: this.me.x + 1 };
+    const kind = random();
+    const tool = this.bag.find((b) => /^Bronze (pick)?axe$/.test(b.name));
+    if (kind < 0.4) this.visitor('Genie', at);
+    else if (kind < 0.7 || !tool) this.visitor('Swarm', at);
+    else {
+      const part = tool.name === 'Bronze axe' ? 'Axe' : 'Pickaxe';
+      tool.name = `${part} handle`;
+      this.drop(`${part} head`);
+      this.#job = null;
+    }
+  }
+
+  /** Let a random event happen. */
+  visitor(name: 'Genie' | 'Swarm', { x, z, level }: Spot = this.me): void {
+    const bites = name === 'Swarm';
+    const options = [bites ? 'Attack' : 'Talk-to'];
+    const hp = 255;
+    this.#beings.push(this.#being({ name, x, z, level, options, hp, wander: 3, angry: true }));
+    if (!bites) this.#beings.at(-1)!.nextHit = Infinity;
+  }
+
+  // What the character is busy with
+
+  #work(job: Job): void {
+    if ('loot' in job) {
+      this.#job = null;
+      const i = this.loot.findIndex((g) => g.id === job.loot);
+      const it = this.loot[i];
+      if (it && this.give(it.name, it.count)) this.loot.splice(i, 1);
+      return;
+    }
+    if ('being' in job) this.#meet(job.being, job.option);
+    else this.#use(job.thing, job.option);
+  }
+
+  #meet(b: Being, option: string): void {
+    if (b.back > this.tick || far(b, this.me) > 1) {
+      this.#job = null;
+      return;
+    }
+    if (option === 'Attack') {
+      this.#busy = true;
+      if (b.fights > 0) b.angry = true;
+      if (this.tick % 4 !== 0 || this.#o.random() > 0.6) return;
+      const hit = 1 + Math.floor((this.#o.random() * this.level('strength')) / 8);
+      b.hp -= hit;
+      if (b.hp <= 0) {
+        b.back = b.fights > 0 ? this.tick + 50 : Infinity;
+        this.#job = null;
+        this.counts.kills++;
+        this.drop('Bones', 1, b);
+      }
+      this.gain('strength', 4 * hit);
+      this.gain('hitpoints', 1.33 * hit);
+      return;
+    }
+    const caught = this.#resource({ ...b, id: '', steps: 0 });
+    if (caught) return this.#gather(caught, null);
+    this.#job = null;
+    if (b.name === 'Genie') {
+      b.back = Infinity;
+      this.give('Lamp');
+    }
+    const text = b.crew ? 'Do you want to go on a trip?' : 'Good day to you.';
+    this.#talk = { text, choices: [], ...(b.crew && { link: b.crew, given: 0 }) };
+  }
+
+  #resource = (seen: Entity & { kind?: number }): Resource | undefined =>
+    resources.find((r) => gives(r, seen as Scenery));
+
+  #use(t: Thing, option: string): void {
+    const resource = this.#resource(this.#seenThing(t));
+    if (resource && option === resource.option) return this.#gather(resource, t);
+    this.#job = null;
+    const link = this.#land.link(t, option, this.me);
+    if (link && link.answers.length > 0) {
+      this.#talk = { text: 'Can I come through this gate?', choices: [], link, given: 0 };
+    } else if (link) {
+      this.counts.links++;
+      this.#jump(link.to);
+    } else if (/^bank/i.test(t.type.name ?? '')) this.#window = 'bank';
+    else if (option === 'Open' && (t.door || t.next)) {
+      this.#opened.add(t.key);
+      if (t.door) this.counts.doors++;
+      this.#build();
+    } else this.#say(option === 'Open' ? 'The door is locked.' : 'Nothing interesting happens.');
+  }
+
+  #gather(r: Resource, from: Thing | null): void {
+    const stop = (why: string) => {
+      this.#job = null;
+      this.#talk = { text: why, choices: [] };
+    };
+    if (from && (this.#empty.get(from.key) ?? 0) > this.tick) {
+      this.#job = null;
+      return;
+    }
+    if (this.level(r.skill) < r.level) return stop(`You need a ${r.skill} level of ${r.level}.`);
+    if (![...this.bag.map((b) => b.name), ...this.worn].some((name) => r.tool.test(name))) {
+      return stop('You do not have the tool for this.');
+    }
+    if (this.bag.length >= BAG) return stop('Your inventory is too full to hold any more.');
+    this.#busy = true;
+    if (this.tick % 4 !== 0 || this.#o.random() > 0.35) return;
+    this.give(r.item);
+    this.#say(`You get some ${r.item.toLowerCase()}.`);
+    if (from) {
+      this.#empty.set(from.key, this.tick + (r.skill === 'mining' ? 5 + r.level : 60));
+      this.#job = null;
+    }
+    this.gain(r.skill, r.xp);
+  }
+
+  // What the harness sees
+
+  #seenThing(t: Thing): Entity & { kind: number } {
+    const empty = (this.#empty.get(t.key) ?? 0) > this.tick;
+    return {
+      id: `l${t.key}${empty ? 'e' : ''}`,
+      name: t.type.name ?? '',
+      options: this.#optionsOf(t),
+      ...{ kind: empty ? EMPTY_ROCK : t.type.id, x: t.x, z: t.z, steps: null },
+    };
+  }
+
+  #scenery(): Scenery[] {
+    const all: Scenery[] = [];
+    for (const t of this.#land.near(this.me, 40)) {
+      if (!t.type.name || far(t, this.me) > 40) continue;
+      const seen = this.#seenThing(t);
+      if (seen.options.length === 0) continue;
+      // Of a tree only a stump is left.
+      if (seen.kind === EMPTY_ROCK && t.type.name !== 'Rocks') continue;
+      all.push({ ...seen, steps: this.#nearest(this.#walls.around(t))?.steps ?? null });
+    }
+    return all.sort((a, b) => (a.steps ?? 999) - (b.steps ?? 999));
+  }
+
+  #npcs(): NpcSeen[] {
+    return this.#beings
+      .filter((b) => b.back <= this.tick && far(b, this.me) < 15)
+      .map((b) => ({
+        ...{ id: `n${b.key}`, name: b.name, options: b.options, x: b.x, z: b.z, level: b.fights },
+        steps: this.#stepsTo(b) ?? this.#beside(b)?.steps ?? null,
+        health: b.hp < b.most ? Math.max(0, b.hp / b.most) : null,
+        animating: false,
+        target: b.angry ? 'me' : null,
+      }));
+  }
+
+  #slots(kind: 'i' | 's'): ItemSlot[] {
+    const amounts = ['1', '5', '10', 'All', 'X'].map((n) => `Deposit ${n}`);
+    return this.bag.map(({ name, count }, i) => ({
+      ...{ id: `${kind}${i}`, name, count },
+      options: kind === 's' ? amounts : this.#land.item(name).options,
+    }));
+  }
+
+  look(): Snapshot {
+    const window = (component: number, change: Partial<OpenWindow> = {}): OpenWindow => ({
+      ...{ component, text: [], buttons: [], items: [], design: false },
+      ...change,
+    });
+    const inBank = [...this.bank].map(([name, count], i) => ({
+      ...{ id: `b${i}`, name, count },
+      options: ['1', '5', '10', 'All', 'X'].map((n) => `Withdraw ${n}`),
+    }));
+    const stats = Object.keys(this.#xp).map((name): [string, Stat] => {
+      const level = this.level(name);
+      const now = name === 'hitpoints' ? this.hp : level;
+      return [name, { level, now, xp: Math.floor(this.#xp[name]!) }];
+    });
+    const talk = this.#talk;
+    const dialogue: Dialogue | null = talk && {
+      text: [talk.text],
+      choices: talk.choices,
+      canContinue: talk.choices.length === 0,
+    };
+    const runButton = {
+      ...{ component: RUN.component, kind: 'select' as const, text: 'Run' },
+      sets: { variable: RUN.variable, value: 1 },
+    };
+    const target = this.#job && 'being' in this.#job ? `n${this.#job.being.key}` : null;
+    const ground: GroundItem[] = this.loot
+      .filter((g) => g.until > this.tick && g.level === this.me.level && far(g, this.me) < 20)
+      .map(({ id, name, count, x, z }) => {
+        return { id, name, count, x, z, options: ['Take'], steps: this.#stepsTo({ x, z }) };
+      });
+    return structuredClone({
+      settled: true,
+      tick: this.tick,
+      me: {
+        ...{ name: 'Bot', ...this.me, combatLevel: this.combatLevel, target, weight: 0 },
+        ...{ moving: this.#path.length > 0, animating: this.#busy, running: this.#running },
+        energy: Math.floor(this.#energy),
+      },
+      stats: Object.fromEntries(stats),
+      npcs: this.#npcs(),
+      players: [],
+      scenery: this.#scenery(),
+      ground,
+      inventory: this.#slots('i'),
+      worn: this.worn.map((name, i) => ({ id: `w${i}`, name, count: 1, options: ['Remove'] })),
+      dialogue,
+      window:
+        this.#window === 'bank'
+          ? window(5292, { text: ['The Bank of RuneScape'], items: inBank })
+          : this.#window && window(3281),
+      side:
+        this.#window === 'bank'
+          ? window(5063, { items: this.#slots('s') })
+          : this.#tab === 'controls'
+            ? window(147, { buttons: [runButton] })
+            : null,
+      ...{ tab: this.#tab, openTabs: ['inventory', 'controls', 'combat'], flashingTab: null },
+      ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null },
+      messages: this.#messages,
+    } satisfies Snapshot);
+  }
+
+  // What the harness does
+
+  async act(a: Action): Promise<ActResult> {
+    if (this.#sails) return ok;
+    switch (a.do) {
+      case 'continue':
+        return this.#continue();
+      case 'choose':
+        return this.#choose(a.option);
+      case 'tab':
+        this.#tab = a.tab;
+        return ok;
+      case 'press':
+        if (a.component === RUN.component) this.#running = this.#energy >= 1;
+        return ok;
+      case 'amount':
+        if (this.#asks === null) return refuse('not_open', 'Nothing asks for an amount.');
+        this.#withdraw(this.#asks, a.value);
+        this.#asks = null;
+        return ok;
+      case 'close':
+        this.#window = null;
+        return ok;
+      case 'walk':
+        this.#leave();
+        return this.#set(a);
+      case 'use':
+        return this.#useItem(a.item, a.target);
+      case 'interact':
+        return this.#interact(a.target, a.option);
+      case 'cast':
+        return refuse('no_option', 'The simulated game has no spells.');
+    }
+  }
+
+  /** Whatever was open closes when the character does something else. */
+  #leave(): void {
+    this.#talk = this.#job = this.#window = this.#asks = null;
+  }
+
+  #set(a: Extract<Action, { do: 'walk' }>): ActResult {
+    const from = this.#local(this.me);
+    let goal: Tile = this.#local(a);
+    if (a.near) {
+      this.#stepsTo(this.me);
+      const near = nearestTile(this.#steps!, from, goal);
+      if (!near) return refuse('no_path', 'No open way gets closer.');
+      goal = near;
+    }
+    if (a.avoid?.length) {
+      const places = a.avoid.map((v) => ({ ...this.#local(v), radius: v.radius }));
+      goal = detour({ flags: this.#flags }, from, goal, places);
+    }
+    const there = { x: goal.x + this.#base.x, z: goal.z + this.#base.z };
+    return this.#walkTo(there) ? ok : refuse('no_path', 'There is no open way.');
+  }
+
+  #continue(): ActResult {
+    const { link, given = 0 } = this.#talk ?? {};
+    const answer = link?.answers[given];
+    this.#talk = answer
+      ? { text: 'Well?', choices: ['No, thank you.', answer], link: link!, given }
+      : null;
+    return ok;
+  }
+
+  #choose(option: number): ActResult {
+    const { link, given = 0, choices = [] } = this.#talk ?? {};
+    this.#talk = null;
+    if (!link || choices[option - 1] !== link.answers[given]) return ok;
+    if (given + 1 < link.answers.length) {
+      this.#talk = { text: 'And?', choices: [], link, given: given + 1 };
+      return ok;
+    }
+    const price = Object.entries(link.items);
+    if (price.some(([name, n]) => this.has(name) < n)) {
+      this.#say('You cannot afford that.');
+      return ok;
+    }
+    for (const [name, n] of price) this.#take(name, n);
+    if (link.use.npc) {
+      this.#window = 'ship';
+      this.#sails = { link, at: this.tick + SAIL_TICKS };
+    } else {
+      this.counts.links++;
+      this.#jump(link.to);
+    }
+    return ok;
+  }
+
+  #withdraw(name: string, wanted: number): void {
+    const held = this.bank.get(name) ?? 0;
+    let left = Math.min(wanted, held);
+    const { stacks } = this.#land.item(name);
+    while (left > 0 && this.give(name, stacks ? left : 1)) {
+      const part = stacks ? left : 1;
+      left -= part;
+      this.bank.set(name, this.bank.get(name)! - part);
+    }
+    if (this.bank.get(name) === 0) this.bank.delete(name);
+  }
+
+  #useItem(item: string, target: string): ActResult {
+    const [a, b] = [item, target].map((id) => this.bag[Number(id.slice(1))]);
+    if (!a || !b) return refuse('stale', 'It is gone.');
+    const part = /^(Axe|Pickaxe) (?:head|handle)$/.exec(a.name)?.[1];
+    if (part && b.name.startsWith(`${part} `) && a.name !== b.name) {
+      this.bag = this.bag.filter((q) => q !== a);
+      b.name = `Bronze ${part.toLowerCase()}`;
+    } else this.#say('Nothing interesting happens.');
+    return ok;
+  }
+
+  #interact(target: string, option: string): ActResult {
+    const kind = target[0];
+    const index = Number(target.slice(1));
+    if (this.#window === 'bank' && (kind === 's' || kind === 'b')) {
+      const name = kind === 's' ? this.bag[index]?.name : [...this.bank.keys()][index];
+      if (!name) return refuse('stale', 'It is gone.');
+      const most = kind === 's' ? this.has(name) : this.bank.get(name)!;
+      const amount = option.split(' ')[1]!;
+      if (amount === 'X') {
+        this.#asks = name;
+        return ok;
+      }
+      const count = amount === 'All' ? most : Math.min(most, Number(amount));
+      if (kind === 'b') this.#withdraw(name, count);
+      else {
+        this.#take(name, count);
+        this.bank.set(name, (this.bank.get(name) ?? 0) + count);
+      }
+      return ok;
+    }
+    if (kind === 'i') return this.#handle(index, option);
+    if (kind === 'w') return this.#takeOff(index);
+
+    this.#leave();
+    if (kind === 'g') {
+      const it = this.loot.find((g) => g.id === target && g.until > this.tick);
+      if (!it) return refuse('stale', 'It is gone.');
+      return this.#go({ at: it }, { loot: it.id, option });
+    }
+    if (kind === 'n') {
+      const being = this.#beings.find((b) => b.key === index && b.back <= this.tick);
+      if (!being) return refuse('stale', 'It is gone.');
+      return this.#go(this.#beside(being), { being, option });
+    }
+    const thing = this.#land.near(this.me, 41).find((t) => this.#seenThing(t).id === target);
+    if (!thing) return refuse('stale', 'It is gone.');
+    if (!this.#optionsOf(thing).includes(option)) return refuse('no_option', `No "${option}".`);
+    return this.#go(this.#nearest(this.#walls.around(thing)), { thing, option });
+  }
+
+  /** Walk up to something and then use it. */
+  #go(to: { at: Tile } | null, job: Job): ActResult {
+    if (to && this.#walkTo(to.at)) this.#job = job;
+    else this.#say("I can't reach that!");
+    return ok;
+  }
+
+  #handle(index: number, option: string): ActResult {
+    const it = this.bag[index];
+    if (!it?.count) return refuse('stale', 'It is gone.');
+    if (option === 'Drop') this.drop(it.name, it.count);
+    else if (option === 'Eat') this.hp = Math.min(this.level('hitpoints'), this.hp + 3);
+    else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
+    else return ok;
+    // The slot stays until the next tick, so that the others keep their numbers.
+    it.count = 0;
+    return ok;
+  }
+
+  #takeOff(index: number): ActResult {
+    const name = this.worn[index];
+    if (!name) return refuse('stale', 'It is gone.');
+    if (this.give(name)) this.worn.splice(index, 1);
+    return ok;
+  }
+
+  // The rest of the bridge
+
+  async status(): Promise<ClientStatus> {
+    const { stats, me } = this.look();
+    return {
+      ...{ ready: true, fault: null, downloading: null, loopCycle: this.tick, loopHz: 50 },
+      ...{ drawHz: 50, ingame: true, sceneReady: true, loginBusy: false, reconnecting: false },
+      ...{ loginMessage: '', stats: { combatLevel: me.combatLevel, skills: stats } },
+    };
+  }
+  async login(): Promise<void> {}
+  async logout(): Promise<void> {}
+  async setOwnerControl(): Promise<void> {}
+  async screenshot(): Promise<Uint8Array> {
+    return new Uint8Array();
+  }
+  async reload(): Promise<void> {}
+}

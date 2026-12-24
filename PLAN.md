@@ -135,6 +135,7 @@ packages/bridge/       code that runs inside the game page
 packages/protocol/     shared types for snapshots, actions and events
 packages/model/        OpenAI-compatible client, gufo specifics
 packages/knowledge/    build scripts and query API for the knowledge pack
+packages/sim/          a simulated game on the real map, for testing without a server
 vendor/webclient/      Client-TS at a pinned commit (git submodule)
 guides/                reviewed quest guides, one YAML file each (from M6)
 fixtures/              recorded snapshots and model replies for tests
@@ -497,7 +498,7 @@ The client can only path inside the 104×104 tiles it has loaded, so long trips 
 
 Doors change while playing, so always trust the live collision data over the precomputed map.
 
-Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. A place with a name counts as reached only from inside: where no way in is known, as at Melzar's Maze, the character stops outside, is told so, and the journey test leaves the place out. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
+Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. A place with a name counts as reached only from inside: where no way in is known, as at Melzar's Maze, the character stops outside, is told so, and the journey test leaves the place out. A place is where the game's own map writes its name, which can be some way off: "Toll Gate" is written 10 tiles inside Al Kharid, so a character without 10 coins walks all the way round to it. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
 
 ### 7.2 Quest guides
 
@@ -821,7 +822,13 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-The simulated game named in M3 and M4, made from the map files, was a set of throwaway scripts and is **not in the repository**.
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, death, and with `--mishaps` genies, swarms and broken tools. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, and `pnpm sim play "<goal>"` lets the real model play. Three limits:
+
+- Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
+- It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
+- Other random events, quests, shops and making things are missing. Add the events here first when building M5.
+
+It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one. So far there is one, from Tutorial Island.
