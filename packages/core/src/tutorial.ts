@@ -46,9 +46,11 @@ function wayIn(s: Snapshot, to: Tile): Step | null {
 
 /** The door to try when the way to a place is closed. */
 export function doorTowards(s: Snapshot, to: Tile): Extract<Step, { act: Action }> | null {
+  // Nearness to the goal counts double, or the door just used would win for being close by.
+  const cost = (l: Entity) => 2 * distance(l, to) + l.steps!;
   const [door] = s.scenery
     .filter((l) => l.steps !== null && l.options.includes('Open'))
-    .sort((a, b) => distance(a, to) + a.steps! - distance(b, to) - b.steps!);
+    .sort((a, b) => cost(a) - cost(b));
   return door
     ? {
         act: { do: 'interact', target: door.id, option: 'Open' },

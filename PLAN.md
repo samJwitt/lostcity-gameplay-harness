@@ -762,7 +762,7 @@ Includes the server settings and the address check from section 4.6.
 ### M2. Bridge
 Snapshots, events, actions, settling, recorded fixtures.
 **Done when** a script with no model finishes Tutorial Island using only bridge calls.
-**Code complete** on December 24, 2026; the live run on the owner's server is still to do. Reading windows and tabs, and the menu actions for items, were checked against the real game data in a test copy of the app. NPCs, scenery, walking and the script itself have only been tested against fakes. The first fixtures come from the live run.
+**Passed** on December 24, 2026, by the owner's decision. On the owner's server the script took a new character from the first instructor to Lumbridge in about 14 minutes, using only bridge calls. It needed the owner's help twice: to turn on run, and at the rats that must be shot. It also went back and forth through one door for about 15 seconds before finding the way by itself. All three are fixed and tested against fakes or the recording, but no run has yet finished without help. Only a new character can show that.
 
 ### M3. First skills and the operator
 `travel` (local only), `talk`, `interact`, `bank`, `gather`, `fight`; runner, stuck detection, operator loop, deciding ahead, the Now and Timeline tabs.

@@ -87,6 +87,18 @@ describe('tutorialStep', () => {
     expect(act(s)).toMatchObject({ target: 'l1', option: 'Open' });
   });
 
+  it('prefers a door near the goal to the one it just came through', () => {
+    const s = snapshot({
+      scenery: [
+        thing('l1', 'Door', ['Open'], { x: 3130, z: 3124, steps: 0 }),
+        thing('l2', 'Large door', ['Open'], { x: 3129, z: 3107, steps: 20 }),
+      ],
+    });
+    expect(
+      doorTowards({ ...s, me: { ...s.me, x: 3130, z: 3124 } }, { x: 3125, z: 3106 }),
+    ).toMatchObject({ act: { target: 'l2' } });
+  });
+
   it('makes a fire again if it went out before the shrimps were cooked', () => {
     const inventory = [
       item('i0', 'Raw shrimps'),
