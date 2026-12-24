@@ -67,8 +67,8 @@ export function isAcceptable(accept: Accept[], name: string, args: Record<string
 
 /**
  * Play the decisions as one append-only conversation, as the operator will.
- * The run ID makes the prompt new to the server, so the first turn is a true cold start
- * and later turns can only reuse this conversation's own work.
+ * The run ID keeps turns from reusing an earlier run's conversation. The tool list comes
+ * before it in the prompt, so the first turn may still find the tools in the cache.
  */
 export async function runMode(
   provider: ModelProvider,
