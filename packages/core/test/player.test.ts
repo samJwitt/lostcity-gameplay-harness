@@ -76,6 +76,20 @@ describe('Player', () => {
     expect(outcome).toMatchObject({ status: 'failed', reason: "I can't reach that!" });
   });
 
+  it('sees that something was equipped', async () => {
+    const dagger = item('i0', 'Bronze dagger', ['Wield']);
+    const t = fakeBridge(snapshot({ inventory: [dagger] }), () => ({
+      inventory: [],
+      worn: [{ ...dagger, id: 'w3' }],
+    }));
+    const outcome = await new Player(t.bridge, running()).do({
+      do: 'interact',
+      target: 'i0',
+      option: 'Wield',
+    });
+    expect(outcome.status).toBe('ok');
+  });
+
   it('gives up on an action without any effect', async () => {
     const t = fakeBridge(snapshot(), () => ({}));
     const outcome = await new Player(t.bridge, running()).do({ do: 'close' });

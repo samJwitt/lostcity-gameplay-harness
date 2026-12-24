@@ -102,7 +102,12 @@ export class Player {
 
       const busy = now.me.moving || now.me.animating;
       const changed =
-        news.length > 0 || talk || now.tab !== before.tab || !now.window !== !before.window;
+        news.length > 0 ||
+        talk ||
+        JSON.stringify([now.inventory, now.worn]) !==
+          JSON.stringify([before.inventory, before.worn]) ||
+        now.tab !== before.tab ||
+        !now.window !== !before.window;
       effect ||= busy || changed;
       still = busy || changed ? 0 : still + 1;
       if (effect && still >= STILL_TICKS) return { status: 'ok', reason: '', events };

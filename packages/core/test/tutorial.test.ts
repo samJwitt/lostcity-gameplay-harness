@@ -38,6 +38,23 @@ describe('tutorialStep', () => {
     });
   });
 
+  it('turns run on even if the page about the tab stays after opening it', () => {
+    const run = { component: 153, kind: 'select', text: 'Select' } as const;
+    const side = {
+      component: 147,
+      text: [],
+      buttons: [
+        { ...run, component: 152, sets: { variable: 173, value: 0 } },
+        { ...run, sets: { variable: 173, value: 1 } },
+      ],
+      items: [],
+      design: false,
+    };
+    const page = "It's only a short distance to the next guide.";
+    expect(act(at(page, '', { flashingTab: 'controls' }))).toEqual({ do: 'tab', tab: 'controls' });
+    expect(act(at(page, '', { tab: 'controls', side }))).toEqual({ do: 'press', component: 153 });
+  });
+
   it('uses the door that the arrow points at', () => {
     const scenery = [
       thing('l1', 'Door', ['Open'], { x: 3100, z: 3100 }),
@@ -107,6 +124,20 @@ describe('tutorialStep', () => {
     expect(act(at('Attacking.', '', { npcs: [rat] }))).toMatchObject({ option: 'Attack' });
     const s = at('Sit back and watch.', '', { npcs: [{ ...rat, health: 0.5, target: 'me' }] });
     expect(act({ ...s, me: { ...s.me, target: 'n1' } })).toBe('wait');
+  });
+
+  it('shoots the nearest rat over the railings, and another one if that does not work', () => {
+    const rat = (id: string, x: number, z: number) =>
+      npc(id, 'Giant rat', ['Attack'], { level: 3, steps: null, x, z });
+    const s = at('Rat ranging.', '', {
+      npcs: [rat('n1', 3098, 9515), rat('n2', 3105, 9515), rat('n3', 3107, 9514)],
+      worn: [item('w13', 'Bronze arrow', [], 50)],
+    });
+    const by = (x: number, z: number, target: string | null = null) =>
+      act({ ...s, me: { ...s.me, x, z, target } });
+    expect(by(3094, 9503)).toEqual({ do: 'walk', x: 3108, z: 9512 });
+    expect(by(3108, 9512)).toMatchObject({ target: 'n3', option: 'Attack' });
+    expect(by(3108, 9512, 'n3')).toMatchObject({ target: 'n2' });
   });
 
   it('is finished on the mainland, and says when it does not understand', () => {

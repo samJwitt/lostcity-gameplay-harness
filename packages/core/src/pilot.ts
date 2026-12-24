@@ -16,6 +16,7 @@ const PUZZLED_TICKS = 10;
 const TRIES_BEFORE_MOVING = 4;
 const TRIES_BEFORE_SLOWING = 20;
 const SLOW_MS = 30_000;
+const STEP_ASIDE = 'Step aside and try again';
 const ERROR_MS = 5_000;
 
 /** What shows that the character is getting somewhere. */
@@ -101,6 +102,7 @@ export class Pilot {
       if ('stuck' in step) {
         if (++puzzled < PUZZLED_TICKS) continue;
         this.activity = `Stuck: ${step.stuck}`;
+        this.#o.record?.({ snapshot: s });
         await this.#sleep(SLOW_MS);
         continue;
       }
@@ -116,9 +118,10 @@ export class Pilot {
         step = this.#stepAside(s);
       }
 
+      const aside = step.why === STEP_ASIDE;
       this.activity = step.why;
       const outcome = await player.do(step.act);
-      if (outcome.status === 'failed' && step.act.do === 'walk') {
+      if (outcome.status === 'failed' && step.act.do === 'walk' && !aside) {
         const door = doorTowards(player.now!, step.act);
         if (door) await player.do(door.act);
       }
@@ -131,7 +134,7 @@ export class Pilot {
     const offset = () => Math.round(random() * 6) - 3;
     return {
       act: { do: 'walk', x: s.me.x + offset(), z: s.me.z + offset() },
-      why: 'Step aside and try again',
+      why: STEP_ASIDE,
     };
   }
 

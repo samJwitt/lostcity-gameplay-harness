@@ -205,26 +205,43 @@ const wear =
     return next ? interact(next, /^(wield|wear|equip)$/i, `Equip the ${next.name}`) : fighter(s);
   };
 
-const attackRat =
-  ({ inside }: { inside: boolean }): Rule =>
-  (s) => {
-    const rats = s.npcs.filter(nameIs('Giant rat'));
-    const mine = rats.find((r) => r.id === s.me.target);
-    if (mine && (mine.health !== null || s.me.animating) && mine.health !== 0) return 'wait';
-    // Another rat already fighting this character comes first.
-    const free = rats
-      .filter((r) => r.health !== 0 && r.target !== 'other')
-      .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me'));
-    const rat = free.find((r) => !inside || r.steps !== null);
-    if (rat) return interact(rat, /^attack$/i, 'Attack a rat');
-    const gate = free[0] && inside ? wayIn(s, free[0]) : null;
-    return gate ?? approach(s, { x: 3110, z: 9518 }, 'Go to the rats');
-  };
+/** Whether the character is already busy with a rat. */
+const fighting = (s: Snapshot) => {
+  const mine = s.npcs.find((n) => n.name === 'Giant rat' && n.id === s.me.target);
+  return !!mine && mine.health !== 0 && (mine.health !== null || s.me.animating);
+};
+
+const freeRats = (s: Snapshot) =>
+  s.npcs.filter((n) => n.name === 'Giant rat' && n.health !== 0 && n.target !== 'other');
+
+const attackRat: Rule = (s) => {
+  if (fighting(s)) return 'wait';
+  // A rat already fighting this character comes first.
+  const free = freeRats(s).sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me'));
+  const rat = free.find((r) => r.steps !== null);
+  if (rat) return interact(rat, /^attack$/i, 'Attack a rat');
+  const gate = free[0] ? wayIn(s, free[0]) : null;
+  return gate ?? approach(s, { x: 3110, z: 9518 }, 'Go to the rats');
+};
+
+/** Outside the rats' pen, by the railings. Arrows pass over those, but not over the rocks. */
+const RAILINGS = { x: 3108, z: 9512 };
+const BOW_RANGE = 7;
 
 const range: Rule = (s) => {
   if (item(s, 'Shortbow') || item(s, 'Bronze arrow')) return wear('Shortbow', 'Bronze arrow')(s);
   if (!s.worn.some(nameIs('Bronze arrow'))) return fighter(s);
-  return attackRat({ inside: false })(s);
+  if (fighting(s)) return 'wait';
+  if (distance(s.me, RAILINGS) > 2) return approach(s, RAILINGS, 'Go to the railings');
+  // One that was tried without result comes last: something may be in the way.
+  const [rat] = freeRats(s)
+    .filter((r) => distance(r, s.me) <= BOW_RANGE)
+    .sort(
+      (a, b) =>
+        Number(a.id === s.me.target) - Number(b.id === s.me.target) ||
+        distance(a, s.me) - distance(b, s.me),
+    );
+  return rat ? interact(rat, /^attack$/i, 'Shoot a rat') : 'wait';
 };
 
 const strike: Rule = (s) => {
@@ -262,7 +279,9 @@ const rules: [RegExp, Rule][] = [
   [/^Making dough/, dough],
   [/Cooking dough|give you more ingredients/, bake],
   [/^The Music Player/, door(3072, 3090)],
-  [/^Running/, run],
+  // The server does not always send the "Running" page once the tab is open, so the page
+  // that asks for the tab stays.
+  [/^Running|^It's only a short distance/, run],
   [/^Run to the next guide/, door(3086, 3126)],
   [/Quest Guide|Your Quest journal|all about quests|again for an explanation/, questGuide],
   [/enter some caves|ladder to go down|the next area\.$/, ladder(3088, 3119)],
@@ -282,7 +301,7 @@ const rules: [RegExp, Rule][] = [
   [/^You're now holding your dagger/, fighter],
   [/^Unequipping items/, wear('Bronze sword', 'Wooden shield')],
   [/^This is your Combat interface/, door(3111, 9518)],
-  [/^(Attacking|Sit back and watch)/, attackRat({ inside: true })],
+  [/^(Attacking|Sit back and watch)/, attackRat],
   [/made your first kill/, fighter],
   [/^Rat ranging/, range],
   [/^Moving on\.|completed the tasks here/, ladder(3111, 9526)],
