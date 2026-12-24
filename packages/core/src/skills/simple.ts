@@ -1,6 +1,7 @@
 import type { Entity, ItemSlot, Snapshot } from '@harness/protocol';
 import { named } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
+import { wearBest, wearOption } from './gear.ts';
 import {
   blocked,
   count,
@@ -13,6 +14,7 @@ import {
 } from './skill.ts';
 
 const MAX_PAGES = 60;
+const TAKE_TRIES = 3;
 
 /** Read on until there is a choice to make or the talk is over. */
 async function readOn(ctx: Ctx): Promise<SkillEnd> {
@@ -123,14 +125,17 @@ export const useItem: Skill<{ item: string; target: string }> = {
 
 export const equip: Skill<{ items: string[] }> = {
   check: (s, { items }) => {
-    const missing = items.filter((i) => !findItem(s, i) && !s.worn.some(named(i)));
+    const missing = items.filter(
+      (i) => !/\bbest\b/i.test(i) && !findItem(s, i) && !s.worn.some(named(i)),
+    );
     return missing.length > 0 ? `Not in the bag: ${missing.join(', ')}.` : null;
   },
   async run(ctx, { items }) {
+    if (items.some((i) => /\bbest\b/i.test(i))) await wearBest(ctx.player);
     for (const name of items) {
       const slot = findItem(ctx.player.now!, name);
       if (!slot) continue;
-      const option = slot.options.find((o) => /^(wield|wear|equip)$/i.test(o));
+      const option = wearOption(slot);
       if (!option) return blocked(`${slot.name} cannot be worn.`);
       const result = await act(ctx, { do: 'interact', target: slot.id, option });
       if (findItem(ctx.player.now!, slot.name)?.id === slot.id) return blocked(result.reason);
@@ -143,13 +148,14 @@ export const loot: Skill<{ items: string[]; radius: number }> = {
   async run(ctx, { items, radius }) {
     const { player } = ctx;
     const start = player.now!;
-    const useless = new Set<string>();
-    for (let i = 0; i < 28; i++) {
+    // An attack can get in between, so one failure means little.
+    const failed = new Map<string, number>();
+    for (let i = 0; i < 40; i++) {
       const s = player.now!;
       if (isFull(s)) break;
       const next = s.ground.find(
         (g) =>
-          !useless.has(g.id) &&
+          (failed.get(g.id) ?? 0) < TAKE_TRIES &&
           g.steps !== null &&
           Math.max(Math.abs(g.x - start.me.x), Math.abs(g.z - start.me.z)) <= radius &&
           items.some((name) => named(name)(g)),
@@ -157,7 +163,9 @@ export const loot: Skill<{ items: string[]; radius: number }> = {
       if (!next) break;
       const before = count(s, next.name);
       await player.do({ do: 'interact', target: next.id, option: 'Take' });
-      if (count(player.now!, next.name) <= before) useless.add(next.id);
+      if (count(player.now!, next.name) <= before) {
+        failed.set(next.id, (failed.get(next.id) ?? 0) + 1);
+      }
     }
     const names = [...new Set(player.now!.inventory.map((i) => i.name))];
     const gained = names
@@ -168,7 +176,11 @@ export const loot: Skill<{ items: string[]; radius: number }> = {
   },
 };
 
-export const wait: Skill<{ limit_seconds: number }> = {
+export const wait: Skill<{ condition: string; limit_seconds: number }> = {
+  check: (_, { condition }) =>
+    /hit ?points?|\bhp\b|heal|recover|regen/i.test(condition)
+      ? 'Hitpoints come back at one a minute, just as fast while working. Go on somewhere without DANGER.'
+      : null,
   async run(ctx, { limit_seconds }) {
     ctx.patient = true;
     const end = Date.now() + limit_seconds * 1000;

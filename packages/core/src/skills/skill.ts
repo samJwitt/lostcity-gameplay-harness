@@ -1,9 +1,15 @@
-import type { GameEvent, Snapshot } from '@harness/protocol';
+import type { GameEvent, Snapshot, Tile } from '@harness/protocol';
 import type { Player } from '../player.ts';
 
 export interface SkillEnd {
   status: 'done' | 'blocked' | 'interrupted' | 'stuck';
   reason: string;
+}
+
+export interface Met extends Tile {
+  name: string;
+  level: number;
+  hits: number;
 }
 
 export interface Ctx {
@@ -16,6 +22,12 @@ export interface Ctx {
   ownDialogue: boolean;
   /** This skill is a fight, so being attacked is no surprise. */
   fighting: boolean;
+  /** Going somewhere: go on past danger while there is health for it. */
+  hurry: boolean;
+  /** Where the character is going. */
+  goal: Tile | null;
+  /** Who has hurt the character, and where. */
+  met: Map<string, Met>;
   /** This skill works with windows, so they are not closed. */
   windows: boolean;
   /** Waiting on purpose: standing still does not count as being stuck. */

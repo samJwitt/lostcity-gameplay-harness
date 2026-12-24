@@ -16,7 +16,14 @@ export const places: Place[] = [
   { name: 'Lumbridge', x: 3222, z: 3219, has: ['Logs'], note: 'castle; trees around it' },
   { name: 'Lumbridge church', x: 3243, z: 3208, has: [], note: 'Father Aereck' },
   { name: 'Lumbridge goblins', x: 3252, z: 3233, has: ['Logs'], note: 'goblins, low level' },
-  { name: 'Draynor bank', x: 3093, z: 3244, has: ['Logs', 'Oak logs', 'Willow logs'], bank: true },
+  {
+    name: 'Draynor bank',
+    x: 3093,
+    z: 3244,
+    has: ['Logs', 'Oak logs', 'Willow logs'],
+    bank: true,
+    note: 'the nearest bank to Lumbridge; jail guards to its east hit weakly, bears on the road from Lumbridge hit hard, and travel goes round both',
+  },
   { name: 'Draynor fishing', x: 3087, z: 3229, has: ['Raw shrimps', 'Willow logs'] },
   { name: 'Al Kharid mine', x: 3296, z: 3296, has: ['Iron ore'], note: 'scorpions attack' },
   {
@@ -50,7 +57,10 @@ const roads: Record<string, { x: number; z: number; to: string[] }> = {
   desertRoad: { x: 3288, z: 3321, to: ['alKharidMine'] },
   alKharidMine: { x: 3293, z: 3285, to: [] },
   lumbridgeWest: { x: 3203, z: 3237, to: ['draynorEast'] },
-  draynorEast: { x: 3137, z: 3228, to: ['draynor'] },
+  draynorEast: { x: 3137, z: 3228, to: ['draynorSouth'] },
+  // Round the jail, out of sight of its guards.
+  draynorSouth: { x: 3107, z: 3223, to: ['draynorBank'] },
+  draynorBank: { x: 3097, z: 3231, to: ['draynor'] },
   draynor: { x: 3104, z: 3249, to: ['draynorNorth'] },
   draynorNorth: { x: 3074, z: 3278, to: ['westRoad'] },
   westRoad: { x: 3073, z: 3341, to: ['barbarians'] },

@@ -6,12 +6,15 @@ import {
   type PlayState,
 } from '@harness/protocol';
 import { findResource } from '../facts.ts';
-import { NotPlaying, type Player } from '../player.ts';
+import { carried, NotPlaying, type Player } from '../player.ts';
 import { runSkill, skills } from '../skills/runner.ts';
+import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
+import { threats } from '../threats.ts';
 import { callText, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport } from './describe.ts';
+import { Memory } from './memory.ts';
 import { missing, parseGoal, parts, type ParsedGoal } from './goal.ts';
 
 /** A new conversation is started above this many tokens. */
@@ -32,7 +35,12 @@ const FALLBACK_MS = 30 * 60_000;
 const FALLBACK_MINUTES = 5;
 const REMEMBERED_RUNS = 8;
 
-const offered = [...Object.keys(skills), 'finish_objective'] as OperatorToolName[];
+const offered = [...Object.keys(skills), 'remember', 'finish_objective'] as OperatorToolName[];
+
+/** What lies on the ground after a death is gone after two minutes. */
+const LOST_AFTER_MS = 110_000;
+/** Dying on the way back again and again only makes it worse. */
+const MOST_DEATHS = 2;
 
 export interface OperatorOptions {
   /** The model to ask, or null if none is set. */
@@ -68,11 +76,18 @@ export class Operator {
   #failures = 0;
   #lastGood: Omit<Call, 'id'> | null = null;
   #modelAwaySince: number | null = null;
+  readonly #memory: Memory;
+  /** The skill that is running. */
+  #current: Call | null = null;
+  #deaths = 0;
+  /** The character died while the model was thinking, so its answer is out of date. */
+  #died = false;
 
   constructor(options: OperatorOptions) {
     this.#o = options;
     this.#now = options.now ?? Date.now;
     this.#objective = options.store.objective();
+    this.#memory = new Memory(options.store, this.#now);
     if (this.#objective) this.#goal = parseGoal(this.#objective.text);
   }
 
@@ -100,6 +115,7 @@ export class Operator {
 
   #end(status: 'done' | 'dropped', reason: string): void {
     this.#o.store.endObjective(this.#objective!.id, status, reason);
+    this.#memory.forgetWork();
     this.#objective = null;
     this.#goal = { levels: [], complete: false };
     this.#talk = null;
@@ -133,6 +149,14 @@ export class Operator {
           await player.next();
           continue;
         }
+        if (player.death) {
+          drop(queued, 'The character died.');
+          queued = null;
+          await this.#afterDeath(player, objective);
+          this.#died = false;
+          this.#tell(this.#describe(player));
+          continue;
+        }
         if (this.#goal.complete && missing(s, this.#goal).length === 0) {
           drop(queued, 'The objective is reached.');
           this.#end('done', 'All levels are reached.');
@@ -147,9 +171,23 @@ export class Operator {
           this.#idleMs += this.#now() - idleFrom;
           continue;
         }
+        if (this.#died) {
+          this.#died = false;
+          this.#answer(
+            call,
+            'not run',
+            `NOT RUN. The character died in the meantime.\n${this.#describe(player)}`,
+          );
+          continue;
+        }
         this.#next = null;
         if (call.tool === 'finish_objective') {
           this.#finish(call, player);
+          continue;
+        }
+        if (call.tool === 'remember') {
+          this.#memory.learn(String(call.args['fact']), String(call.args['about']));
+          this.#answer(call, 'done', `NOTED. What do you do next?\n${this.#describe(player)}`);
           continue;
         }
         const key = JSON.stringify([call.tool, { ...call.args, why: '' }]);
@@ -169,6 +207,7 @@ export class Operator {
         const running = objective;
         // Set from the progress report below, so TypeScript cannot follow it.
         const ahead: { next: Promise<Call | null> | null } = { next: null };
+        this.#current = call;
         const report = await runSkill(player, call.tool, call.args, {
           progress: (share, doing) => {
             this.#doing = doing;
@@ -183,6 +222,7 @@ export class Operator {
           },
           interrupt: () => (this.#objective === running ? null : 'The owner changed the goal.'),
         });
+        this.#current = null;
         // Waiting on purpose is idle time too.
         if (call.tool === 'wait') this.#idleMs += this.#now() - from;
         else this.#busyMs += this.#now() - from;
@@ -196,12 +236,13 @@ export class Operator {
           continue;
         }
 
+        this.#memory.ended(call, report);
         const good = report.status === 'done';
         const result = `LAST ${callText(call.tool, call.args)} → ${describeReport(report)}`;
         this.#o.store.endDecision(call.id, report.status, result);
         if (good) {
           this.#failed.delete(key);
-          this.#failures = 0;
+          this.#failures = this.#deaths = 0;
           if (call.tool === 'gather' || call.tool === 'fight') this.#lastGood = call;
         } else {
           this.#failed.set(key, (this.#failed.get(key) ?? 0) + 1);
@@ -221,6 +262,8 @@ export class Operator {
       }
     } catch (error) {
       this.#o.store.closeDecisions();
+      if (this.#current) this.#memory.stopped(this.#current, 'Play was stopped or handed over.');
+      this.#current = null;
       this.#doing = this.#share = this.#next = null;
       throw error;
     }
@@ -228,6 +271,10 @@ export class Operator {
 
   /** The result of a skill whose successor was already chosen, to be told with the next one. */
   #carried: string | null = null;
+
+  #carry(text: string): void {
+    this.#carried = [this.#carried, text].filter(Boolean).join('\n');
+  }
 
   #tell(text: string): void {
     if (!this.#talk) return;
@@ -239,7 +286,64 @@ export class Operator {
     return describe(
       player.now!,
       this.#objective && { text: this.#objective.text, parsed: this.#goal },
+      this.#memory.lines(player.now!, this.#objective?.text ?? ''),
     );
+  }
+
+  /** Fetch what was lost, before it is gone. What came of it is told with the next state. */
+  async #afterDeath(player: Player, objective: Objective): Promise<void> {
+    const death = player.death!;
+    player.death = null;
+    this.#died = true;
+    this.#memory.died(death);
+    const has = carried(player.now!);
+    const items = Object.keys(death.had).filter((name) => (has[name] ?? 0) < death.had[name]!);
+    const late = Date.now() - death.at > LOST_AFTER_MS;
+    if (items.length === 0 || late || ++this.#deaths > MOST_DEATHS) {
+      const lost = items.length > 0 ? ` Lost for good: ${items.join(', ')}.` : '';
+      this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}.${lost}`);
+      return;
+    }
+    const call = this.#byCode(
+      objective,
+      'reclaim',
+      { x: death.x, z: death.z, items },
+      'The character died, so this fetches what was lost.',
+    );
+    this.#why = String(call.args['why']);
+    const from = this.#now();
+    const report = await runSkill(player, call.tool, call.args, {
+      progress: (share, doing) => {
+        this.#doing = doing;
+        this.#share = share;
+      },
+      interrupt: () => (this.#objective === objective ? null : 'The owner changed the goal.'),
+    });
+    this.#busyMs += this.#now() - from;
+    this.#doing = this.#share = null;
+    this.#o.store.addRun(call.id, objective.id, call.tool, call.args, report);
+    this.#o.store.endDecision(call.id, report.status, describeReport(report));
+    this.#carry(
+      `THE CHARACTER DIED at ${death.x},${death.z}. Fetching what was lost: ${describeReport(report)}`,
+    );
+  }
+
+  /** Something that code decides, noted like the model's own decisions. */
+  #byCode(objective: Objective, tool: string, args: Record<string, unknown>, why: string): Call {
+    const all = { why, ...args };
+    const id = this.#o.store.addDecision({
+      objectiveId: objective.id,
+      tool,
+      args: all,
+      why,
+      input: '',
+      ahead: false,
+      modelMs: 0,
+      promptTokens: 0,
+      cachedTokens: 0,
+      completionTokens: 0,
+    });
+    return { id, tool, args: all };
   }
 
   /** Nothing comes after this call, because the objective is reached when it ends well. */
@@ -285,7 +389,13 @@ export class Operator {
     let settled = false;
     const end = () => void (settled = true);
     work.then(end, end);
-    while (!settled) await player.next();
+    while (!settled) {
+      await player.next();
+      // No skill is running that would look out for danger.
+      if (threats(player.now!).some((n) => n.target === 'me')) await flee(player, null);
+      // What was lost does not lie there for long.
+      if (player.death && this.#objective) await this.#afterDeath(player, this.#objective);
+    }
     return work;
   }
 
@@ -405,19 +515,7 @@ export class Operator {
       ...this.#lastGood.args,
       until: { count: null, level: null, minutes: FALLBACK_MINUTES },
     };
-    const id = this.#o.store.addDecision({
-      objectiveId: objective.id,
-      tool,
-      args,
-      why: 'The model does not answer, so this goes on.',
-      input: '',
-      ahead: false,
-      modelMs: 0,
-      promptTokens: 0,
-      cachedTokens: 0,
-      completionTokens: 0,
-    });
-    return { id, tool, args };
+    return this.#byCode(objective, tool, args, 'The model does not answer, so this goes on.');
   }
 
   #sleep(ms: number, signal: AbortSignal): Promise<void> {

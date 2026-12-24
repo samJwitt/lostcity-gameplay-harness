@@ -1,0 +1,68 @@
+import type { NpcSeen, Snapshot } from '@harness/protocol';
+import { distance } from './facts.ts';
+
+/**
+ * Creatures that attack first, and from how many tiles away, taken from the pinned content for
+ * the area that the known places cover. Any other leaves the character alone until it is hit.
+ * `always`: also attacks characters of more than twice its level.
+ */
+const hunters: Record<string, { range: number; always?: true }> = {
+  'Jail guard': { range: 5, always: true },
+  Bear: { range: 1 },
+  'Dark wizard': { range: 5 },
+  Skeleton: { range: 1 },
+  Scorpion: { range: 2 },
+  Mugger: { range: 5 },
+  Highwayman: { range: 5 },
+  'Giant rat': { range: 1 },
+  'Giant spider': { range: 1 },
+};
+/** They wander about while the character walks past. */
+const ROOM = 2;
+/** Below this many hitpoints left, even a spider can kill. */
+const FEW = 2;
+
+export const health = (s: Snapshot) => {
+  const hp = s.stats['hitpoints'];
+  return hp && hp.level > 0 ? hp.now / hp.level : 1;
+};
+export const nearlyDead = (s: Snapshot) => (s.stats['hitpoints']?.now ?? 10) <= FEW;
+
+/** Far too strong for this character. */
+export const isStrong = (s: Snapshot, { level }: { level: number }) =>
+  level > s.me.combatLevel * 1.5 + 6;
+
+const range = (n: NpcSeen) => (hunters[n.name]?.range ?? 1) + ROOM;
+
+const attacks = (s: Snapshot, n: NpcSeen) => {
+  if (n.level === 0 || n.health === 0) return false;
+  if (n.target === 'me') return true;
+  const hunter = hunters[n.name];
+  return hunter !== undefined && (hunter.always === true || s.me.combatLevel <= n.level * 2);
+};
+
+/** Whoever attacks this character or would, and is better kept away from. Nearest first. */
+export const threats = (s: Snapshot): NpcSeen[] =>
+  s.npcs
+    .filter((n) => attacks(s, n) && (isStrong(s, n) || health(s) < 0.5))
+    .sort((a, b) => distance(a, s.me) - distance(b, s.me));
+
+/** The places to walk round. */
+export const toAvoid = (s: Snapshot) =>
+  threats(s).map((n) => ({ x: n.x, z: n.z, radius: range(n) }));
+
+export const isSafe = (s: Snapshot, at: { x: number; z: number }) =>
+  threats(s).every((n) => distance(n, at) > range(n));
+
+const compass = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south'];
+export function direction(from: { x: number; z: number }, to: { x: number; z: number }): string {
+  const turn = Math.round(Math.atan2(to.z - from.z, to.x - from.x) / (Math.PI / 4));
+  return compass[(turn + 8) % 8] ?? 'south-east';
+}
+
+/** One line on each danger in view, such as "Bear lvl21, 6 tiles west". */
+export const describeThreats = (s: Snapshot): string[] =>
+  threats(s).map(
+    (n) =>
+      `${n.name} lvl${n.level}, ${distance(n, s.me)} tiles ${direction(s.me, n)}${n.target === 'me' ? ', attacking' : ''}`,
+  );

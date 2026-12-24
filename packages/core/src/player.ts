@@ -26,10 +26,32 @@ const LONGEST_TICKS = 100;
 /** Recording the whole state at every action would fill the disk during long jobs. */
 const SNAPSHOT_EVERY_TICKS = 50;
 
+/** What the bridge says while the owner has the character. */
+const OWNER_PLAYS = 'The owner is playing.';
+
 /** The reason given when a reflex got in between. The action may have to be done again. */
 export const DISTURBED = 'Something else came first.';
 
 export class NotPlaying extends Error {}
+
+/** Ends whatever goes on, however deep inside a reflex. */
+export class Died extends Error {}
+
+export interface Death {
+  x: number;
+  z: number;
+  at: number;
+  /** Who attacked last. */
+  by: { name: string; level: number } | null;
+  /** Everything carried and worn at the time. */
+  had: Record<string, number>;
+}
+
+export const carried = (s: Snapshot) => {
+  const all: Record<string, number> = {};
+  for (const i of [...s.inventory, ...s.worn]) all[i.name] = (all[i.name] ?? 0) + i.count;
+  return all;
+};
 
 /** Looks at every new state, and may act on it or throw to end the current skill. */
 export type Guard = (s: Snapshot, news: GameEvent[]) => Promise<void>;
@@ -43,6 +65,9 @@ export class Player {
   guard: Guard | null = null;
   /** Set by the guard when it has done something that ends what the character was doing. */
   disturbed = false;
+  /** Set when the character dies, until someone has dealt with it. */
+  death: Death | null = null;
+  #attacker: Death['by'] = null;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
   readonly #signal: AbortSignal;
@@ -76,6 +101,15 @@ export class Player {
     this.now = after;
     const events = before ? eventsBetween(before, after) : [];
     if (events.length > 0) this.#record({ events });
+    const attackers = after.npcs.filter((n) => n.target === 'me' && n.level > 0);
+    const worst = attackers.sort((a, b) => b.level - a.level)[0];
+    if (worst) this.#attacker = { name: worst.name, level: worst.level };
+    if (before && events.some((e) => e.type === 'died')) {
+      const { x, z } = before.me;
+      this.death = { x, z, at: Date.now(), by: this.#attacker, had: carried(before) };
+      this.#attacker = null;
+      if (this.guard) throw new Died('The character died.');
+    }
     if (this.guard && !this.#guarding) {
       this.#guarding = true;
       try {
@@ -97,6 +131,8 @@ export class Player {
     this.#record(full ? { snapshot: s, action } : { action });
     const sent = await this.#bridge.act(action);
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
+    // Nothing can be done until the owner hands the character back.
+    if (!sent.ok && sent.detail === OWNER_PLAYS) throw new NotPlaying(OWNER_PLAYS);
     return sent.ok ? null : [sent.detail, ...(sent.alternatives ?? [])].join(' ');
   }
 

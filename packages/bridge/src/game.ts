@@ -7,7 +7,7 @@ import {
   type Snapshot,
 } from '@harness/protocol';
 import type { ClientParts } from './client-access.ts';
-import { distances, nearestTile, SIZE } from './paths.ts';
+import { detour, distances, nearestTile, SIZE } from './paths.ts';
 import { createWindows, itemMenu, plain, type MenuEntry } from './windows.ts';
 import { createWorld, type Target } from './world.ts';
 
@@ -346,8 +346,14 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
             detail: `No open way gets closer to ${action.x},${action.z}.`,
           });
         }
-        const { x, z } = near || wanted;
-        const inside = x >= 0 && z >= 0 && x < SIZE && z < SIZE;
+        const target = near || wanted;
+        const inside = target.x >= 0 && target.z >= 0 && target.x < SIZE && target.z < SIZE;
+        const avoid = (action.avoid ?? []).map(({ x, z, radius }) => ({
+          x: x - client.mapBuildBaseX,
+          z: z - client.mapBuildBaseZ,
+          radius,
+        }));
+        const { x, z } = inside && avoid.length > 0 ? detour(map, from, target, avoid) : target;
         if (!inside || !client.tryMove(from.x, from.z, x, z, true, 0, 0, 0, 0, 0, 0)) {
           throw new Refused({
             reason: 'no_path',

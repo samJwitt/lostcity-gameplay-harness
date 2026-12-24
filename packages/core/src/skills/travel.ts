@@ -1,18 +1,40 @@
 import type { Tile } from '@harness/protocol';
+import { threats, toAvoid } from '../threats.ts';
 import { distance, findPlace, roadTo } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { blocked, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 
+const LOOK = 'Look again.';
 /** Each door is tried this often on one journey. */
 const DOOR_TRIES = 2;
 /** Points on the road are only passed by. */
 const NEAR_ROAD = 8;
+/** With danger in view, choose the way again this often. */
+const LOOK_TICKS = 4;
+/** An attacker makes the character turn round, and the way has to be taken again. */
+const HELD_UP = 40;
 
 /** Walk to a place on the same floor, along the roads if it is far, opening doors on the way. */
 export async function travelTo(
   ctx: Ctx,
   goal: Tile & { name: string; level?: number },
   within = 4,
+): Promise<SkillEnd> {
+  const { hurry, goal: before } = ctx;
+  ctx.hurry = true;
+  ctx.goal = goal;
+  try {
+    return await go(ctx, goal, within);
+  } finally {
+    ctx.hurry = hurry;
+    ctx.goal = before;
+  }
+}
+
+async function go(
+  ctx: Ctx,
+  goal: Tile & { name: string; level?: number },
+  within: number,
 ): Promise<SkillEnd> {
   const { player } = ctx;
   const { me } = await player.state();
@@ -53,21 +75,34 @@ async function walkTo(
   const { player } = ctx;
   const doors = new Map<string, number>();
   let failures = 0;
+  let heldUp = 0;
   let s = player.now!;
   while (distance(s.me, goal) > within) {
     report(distance(s.me, goal));
     const before = player.now!.me;
+    const known = new Set(threats(s).map((n) => n.id));
+    const avoid = toAvoid(s);
+    const from = s.tick;
     const walked = await player.do(
-      { do: 'walk', x: goal.x, z: goal.z, near: true },
+      { do: 'walk', x: goal.x, z: goal.z, near: true, ...(avoid.length > 0 && { avoid }) },
       // Go on before standing still, so that the walk does not pause at every stretch.
       (now) => {
         report(distance(now.me, goal));
-        return distance(now.me, goal) <= within ? 'Arrived.' : null;
+        if (distance(now.me, goal) <= within) return 'Arrived.';
+        const seen = threats(now);
+        if (seen.some((n) => !known.has(n.id))) return LOOK;
+        const ticks = now.tick - from;
+        if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;
+        const attacker = now.npcs.find((n) => n.target === 'me' && n.id === now.me.target);
+        return attacker && attacker.level > 0 && ticks >= 2 ? LOOK : null;
       },
     );
     s = player.now!;
     if (distance(before, s.me) > 0) {
       failures = 0;
+      continue;
+    }
+    if (walked.reason === LOOK && s.npcs.some((n) => n.target === 'me') && heldUp++ < HELD_UP) {
       continue;
     }
     const open = {

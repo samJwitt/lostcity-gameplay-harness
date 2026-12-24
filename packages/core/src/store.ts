@@ -32,6 +32,28 @@ const SCHEMA = `
   PRAGMA user_version = 1;
 `;
 
+/** Added in version 2. */
+const MEMORY = `
+  CREATE TABLE memory (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+  CREATE TABLE facts (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, about TEXT NOT NULL, text TEXT NOT NULL,
+    x INTEGER, z INTEGER, times INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL,
+    UNIQUE (kind, about, text)
+  ) STRICT;
+  PRAGMA user_version = 2;
+`;
+
+/** Something learned about the world, by the model or by code. */
+export interface Fact {
+  kind: 'danger' | 'lesson';
+  about: string;
+  text: string;
+  /** Where, if it is about a place. */
+  x: number | null;
+  z: number | null;
+  times: number;
+}
+
 export interface Objective {
   id: number;
   text: string;
@@ -72,6 +94,7 @@ export class Store {
     this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
     const version = (this.#db.prepare('PRAGMA user_version').get() as Row)['user_version'];
     if (version === 0) this.#db.exec(`BEGIN; ${SCHEMA} COMMIT;`);
+    if (Number(version) < 2) this.#db.exec(`BEGIN; ${MEMORY} COMMIT;`);
     this.closeDecisions();
     this.prune();
   }
@@ -85,6 +108,42 @@ export class Store {
     this.#db
       .prepare("UPDATE decisions SET input = '', result = '' WHERE at < ? AND input != ''")
       .run(this.#now() - KEEP_TRACE_DAYS * DAY_MS);
+  }
+
+  /** A small thing to know again after a restart. */
+  keep(key: string, value: string): void {
+    this.#db.prepare('INSERT OR REPLACE INTO memory (key, value) VALUES (?, ?)').run(key, value);
+  }
+
+  recall(key: string): string | null {
+    const row = this.#db.prepare('SELECT value FROM memory WHERE key = ?').get(key) as
+      Row | undefined;
+    return row ? String(row['value']) : null;
+  }
+
+  /** Save a fact, or count it once more if it is known already. */
+  addFact(f: Omit<Fact, 'times'>): void {
+    this.#db
+      .prepare(
+        `INSERT INTO facts (kind, about, text, x, z, at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (kind, about, text) DO UPDATE SET times = times + 1, at = excluded.at`,
+      )
+      .run(f.kind, f.about, f.text, f.x, f.z, this.#now());
+  }
+
+  /** Facts learned or confirmed since then, newest first. */
+  facts(since: number): Fact[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM facts WHERE at >= ? ORDER BY at DESC, id DESC')
+      .all(since) as Row[];
+    return rows.map((row) => ({
+      kind: row['kind'] as Fact['kind'],
+      about: String(row['about']),
+      text: String(row['text']),
+      x: row['x'] === null ? null : Number(row['x']),
+      z: row['z'] === null ? null : Number(row['z']),
+      times: Number(row['times']),
+    }));
   }
 
   objective(): Objective | null {
@@ -266,7 +325,7 @@ const counts = (json: unknown) =>
 export function callText(tool: string, args: object): string {
   const a = args as Record<string, unknown>;
   const until = (a['until'] ?? {}) as Record<string, number | null>;
-  const main = ['place', 'npc', 'resource', 'item', 'target', 'option', 'items', 'evidence']
+  const main = ['place', 'npc', 'resource', 'item', 'target', 'option', 'items', 'evidence', 'fact']
     .filter((k) => a[k] !== undefined && a[k] !== null)
     .map((k) => String(a[k]));
   const area = a['area'] ? [`at ${String(a['area'])}`] : [];

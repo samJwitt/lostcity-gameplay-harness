@@ -425,22 +425,113 @@ describe('reflexes', () => {
     expect(actions(t, 'press')).toEqual([press, press]);
   });
 
-  it('runs from what is far too strong, and tells why', async () => {
-    const guard = npc('n1', 'Dark wizard', ['Attack'], {
-      level: 20,
+  const bear = (change = {}) =>
+    npc('n1', 'Bear', ['Attack'], { level: 21, target: 'me', x: 3101, z: 3095, ...change });
+
+  it('runs from what is far too strong, then goes on', async () => {
+    const t = fakeBridge(snapshot({ npcs: [bear()] }), (a, s) =>
+      a.do === 'walk' ? { npcs: [], ...at(s, a.x, a.z) } : {},
+    );
+    expect(await runSkill(player(t), 'wait', wait)).toMatchObject({ status: 'done' });
+    expect(t.game.now.me.x).toBeLessThan(3095);
+  });
+
+  it('does not run from one danger into another', async () => {
+    // Something small attacks from the east. To the west, straight away from it, is a bear.
+    const spider = npc('n2', 'Giant spider', ['Attack'], {
+      level: 2,
       target: 'me',
       x: 3101,
       z: 3095,
     });
-    const t = fakeBridge(snapshot({ npcs: [guard] }), (a, s) =>
-      a.do === 'walk' ? { npcs: [], ...at(s, a.x, a.z) } : {},
+    const waiting = bear({ target: null, x: 3090, z: 3095 });
+    const t = fakeBridge(snapshot({ npcs: [spider, waiting], ...hurt(2) }), (a, s) =>
+      a.do === 'walk' ? { npcs: [waiting], ...at(s, a.x, a.z) } : {},
     );
-    const report = await runSkill(player(t), 'wait', wait);
-    expect(report).toMatchObject({
-      status: 'interrupted',
-      reason: expect.stringContaining('Ran away from Dark wizard') as unknown,
+    await runSkill(player(t), 'wait', wait);
+    const [walk] = actions(t, 'walk');
+    expect(walk).toMatchObject({ avoid: [expect.anything(), { x: 3090, z: 3095, radius: 3 }] });
+    const { x, z } = t.game.now.me;
+    expect(Math.max(Math.abs(x - 3090), Math.abs(z - 3095))).toBeGreaterThan(10);
+  });
+
+  it('eats while running away', async () => {
+    let bites = 0;
+    const t = fakeBridge(
+      snapshot({
+        npcs: [bear()],
+        ...hurt(4),
+        inventory: [item('i1', 'Bread', ['Eat']), item('i2', 'Shrimps', ['Eat'])],
+      }),
+      (a, s) => {
+        if (a.do === 'interact') {
+          bites++;
+          return { inventory: s.inventory.filter((i) => i.id !== a.target) };
+        }
+        return a.do === 'walk' ? { npcs: [bear({ x: a.x, z: a.z })], ...at(s, a.x, a.z) } : {};
+      },
+      (s) => (s.tick === 20 ? { npcs: [] } : {}),
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(bites).toBe(2);
+    expect(actions(t, 'walk').length).toBeGreaterThan(2);
+  });
+
+  it('goes on past danger when it is on the way somewhere', async () => {
+    const t = fakeBridge(
+      snapshot({ npcs: [bear()], me: { ...snapshot().me, x: 3080, z: 3095 } }),
+      (a, s) =>
+        // The bear makes it turn round at first.
+        a.do === 'walk' && actions(t, 'walk').length < 3
+          ? { me: { ...s.me, target: 'n1' } }
+          : { npcs: [], ...at(s, 3093, 3120) },
+    );
+    const report = await runSkill(player(t), 'travel', { place: '3093,3120' });
+    expect(report).toMatchObject({ status: 'done', reason: 'Arrived at 3093,3120.' });
+    expect(actions(t, 'walk').every((a) => 'x' in a && a.x === 3093)).toBe(true);
+  });
+
+  it('leaves a tree next to a bear for another', async () => {
+    const t = fakeBridge(
+      snapshot({
+        npcs: [bear({ target: null, x: 3110, z: 3095 })],
+        scenery: [
+          thing('l1', 'Tree', ['Chop down'], { x: 3109, z: 3095, steps: 8 }),
+          thing('l2', 'Tree', ['Chop down'], { x: 3085, z: 3095, steps: 14 }),
+        ],
+        inventory: [item('i0', 'Bronze axe')],
+      }),
+      (a, s) => (a.do === 'interact' ? { inventory: [...s.inventory, item('i1', 'Logs')] } : {}),
+    );
+    const until = { ...never, count: 1 };
+    await runSkill(player(t), 'gather', { resource: 'logs', area: null, when_full: 'drop', until });
+    expect(t.actions).toEqual([{ do: 'interact', target: 'l2', option: 'Chop down' }]);
+  });
+
+  it('refuses to stand about until it is healed', async () => {
+    const t = fakeBridge(snapshot(hurt(3)), () => ({}));
+    const report = await runSkill(player(t), 'wait', {
+      condition: 'hitpoints at 10',
+      limit_seconds: 90,
     });
-    expect(t.game.now.me.x).toBeLessThan(3095);
+    expect(report).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringMatching(/one a minute/) as unknown,
+    });
+  });
+
+  it('puts on the best that it can use', async () => {
+    const gear = ['Bronze dagger', 'Bronze sword', 'Rune scimitar', 'Wooden shield', 'Bronze axe'];
+    const t = fakeBridge(
+      snapshot({ inventory: gear.map((name, n) => item(`i${n}`, name, ['Wield'])) }),
+      (a, s) => {
+        const slot = a.do === 'interact' && s.inventory.find((i) => i.id === a.target);
+        if (!slot) return {};
+        return { inventory: s.inventory.filter((i) => i !== slot), worn: [...s.worn, slot] };
+      },
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(t.game.now.worn.map((i) => i.name)).toEqual(['Bronze sword', 'Wooden shield']);
   });
 
   it('closes message boxes and answers a genie', async () => {
@@ -505,7 +596,7 @@ describe('reflexes', () => {
     );
     expect(await runSkill(player(dead), 'wait', wait)).toMatchObject({
       status: 'interrupted',
-      reason: 'The character died.',
+      reason: 'THE CHARACTER DIED at 3100,3095. It is back in Lumbridge.',
     });
   });
 

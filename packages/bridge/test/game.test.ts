@@ -227,6 +227,18 @@ describe('act', () => {
     expect(await t.game.act(here)).toMatchObject({ ok: false, reason: 'no_path' });
   });
 
+  it('walks round a place to avoid, one turn at a time, and through it if it must', async () => {
+    const t = setup();
+    const walk = { do: 'walk', near: true, x: BASE.x + 62, z: BASE.z + 50 } as const;
+    const bear = { x: BASE.x + 56, z: BASE.z + 50, radius: 3 };
+    await t.game.act({ ...walk, avoid: [bear] });
+    const [[x, z]] = t.calls as [[number, number]];
+    expect(Math.abs(z - 50)).toBeGreaterThan(3);
+    expect(x).toBeLessThan(62);
+    await t.game.act({ ...walk, avoid: [{ ...bear, radius: 200 }] });
+    expect(t.calls.at(-1)).toEqual([62, 50]);
+  });
+
   it('does at most two things a tick', async () => {
     const t = setup();
     const start = t.now();

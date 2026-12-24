@@ -20,6 +20,18 @@ const alongZ = (dz: number) => (dz < 0 ? 0x280102 : 0x280120);
 const index = (x: number, z: number) => x * SIZE + z;
 const inside = (x: number, z: number) => x >= 0 && z >= 0 && x < SIZE && z < SIZE;
 
+/** The tiles that can be entered in one step from this one. */
+function* exits(flags: ArrayLike<number>, x: number, z: number): Generator<number> {
+  for (const { dx, dz, blocked } of steps) {
+    const to = index(x + dx, z + dz);
+    if (!inside(x + dx, z + dz) || (flags[to]! & blocked) !== 0) continue;
+    const diagonal = dx !== 0 && dz !== 0;
+    if (diagonal && (flags[index(x + dx, z)]! & alongX(dx)) !== 0) continue;
+    if (diagonal && (flags[index(x, z + dz)]! & alongZ(dz)) !== 0) continue;
+    yield to;
+  }
+}
+
 /** Walking distance from one local tile to all others, by the same rules as the client's tryMove. */
 export function distances(map: CollisionMap, fromX: number, fromZ: number): Int32Array {
   const { flags } = map;
@@ -34,17 +46,68 @@ export function distances(map: CollisionMap, fromX: number, fromZ: number): Int3
     const here = queue[at]!;
     const x = Math.floor(here / SIZE);
     const z = here % SIZE;
-    for (const { dx, dz, blocked } of steps) {
-      const to = index(x + dx, z + dz);
-      if (!inside(x + dx, z + dz) || distance[to] !== FAR || (flags[to]! & blocked) !== 0) continue;
-      const diagonal = dx !== 0 && dz !== 0;
-      if (diagonal && (flags[index(x + dx, z)]! & alongX(dx)) !== 0) continue;
-      if (diagonal && (flags[index(x, z + dz)]! & alongZ(dz)) !== 0) continue;
+    for (const to of exits(flags, x, z)) {
+      if (distance[to] !== FAR) continue;
       distance[to] = distance[here]! + 1;
       queue[end++] = to;
     }
   }
   return distance;
+}
+
+/** A tile in a place to avoid counts as this many steps, so that long ways round are taken. */
+const AVOIDED = 40;
+
+/**
+ * Where to walk to first on the way to a tile, so as to stay out of some places. The client
+ * itself always walks the shortest way, so this is the furthest point up to which that is as good.
+ */
+export function detour(
+  map: CollisionMap,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  avoid: { x: number; z: number; radius: number }[],
+): { x: number; z: number } {
+  const cost = new Int32Array(SIZE * SIZE).fill(1);
+  for (const { x, z, radius } of avoid) {
+    for (let tx = Math.max(0, x - radius); tx <= Math.min(SIZE - 1, x + radius); tx++) {
+      for (let tz = Math.max(0, z - radius); tz <= Math.min(SIZE - 1, z + radius); tz++) {
+        cost[index(tx, tz)] = AVOIDED;
+      }
+    }
+  }
+  const start = index(from.x, from.z);
+  const best = new Int32Array(SIZE * SIZE).fill(FAR);
+  const back = new Int32Array(SIZE * SIZE).fill(-1);
+  best[start] = 0;
+  const waiting: number[][] = [[start]];
+  for (let sum = 0; sum < waiting.length; sum++) {
+    for (const here of waiting[sum] ?? []) {
+      if (best[here] !== sum) continue;
+      for (const next of exits(map.flags, Math.floor(here / SIZE), here % SIZE)) {
+        const total = sum + cost[next]!;
+        if (total >= best[next]!) continue;
+        best[next] = total;
+        back[next] = here;
+        (waiting[total] ??= []).push(next);
+      }
+    }
+  }
+
+  // What the client's own way costs. It goes by the first shortest way that it finds.
+  const plain = new Int32Array(SIZE * SIZE).fill(FAR);
+  plain[start] = 0;
+  const queue = [start];
+  for (const here of queue) {
+    for (const next of exits(map.flags, Math.floor(here / SIZE), here % SIZE)) {
+      if (plain[next] !== FAR) continue;
+      plain[next] = plain[here]! + cost[next]!;
+      queue.push(next);
+    }
+  }
+  let at = index(to.x, to.z);
+  while (at !== start && back[at] !== -1 && plain[at]! > best[at]!) at = back[at]!;
+  return at === start ? to : { x: Math.floor(at / SIZE), z: at % SIZE };
 }
 
 /**

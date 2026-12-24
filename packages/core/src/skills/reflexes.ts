@@ -1,5 +1,7 @@
-import type { Snapshot } from '@harness/protocol';
+import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
+import { health, isStrong, nearlyDead } from '../threats.ts';
+import { flee } from './flee.ts';
 import type { Guard } from '../player.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
@@ -7,7 +9,8 @@ import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx }
 const VISITORS = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
 const EAT_BELOW = 0.5;
 const FLEE_BELOW = 0.4;
-const FLEE_TILES = 15;
+/** After running away this often, the skill is not worth it. */
+const MOST_FLIGHTS = 4;
 /** 20 seconds. */
 const STUCK_TICKS = 33;
 const EAT_EVERY_TICKS = 3;
@@ -16,17 +19,9 @@ const RUN_EVERY_TICKS = 20;
 /** An attacker that this many tries have not hurt is left alone. */
 const FIGHT_BACK_TRIES = 3;
 
-const health = (s: Snapshot) => {
-  const hp = s.stats['hitpoints'];
-  return hp && hp.level > 0 ? hp.now / hp.level : 1;
-};
-
 /** The page has gone. The character may be busy with a long job, so do not wait for that. */
 const turned = (before: Snapshot) => (now: Snapshot) =>
   JSON.stringify(now.dialogue) === JSON.stringify(before.dialogue) ? null : 'Closed.';
-
-/** Someone who is far too strong for this character. */
-const dangerous = (s: Snapshot, level: number) => level > s.me.combatLevel * 1.5 + 6;
 
 /**
  * What the character does by itself during any skill: eat, get away, close boxes and answer
@@ -38,13 +33,13 @@ export function reflexes(ctx: Ctx): Guard {
   let closedAt = -Infinity;
   let ranAt = -Infinity;
   const vainly = new Map<string, number>();
+  let flights = 0;
   let same = 0;
   let before = '';
   const visited = new Set<string>();
 
   return async (s, news) => {
     ctx.heard = [...ctx.heard, ...words(news)].slice(-12);
-    if (news.some((e) => e.type === 'died')) throw new Interrupted('The character died.');
 
     if (!ctx.ownDialogue && s.dialogue) {
       if (s.dialogue.canContinue) await player.do({ do: 'continue' }, turned(s));
@@ -59,20 +54,29 @@ export function reflexes(ctx: Ctx): Guard {
     }
 
     const food = s.inventory.find(isFood);
-    if (health(s) < EAT_BELOW && food && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
-      ateAt = s.tick;
-      await player.send({ do: 'interact', target: food.id, option: 'Eat' });
-    }
-
     const enemy = s.npcs
       .filter((n) => n.target === 'me' && n.level > 0 && distance(n, s.me) <= 10)
       .sort((a, b) => b.level - a.level)[0];
-    const weak = health(s) < FLEE_BELOW && !food;
-    if (enemy && (weak || (!ctx.fighting && dangerous(s, enemy.level)))) {
-      await flee(enemy);
-      throw new Interrupted(
-        `Ran away from ${enemy.name}, level ${enemy.level}, with ${player.now!.stats['hitpoints']?.now} hitpoints left.`,
-      );
+    if (enemy && news.some((e) => e.type === 'hp' && e.to < e.from)) {
+      const { name, level, x, z } = enemy;
+      ctx.met.set(name, { name, level, x, z, hits: (ctx.met.get(name)?.hits ?? 0) + 1 });
+    }
+    if (enemy && mustFlee(s, enemy, food !== undefined)) {
+      await flee(player, ctx.goal);
+      const left = `with ${player.now!.stats['hitpoints']?.now} hitpoints left`;
+      const from = `${enemy.name}, level ${enemy.level}`;
+      if (ctx.fighting) throw new Interrupted(`Ran away from ${from}, ${left}.`);
+      if (++flights >= MOST_FLIGHTS) {
+        throw new Interrupted(`Had to run away ${flights} times, last from ${from}, ${left}.`);
+      }
+      // Safe again, so the skill goes on.
+      player.disturbed = true;
+      return;
+    }
+
+    if (health(s) < EAT_BELOW && food && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
+      ateAt = s.tick;
+      await player.send({ do: 'interact', target: food.id, option: 'Eat' });
     }
 
     // On the move it is better to go on. Standing still, it would only go on biting.
@@ -80,6 +84,7 @@ export function reflexes(ctx: Ctx): Guard {
       (n) =>
         n.target === 'me' &&
         n.level > 0 &&
+        !isStrong(s, n) &&
         n.health !== 0 &&
         n.steps !== null &&
         n.options.includes('Attack') &&
@@ -142,31 +147,17 @@ export function reflexes(ctx: Ctx): Guard {
     await player.do({ do: 'interact', target: id, option: 'Attack' }, (now) => {
       const it = now.npcs.find((n) => n.id === id);
       if (!it || it.health === 0) return 'It is dead.';
-      return health(now) < EAT_BELOW ? 'Hurt.' : null;
+      if (health(now) < EAT_BELOW && (nearlyDead(now) || now.inventory.some(isFood)))
+        return 'Hurt.';
+      return now.npcs.some((n) => n.target === 'me' && isStrong(now, n)) ? 'Someone came.' : null;
     });
     if (xp() === before) vainly.set(id, (vainly.get(id) ?? 0) + 1);
   }
 
-  /** Run directly away, or to wherever is open if that way is closed. */
-  async function flee(from: { x: number; z: number; id: string }): Promise<void> {
-    for (let i = 0; i < 4; i++) {
-      const { me, npcs } = player.now!;
-      if (!npcs.some((n) => n.target === 'me' && n.level > 0)) return;
-      const [dx, dz] = [me.x - from.x || 1, me.z - from.z || 1];
-      const far = Math.max(Math.abs(dx), Math.abs(dz));
-      const [ax, az] = [(dx / far) * FLEE_TILES, (dz / far) * FLEE_TILES];
-      const ways = [
-        [ax, az],
-        [az, -ax],
-        [-az, ax],
-      ] as const;
-      const [x, z] = ways[i % 3]!;
-      await player.do({
-        do: 'walk',
-        x: Math.round(me.x + x),
-        z: Math.round(me.z + z),
-        near: true,
-      });
-    }
+  function mustFlee(s: Snapshot, enemy: NpcSeen, food: boolean): boolean {
+    const strong = isStrong(s, enemy);
+    // On the way somewhere, running on is as good as running away.
+    if (strong && !ctx.fighting && !(ctx.hurry && health(s) >= EAT_BELOW)) return true;
+    return health(s) < FLEE_BELOW && !food && (strong || ctx.fighting || nearlyDead(s));
   }
 }

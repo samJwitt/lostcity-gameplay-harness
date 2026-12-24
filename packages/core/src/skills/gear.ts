@@ -1,0 +1,72 @@
+import type { ItemSlot, Snapshot } from '@harness/protocol';
+import type { Player } from '../player.ts';
+
+/** Metals from worst to best, with the level that they need. */
+const metals = [
+  ['bronze', 1],
+  ['iron', 1],
+  ['steel', 5],
+  ['black', 10],
+  ['mithril', 20],
+  ['adamant', 30],
+  ['rune', 40],
+] as const;
+/** What is worn in each place, for fighting hand to hand. Later kinds are better. */
+const kinds = {
+  weapon: [/ dagger$/i, / mace$/i, / (short )?sword$/i, / (longsword|long sword)$/i, / scimitar$/i],
+  shield: [/^wooden shield$/i, / sq shield$/i, / kite ?shield$/i],
+  head: [/ med helm$/i, / full helm$/i],
+  body: [/^leather body$/i, / chainbody$/i, / platebody$/i],
+  legs: [/^leather chaps$/i, / plateskirt$/i, / platelegs$/i],
+  hands: [/^leather gloves$/i],
+  feet: [/^leather boots$/i],
+} as const;
+type Place = keyof typeof kinds;
+
+function rate(name: string): { place: Place; worth: number; level: number } | null {
+  for (const [place, all] of Object.entries(kinds) as [Place, readonly RegExp[]][]) {
+    const kind = all.findIndex((k) => k.test(name));
+    if (kind === -1) continue;
+    const metal = metals.findIndex(([m]) => name.toLowerCase().startsWith(m));
+    return { place, worth: (metal + 1) * 10 + kind, level: metals[metal]?.[1] ?? 1 };
+  }
+  return null;
+}
+
+/** Things in the bag that are better than what is worn in their place, if anything is. */
+export function betterGear(s: Snapshot): ItemSlot[] {
+  const worn = s.worn.flatMap((i) => rate(i.name) ?? []);
+  const best = new Map<Place, { slot: ItemSlot; worth: number }>();
+  for (const slot of s.inventory) {
+    const rated = rate(slot.name);
+    if (!rated || !wearOption(slot)) continue;
+    const { place, worth, level } = rated;
+    const skill = place === 'weapon' ? 'attack' : 'defence';
+    if (level > (s.stats[skill]?.level ?? 1)) continue;
+    const others = [...worn.filter((w) => w.place === place), best.get(place)];
+    if (others.every((other) => !other || other.worth < worth)) best.set(place, { slot, worth });
+  }
+  return [...best.values()].map((b) => b.slot);
+}
+
+export const wearOption = (slot: ItemSlot) =>
+  slot.options.find((o) => /^(wield|wear|equip)$/i.test(o));
+
+/** Things that could not be put on, so as not to try again and again. */
+const refused = new WeakMap<Player, Set<string>>();
+
+/** Put on the best that is in the bag. */
+export async function wearBest(player: Player): Promise<void> {
+  const no = refused.get(player) ?? new Set();
+  refused.set(player, no);
+  for (;;) {
+    // Looked up anew each time, because putting one thing on can move the others.
+    const slot = betterGear(player.now!).find((i) => !no.has(i.name));
+    if (!slot) return;
+    const { id, name } = slot;
+    await player.do({ do: 'interact', target: id, option: wearOption(slot)! }, (now) =>
+      now.worn.some((i) => i.name === name) ? 'Worn.' : null,
+    );
+    if (!player.now!.worn.some((i) => i.name === name)) no.add(name);
+  }
+}

@@ -147,8 +147,11 @@ export interface Snapshot {
  * mouse. There is deliberately no public chat, no command and no action on other players.
  */
 export type Action =
-  /** With `near`, walk to the reachable tile nearest to a place that may be far away. */
-  | ({ do: 'walk'; near?: boolean } & Tile)
+  /**
+   * With `near`, walk to the reachable tile nearest to a place that may be far away. With `avoid`,
+   * go round these places if there is a way round, possibly only as far as the next turn.
+   */
+  | ({ do: 'walk'; near?: boolean; avoid?: (Tile & { radius: number })[] } & Tile)
   /** Choose a menu option of an NPC, scenery or an item. */
   | { do: 'interact'; target: string; option: string }
   | { do: 'use'; item: string; target: string }

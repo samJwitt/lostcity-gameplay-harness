@@ -1,6 +1,7 @@
 import type { Entity, Snapshot } from '@harness/protocol';
 import { distance, findResource, nearestPlace, oreIn, places, resources } from '../facts.ts';
-import { INVENTORY_SIZE } from '../skills/skill.ts';
+import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
+import { describeThreats } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { parts, type ParsedGoal } from './goal.ts';
 
@@ -42,13 +43,18 @@ function group<T extends Entity>(all: T[], name: (t: T) => string, most: number)
 const away = (t: Entity) => (t.steps === null ? 'no way there' : `${t.steps} steps`);
 
 /** The state as compact text (PLAN.md, section 8.5). No player names. */
-export function describe(s: Snapshot, goal: { text: string; parsed: ParsedGoal } | null): string {
+export function describe(
+  s: Snapshot,
+  goal: { text: string; parsed: ParsedGoal } | null,
+  memory: string[] = [],
+): string {
   const lines: string[] = [];
   const { me } = s;
   if (goal) {
     const levels = parts(s, goal.parsed).map((p) => `${p.label} ${p.now}/${p.goal}`);
     lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join(', ')})` : ''}`);
   }
+  lines.push(...memory);
   const place = nearestPlace(me);
   const near = place
     ? distance(place, me) <= 15
@@ -60,6 +66,8 @@ export function describe(s: Snapshot, goal: { text: string; parsed: ParsedGoal }
   lines.push(
     `YOU (${me.x},${me.z},${me.level})${near} · HP ${hp?.now}/${hp?.level} · run ${me.energy}% · combat level ${me.combatLevel}${attackers.length > 0 ? ` · attacked by ${attackers.join(', ')}` : ''}`,
   );
+  const dangers = describeThreats(s);
+  if (dangers.length > 0) lines.push(`DANGER ${dangers.join(' · ')}`);
   const trained = Object.entries(s.stats).filter(([, stat]) => stat.level > 1);
   lines.push(`LEVELS ${trained.map(([n, stat]) => `${n} ${stat.level}`).join(', ')}; others 1`);
   const possible = resources.filter((r) => (s.stats[r.skill]?.level ?? 1) >= r.level);
@@ -68,7 +76,9 @@ export function describe(s: Snapshot, goal: { text: string; parsed: ParsedGoal }
   const bag = new Map<string, number>();
   for (const i of s.inventory) bag.set(i.name, (bag.get(i.name) ?? 0) + i.count);
   const items = [...bag].map(([name, n]) => (n > 1 ? `${name}×${n}` : name));
-  lines.push(`BAG ${s.inventory.length}/${INVENTORY_SIZE}: ${items.join(', ') || 'empty'}`);
+  lines.push(
+    `BAG ${s.inventory.length}/${INVENTORY_SIZE}: ${items.join(', ') || 'empty'}${isFull(s) ? '. FULL: bank before gathering more' : ''}`,
+  );
   if (s.worn.length > 0) lines.push(`WORN ${s.worn.map((i) => i.name).join(', ')}`);
 
   const seen = [
@@ -134,7 +144,12 @@ How to choose:
 - Bank trips take time, so gather near a bank. area null picks a good place.
 - Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
 - Use the names under PLACES and RESOURCES. IDs such as l7 are only valid in the newest state.
-- Eating, running from danger, closing message boxes and opening doors happen by themselves.
+- UNFINISHED is work that was begun and stopped, often by danger. The reason for it still holds: finish it first, by another way or at another place if the same one keeps failing. Never drop it just because something attacked.
+- REMEMBER is what was learned earlier, here or days ago. Use remember to save a lesson that will still matter tomorrow, such as a better place or method. Do not save what the state already shows.
+- DANGER is who attacks or would. Walking goes round them by itself. Do not go to work next to them.
+- Hitpoints come back at about one a minute, just as fast while working. Never wait for that.
+- After a death the lost things are fetched by code. Then go on with OBJECTIVE.
+- Putting on better gear, eating, running from danger, closing message boxes and opening doors happen by themselves.
 - If something was refused or blocked, read the reason and do something different. Do not repeat it.
 - "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.
 - Call finish_objective only when all of the objective is done.

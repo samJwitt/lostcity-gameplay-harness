@@ -174,6 +174,88 @@ describe('Operator', () => {
     expect(last(o.requests[0]!)).toContain('SCREEN no dialogue, no window');
   });
 
+  it('does not forget what danger stopped, even over a restart', async () => {
+    const o = setup(['bank', { why: 'The bag is full.', deposit: 'all', withdraw: [] }], wait);
+    o.t.game.now = { ...o.t.game.now, inventory: [item('i5', 'Logs')] };
+    o.operator.setGoal('get rich');
+    const guard = { ...thing('n1', 'Jail guard', ['Attack']), level: 26, health: null };
+    const { snapshot: look } = o.t.bridge;
+    // Wherever it goes, the guard is there.
+    o.t.bridge.snapshot = async () => {
+      const s = (await look())!;
+      const { x, z } = s.me;
+      const stats = { ...s.stats, hitpoints: { level: 10, now: 4, xp: 1154 } };
+      return { ...s, stats, npcs: [{ ...guard, x, z, animating: false, target: 'me' as const }] };
+    };
+    // The second is for what comes after the bank.
+    await o.playUntil(() => o.requests.length === 3);
+    expect(last(o.requests[2]!)).toMatch(
+      /UNFINISHED bank \("The bag is full\."\) · stopped: Had to run/,
+    );
+    // A new start of the app, with the same database.
+    const after = fakeModel(wait);
+    const again = new Operator({ model: () => after.provider, store: o.store });
+    const abort = new AbortController();
+    const playing = again.play(new Player(o.t.bridge, abort.signal), abort.signal).catch(() => {});
+    await until(() => after.requests.length === 1);
+    abort.abort();
+    await playing;
+    expect(last(after.requests[0]!)).toContain('UNFINISHED bank');
+    // It belongs to the goal, and goes with it.
+    again.setGoal(null);
+    expect(o.store.recall('unfinished')).toBe('[]');
+  });
+
+  it('goes back for what was lost at death, once told', async () => {
+    const o = setup(wait, wait);
+    o.operator.setGoal('get rich');
+    const lost = o.t.game.now.inventory;
+    const { snapshot: look, act } = o.t.bridge;
+    let died = false;
+    o.t.bridge.snapshot = async () => {
+      if (o.t.game.now.tick === 1 && !died) {
+        died = true;
+        const messages = [{ seq: 1, text: 'Oh dear you are dead!' }];
+        const ground = lost.map((i, n) => ({ ...thing(`g${n}`, i.name, ['Take']), count: 1 }));
+        o.t.game.now = { ...o.t.game.now, messages, inventory: [], ground };
+      }
+      return look();
+    };
+    o.t.bridge.act = async (a) => {
+      const s = o.t.game.now;
+      const taken = a.do === 'interact' && s.ground.find((g) => g.id === a.target);
+      if (!taken) return act(a);
+      const ground = s.ground.filter((g) => g !== taken);
+      o.t.game.now = { ...s, ground, inventory: [...s.inventory, item(taken.id, taken.name)] };
+      return { ok: true };
+    };
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[1]!)).toMatch(/THE CHARACTER DIED .* done after/);
+    expect(o.t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze axe', 'Bronze pickaxe']);
+    expect(o.store.timeline().map((e) => e.title)).toContainEqual(
+      expect.stringMatching(/^reclaim/),
+    );
+  });
+
+  it('runs from danger even while the model thinks', async () => {
+    const o = setup();
+    o.operator.setGoal('get rich');
+    const bear = { ...thing('n1', 'Bear', ['Attack']), level: 21, health: null, animating: false };
+    o.t.game.now = { ...o.t.game.now, npcs: [{ ...bear, target: 'me' }] };
+    await o.playUntil(() => o.t.actions.some((a) => a.do === 'walk'));
+    expect(o.requests).toHaveLength(1);
+  });
+
+  it('keeps a lesson, and shows it where it matters', async () => {
+    const o = setup(
+      ['remember', { fact: 'Trees by the bank are best.', about: 'Woodcutting' }],
+      wait,
+    );
+    o.operator.setGoal('get 5 woodcutting');
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[1]!)).toContain('REMEMBER Trees by the bank are best.');
+  });
+
   it('asks ahead, and only ever adds to the conversation', async () => {
     const o = setup(
       gather('copper_ore', { count: 10 }),

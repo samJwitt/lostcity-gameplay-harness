@@ -1,8 +1,10 @@
 import type { Snapshot } from '@harness/protocol';
-import type { Player } from '../player.ts';
+import { carried, Died, type Player } from '../player.ts';
 import { bank } from './bank.ts';
 import { fight } from './fight.ts';
 import { gather } from './gather.ts';
+import { wearBest } from './gear.ts';
+import { reclaim } from './reclaim.ts';
 import { reflexes } from './reflexes.ts';
 import { choose, equip, interact, loot, talk, useItem, wait } from './simple.ts';
 import {
@@ -12,6 +14,7 @@ import {
   Stuck,
   turnRunOn,
   type Ctx,
+  type Met,
   type Skill,
   type SkillEnd,
 } from './skill.ts';
@@ -32,18 +35,17 @@ export const skills: Record<string, Skill<never>> = {
   wait,
 };
 
+/** Skills that only code starts. */
+const own: Record<string, Skill<never>> = { reclaim };
+
 export interface SkillReport extends SkillEnd {
   ms: number;
   xp: Record<string, number>;
   /** Items gained and, as negative numbers, lost. */
   items: Record<string, number>;
+  /** Who has hurt the character. */
+  met?: Met[];
 }
-
-const itemCounts = (s: Snapshot) => {
-  const all: Record<string, number> = {};
-  for (const i of [...s.inventory, ...s.worn]) all[i.name] = (all[i.name] ?? 0) + i.count;
-  return all;
-};
 
 function changes(from: Record<string, number>, to: Record<string, number>) {
   const keys = new Set([...Object.keys(from), ...Object.keys(to)]);
@@ -73,13 +75,15 @@ export async function runSkill(
 ): Promise<SkillReport> {
   const at = Date.now();
   const start = await player.state();
+  const met: Ctx['met'] = new Map();
   const report = (end: SkillEnd): SkillReport => ({
     ...end,
+    ...(met.size > 0 && { met: [...met.values()] }),
     ms: Date.now() - at,
     xp: changes(xpOf(start), xpOf(player.now!)),
-    items: changes(itemCounts(start), itemCounts(player.now!)),
+    items: changes(carried(start), carried(player.now!)),
   });
-  const skill = skills[name];
+  const skill = skills[name] ?? own[name];
   if (!skill) return report({ status: 'blocked', reason: `"${name}" does not exist yet.` });
 
   for (let attempt = 1; ; attempt++) {
@@ -91,6 +95,9 @@ export async function runSkill(
       within: null,
       ownDialogue: false,
       fighting: false,
+      hurry: false,
+      goal: null,
+      met,
       patient: false,
       windows: skill.windows ?? false,
       heard: [],
@@ -104,8 +111,22 @@ export async function runSkill(
     try {
       if (!ctx.windows) await closeWindow(player);
       if (couldRun(player.now!)) await turnRunOn(player);
+      // Before going to the bank too, or it would be put away.
+      const busy = player.now!.window ?? player.now!.dialogue;
+      if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);
       return report(await skill.run(ctx, args as never));
     } catch (error) {
+      if (error instanceof Died) {
+        player.guard = null;
+        const { x, z, by } = player.death!;
+        // The bag is emptied and the character is back in Lumbridge a moment later.
+        for (let i = 0; i < 4; i++) await player.next();
+        const killer = by ? `, killed by ${by.name}, level ${by.level}` : '';
+        return report({
+          status: 'interrupted',
+          reason: `THE CHARACTER DIED at ${x},${z}${killer}. It is back in Lumbridge.`,
+        });
+      }
       if (error instanceof Interrupted) {
         return report({ status: 'interrupted', reason: error.message });
       }

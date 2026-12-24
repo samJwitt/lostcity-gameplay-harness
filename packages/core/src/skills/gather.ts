@@ -10,6 +10,7 @@ import {
   type Resource,
 } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
+import { describeThreats, isSafe } from '../threats.ts';
 import { drop, useBank } from './bank.ts';
 import {
   blocked,
@@ -125,7 +126,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       continue;
     }
 
-    const [target] = sources(s, r).filter((t) => !useless.has(t.id) && distance(t, base) <= AREA);
+    const [target] = sources(s, r).filter(
+      (t) => !useless.has(t.id) && distance(t, base) <= AREA && isSafe(s, t),
+    );
     if (!target) {
       if (distance(s.me, base) > 6) {
         const there = await travelTo(ctx, base, 6);
@@ -136,7 +139,10 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         await player.next();
         ctx.patient = false;
       } else {
-        return blocked(`There is no ${r.item} to be had near ${base.name}.`);
+        const why = describeThreats(s).join('; ');
+        return blocked(
+          `There is no ${r.item} to be had near ${base.name}.${why ? ` In the way: ${why}.` : ''}`,
+        );
       }
       continue;
     }
