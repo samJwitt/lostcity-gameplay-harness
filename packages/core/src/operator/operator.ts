@@ -244,8 +244,13 @@ export class Operator {
         const s = player.now!;
         this.#parts = parts(s, this.#goal);
         player.mayEnterWilderness = WILDERNESS.test(objective?.text ?? '');
-        if (!objective || this.#away) {
-          await this.#idle(player, () => objective !== this.#objective || !this.#away);
+        if (!objective || (this.#away && !player.death)) {
+          // Without a goal there is nothing to fetch things for.
+          if (!objective) player.death = null;
+          await this.#idle(
+            player,
+            () => objective !== this.#objective || (objective !== null && !this.#away),
+          );
           continue;
         }
         if (player.death) {

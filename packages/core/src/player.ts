@@ -82,6 +82,8 @@ export class Player {
   mayEnterWilderness = false;
   /** The tick at which poison last hurt the character, or null if it is not poisoned. */
   poisoned: number | null = null;
+  /** Strange plants in view: since when, and when they were last tried. Outlasts a skill. */
+  readonly plants = new Map<string, { since: number; asked: number }>();
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
   /** What did not work on the way somewhere, by `spotKey`, and until which tick to remember it. */

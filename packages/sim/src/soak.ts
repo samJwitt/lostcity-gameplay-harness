@@ -18,11 +18,11 @@ const troubles = {
 } as const;
 type Trouble = keyof typeof troubles;
 
-/** What the owner asks for, one after another. Nobody can do the second. */
+/** What the owner asks for, one after another. Nobody can do the second, and the third takes days. */
 const goals = [
   'get 30 Mining, 30 Woodcutting and 30 Fishing',
   'find the end of the rainbow',
-  'get 60 Mining and 60 Woodcutting',
+  'get 99 Mining, 99 Woodcutting and 99 Fishing',
 ];
 /** The owner looks in at this hour and gives the last goal, whatever goes on. */
 const OWNER_HOUR = 40;
@@ -32,7 +32,7 @@ export interface SoakReport {
   /** Share of the time in the game, from 0 to 1. */
   loggedIn: number;
   deaths: number;
-  /** The longest time in the game without any experience, in minutes. */
+  /** The longest time in the game with a goal and without any experience, in minutes. */
   longestIdle: number;
   events: Game['events'];
   reconnects: number;
@@ -46,6 +46,15 @@ export interface SoakReport {
   story: string[];
   state: string;
   errors: string[];
+}
+
+export interface SoakOptions {
+  /** The hour of the first day at which it begins, to see one trouble without waiting for it. */
+  from?: number;
+  /** Stop after so long in real time, wherever it has got to. */
+  mostMs?: number;
+  /** The owner never asks for anything. */
+  idle?: boolean;
 }
 
 /** A model that knows how to gather and nothing else, and now and then talks nonsense. */
@@ -108,10 +117,7 @@ export async function soak(
   world: World,
   hours: number,
   random: () => number,
-  /** The hour of the first day at which it begins, to see one trouble without waiting for it. */
-  from = 0,
-  /** Stop after so long in real time, wherever it has got to. */
-  mostMs = Infinity,
+  { from = 0, mostMs = Infinity, idle = false }: SoakOptions = {},
 ): Promise<SoakReport> {
   const realNow = Date.now;
   const realError = console.error;
@@ -214,7 +220,7 @@ export async function soak(
     page.ingame = !down;
   }
 
-  const todo = [...goals];
+  const todo = idle ? [] : [...goals];
   const xp = (s: Snapshot) => Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
   let [most, gainedAt, played, ticks] = [0, now, 0, 0];
   try {
@@ -236,6 +242,7 @@ export async function soak(
         if (xp(s) > most) [most, gainedAt] = [xp(s), now];
         report.longestIdle = Math.max(report.longestIdle, (now - gainedAt) / MINUTE);
         for (const look of looking) look(s);
+        if (!operator.state.objective) gainedAt = now;
       } else {
         gainedAt += TICK_MS;
         for (const look of looking) look(null);

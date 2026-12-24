@@ -42,6 +42,8 @@ const { values, positionals } = parseArgs({
     'xp-rate': { type: 'string', default: '10' },
     /** The hour of the first day at which a soak begins. */
     from: { type: 'string', default: '0' },
+    /** A soak without any goal. */
+    idle: { type: 'boolean', default: false },
     /** Print every decision of a soak. */
     story: { type: 'boolean', default: false },
     /** Print every action. */
@@ -229,14 +231,11 @@ async function unattended(hours: number, seed: number): Promise<void> {
     ...{ start: LUMBRIDGE, items: STARTER, danger: !values.safe, mishaps: true, coins, random },
     xpRate: Number(values['xp-rate']),
   });
-  const r = await soak(
-    game,
-    atlas,
-    hours,
-    random,
-    Number(values.from),
-    Number(values.seconds) * 1000,
-  );
+  const r = await soak(game, atlas, hours, random, {
+    from: Number(values.from),
+    mostMs: Number(values.seconds) * 1000,
+    idle: values.idle,
+  });
   const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
   if (values.story) console.log(r.story.join('\n'));
   console.log(

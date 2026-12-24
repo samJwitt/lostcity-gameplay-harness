@@ -324,6 +324,16 @@ describe('Operator without anyone watching', () => {
     expect(o.make().state.resting).toBeNull();
   });
 
+  it('looks after the character without a goal too', async () => {
+    const o = setup(() => null);
+    const operator = o.make();
+    const { now } = o.t.game;
+    o.t.game.now = { ...now, ...hurt(3), inventory: [item('i1', 'Bread', ['Eat'])] };
+    await o.playUntil(operator, () => o.t.actions.length > 0);
+    expect(o.t.actions[0]).toEqual({ do: 'interact', target: 'i1', option: 'Eat' });
+    expect(o.requests).toEqual([]);
+  });
+
   it('writes down each random event once', async () => {
     const o = setup(() => null);
     const operator = o.make();

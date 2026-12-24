@@ -155,10 +155,17 @@ export async function getFree(ctx: Ctx): Promise<void> {
  */
 export function randomEvents(ctx: Ctx) {
   const { player } = ctx;
-  const plants = new Map<string, { since: number; asked: number }>();
+  const { plants } = player;
   let thrown: { name: string; at: number } | null = null;
 
   return async (s: Snapshot, news: GameEvent[]): Promise<boolean> => {
+    for (const id of plants.keys()) if (!s.npcs.some((n) => n.id === id)) plants.delete(id);
+    for (const n of s.npcs) {
+      if (isKind('plant', n) && !plants.has(n.id)) {
+        plants.set(n.id, { since: s.tick, asked: -Infinity });
+      }
+    }
+
     if (isCaught(s)) {
       await getFree(ctx);
       return true;
@@ -192,8 +199,7 @@ export function randomEvents(ctx: Ctx) {
 
     const plant = s.npcs.find((n) => isKind('plant', n) && n.options.includes('Pick'));
     if (!plant) return false;
-    const seen = plants.get(plant.id) ?? { since: s.tick, asked: -Infinity };
-    plants.set(plant.id, seen);
+    const seen = plants.get(plant.id)!;
     const ripe = s.tick - seen.since >= RIPE_TICKS && s.tick - seen.asked >= ASK_AGAIN_TICKS;
     // It is left behind by those who are on their way.
     if (!ripe || s.me.moving || isFull(s) || distance(plant, s.me) > PLANT_NEAR) return false;
