@@ -1,5 +1,5 @@
 import { inWilderness, type ItemSlot, type Shop, type Snapshot } from '@harness/protocol';
-import { distance, isFood, isGathered, isTool, named } from '../facts.ts';
+import { distance, isFood, isTool, named } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { doorTowards } from '../tutorial.ts';
 import { traveller } from '../whereabouts.ts';
@@ -9,6 +9,7 @@ import {
   blocked,
   count,
   done,
+  INVENTORY_SIZE,
   isFull,
   words,
   type Ctx,
@@ -23,8 +24,6 @@ const NO_PACK = 'Shops are not known yet, because the knowledge pack is still be
 const RESERVE = 30;
 /** Prices go up while a shop has less than usual. */
 const DEARER = 1.5;
-/** Things to sell at once to pay for a tool. The price falls with each. */
-const MOST_SOLD = 20;
 /** A shop that pays less than this share of its first price has had enough. */
 const TOO_CHEAP = 0.5;
 /** How far a keeper strays. */
@@ -83,6 +82,12 @@ async function fetch(ctx: Ctx, { buy, sell }: Deal, cost: number): Promise<Skill
   if (lacking.length === 0 && !needsCoins) return null;
   const keep = (i: ItemSlot) =>
     i.name === COINS || isFood(i) || sell.some(({ item }) => named(item)(i));
+  // Each of several things gets its share of the bag, or the first would fill it. One slot is
+  // for the coins.
+  const room = INVENTORY_SIZE - 1 - s.inventory.filter((i) => i.name !== COINS && keep(i)).length;
+  const share = Math.max(1, Math.floor(room / Math.max(1, lacking.length)));
+  const part = (amount: number | null) =>
+    lacking.length > 1 ? Math.min(amount ?? Infinity, share) : amount;
   const got = await useBank(
     ctx,
     (i) => !keep(i),
@@ -90,7 +95,7 @@ async function fetch(ctx: Ctx, { buy, sell }: Deal, cost: number): Promise<Skill
       ...(needsCoins && holds.includes(COINS) ? [{ item: COINS, amount: short }] : []),
       ...lacking
         .filter(({ item }) => holds.some((name) => named(item)({ name })))
-        .map(({ item, amount }) => ({ item, amount: amount && amount - held(item) })),
+        .map(({ item, amount }) => ({ item, amount: part(amount && amount - held(item)) })),
     ],
   );
   return got.status === 'done' ? null : got;
@@ -251,43 +256,24 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
   }
 }
 
+/** Shops and tools to name: enough for a choice. */
+const MOST_NAMED = 2;
+
 /**
- * Buy a plain tool at the nearest shop that has one. If there are too few coins, some of what
- * was gathered is sold first.
+ * Where a tool can be bought, for how much, and what there is to pay with. What to buy, and what
+ * to sell for it, is for the model to decide.
  */
-export async function buyTool(ctx: Ctx, tool: RegExp, level: number): Promise<SkillEnd> {
-  const { player } = ctx;
-  if (!player.world) return blocked(NO_PACK);
-  const shops = shopsFor(player);
-  const fits = (shop: Shop) =>
-    shop.sells
-      .filter((g) => g.count > 0 && tool.test(g.item) && bestTool([g.item], level) !== null)
-      .sort((a, b) => a.price - b.price);
-  const shop = shops.find((p) => fits(p).length > 0);
-  if (!shop) return blocked('No shop that can be got to sells one.');
-  const { item, price } = fits(shop)[0]!;
-  const short = Math.ceil(price * DEARER) - wealth(player);
-  if (short > 0) {
-    const market = shops.find((p) => p.general);
-    const bag = player.now!.inventory.filter(isGathered).map((i) => i.name);
-    const banked = Object.keys(player.bank ?? {}).filter((name) => isGathered({ name }));
-    const [best] = [...new Set([...bag, ...banked])]
-      .map((name) => {
-        const many = Math.min(MOST_SOLD, count(player.now!, name) + (player.bank?.[name] ?? 0));
-        const each = Math.floor((player.world?.value(name) ?? 0) * (market?.pays ?? 0));
-        return { name, many, each };
-      })
-      .filter(({ each }) => each > 0)
-      .sort((a, b) => b.many * b.each - a.many * a.each);
-    if (!market || !best) {
-      return blocked(`${item} costs ${price} coins at ${shop.name}, and there is nothing to sell.`);
-    }
-    // Each one brings less than the one before.
-    const amount = Math.min(best.many, Math.ceil(short / (best.each * TOO_CHEAP)));
-    const sold = await trade(ctx, market, { buy: [], sell: [{ item: best.name, amount }] });
-    if (sold.status !== 'done') return sold;
-  }
-  return trade(ctx, shop, { buy: [{ item, amount: 1 }], sell: [] });
+export function whereToBuy(player: Player, tool: RegExp, level: number): string {
+  if (!player.world) return NO_PACK;
+  const offers = shopsFor(player).flatMap((p) => {
+    const fit = p.sells.filter(
+      (g) => g.count > 0 && tool.test(g.item) && bestTool([g.item], level),
+    );
+    const list = fit.map((g) => `${g.item} for ${g.price} coins`).join(', ');
+    return list ? [`${p.name} (${list})`] : [];
+  });
+  if (offers.length === 0) return 'No shop that can be got to sells one.';
+  return `One can be bought with shop, nearest first: ${offers.slice(0, MOST_NAMED).join('; ')}. There are ${wealth(player)} coins in the bag and the bank. Coins come from selling things at a general store.`;
 }
 
 export const shop: Skill<Deal & { shop: string }> = {
@@ -321,6 +307,8 @@ export const shop: Skill<Deal & { shop: string }> = {
         `${found.name} does not buy ${unwanted.map((i) => i.item).join(', ')}. ${general ? `${general.name} buys anything.` : ''}`.trim(),
       );
     }
-    return trade(ctx, found, { buy, sell });
+    const end = await trade(ctx, found, { buy, sell });
+    const elsewhere = end.status === 'blocked' && buy.some(({ item }) => !priceAt(found, item));
+    return elsewhere ? blocked(`${end.reason} ${where}`) : end;
   },
 };

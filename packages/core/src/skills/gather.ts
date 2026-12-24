@@ -14,7 +14,7 @@ import { describeThreats, isSafe } from '../threats.ts';
 import { bankNear, locate } from '../whereabouts.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
-import { buyTool } from './shop.ts';
+import { whereToBuy } from './shop.ts';
 import {
   blocked,
   count,
@@ -152,7 +152,6 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const useless = new Set<string>();
   let fruitless = 0;
   let waited = 0;
-  let bought = false;
   /** Where something was gathered last. The middle of the work place may be well beyond it. */
   let last: typeof base | null = null;
 
@@ -178,16 +177,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         if (fetched.status !== 'done') return fetched;
       }
       if (hasTool(player.now!, r)) continue;
-      let why = '';
-      if (!bought) {
-        bought = true;
-        ctx.progress(share, 'Buying a tool');
-        const got = await buyTool(ctx, r.tool, s.stats[r.skill]?.level ?? 1);
-        if (hasTool(player.now!, r)) continue;
-        why = ` ${got.reason}`;
-      }
+      const buy = whereToBuy(player, r.tool, s.stats[r.skill]?.level ?? 1);
       return blocked(
-        `There is no tool for ${r.item}, neither in the bag nor in the bank.${why}${mending(ctx, r)}`,
+        `There is no tool for ${r.item}, neither in the bag nor in the bank.${mending(ctx, r)} ${buy}`,
       );
     }
     if (isFull(s)) {

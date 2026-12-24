@@ -113,17 +113,29 @@ describe('the simulated game', () => {
     expect(game.has('Coins')).toBe(40);
   });
 
-  it('buys a missing tool, and sells some logs if there are too few coins', async () => {
+  it('sells several things in one go, and says where to buy what a shop lacks', async () => {
     const { game, run } = play();
-    game.bank.clear();
+    game.bank.set('Oak logs', 50);
+    game.bank.set('Pretty gem', 50);
+    const sell = ['Oak logs', 'Pretty gem'].map((item) => ({ item, amount: null }));
+    const buy = [{ item: 'Bronze pickaxe', amount: 1 }];
+    const { reason } = await run('shop', { shop: 'general store', buy, sell });
+    expect(reason).toMatch(/Sold Oak logs×\d+, Pretty gem×\d+ for/);
+    expect(reason).toContain("Bronze pickaxe is sold at: Bert's Picks (10 coins).");
+  });
+
+  it('says where to buy a missing tool, and leaves the choice to the model', async () => {
+    const { game, run } = play();
     game.bank.set('Oak logs', 50);
     const until = { count: 1, level: null, minutes: 1 };
     const args = { resource: 'copper_ore', area: '3205,3205', when_full: 'bank', until };
-    await run('gather', args);
-    expect(game.has('Bronze pickaxe')).toBe(1);
-    expect(game.bank.get('Oak logs')).toBeGreaterThan(40);
-    expect(game.has('Coins')).toBeGreaterThan(0);
-  }, 20_000);
+    const report = await run('gather', args);
+    expect(report.status).toBe('blocked');
+    expect(report.reason).toContain(
+      "Bert's Picks (Bronze pickaxe for 10 coins). There are 25 coins",
+    );
+    expect(Object.fromEntries(game.bank)).toEqual({ Coins: 25, 'Oak logs': 50 });
+  });
 
   it('takes the character into a maze, and lets it out again', async () => {
     const { game, run } = play({ start: at(3205, 3205) });
