@@ -16,6 +16,8 @@ export interface Ctx {
   ownDialogue: boolean;
   /** This skill is a fight, so being attacked is no surprise. */
   fighting: boolean;
+  /** This skill works with windows, so they are not closed. */
+  windows: boolean;
   /** Waiting on purpose: standing still does not count as being stuck. */
   patient: boolean;
   /** What the last boxes and messages said, newest last. */
@@ -23,6 +25,8 @@ export interface Ctx {
 }
 
 export interface Skill<A> {
+  /** Works with windows or may open one, so they are left alone while it runs. */
+  windows?: true;
   /** Why this cannot work, before anything is done. */
   check?(s: Snapshot, args: A): string | null;
   run(ctx: Ctx, args: A): Promise<SkillEnd>;
@@ -34,6 +38,14 @@ export const blocked = (reason: string): SkillEnd => ({ status: 'blocked', reaso
 /** Ends the current skill because something else needs attention. */
 export class Interrupted extends Error {}
 export class Stuck extends Error {}
+
+/** Close an open window, such as the welcome window after logging in. */
+export async function closeWindow(player: Player): Promise<void> {
+  const { window } = await player.state();
+  // The character design window has to be answered, not closed.
+  if (!window || window.design) return;
+  await player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
+}
 
 export const words = (news: GameEvent[]) =>
   news.flatMap((e) => (e.type === 'message' || e.type === 'dialogue_opened' ? [e.text] : []));

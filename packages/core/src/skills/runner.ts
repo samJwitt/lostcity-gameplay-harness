@@ -5,7 +5,7 @@ import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { reflexes } from './reflexes.ts';
 import { choose, equip, interact, loot, talk, useItem, wait } from './simple.ts';
-import { Interrupted, Stuck, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import { closeWindow, Interrupted, Stuck, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { travel } from './travel.ts';
 
 /** The skills that exist, by the names of the operator's tools. */
@@ -83,6 +83,7 @@ export async function runSkill(
       ownDialogue: false,
       fighting: false,
       patient: false,
+      windows: skill.windows ?? false,
       heard: [],
     };
     const reflex = reflexes(ctx);
@@ -92,6 +93,7 @@ export async function runSkill(
       await reflex(s, news);
     };
     try {
+      if (!ctx.windows) await closeWindow(player);
       return report(await skill.run(ctx, args as never));
     } catch (error) {
       if (error instanceof Interrupted) {

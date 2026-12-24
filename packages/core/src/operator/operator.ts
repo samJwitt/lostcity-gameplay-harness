@@ -8,6 +8,7 @@ import {
 import { findResource } from '../facts.ts';
 import { NotPlaying, type Player } from '../player.ts';
 import { runSkill, skills } from '../skills/runner.ts';
+import { closeWindow } from '../skills/skill.ts';
 import { callText, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport } from './describe.ts';
@@ -118,6 +119,8 @@ export class Operator {
     };
     try {
       await player.next();
+      // The welcome window, or whatever the owner left open.
+      await closeWindow(player);
       this.#tell(`You were away for a while. The state now:\n${this.#describe(player)}`);
       for (;;) {
         if (objective !== this.#objective) {

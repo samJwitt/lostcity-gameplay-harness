@@ -48,6 +48,7 @@ const findItem = (s: Snapshot, item: string): ItemSlot | undefined =>
   s.inventory.find((i) => i.id === item) ?? s.inventory.find(named(item));
 
 export const talk: Skill<{ npc: string }> = {
+  windows: true,
   check: (s, { npc }) => {
     const found = find(s, npc);
     if (!found) return `There is no ${npc} in view.`;
@@ -69,6 +70,7 @@ export const talk: Skill<{ npc: string }> = {
 };
 
 export const choose: Skill<{ option: number }> = {
+  windows: true,
   check: (s, { option }) =>
     s.dialogue?.choices[option - 1] ? null : `There is no choice ${option} open.`,
   async run(ctx, { option }) {
@@ -92,6 +94,7 @@ async function act(ctx: Ctx, action: Parameters<Ctx['player']['do']>[0]): Promis
 }
 
 export const interact: Skill<{ target: string; option: string }> = {
+  windows: true,
   check(s, { target, option }) {
     const found = find(s, target) ?? findItem(s, target);
     if (!found) return `${target} is not in view.`;
@@ -106,6 +109,7 @@ export const interact: Skill<{ target: string; option: string }> = {
 };
 
 export const useItem: Skill<{ item: string; target: string }> = {
+  windows: true,
   check(s, { item, target }) {
     if (!findItem(s, item)) return `There is no ${item} in the bag.`;
     return (find(s, target) ?? findItem(s, target)) ? null : `${target} is not in view.`;

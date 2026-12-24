@@ -361,6 +361,41 @@ describe('reflexes', () => {
     ]);
   });
 
+  it('closes a message box without waiting for the job to end', async () => {
+    const box = { text: ['Level up!'], choices: [], canContinue: true };
+    const busy = { me: { ...snapshot().me, animating: true } };
+    let ateAt = Infinity;
+    const t = fakeBridge(
+      snapshot({ ...busy, dialogue: box, inventory: [item('i3', 'Bread', ['Eat', 'Drop'])] }),
+      (a, now) => {
+        // Hurt while the box closes: eating must not wait until the job is over.
+        if (a.do === 'continue') return { dialogue: null, ...hurt(4) };
+        ateAt = now.tick;
+        return { ...hurt(9), inventory: [] };
+      },
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(ateAt).toBeLessThan(10);
+  });
+
+  it('closes a window that nobody asked for, before and during a skill', async () => {
+    const welcome = {
+      component: 5993,
+      design: false,
+      text: ['Close Window', 'Welcome to RuneScape'],
+      buttons: [],
+      items: [],
+    };
+    const t = fakeBridge(
+      snapshot({ window: welcome }),
+      () => ({ window: null }),
+      (s) => (s.tick === 20 ? { window: welcome } : {}),
+    );
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toEqual([{ do: 'close' }, { do: 'close' }]);
+    expect(t.game.now.window).toBeNull();
+  });
+
   it('stops for a question and for death', async () => {
     const question = { text: ['Sure?'], choices: ['Yes', 'No'], canContinue: false };
     const asked = fakeBridge(snapshot({ dialogue: question }), () => ({}));

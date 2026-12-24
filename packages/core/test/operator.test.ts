@@ -158,6 +158,22 @@ describe('Operator', () => {
     o.wellFormed();
   });
 
+  it('closes the welcome window before anything else', async () => {
+    const o = setup(wait);
+    const window = { component: 1, design: false, text: ['Welcome'], buttons: [], items: [] };
+    o.t.game.now = { ...o.t.game.now, window };
+    // The fake world does not close windows, so do that here.
+    const { act } = o.t.bridge;
+    o.t.bridge.act = (a) => {
+      if (a.do === 'close') o.t.game.now = { ...o.t.game.now, window: null };
+      return act(a);
+    };
+    o.operator.setGoal('wait');
+    await o.playUntil(() => o.requests.length === 1);
+    expect(o.t.actions).toEqual([{ do: 'close' }]);
+    expect(last(o.requests[0]!)).toContain('SCREEN no dialogue, no window');
+  });
+
   it('asks ahead, and only ever adds to the conversation', async () => {
     const o = setup(
       gather('copper_ore', { count: 10 }),

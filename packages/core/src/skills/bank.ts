@@ -81,7 +81,8 @@ export async function useBank(
   which: (i: ItemSlot) => boolean,
   take: { item: string; amount: number | null }[] = [],
 ): Promise<SkillEnd> {
-  ctx.ownDialogue = true;
+  const { windows } = ctx;
+  ctx.ownDialogue = ctx.windows = true;
   try {
     const failed = await open(ctx);
     if (failed) return failed;
@@ -100,6 +101,7 @@ export async function useBank(
     return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
   } finally {
     ctx.ownDialogue = false;
+    ctx.windows = windows;
   }
 }
 
@@ -107,6 +109,7 @@ export const bank: Skill<{
   deposit: 'all' | 'all_except_tools' | 'none';
   withdraw: { item: string; amount: number | null }[];
 }> = {
+  windows: true,
   run: (ctx, args) =>
     useBank(
       ctx,

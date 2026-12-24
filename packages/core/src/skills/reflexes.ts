@@ -1,7 +1,7 @@
 import type { Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import type { Guard } from '../player.ts';
-import { Interrupted, Stuck, words, type Ctx } from './skill.ts';
+import { closeWindow, Interrupted, Stuck, words, type Ctx } from './skill.ts';
 
 /** Friendly random events. They want a word, and get unpleasant when ignored. */
 const VISITORS = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
@@ -11,11 +11,16 @@ const FLEE_TILES = 15;
 /** 20 seconds. */
 const STUCK_TICKS = 33;
 const EAT_EVERY_TICKS = 3;
+const CLOSE_EVERY_TICKS = 10;
 
 const health = (s: Snapshot) => {
   const hp = s.stats['hitpoints'];
   return hp && hp.level > 0 ? hp.now / hp.level : 1;
 };
+
+/** The page has gone. The character may be busy with a long job, so do not wait for that. */
+const turned = (before: Snapshot) => (now: Snapshot) =>
+  JSON.stringify(now.dialogue) === JSON.stringify(before.dialogue) ? null : 'Closed.';
 
 /** Someone who is far too strong for this character. */
 const dangerous = (s: Snapshot, level: number) => level > s.me.combatLevel * 1.5 + 6;
@@ -27,6 +32,7 @@ const dangerous = (s: Snapshot, level: number) => level > s.me.combatLevel * 1.5
 export function reflexes(ctx: Ctx): Guard {
   const { player } = ctx;
   let ateAt = -Infinity;
+  let closedAt = -Infinity;
   let same = 0;
   let before = '';
   const visited = new Set<string>();
@@ -36,10 +42,15 @@ export function reflexes(ctx: Ctx): Guard {
     if (news.some((e) => e.type === 'died')) throw new Interrupted('The character died.');
 
     if (!ctx.ownDialogue && s.dialogue) {
-      if (s.dialogue.canContinue) await player.do({ do: 'continue' });
+      if (s.dialogue.canContinue) await player.do({ do: 'continue' }, turned(s));
       else if (s.dialogue.choices.length > 0) {
         throw new Interrupted('The game asks a question. Answer it with choose.');
       }
+    }
+
+    if (!ctx.windows && s.window && s.tick - closedAt >= CLOSE_EVERY_TICKS) {
+      closedAt = s.tick;
+      await closeWindow(player);
     }
 
     const food = s.inventory.find(isFood);
@@ -71,7 +82,10 @@ export function reflexes(ctx: Ctx): Guard {
       await player.do({ do: 'interact', target: visitor.id, option: 'Talk-to' });
       for (let i = 0; i < 10 && player.now!.dialogue; i++) {
         const { canContinue } = player.now!.dialogue;
-        await player.do(canContinue ? { do: 'continue' } : { do: 'choose', option: 1 });
+        await player.do(
+          canContinue ? { do: 'continue' } : { do: 'choose', option: 1 },
+          turned(player.now!),
+        );
       }
     }
 
