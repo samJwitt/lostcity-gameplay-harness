@@ -4,38 +4,31 @@ A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted
 
 **It is only for servers people host themselves.** It must never connect to the live game or any other public server. [Section 4.6](#46-choosing-a-server) says how the code enforces this.
 
-This file is written for the coding agent that builds the app in [samJwitt/lostcity-gameplay-harness](https://github.com/samJwitt/lostcity-gameplay-harness). It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow).**
+This file is written for the coding agent that builds the app in [samJwitt/lostcity-gameplay-harness](https://github.com/samJwitt/lostcity-gameplay-harness). It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow)**, which also says how far the work is.
 
 The owner's own server address and machine details are in `LOCAL.md`, which stays out of git because the repository is public.
 
 ## 0. Repository and workflow
 
-All code goes to `https://github.com/samJwitt/lostcity-gameplay-harness`. It is **public**, and was empty on December 24, 2026.
+All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is **public**. The license is MIT, chosen by the owner.
 
-**Starting point.** The session starts in a folder that holds only `PLAN.md` and `LOCAL.md`. It is not a git repository yet, and nothing has been cloned. This folder becomes the working copy.
+**Where things stand** (December 24, 2026)
 
-**Set up**
+| Milestone | State |
+| --- | --- |
+| M0 to M3 | Passed |
+| M4 | Built. Its test, `pnpm journeys`, is running on the owner's server: 11 of 50 journeys count so far, and all 11 arrived. **Not passed yet.** |
+| M5 | Next. [Section 13](#m5-unattended-running) lists what exists already and what is missing. |
 
-1. Check that the folder is on a local disk (`df .`), not a network drive. `node_modules`, Electron and file watching are slow and unreliable over a network share. If it is on one, stop and ask the owner to move it.
-2. Run `gh auth status`. The owner's Mac was signed in as `samJwitt` with the `repo` and `workflow` scopes. If it is not signed in or access is refused, stop and ask the owner to run `gh auth login`. Never ask for a token or password in chat.
-3. Read `LOCAL.md`. If it is missing, or the model server's address is not filled in, ask the owner.
-4. Connect the folder to the repository. `git clone` refuses a folder that already has files in it, so use:
+This plan describes the finished app. Where a part is not built yet, its section says so.
 
-   ```bash
-   git init -b main
-   git remote add origin https://github.com/samJwitt/lostcity-gameplay-harness.git
-   git fetch origin
-   ```
+**Starting a session**
 
-5. Run `git ls-remote origin`. No output means the repository is still empty: continue with the first commit. If it lists a `main` branch, the owner has added something, such as a license. Run `git checkout main` to get it, and build on it. If git says a local file would be overwritten, compare the two versions and ask the owner; do not force it.
+1. Read `LOCAL.md`. If it is missing, or an address is not filled in, ask the owner. Never ask for a token or password in chat.
+2. Run `git status` and `git pull`. In a new clone, also run `git submodule update --init` and `pnpm install`. Without a global pnpm, use `npx -y pnpm@12.30.1` in its place.
+3. Look whether the app is running before you build or start anything. The owner often has it running for hours. Do not stop or restart it, and do not write to `apps/desktop/dist`, which it runs from: build elsewhere with `node build.ts <folder>` in `apps/desktop`. Its records may be read; section 9 says where they are.
 
-**First commit**
-
-1. Write `.gitignore` before staging anything. It must cover `LOCAL.md` and everything else under "Never commit" below. Confirm with `git check-ignore LOCAL.md`, which must print the name.
-2. Write `README.md`, with the self-hosted-only rule near the top. The license is MIT, chosen by the owner.
-3. Stage `.gitignore`, `README.md` and `PLAN.md` by name, check `git status`, commit, and run `git push -u origin main`.
-
-**After that**
+**Working**
 
 - **For now, commit and push straight to `main`, without pull requests.** The owner chose this on December 24, 2026, while the project is new.
 - Commit in small steps and push regularly, so no work exists only on one machine. Run `pnpm check` before each push.
@@ -88,9 +81,9 @@ This revision has 68 quests and 19 trainable skills (Slayer is not in the client
 
 The rates are assumptions, and the harness will replace them with measured ones. The conclusion holds either way: this is a run of many months, so staying alive unattended matters as much as playing well. All quests is a sensible first finish line.
 
-## 2. What has been tested
+## 2. What the prototype showed
 
-A small prototype was run against a temporary copy of the server built from the same pinned commits. The last row was run against the real server, without logging in.
+This was tested before the app was built. [Section 13](#13-milestones) has the results since then. A small prototype was run against a temporary copy of the server built from the same pinned commits. The last row was run against the real server, without logging in.
 
 | Claim | Result |
 | --- | --- |
@@ -99,9 +92,7 @@ A small prototype was run against a temporary copy of the server built from the 
 | Full state can be read from memory | Works. Position, NPCs, objects, interface text and tabs. Scanning the whole loaded area for usable objects took 2.4 ms. |
 | Actions work without a mouse or focus | Works. By ID alone, it accepted the character design, talked to the RuneScape Guide, clicked through six dialogue pages and walked to a tile. `document.hasFocus()` was false throughout. |
 | The client can be served by the harness while playing on another server | Works, through a small local proxy. |
-| The harness client works with the owner's server | It downloaded all game data from there and reached the title screen with no errors. The hosted client also reports revision 289. Logging in there is not tested yet. |
-
-Not tested: hidden running for longer than about ten seconds at a time, `WebContentsView` in place of a plain window, a Mac that is asleep or locked, and anything involving the Qwen server.
+| The harness client works with the owner's server | It downloaded all game data from there and reached the title screen with no errors. The hosted client also reports revision 289. |
 
 **One trap found:** the client applies interface text over several packets, so reading mid-update gave a page that mixed old and new dialogue lines. Snapshots must wait for the state to settle (section 5.4).
 
@@ -145,7 +136,7 @@ packages/protocol/     shared types for snapshots, actions and events
 packages/model/        OpenAI-compatible client, gufo specifics
 packages/knowledge/    build scripts and query API for the knowledge pack
 vendor/webclient/      Client-TS at a pinned commit (git submodule)
-guides/                reviewed quest guides, one YAML file each
+guides/                reviewed quest guides, one YAML file each (from M6)
 fixtures/              recorded snapshots and model replies for tests
 ```
 
@@ -200,7 +191,7 @@ Use high-memory mode (`0`), even though the owner plays with `?lowmem=1`. Low-me
 
 `apps/desktop/build.ts` bundles it with esbuild, unminified, using the client's own `tsconfig.json`. Nothing is copied into the submodule, so it stays clean. The build stops if the submodule is not at the pinned commit.
 
-Read private fields through one typed file, `bridge/src/client-access.ts`. On start-up it checks that every field it uses exists and stops with a clear message if not.
+Read private fields through one typed file, `packages/bridge/src/client-access.ts`. On start-up it checks that every field it uses exists and stops with a clear message if not.
 
 ### 4.3 Local proxy
 
@@ -225,7 +216,7 @@ Bind to loopback only. Keep the port fixed, because the client's cache is stored
 
 ### 4.5 Idle logout
 
-The 10-minute idle limit lives in the web client (`patches/webclient/0001-idle-logout-10-minutes.patch`), **not** in the server. The harness's own client build would go back to 90 seconds. So the bridge sets `client.idleTimer = performance.now()` once a second while the harness is in charge, and logging out becomes a deliberate choice by the supervisor.
+The 10-minute idle limit lives in the web client (`patches/webclient/0001-idle-logout-10-minutes.patch` in the server fork), **not** in the server. The harness's own client build would go back to 90 seconds. So the bridge sets `client.idleTimer = performance.now()` once a second while the harness is in charge, and logging out becomes a deliberate choice by the supervisor.
 
 ### 4.6 Choosing a server
 
@@ -445,13 +436,15 @@ Shared behaviour, written once in the runner:
 | `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `equip`, `loot` and `wait`. Code also has one of its own, `reclaim`, which fetches what was lost at a death.
+
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
 `gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish.
 
 ### Reflexes
 
-These run every tick and can interrupt any skill.
+These run every tick and can interrupt any skill. They are in `packages/core/src/skills/reflexes.ts`; [M5](#m5-unattended-running) says which are missing.
 
 | Trigger | Response |
 | --- | --- |
@@ -632,7 +625,9 @@ SCREEN no dialogue, no window
 NOTES bank: Varrock east, 71 tiles
 ```
 
-Its tools are the skills in section 6, plus:
+**Not so yet:** the queue holds one skill, not three.
+
+Its tools are the skills in section 6, plus the following. `look`, `request_replan` and `ask_owner` are not built yet:
 
 | Tool | Use |
 | --- | --- |
@@ -646,6 +641,8 @@ Its tools are the skills in section 6, plus:
 Every tool call has a `why` field of at most 20 words, which is shown in the app. Keep the total number of tools below 30.
 
 ### 8.6 Strategist
+
+Not built yet; it comes with M6. Until then the owner types one goal at a time.
 
 Code does the arithmetic and Qwen makes the choice. The planner keeps a dependency graph of 68 quests and 19 skills, and works out which objectives are possible now. It gives the strategist up to eight candidates with estimated time, benefits and risks. Qwen orders the next three to five and says why.
 
@@ -666,7 +663,7 @@ Use a screenshot only when:
 
 ## 9. Memory and progress
 
-One SQLite database in `~/Library/Application Support/<app>/`:
+One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/Application Support/lostcity-harness/`. Beside it are `heartbeat.jsonl` (one line a minute), `journeys.jsonl`, `recordings/` and `screenshots/`. `progress` and `bank` are not built yet.
 
 | Table | Contents |
 | --- | --- |
@@ -674,7 +671,8 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 | `decisions` | Input, tool call, `why`, latency, tokens, cache hits |
 | `skill_runs` | Parameters, result, XP, items, coins, duration |
 | `events` | Level-ups, quests, deaths, random events, disconnects |
-| `facts` | Saved lessons, with source, confidence and last use |
+| `facts` | Dangers met and lessons saved, with place, how often and last use |
+| `memory` | Unfinished work and what else must survive a restart |
 | `progress` | XP per skill and quest status, every 10 minutes |
 | `bank` | Last seen contents and time |
 
@@ -684,6 +682,8 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 - Save a full trace (snapshot, prompt, reply, result) for each decision in that window. It is needed for debugging and for test fixtures.
 
 ## 10. The app
+
+**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. Stop safely only logs out; it does not go somewhere safe first. The Steer, Progress and Model tabs, the overlay, the menu bar icon and the notifications are not built yet.
 
 **Main window**
 
@@ -710,7 +710,7 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 
 ## 11. Staying up for months
 
-A supervisor owns one state machine: `starting → logging_in → playing ⇄ paused / owner_control → recovering → logged_out`.
+A supervisor owns one state machine: `starting → logging_in → playing ⇄ paused / owner_control → recovering → logged_out`. It is built (`packages/core/src/supervisor.ts`), but the no-progress ladder, the guardrails, the notifications and the daily reload are not.
 
 | Failure | Response |
 | --- | --- |
@@ -776,16 +776,34 @@ Snapshots, events, actions, settling, recorded fixtures.
 ### M3. First skills and the operator
 `travel` (local only), `talk`, `interact`, `bank`, `gather`, `fight`; runner, stuck detection, operator loop, deciding ahead, the Now and Timeline tabs.
 **Done when** Qwen, told "get 15 Mining and 15 Woodcutting", does it without help, with under 10% idle time.
-**Passed** on December 24, 2026, by the owner's decision. In a simulated game made from the real map files, the real model reached the goal in every run, also with genies and lost axe heads. The first try on the owner's server (December 24, 2026) ended in a death: danger made it give up on banking, it could not eat while running away, and it did not know that it had died. Since then unfinished work, dangers and lessons are kept in the database and shown with every state (`UNFINISHED`, `REMEMBER`, `DANGER`), walking goes round dangerous creatures, and code fetches what is lost at a death, which was planned for M5. The second try, the same day, reached the goal after about 66 minutes, with about 1% idle time and the owner's help once, to get out of a swarm. Watching it led to these changes, which have not been tried on the server yet: `gather` banks everything but its tool and food and fetches its tool from the bank by itself, the road from the Varrock west mine goes straight north to the west gate, a loading screen no longer ends the job at hand, the character walks away from swarms, a job towards a level goes on by itself after a pause, a few items are not worth a bank trip, and the model is told how much experience is left to a level. Idle time is the share of playing time with no skill running, plus `wait`. For now the operator chooses one skill ahead, not three; travel uses a short hand-written list of places and roads until M4; and a model that stays away is covered by repeating the last good skill, while logging out after 30 minutes comes with M5.
+**Passed** on December 24, 2026, by the owner's decision. In a simulated game made from the real map files, the real model reached the goal in every run, also with genies and lost axe heads. The first try on the owner's server (December 24, 2026) ended in a death: danger made it give up on banking, it could not eat while running away, and it did not know that it had died. Since then unfinished work, dangers and lessons are kept in the database and shown with every state (`UNFINISHED`, `REMEMBER`, `DANGER`), walking goes round dangerous creatures, and code fetches what is lost at a death, which was planned for M5. The second try, the same day, reached the goal after about 66 minutes, with about 1% idle time and the owner's help once, to get out of a swarm. Watching it led to these changes, which had not been tried on the server when it passed: `gather` banks everything but its tool and food and fetches its tool from the bank by itself, the road from the Varrock west mine goes straight north to the west gate, a loading screen no longer ends the job at hand, the character walks away from swarms, a job towards a level goes on by itself after a pause, a few items are not worth a bank trip, and the model is told how much experience is left to a level. Idle time is the share of playing time with no skill running, plus `wait`. For now the operator chooses one skill ahead, not three; travel used a short hand-written list of places and roads until M4; and a model that stays away is covered by repeating the last good skill, while logging out after 30 minutes comes with M5.
 
 ### M4. Knowledge and world router
 Content build, `lookup`, global routing with doors, ladders and boats.
 **Done when** 50 random pairs of places reachable by a low-level character are travelled with at least 48 successes.
-**Built** on December 24, 2026; not yet tried on the owner's server. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, which leaves about 45 places, all east of White Wolf Mountain. It may still pay the toll to Al Kharid where that is shorter. The results go to `journeys.jsonl` beside the other records. The first run, started on December 24, 2026, showed that the way into the Lumber Yard, a broken fence, was missing and that stopping outside it counted as arriving. Both are fixed, and such arrivals are taken out of the results at the next start. Journeys that a loading screen interrupted were dropped without a result, at least five in the first hour; now they go on.
+**Built** on December 24, 2026. The test on the owner's server is still running, so it has not passed. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, which leaves about 45 places, all east of White Wolf Mountain. It may still pay the toll to Al Kharid where that is shorter. The results go to `journeys.jsonl` beside the other records. The first run, started on December 24, 2026, showed that the way into the Lumber Yard, a broken fence, was missing and that stopping outside it counted as arriving. Both are fixed, and such arrivals are taken out of the results at the next start, which left 11 of 11. Journeys that a loading screen interrupted were dropped without a result, at least five in the first hour; now they go on.
 
 ### M5. Unattended running
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
 **Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
+
+**Before starting:**
+
+- Look at `journeys.jsonl`. M4 passes when at least 48 of 50 arrive. If it is not finished, ask the owner whether to begin anyway.
+- One overnight run is still missing from M1: let the app play or stand idle with the window closed and the screen locked, then run `pnpm soak:report 480` and look at the memory in `heartbeat.jsonl`.
+- **Ask the owner about the order.** The model can only plan as well as the actions allow, and `gather` still knows only the M3 list, there is no `shop` or `make`, and the model does not plan within an objective (section 8.6). Doing these before M5 was proposed and is not decided.
+
+**Exists already:** eating, running away, fighting back, walking away from swarms, closing boxes and windows, answering the genie, the drunken dwarf and the mysterious old man, putting a lost axe or pickaxe head back on while gathering, trying again once after 20 seconds without change, fetching what was lost at a death (at most two deaths in a row), logging in again, reloading a crashed or stalled page, and noticing that the Mac was asleep. Without the model, the last good skill is repeated for up to 30 minutes.
+
+**Missing:**
+
+- Random events: gas, whirlpools, the poisonous chest and the puzzles. The hostile ones are only met with the general rules for attackers, which has not been tested with each of them.
+- Poison, and leaving by teleport.
+- Weighing the lost items against the risk after a death.
+- The no-progress ladder. Now the same call is refused after three failures in a row, and after eight failures of any kind there is a break of one minute.
+- Going to a bank and logging out when the model is away for more than 30 minutes, and going somewhere safe on Stop safely.
+- The guardrails in section 11, the daily page reload, notifications and the menu bar icon.
+- Trying out a server restart, a gufo restart and a network drop on the real servers.
 
 ### M6. Strategist and quests
 Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
@@ -803,9 +821,11 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
+The simulated game named in M3 and M4, made from the map files, was a set of throwaway scripts and is **not in the repository**.
+
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
-- **Fixtures:** record them from the first day of M2. Every bug found live becomes one.
-- **Decision set:** about 50 recorded situations with acceptable answers. Run it whenever a prompt, tool or model changes, and track the score.
+- **Fixtures:** record them from the first day of M2. Every bug found live becomes one. So far there is one, from Tutorial Island.
+- **Decision set:** about 50 recorded situations with acceptable answers. Run it whenever a prompt, tool or model changes, and track the score. So far there are the 20 hand-written ones from M0.
 - **Knowledge checks:** every guide and every router link is checked in CI. For links this is `pnpm knowledge`, which builds the knowledge pack from the pinned content.
 - **Live checks:** a short script on the AI's own account: log in, walk, bank, talk, log out.
 
@@ -831,4 +851,3 @@ Developing against a live world is slow for rare events and high levels. If that
 - Never modify the game server or its repository.
 - Do not add admin commands, direct packets or any action a normal player could not perform.
 - When something here disagrees with the source at the pinned commits, trust the source and update this file.
-- Build M0 to M3 as one thin slice before widening anything.
