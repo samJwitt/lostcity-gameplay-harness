@@ -11,7 +11,14 @@ interface SubjectRow {
   text: string;
   see: string;
 }
-type PlaceRow = FoundPlace & { bank: number; town: number };
+type PlaceRow = Spot & { name: string; bank: number; town: number; outside: number };
+const asFound = ({ name, x, z, level, outside }: PlaceRow): FoundPlace => ({
+  name,
+  x,
+  z,
+  level,
+  ...(outside === 1 && { outside: true as const }),
+});
 
 /** Answers are read by a small model, so they stay short. */
 const MOST_ANSWERS = 3;
@@ -139,7 +146,7 @@ export class Atlas implements World {
   }
 
   places(): FoundPlace[] {
-    return this.#places.map(({ name, x, z, level }) => ({ name, x, z, level }));
+    return this.#places.map(asFound);
   }
 
   near(at: Spot): FoundPlace | null {
@@ -152,11 +159,9 @@ export class Atlas implements World {
   }
 
   nearestBank(from: Spot, who: Traveller): FoundPlace | null {
-    return this.#nearest(
-      this.#places.filter((p) => p.bank === 1),
-      from,
-      who,
-    );
+    const banks = this.#places.filter((p) => p.bank === 1);
+    const bank = this.#nearest(banks, from, who);
+    return bank && asFound(bank);
   }
 
   #nearest<T extends Spot>(all: T[], from: Spot, who: Traveller): T | null {
@@ -182,7 +187,7 @@ export class Atlas implements World {
     });
     const place =
       this.#nearest(exact, from, who) ?? exact[0] ?? this.#nearest(loose, from, who) ?? loose[0];
-    if (place) return { name: place.name, x: place.x, z: place.z, level: place.level };
+    if (place) return asFound(place);
     // A shop, a character or a thing. Things only by their exact name.
     const found = this.#search(text);
     const has = (s: SubjectRow) => [...words].every((w) => plain(s.name).includes(w));

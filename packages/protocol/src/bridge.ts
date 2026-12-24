@@ -1,4 +1,4 @@
-import type { ActResult, Action, Snapshot } from './snapshot.ts';
+import type { ActResult, Action, Snapshot, Stat } from './snapshot.ts';
 
 /** What the harness reads from the game page about once a second. */
 export interface ClientStatus {
@@ -22,6 +22,8 @@ export interface ClientStatus {
   reconnecting: boolean;
   /** Text on the login screen. */
   loginMessage: string;
+  /** Levels and experience, for the owner to see. Null outside the game. */
+  stats: { combatLevel: number; skills: Record<string, Stat> } | null;
 }
 
 /** All access to the running game goes through this. */

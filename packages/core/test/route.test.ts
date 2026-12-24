@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   spotKey,
   type Action,
+  type FoundPlace,
   type Passage,
   type RouteStep,
   type Snapshot,
@@ -236,27 +237,38 @@ describe('the journey test', () => {
   it('travels between places, keeps the results and goes on after a break', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'journeys-'));
     const file = path.join(dir, 'journeys.jsonl');
-    let goal = 3260;
-    const { world } = atlas(at(0), (from) =>
-      from.x < goal
-        ? line(from.x, goal)
-        : line(goal, from.x)
-            .map((s) => ({ ...s, x: s.x - 1 }))
-            .reverse(),
-    );
-    world.places = () => [{ name: `Place ${goal}`, ...at(goal) }];
+    const { world } = atlas(at(0), () => null);
+    world.route = (from, to) => {
+      const steps =
+        from.x < to.x
+          ? line(from.x, to.x)
+          : line(to.x, from.x)
+              .map((s) => ({ ...s, x: s.x - 1 }))
+              .reverse();
+      return { steps, cost: steps.length, short: 0 };
+    };
+    let east: FoundPlace = { name: 'East', ...at(3260) };
+    const never: FoundPlace = { name: 'Vault', ...at(3500), outside: true };
+    world.places = () => [{ name: 'West', ...at(3200) }, east, never];
     const t = fakeBridge(snapshot(me(snapshot(), at(3200))), (a, s) =>
       a.do === 'walk' ? me(s, { ...at(a.x) }) : {},
     );
     const player = new Player(t.bridge, new AbortController().signal, undefined, () => world);
     const sleep = async () => {};
     await new Journeys(file, 1).play(player, sleep);
-    goal = 3200;
     const again = new Journeys(file, 2);
     expect(again.finished).toBe(false);
     await again.play(player, sleep);
     expect(again.finished).toBe(true);
     expect(again.summary).toBe('2 of 2 journeys arrived, 2 planned');
+    expect(t.game.now.me.x).toBe(3200);
+
+    // It turns out that the first one ended beside the place, so another one is made.
+    east = { ...east, x: 3280 };
+    const third = new Journeys(file, 2);
+    await third.play(player, sleep);
+    expect(third.summary).toBe('2 of 2 journeys arrived, 2 planned');
+    expect(t.game.now.me.x).toBeGreaterThan(3270);
     rmSync(dir, { recursive: true });
   });
 });

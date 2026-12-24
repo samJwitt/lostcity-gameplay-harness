@@ -1,4 +1,4 @@
-import type { Snapshot } from '@harness/protocol';
+import type { Snapshot, Stat } from '@harness/protocol';
 
 /** When a long skill ends: at whichever comes first. Null means that it does not matter. */
 export interface UntilArgs {
@@ -15,6 +15,18 @@ export function xpForLevel(level: number): number {
   let points = 0;
   for (let l = 1; l < level; l++) points += Math.floor(l + 300 * 2 ** (l / 7));
   return Math.floor(points / 4);
+}
+
+const HIGHEST = 99;
+
+/** Experience left to the next level, and how much of the way there is done. */
+export function toNextLevel({ level, xp }: Stat): { xp: number; share: number } | null {
+  if (level >= HIGHEST) return null;
+  const [from, to] = [xpForLevel(level), xpForLevel(level + 1)];
+  return {
+    xp: Math.max(0, to - xp),
+    share: Math.min(1, Math.max(0, (xp - from) / (to - from))),
+  };
 }
 
 export interface Tally {

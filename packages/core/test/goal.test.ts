@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGoal } from '../src/index.ts';
+import { parseGoal, toNextLevel } from '../src/index.ts';
 
 describe('parseGoal', () => {
   it.each([
@@ -24,5 +24,12 @@ describe('parseGoal', () => {
     });
     expect(parseGoal('mine 40 tin ore')).toEqual({ levels: [], complete: false });
     expect(parseGoal("do Cook's Assistant")).toEqual({ levels: [], complete: false });
+  });
+});
+
+describe('toNextLevel', () => {
+  it('counts what is left', () => {
+    expect(toNextLevel({ level: 1, now: 1, xp: 20 })).toEqual({ xp: 63, share: 20 / 83 });
+    expect(toNextLevel({ level: 99, now: 99, xp: 13_100_000 })).toBeNull();
   });
 });

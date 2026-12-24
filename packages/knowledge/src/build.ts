@@ -1,7 +1,7 @@
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Spot, Traveller } from '@harness/protocol';
-import { Collision, TILES } from './collision.ts';
+import { Collision, TILES, STEPS } from './collision.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shopOf, shownAs } from './facts.ts';
@@ -13,7 +13,7 @@ import { sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -21,7 +21,7 @@ const TABLES = `
   CREATE TABLE door (x INTEGER, z INTEGER, level INTEGER, id INTEGER, name TEXT, option TEXT) STRICT;
   CREATE TABLE link (json TEXT NOT NULL) STRICT;
   CREATE TABLE hunter (json TEXT NOT NULL) STRICT;
-  CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER) STRICT;
+  CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
   CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
   CREATE INDEX spawn_subject ON spawn (subject);
@@ -204,7 +204,8 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
 
   const places = findPlaces(content, scenery, closed, router);
-  for (const p of places) put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0);
+  for (const p of places)
+    put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0, p.outside ? 1 : 0);
 
   const subjects = notes.subjects();
   const search = db.prepare('INSERT INTO search (rowid, name, words, text) VALUES (?, ?, ?, ?)');
@@ -239,7 +240,44 @@ function statement(db: DatabaseSync, sql: string) {
   return one;
 }
 
-type NamedPlace = Spot & { name: string; bank: boolean; town: boolean };
+/** A place on the map is this near to its name. */
+const NEAR_LABEL = 12;
+/** Tiles that make a place of their own. */
+const ROOM = 12;
+
+type NamedPlace = Spot & {
+  name: string;
+  bank: boolean;
+  town: boolean;
+  /** This is only near the place: no way into it is known. */
+  outside: boolean;
+};
+
+/** Whether a place has room to stand that is nearer to its name than what can be got to. */
+function isShutIn(label: Spot, reached: Spot, walls: Collision, router: Router): boolean {
+  const { level } = label;
+  const seen = new Set<string>();
+  for (let x = label.x - NEAR_LABEL; x <= label.x + NEAR_LABEL; x++) {
+    for (let z = label.z - NEAR_LABEL; z <= label.z + NEAR_LABEL; z++) {
+      if (far({ x, z }, label) >= far(reached, label) || !walls.canStand(level, x, z)) continue;
+      if (seen.has(`${x},${z}`) || router.isReached({ x, z, level })) continue;
+      // Gaps between trees and the like are no places.
+      const room = [{ x, z }];
+      seen.add(`${x},${z}`);
+      for (const t of room) {
+        const ways = walls.exits(level, t.x, t.z);
+        for (const [i, { dx, dz }] of STEPS.entries()) {
+          const next = { x: t.x + dx, z: t.z + dz };
+          if (!((ways >> i) & 1) || seen.has(`${next.x},${next.z}`)) continue;
+          seen.add(`${next.x},${next.z}`);
+          room.push(next);
+        }
+        if (room.length >= ROOM) return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** The names on the world map, and the banks. */
 function findPlaces(
@@ -264,8 +302,11 @@ function findPlaces(
   for (const label of labels) {
     // The largest are whole kingdoms.
     if (label.size > 1) continue;
-    const at = router.nearReached(label, 12);
-    if (at) places.push({ ...at, name: label.name, bank: false, town: label.size === 1 });
+    const at = router.nearReached(label, NEAR_LABEL);
+    if (!at) continue;
+    // A town is more than the building that its name is written on.
+    const outside = label.size === 0 && isShutIn(label, at, walls, router);
+    places.push({ ...at, name: label.name, bank: false, town: label.size === 1, outside });
   }
   const banks: Spot[] = [];
   for (const it of scenery) {
@@ -295,7 +336,7 @@ function findPlaces(
           ? ' north'
           : ' south';
     const name = `${label.name}${shares ? side : ''} bank`;
-    places.push({ x, z, level, name, bank: true, town: false });
+    places.push({ x, z, level, name, bank: true, town: false, outside: false });
   }
   return places;
 }

@@ -5,6 +5,7 @@ import {
   type Dialogue,
   type GameMessage,
   type Snapshot,
+  type Stat,
 } from '@harness/protocol';
 import type { ClientParts } from './client-access.ts';
 import { detour, distances, nearestTile, SIZE } from './paths.ts';
@@ -32,6 +33,20 @@ const ACTIONS_PER_TICK = 2;
 const TICK_MS = 600;
 const KEEP_MESSAGES = 50;
 
+/** The levels and experience of the skills that are in the game. */
+export function readStats({ client, skillNames, skillUsed }: ClientParts): Record<string, Stat> {
+  const all: Record<string, Stat> = {};
+  for (const [i, name] of skillNames.entries()) {
+    if (!skillUsed[i]) continue;
+    all[name] = {
+      level: client.statBaseLevel[i]!,
+      now: client.statEffectiveLevel[i]!,
+      xp: client.statXP[i]!,
+    };
+  }
+  return all;
+}
+
 class Refused extends Error {
   readonly result: ActResult & { ok: false };
   constructor(result: Omit<ActResult & { ok: false }, 'ok'>) {
@@ -47,7 +62,7 @@ export interface Clock {
 
 /** Reads the game and acts in it. Makes no decisions. */
 export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boolean) {
-  const { client, IfType, ObjType, skillNames, skillUsed } = parts;
+  const { client, IfType, ObjType } = parts;
   const windows = createWindows(parts);
   const world = createWorld(parts);
 
@@ -153,22 +168,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
         running: client.var[RUN] === 1,
         weight: client.runweight,
       },
-      stats: Object.fromEntries(
-        skillNames.flatMap((name, i) =>
-          skillUsed[i]
-            ? [
-                [
-                  name,
-                  {
-                    level: client.statBaseLevel[i]!,
-                    now: client.statEffectiveLevel[i]!,
-                    xp: client.statXP[i]!,
-                  },
-                ],
-              ]
-            : [],
-        ),
-      ),
+      stats: readStats(parts),
       npcs: npcs.map((n) => n.entity),
       players: Array.from({ length: client.playerCount }, (_, i) => client.playerIds[i]!).flatMap(
         (i) => {

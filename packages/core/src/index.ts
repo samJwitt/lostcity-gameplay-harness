@@ -15,6 +15,7 @@ export * from './recorder.ts';
 export * from './screenshots.ts';
 export * from './server-address.ts';
 export * from './skills/runner.ts';
+export { toNextLevel } from './skills/until.ts';
 export * from './store.ts';
 export * from './supervisor.ts';
 export { learnHunters } from './threats.ts';

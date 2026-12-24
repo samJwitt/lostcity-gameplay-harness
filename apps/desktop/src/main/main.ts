@@ -12,9 +12,9 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { cleanName, randomName, randomPassword, readConfig } from '@harness/core';
+import { cleanName, randomName, randomPassword, readConfig, toNextLevel } from '@harness/core';
 import { GufoProvider, suggestName } from '@harness/model';
-import type { AppCommands, AppQueries, AppState, Mode } from '@harness/protocol';
+import type { AppCommands, AppQueries, AppState, ClientStatus, Mode } from '@harness/protocol';
 import { Game } from './game.ts';
 import { Knowledge } from './knowledge.ts';
 import { Settings } from './settings.ts';
@@ -61,6 +61,7 @@ function appState(): AppState {
     detail: s?.detail ?? connectProblem,
     activity: game?.pilot.activity ?? null,
     play: game?.operator.state ?? null,
+    stats: stats(s?.status?.stats ?? null),
     needsOwner: s?.needsOwner ?? false,
     loggedInSince: s?.loggedInSince ?? null,
     loopHz: s?.status?.loopHz ?? null,
@@ -69,6 +70,19 @@ function appState(): AppState {
     reconnects: s?.reconnects ?? 0,
     lastScreenshot: game?.screenshots.last ?? null,
   };
+}
+
+function stats(all: ClientStatus['stats']): AppState['stats'] {
+  return (
+    all && {
+      combatLevel: all.combatLevel,
+      skills: Object.entries(all.skills).map(([name, stat]) => ({
+        name,
+        ...stat,
+        next: toNextLevel(stat),
+      })),
+    }
+  );
 }
 
 function checks(g: Game) {

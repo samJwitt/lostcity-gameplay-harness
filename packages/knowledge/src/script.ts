@@ -63,6 +63,8 @@ export interface Use {
 export interface Outcome {
   /** Where the character is taken. */
   to: Coord | null;
+  /** The script was followed to its end. */
+  complete: boolean;
   /** What was used is gone for a while, such as a door that has been opened. */
   opens: boolean;
   /** What has come in its place. */
@@ -134,6 +136,7 @@ export class Scripts {
       run.call(name, []);
     } catch (error) {
       if (!(error instanceof Unknown) && !(error instanceof Returned)) throw error;
+      run.outcome.complete = !(error instanceof Unknown);
     }
     return run.outcome;
   }
@@ -143,7 +146,14 @@ class Run {
   readonly #scripts: Map<string, Script>;
   readonly #constants: Map<string, string>;
   readonly #use: Use;
-  readonly outcome: Outcome = { to: null, opens: false, becomes: null, levels: {}, items: {} };
+  readonly outcome: Outcome = {
+    to: null,
+    complete: true,
+    opens: false,
+    becomes: null,
+    levels: {},
+    items: {},
+  };
   #steps = 0;
 
   constructor(scripts: Map<string, Script>, constants: Map<string, string>, use: Use) {
@@ -280,6 +290,10 @@ const known = (v: Value): Value => {
 };
 /** Names of levels and items look like commands that are not known. */
 const word = (v: Value | undefined): string => (v instanceof Missing ? (v as Missing).name : '');
+
+/** Variables hold a time when they are compared with the clock. */
+const isTimer = (v: Value) => word(v).startsWith('%');
+const isClock = (v: Value) => word(v) === 'map_clock';
 
 class Block {
   readonly #run: Run;
@@ -445,6 +459,9 @@ class Block {
     this.#at++;
     const orSame = sign !== '=' && this.#take('=');
     const other = this.#sum();
+    // Whether someone else is on it right now, or it was used just before: assume not.
+    if (isTimer(left) && isClock(other)) return sign === '<' || sign === '!';
+    if (isClock(left) && isTimer(other)) return sign === '>' || sign === '!';
     // The name of a kind of thing or of a shape.
     const right = typeof left === 'string' && other instanceof Missing ? word(other) : known(other);
     // Sounds and the like: whatever is asked for is there.

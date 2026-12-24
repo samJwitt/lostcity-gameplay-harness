@@ -74,7 +74,13 @@ export async function followRoute(
     const arrived = await follow(ctx, route, within, trouble, (left) =>
       ctx.progress(Math.min(0.99, Math.max(0, 1 - left / total)), `Walking to ${goal.name}`),
     );
-    if (arrived) return done(`Arrived at ${goal.name}.`);
+    if (arrived) {
+      return done(
+        goal.outside
+          ? `Arrived outside ${goal.name}. No way into it is known.`
+          : `Arrived at ${goal.name}.`,
+      );
+    }
   }
   const { me } = player.now!;
   return blocked(

@@ -1,5 +1,5 @@
 import type { Action, ActResult, ClientStatus, Snapshot } from '@harness/protocol';
-import { createGame } from './game.ts';
+import { createGame, readStats } from './game.ts';
 import { missingFields, type ClientParts } from './client-access.ts';
 
 const IF_BUTTON = 231; // MiniMenuAction.IF_BUTTON
@@ -93,6 +93,10 @@ export function createHarness(parts: ClientParts, page: PageParts) {
         // The client empties loginUser when it gives up; login() below does so when it fails.
         reconnecting: !client.ingame && !loginBusy && !ownerControl && client.loginUser !== '',
         loginMessage: loginError ?? `${client.loginMes1} ${client.loginMes2}`.trim(),
+        stats:
+          client.ingame && client.localPlayer
+            ? { combatLevel: client.localPlayer.combatLevel, skills: readStats(parts) }
+            : null,
       };
     },
 

@@ -14,6 +14,16 @@ export interface Check {
   optional?: true;
 }
 
+export interface SkillView {
+  name: string;
+  /** What it is right now, such as the hitpoints that are left. */
+  now: number;
+  level: number;
+  xp: number;
+  /** Experience left to the next level, and how far it is. Null at the highest. */
+  next: { xp: number; share: number } | null;
+}
+
 /** Everything the window shows. Never contains a password. */
 export interface AppState {
   server: { address: string; checks: Check[] } | null;
@@ -29,6 +39,8 @@ export interface AppState {
   activity: string | null;
   /** The model's play, or null before there is a game. */
   play: PlayState | null;
+  /** The character's levels, or null outside the game. */
+  stats: { combatLevel: number; skills: SkillView[] } | null;
   /** The harness cannot go on until the owner does something. */
   needsOwner: boolean;
   loggedInSince: number | null;

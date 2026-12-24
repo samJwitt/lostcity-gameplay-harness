@@ -33,7 +33,7 @@ export function nextJourney(
 ): { to: FoundPlace; steps: number } | null {
   // The test spends none of the character's money.
   const poor = { ...who, items: { ...who.items, Coins: 0 } };
-  const all = world.places();
+  const all = world.places().filter((p) => !p.outside);
   for (let i = 0; i < CHOICES && all.length > 0; i++) {
     const to = all[Math.floor(random() * all.length)]!;
     const route = world.route(from, to, poor);
@@ -51,7 +51,7 @@ export class Journeys {
   readonly #file: string;
   readonly #count: number;
   readonly #random: () => number;
-  readonly #done: Journey[];
+  #done: Journey[];
   activity: string | null = null;
 
   constructor(file: string, count: number, random: () => number = Math.random) {
@@ -75,10 +75,30 @@ export class Journeys {
     return `${good} of ${this.#done.length} journeys arrived, ${this.#count} planned`;
   }
 
+  /** An arrival only counts if it was at the place itself, by what is known of it now. */
+  #recheck(world: World): void {
+    const places = world.places();
+    this.#done = this.#done.filter((j) => {
+      const [, x, z] = /^Arrived at (\d+),(\d+)/.exec(j.reason) ?? [];
+      if (!j.ok || !x || !z) return true;
+      const good = places.some(
+        (p) => p.name === j.to && !p.outside && distance({ x: +x, z: +z }, p) <= THERE,
+      );
+      if (!good) console.log(`The journey to ${j.to} ended outside it, so it is not counted.`);
+      return good;
+    });
+  }
+
   async play(player: Player, sleep: (ms: number) => Promise<void>): Promise<void> {
-    while (!this.finished) {
+    let checked = false;
+    while (!this.finished || !checked) {
       const s = await player.state();
       const { world } = player;
+      if (world && !checked) {
+        checked = true;
+        this.#recheck(world);
+        continue;
+      }
       const next = world && nextJourney(world, s.me, traveller(s), this.#random);
       if (!next) {
         this.activity = world ? 'No place to travel to' : 'Waiting for the knowledge pack';

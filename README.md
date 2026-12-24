@@ -37,9 +37,9 @@ On first start the app also gets the game content of the pinned commit from GitH
 
 Closing the window hides it and the game goes on; quit the app to log out. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 
-In Run mode the character finishes Tutorial Island by a script, without the model. After that, type a goal in the Now tab, such as "get 15 Mining and 15 Woodcutting". The model picks the skills to reach it; so far it can look things up, travel anywhere it can walk, climb or sail to, talk, gather, fight, bank and handle items. The Timeline tab shows each decision with its reason; click one for everything the model was told.
+In Run mode the character finishes Tutorial Island by a script, without the model. After that, type a goal in the Now tab, such as "get 15 Mining and 15 Woodcutting". The model picks the skills to reach it; so far it can look things up, travel anywhere it can walk, climb or sail to, talk, gather, fight, bank and handle items. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
 
-**The journey test.** `pnpm journeys` logs in, travels between 50 random places and then goes back to the goal. It spends no coins and avoids very dangerous ways. Expect a few hours. Each result is printed in the terminal, and after a break the test goes on where it was.
+**The journey test.** `pnpm journeys` logs in, travels between 50 random places and then goes back to the goal. It only picks places that can be reached for free, although it may pay the 10-coin toll to Al Kharid where that is shorter, and avoids very dangerous ways. Expect a few hours. Each result is printed in the terminal, and after a break the test goes on where it was.
 
 **The unattended test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 

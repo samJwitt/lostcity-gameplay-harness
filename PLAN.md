@@ -504,7 +504,7 @@ The client can only path inside the 104×104 tiles it has loaded, so long trips 
 
 Doors change while playing, so always trust the live collision data over the precomputed map.
 
-Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
+Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. A place with a name counts as reached only from inside: where no way in is known, as at Melzar's Maze, the character stops outside, is told so, and the journey test leaves the place out. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
 
 ### 7.2 Quest guides
 
@@ -692,6 +692,7 @@ One SQLite database in `~/Library/Application Support/<app>/`:
   - *Now:* objective, plan, current skill with progress, Qwen's last reason, time since last progress, and steps waiting for the owner.
   - *Steer:* chat with Qwen, plus a goal queue to reorder, add to or delete from.
   - *Timeline:* decisions, level-ups, deaths and quests; click one to see its trace.
+  - *Stats:* the character's levels, as in the game's own tab, with the XP left to the next one. Health and prayer show above the tabs all the time.
   - *Progress:* quests done, all skill levels, XP per hour, estimated time to finish.
   - *Model:* delay, tokens per second, cache hit rate, errors.
   - *Settings:* server address, model address, account, thresholds, retention.
@@ -780,7 +781,7 @@ Snapshots, events, actions, settling, recorded fixtures.
 ### M4. Knowledge and world router
 Content build, `lookup`, global routing with doors, ladders and boats.
 **Done when** 50 random pairs of places reachable by a low-level character are travelled with at least 48 successes.
-**Built** on December 24, 2026; not yet tried on the owner's server. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, with the results in `journeys.jsonl` beside the other records.
+**Built** on December 24, 2026; not yet tried on the owner's server. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, which leaves about 45 places, all east of White Wolf Mountain. It may still pay the toll to Al Kharid where that is shorter. The results go to `journeys.jsonl` beside the other records. The first run, started on December 24, 2026, showed that the way into the Lumber Yard, a broken fence, was missing and that stopping outside it counted as arriving. Both are fixed, and such arrivals are taken out of the results at the next start.
 
 ### M5. Unattended running
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.

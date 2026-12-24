@@ -110,8 +110,13 @@ describe('page harness', () => {
     expect(t.client).toMatchObject({ loginUser: 'bot', loginPass: 'secret' });
     expect(t.harness.status().loginBusy).toBe(true);
     await vi.waitFor(() => expect(t.harness.status().loginBusy).toBe(false));
-    expect(t.harness.status()).toMatchObject({ ingame: true, reconnecting: false });
+    expect(t.harness.status()).toMatchObject({
+      ingame: true,
+      reconnecting: false,
+      stats: { combatLevel: 3, skills: { defence: { level: 10, now: 7, xp: 1154 } } },
+    });
     t.client.ingame = false; // connection lost: the client retries by itself
+    expect(t.harness.status().stats).toBeNull();
     expect(t.harness.status().reconnecting).toBe(true);
   });
 

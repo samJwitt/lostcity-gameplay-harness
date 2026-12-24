@@ -36,6 +36,7 @@ describe('the content', () => {
     const { data } = readWorld(openContent(files));
     const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));
     expect([...kinds].sort()).toEqual([
+      'Broken fence Climb-over',
       'Gate Open', // the toll gate, which is always there
       'Ladder Climb-down',
       'Ladder Climb-up',
@@ -65,6 +66,22 @@ describe('routes', () => {
   it('do not use a door that did not work', () => {
     const shut = new Set([spotKey(at(30, 40))]);
     expect(atlas.route(at(28, 40), at(33, 40), who, shut)).toBeNull();
+  });
+
+  it('climb a fence that others use too, on to its own tile', () => {
+    const inside = at(40, 54);
+    expect(used(atlas.route(at(5, 5), inside, who))).toEqual([
+      'Door Open',
+      'Broken fence Climb-over',
+    ]);
+    expect(used(atlas.route(inside, at(40, 48), who))).toEqual(['Broken fence Climb-over']);
+    expect(atlas.find('Old yard', at(5, 5), who)).toEqual({ name: 'Old yard', ...inside });
+  });
+
+  it('tell when a place can only be got near to', () => {
+    const vault = atlas.places().find((p) => p.name === 'Vault')!;
+    expect(vault.outside).toBe(true);
+    expect(atlas.places().filter((p) => p.outside)).toEqual([vault]);
   });
 
   it('climb ladders and go down trapdoors', () => {

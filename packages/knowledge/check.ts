@@ -29,7 +29,12 @@ const { data, closed, spawns } = readWorld(openContent(files));
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
-    if (!closed.canStand(end.level, end.x, end.z)) {
+    // A broken fence is climbed on to its own tile, which can only be walked off.
+    const climbed = end === to && spotKey(end) === spotKey(use);
+    const free = climbed
+      ? closed.exits(end.level, end.x, end.z) !== 0
+      : closed.canStand(end.level, end.x, end.z);
+    if (!free) {
       problems.push(`${what}: nobody can stand at ${spotKey(end)}`);
     }
   }
@@ -54,6 +59,7 @@ const wanted = [
   'Karamja', // the ship from Port Sarim
   'East Ardougne north bank', // two ships
   'Dwarven Mine', // a trapdoor
+  'Lumber Yard', // a broken fence that is climbed
 ];
 for (const name of wanted) {
   const place = atlas.find(name, lumbridge, beginner);

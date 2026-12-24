@@ -31,7 +31,7 @@ const stateNames: Record<AppState['state'], string> = {
   logged_out: 'Logged out',
 };
 
-const tabs = { now: 'Now', timeline: 'Timeline', settings: 'Settings' };
+const tabs = { now: 'Now', stats: 'Stats', timeline: 'Timeline', settings: 'Settings' };
 type Tab = keyof typeof tabs;
 
 export function App() {
@@ -54,6 +54,7 @@ export function App() {
           {!state.server && !state.fixed.server && <ServerForm intro />}
         </GameArea>
         <aside>
+          {state.stats && <Vitals stats={state.stats} />}
           <nav>
             {(Object.keys(tabs) as Tab[]).map((t) => (
               <button key={t} aria-current={tab === t} onClick={() => setTab(t)}>
@@ -62,6 +63,7 @@ export function App() {
             ))}
           </nav>
           {tab === 'now' && <Now state={state} />}
+          {tab === 'stats' && <Stats stats={state.stats} />}
           {tab === 'timeline' && <Timeline />}
           {tab === 'settings' && <SettingsTab state={state} />}
         </aside>
@@ -163,6 +165,73 @@ function Now({ state }: { state: AppState }) {
         <dd>{ago(state.lastScreenshot)}</dd>
       </dl>
       <button onClick={() => void harness.command('openScreenshots')}>Open screenshots</button>
+    </section>
+  );
+}
+
+type Stats = NonNullable<AppState['stats']>;
+
+/** Health and prayer, whatever tab is open. */
+function Vitals({ stats }: { stats: Stats }) {
+  const show = { hitpoints: 'Health', prayer: 'Prayer' };
+  return (
+    <div className="vitals">
+      {Object.entries(show).map(([name, label]) => {
+        const skill = stats.skills.find((s) => s.name === name);
+        if (!skill) return null;
+        const { now, level } = skill;
+        return (
+          <label key={name} className={now * 2 < level ? `${name} low` : name}>
+            {label}{' '}
+            <strong>
+              {now}/{level}
+            </strong>
+            <meter min={0} max={level} value={Math.min(now, level)} />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+const short = new Intl.NumberFormat('en', { notation: 'compact' });
+/** In the order of the game's own tab, row by row. */
+const skillOrder = [
+  ...['attack', 'hitpoints', 'mining', 'strength', 'agility', 'smithing', 'defence', 'herblore'],
+  ...['fishing', 'ranged', 'thieving', 'cooking', 'prayer', 'crafting', 'firemaking', 'magic'],
+  ...['fletching', 'woodcutting', 'runecraft'],
+];
+
+function Stats({ stats }: { stats: AppState['stats'] }) {
+  if (!stats) return <p>The levels show here while the character is in the game.</p>;
+  const place = (name: string) => (skillOrder.indexOf(name) + 99) % 99;
+  const skills = [...stats.skills].sort((a, b) => place(a.name) - place(b.name));
+  return (
+    <section>
+      <ul className="stats">
+        {skills.map(({ name, now, level, xp, next }) => (
+          <li key={name} title={`${xp.toLocaleString()} xp`}>
+            <span className="skill quiet">{name}</span>
+            <span className="level">
+              <strong className={now < level ? 'lowered' : now > level ? 'raised' : ''}>
+                {now}/{level}
+              </strong>
+              <small className="quiet">
+                {next ? `${short.format(next.xp)} xp left` : 'Highest'}
+              </small>
+            </span>
+            <progress value={next?.share ?? 1} aria-label={`${name}, way to the next level`} />
+          </li>
+        ))}
+      </ul>
+      <dl>
+        <dt>Combat level</dt>
+        <dd>{stats.combatLevel}</dd>
+        <dt>Total level</dt>
+        <dd>{skills.reduce((n, s) => n + s.level, 0)}</dd>
+        <dt>Total experience</dt>
+        <dd>{skills.reduce((n, s) => n + s.xp, 0).toLocaleString()}</dd>
+      </dl>
     </section>
   );
 }

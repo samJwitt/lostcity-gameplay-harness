@@ -18,6 +18,7 @@ function setup(
     loginBusy: false,
     reconnecting: false,
     loginMessage: '',
+    stats: null,
   };
   const world = { running: true, answer: '' }; // '' = accept the login
   const bridge = {

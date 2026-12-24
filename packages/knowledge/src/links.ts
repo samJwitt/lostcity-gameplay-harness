@@ -67,8 +67,14 @@ function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome
     const outcome = scripts.outcome(trigger, { ...use, name: type.key, next: type.next });
     if (outcome.to) return [option, outcome];
   }
-  return ['', { to: null, opens: false, becomes: null, levels: {}, items: {} }];
+  return ['', { to: null, complete: true, opens: false, becomes: null, levels: {}, items: {} }];
 }
+
+/** A broken fence is climbed on to its own tile, which can only be walked off. */
+const canLand = (walls: Collision, { level, x, z }: Scenery, { to, complete }: Outcome) =>
+  to !== null &&
+  (walls.canStand(to.level, to.x, to.z) ||
+    (complete && to.level === level && to.x === x && to.z === z && walls.exits(level, x, z) !== 0));
 
 /** Ladders, stairs, trapdoors, stiles and whatever else moves the character by itself. */
 export function* findLinks(
@@ -92,7 +98,7 @@ export function* findLinks(
         const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
         const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
         const { to, levels, items } = through;
-        if (!to || !walls.canStand(to.level, to.x, to.z)) continue;
+        if (!to || !canLand(walls, it, through)) continue;
         if (to.level === level && to.x === from.x && to.z === from.z) continue;
         yield {
           from,

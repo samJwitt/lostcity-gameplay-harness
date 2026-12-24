@@ -42,6 +42,8 @@ export interface Traveller {
 
 export interface FoundPlace extends Spot {
   name: string;
+  /** This is only beside the place: no way into it is known. */
+  outside?: true;
 }
 
 /** What is known about the game's world, from the pinned content. */

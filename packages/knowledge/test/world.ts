@@ -9,6 +9,12 @@ const wall = (x: number, from: number, to: number, except: number[]) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i)
     .filter((z) => !except.includes(z))
     .map((z) => `0 ${x} ${z}: 1 0 0`);
+/** Crates around a room of 8 by 8 tiles. */
+const ring = (x0: number, z0: number, [gapX, gapZ]: number[]) =>
+  Array.from({ length: 100 }, (_, i) => [x0 + Math.floor(i / 10), z0 + (i % 10)] as const)
+    .filter(([x, z]) => x === x0 || x === x0 + 9 || z === z0 || z === z0 + 9)
+    .filter(([x, z]) => x !== gapX || z !== gapZ)
+    .map(([x, z]) => `0 ${x} ${z}: 11 10 0`);
 /** Water all round the island, and across it. */
 const water = (blocked: (x: number, z: number) => boolean) => {
   const lines: string[] = [];
@@ -32,6 +38,10 @@ const first = [
   '0 20 20: 6 10 0',
   '0 50 50: 9 10 0',
   '0 40 8: 10 10 0',
+  // A yard with a broken fence on its south side, and a vault with no way in.
+  ...ring(36, 50, [40, 50]),
+  '0 40 50: 12 10 0',
+  ...ring(36, 20, []),
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
@@ -47,9 +57,10 @@ export const files = filesFrom(
       'maps/m50_50.jm2': first.join('\n'),
       'maps/m50_150.jm2': cellar.join('\n'),
       'maps/m46_49.jm2': second.join('\n'),
-      'maps/labels.txt': '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2',
+      'maps/labels.txt':
+        '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence',
       'pack/npc.pack': '1=ogre\n2=seaman_lorris',
       'pack/obj.pack': '1=gem\n2=coins',
       'scripts/all.loc': `
@@ -84,6 +95,11 @@ op1=Use
 [gem_rocks]
 name=Rocks
 op1=Mine
+[crate]
+name=Crate
+[broken_fence]
+name=Broken fence
+op1=Climb-over
 `,
       'scripts/all.npc': `
 [ogre]
@@ -131,6 +147,18 @@ loc_del(100);
 [oploc1,trapdoor] loc_change(trapdoor_open, 100);
 [oploc1,trapdoor_open] p_telejump(movecoord(coord, 0, 0, 6400));
 [oploc1,cellar_ladder] p_telejump(movecoord(coord, 0, 0, -6400));
+
+[oploc1,broken_fence]
+def_coord $end = loc_coord;
+if (coordz(coord) >= coordz(loc_coord)) {
+  $end = movecoord(loc_coord, 0, 0, -1);
+}
+if (%fence_used > map_clock) {
+  mes("The fence is being climbed by someone else.");
+  return;
+}
+%fence_used = calc(map_clock + 3);
+p_exactmove(coord, $end, 0, 60, 0);
 `,
     }),
   ),
