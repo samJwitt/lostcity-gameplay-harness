@@ -1,4 +1,5 @@
 import {
+  inWilderness,
   spotKey,
   type Passage,
   type Route,
@@ -34,9 +35,6 @@ const FAR = 0x7fffffff;
 const RING = 1024;
 /** How far beside a goal that nobody can stand on a way may end. */
 const BESIDE = 3;
-
-export const inWilderness = ({ x, z }: Spot) =>
-  x >= 2944 && x < 3392 && ((z >= 3520 && z < 3968) || (z >= 9920 && z < 10368));
 
 export const canUse = ({ levels, items }: Link, who: Traveller) =>
   Object.entries(levels).every(([skill, level]) => (who.levels[skill] ?? 1) >= level) &&

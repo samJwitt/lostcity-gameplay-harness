@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   powerSaveBlocker,
   session,
   shell,
@@ -18,6 +19,7 @@ import type { AppCommands, AppQueries, AppState, ClientStatus, Mode } from '@har
 import { Game } from './game.ts';
 import { Knowledge } from './knowledge.ts';
 import { Settings } from './settings.ts';
+import { MenuBar } from './tray.ts';
 import type { Bounds } from './preload.ts';
 
 if (!app.commandLine.hasSwitch('user-data-dir')) {
@@ -36,6 +38,7 @@ let knowledge: Knowledge;
 /** Null if the window was destroyed rather than hidden. The game goes on without it. */
 let window: BrowserWindow | null = null;
 let game: Game | null = null;
+let menuBar: MenuBar | null = null;
 let gameBounds: Bounds | null = null;
 let quitting = false;
 let opening = false;
@@ -100,7 +103,23 @@ function checks(g: Game) {
 }
 
 function sendState(): void {
-  window?.webContents.send('state', appState());
+  const state = appState();
+  window?.webContents.send('state', state);
+  menuBar?.show(state);
+}
+
+/** Kept until they are gone, or a click on one would do nothing. */
+const notifications = new Set<Notification>();
+
+function notify(title: string, body: string): void {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  notifications.add(n);
+  n.on('click', showWindow);
+  for (const end of ['close', 'click', 'failed'] as const) {
+    n.on(end as 'close', () => notifications.delete(n));
+  }
+  n.show();
 }
 
 const windowHidden = () => !window || !window.isVisible() || window.isMinimized();
@@ -130,7 +149,7 @@ async function openServer(address: string): Promise<void> {
       game = null;
       await old.close();
     }
-    game = await Game.open(found, settings, windowHidden, knowledge);
+    game = await Game.open(found, settings, windowHidden, knowledge, notify);
     settings.set({ server: game.origin });
     attachGame();
     connectProblem = '';
@@ -141,7 +160,7 @@ async function openServer(address: string): Promise<void> {
 
 /** Log out through the game and wait until it is done, but not for ever. */
 async function stopPlaying(g: Game): Promise<void> {
-  await g.supervisor.setMode('stop').catch(() => {});
+  await g.supervisor.setMode('stop', true).catch(() => {});
   const end = Date.now() + LOGOUT_WAIT_MS;
   while (g.supervisor.status?.ingame && Date.now() < end) {
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -342,6 +361,11 @@ async function start(): Promise<void> {
   powerSaveBlocker.start('prevent-app-suspension');
   listen();
   createWindow();
+  menuBar = new MenuBar({
+    setMode: (mode) => void game?.supervisor.setMode(mode).finally(sendState),
+    showWindow,
+    quit: () => app.quit(),
+  });
   setInterval(sendState, 1000);
   if (settings.server) await reopen();
 }

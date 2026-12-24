@@ -2,13 +2,15 @@ import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import { health, isPest, isStrong, nearlyDead } from '../threats.ts';
 import { flee } from './flee.ts';
+import { treatPoison } from './poison.ts';
+import { visitors } from '../random-events.ts';
 import { randomEvents } from './random-events.ts';
 import type { Guard } from '../player.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
-/** Friendly random events. They want a word, and get unpleasant when ignored. */
-const VISITORS = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
 const EAT_BELOW = 0.5;
+/** Poison goes on hurting when there is nothing against it. */
+const EAT_BELOW_POISONED = 0.7;
 const FLEE_BELOW = 0.4;
 /** After running away this often, the skill is not worth it. */
 const MOST_FLIGHTS = 4;
@@ -60,6 +62,11 @@ export function reflexes(ctx: Ctx): Guard {
       await closeWindow(player);
     }
 
+    if (await treatPoison(player, s, news)) {
+      player.disturbed = true;
+      return;
+    }
+
     const food = s.inventory.find(isFood);
     // On the way somewhere it is left behind anyway.
     const pest = s.npcs.find(isPest);
@@ -91,7 +98,8 @@ export function reflexes(ctx: Ctx): Guard {
       return;
     }
 
-    if (health(s) < EAT_BELOW && food && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
+    const eatBelow = player.poisoned === null ? EAT_BELOW : EAT_BELOW_POISONED;
+    if (health(s) < eatBelow && food && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });
     }
@@ -121,7 +129,7 @@ export function reflexes(ctx: Ctx): Guard {
 
     const visitor = s.npcs.find(
       (n) =>
-        VISITORS.has(n.name) &&
+        visitors.has(n.name) &&
         n.target === 'me' &&
         n.options.includes('Talk-to') &&
         !visited.has(n.id),

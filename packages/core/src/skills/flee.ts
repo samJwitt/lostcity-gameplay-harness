@@ -1,8 +1,9 @@
-import type { Snapshot, Tile } from '@harness/protocol';
+import { inWilderness, type Snapshot, type Tile } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { health, threats, toAvoid } from '../threats.ts';
 import { couldRun, turnRunOn } from './skill.ts';
+import { teleportAway } from './teleport.ts';
 
 const TILES = 14;
 const DIRECTIONS = 16;
@@ -12,6 +13,9 @@ const LONGEST_TICKS = 60;
 /** Choose the way again this often, because everyone moves. */
 const LOOK_TICKS = 3;
 const EAT_TICKS = 3;
+/** Below this and without food, runes are well spent. */
+const TELEPORT_BELOW = 0.4;
+const TELEPORT_TRIES = 2;
 
 /** How much room a straight run to a tile leaves to those who might attack. */
 function room(s: Snapshot, to: Tile): number {
@@ -35,6 +39,7 @@ function ways(s: Snapshot, goal: Tile | null): Tile[] {
       z: Math.round(s.me.z + Math.sin(angle) * TILES),
     };
   })
+    .filter((to) => !inWilderness(to) || inWilderness(s.me))
     .map((to) => ({ to, room: room(s, to), left: goal ? distance(to, goal) : 0 }))
     .sort((a, b) => b.room - a.room || a.left - b.left)
     .map(({ to }) => to);
@@ -45,6 +50,7 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
   const start = player.now!.tick;
   let ateAt = -Infinity;
   let failed = 0;
+  let casts = 0;
   if (couldRun(player.now!)) await turnRunOn(player);
   while (player.now!.tick - start < LONGEST_TICKS) {
     const s = player.now!;
@@ -54,6 +60,10 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
     if (food && health(s) < 0.5 && s.tick - ateAt >= EAT_TICKS) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });
+    }
+    const attacked = near.some((n) => n.target === 'me');
+    if (!food && attacked && health(s) < TELEPORT_BELOW && casts++ < TELEPORT_TRIES) {
+      if (await teleportAway(player)) return;
     }
     const all = ways(s, goal);
     const to = all[failed % all.length]!;

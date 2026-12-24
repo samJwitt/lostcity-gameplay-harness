@@ -67,4 +67,8 @@ export interface World {
   readonly hunters: Record<string, { range: number; always?: true }>;
 }
 
+/** Where other rules hold and strong creatures are, with its dungeons. */
+export const inWilderness = ({ x, z }: Tile) =>
+  x >= 2944 && x < 3392 && ((z >= 3520 && z < 3968) || (z >= 9920 && z < 10368));
+
 export const spotKey = ({ x, z, level }: Spot) => `${x},${z},${level}`;

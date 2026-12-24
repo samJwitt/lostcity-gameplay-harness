@@ -1,5 +1,6 @@
 import type { Action, GameBridge, GameEvent, Snapshot, World } from '@harness/protocol';
 import { eventsBetween } from './events.ts';
+import { forbidden } from './guardrails.ts';
 import { isAttacker } from './threats.ts';
 
 export interface Outcome {
@@ -71,10 +72,16 @@ export type Until = (s: Snapshot, news: GameEvent[]) => string | null;
 export class Player {
   now: Snapshot | null = null;
   guard: Guard | null = null;
+  /** Told of every new state, whatever goes on. */
+  watch: ((s: Snapshot) => void) | null = null;
   /** Set by the guard when it has done something that ends what the character was doing. */
   disturbed = false;
   /** Set when the character dies, until someone has dealt with it. */
   death: Death | null = null;
+  /** Only an objective that asks for it leads into the Wilderness. */
+  mayEnterWilderness = false;
+  /** The tick at which poison last hurt the character, or null if it is not poisoned. */
+  poisoned: number | null = null;
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
   /** What did not work on the way somewhere, by `spotKey`, and until which tick to remember it. */
@@ -140,6 +147,7 @@ export class Player {
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     if (!after) throw new NotPlaying('The world is not loaded.');
     this.now = after;
+    this.watch?.(after);
     const events = before ? eventsBetween(before, after) : [];
     if (events.length > 0) this.#record({ events });
     const attackers = after.npcs.filter(isAttacker);
@@ -149,6 +157,7 @@ export class Player {
       const { x, z, level } = before.me;
       this.death = { x, z, level, at: Date.now(), by: this.#attacker, had: carried(before) };
       this.#attacker = null;
+      this.poisoned = null;
       if (this.guard) throw new Died('The character died.');
     }
     if (this.guard && !this.#guarding) {
@@ -165,6 +174,8 @@ export class Player {
   /** Do something without waiting for the outcome. Returns why it was refused, if it was. */
   async send(action: Action): Promise<string | null> {
     const s = await this.state();
+    const no = forbidden(action, s, this.world);
+    if (no) return no;
     const full =
       this.#recordNext || s.tutorial !== null || s.tick - this.#recordedAt >= SNAPSHOT_EVERY_TICKS;
     if (full) this.#recordedAt = s.tick;

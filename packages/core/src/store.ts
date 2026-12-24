@@ -58,7 +58,11 @@ export interface Objective {
   id: number;
   text: string;
   startedAt: number;
+  source: Source;
 }
+
+/** Who wants it. Code only ever wants to pass the time usefully. */
+export type Source = 'owner' | 'qwen' | 'code';
 
 export interface NewDecision {
   objectiveId: number;
@@ -78,6 +82,17 @@ export interface PastRun {
   args: string;
   report: SkillReport;
 }
+
+const titles = {
+  level_up: 'Level up',
+  died: 'Death',
+  no_progress: 'No progress',
+  model_away: 'Model away',
+  random_event: 'Random event',
+  objective: 'Goal',
+};
+/** What is worth telling later, besides decisions and goals. */
+export type StoryKind = Exclude<keyof typeof titles, 'objective'>;
 
 type Row = Record<string, string | number | null>;
 
@@ -150,20 +165,24 @@ export class Store {
     const row = this.#db
       .prepare("SELECT * FROM objectives WHERE status = 'active' ORDER BY id DESC LIMIT 1")
       .get() as Row | undefined;
-    return row
-      ? { id: Number(row['id']), text: String(row['text']), startedAt: Number(row['started_at']) }
-      : null;
+    if (!row) return null;
+    return {
+      id: Number(row['id']),
+      text: String(row['text']),
+      startedAt: Number(row['started_at']),
+      source: row['source'] as Source,
+    };
   }
 
-  startObjective(text: string, source: 'owner' | 'qwen' | 'code'): Objective {
+  startObjective(text: string, source: Source): Objective {
     const startedAt = this.#now();
     const { lastInsertRowid } = this.#db
       .prepare('INSERT INTO objectives (text, source, status, started_at) VALUES (?, ?, ?, ?)')
       .run(text, source, 'active', startedAt);
-    return { id: Number(lastInsertRowid), text, startedAt };
+    return { id: Number(lastInsertRowid), text, startedAt, source };
   }
 
-  endObjective(id: number, status: 'done' | 'dropped', reason: string): void {
+  endObjective(id: number, status: 'done' | 'dropped' | 'blocked', reason: string): void {
     this.#db
       .prepare('UPDATE objectives SET status = ?, reason = ?, ended_at = ? WHERE id = ?')
       .run(status, reason, this.#now(), id);
@@ -256,12 +275,14 @@ export class Store {
           : e.type === 'died'
             ? 'The character died'
             : '';
-      if (detail) {
-        this.#db
-          .prepare('INSERT INTO events (at, type, detail) VALUES (?, ?, ?)')
-          .run(this.#now(), e.type, detail);
-      }
+      if (detail) this.addEvent(e.type as StoryKind, detail);
     }
+  }
+
+  addEvent(type: StoryKind, detail: string): void {
+    this.#db
+      .prepare('INSERT INTO events (at, type, detail) VALUES (?, ?, ?)')
+      .run(this.#now(), type, detail);
   }
 
   /** Newest first. */
@@ -287,7 +308,7 @@ export class Store {
       title:
         row['kind'] === 'decision'
           ? callText(String(row['title']), JSON.parse(String(row['args'])) as object)
-          : { level_up: 'Level up', died: 'Death', objective: 'Goal' }[String(row['title'])]!,
+          : titles[row['title'] as StoryKind | 'objective'],
       text: String(row['text']),
       status: row['status'] === null ? null : String(row['status']),
       result: String(row['result']),

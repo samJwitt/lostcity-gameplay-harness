@@ -81,6 +81,16 @@ export const inMaze = inSquare(45, 71);
 /** Where the last wall of the maze is opened. The shrine stands right behind it. */
 export const MAZE_END: Spot = { x: 2910, z: 4576, level: 0 };
 
+/** Friendly random events. They want a word, and get unpleasant when ignored. */
+export const visitors = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
+
+/** Whether a random event is going on, which gives things and takes the character places. */
+export const inEvent = (s: Snapshot): boolean =>
+  inTheatre(s.me) ||
+  inMaze(s.me) ||
+  s.inventory.some(isStrangeBox) ||
+  s.npcs.some((n) => (visitors.has(n.name) && n.target === 'me') || isKind('plant', n));
+
 export const isStrangeBox = (i: { name: string }) => i.name === 'Strange box';
 export const isFishingTool = (name: string) =>
   /(fishing net|fishing rod|harpoon|lobster pot)$/i.test(name);
@@ -96,4 +106,20 @@ export function trapHere(s: Snapshot): Entity | null {
   const at = (t: Entity) => t.steps === 0 || near(t) <= 1;
   const rock = s.scenery.find((l) => isKind('gasRock', l) && at(l));
   return rock ?? s.npcs.find((n) => isTrap(n) && (n.id === s.me.target || at(n))) ?? null;
+}
+
+/** A random event that has come for this character, by its name, or null. */
+export function eventNow(s: Snapshot): string | null {
+  if (inTheatre(s.me)) return 'Mime';
+  if (inMaze(s.me)) return 'Maze';
+  if (s.inventory.some(isStrangeBox)) return 'Strange box';
+  if (s.inventory.some((i) => /^(pick)?axe handle$/i.test(i.name))) return 'Lost tool head';
+  const near = (t: Entity) => Math.max(Math.abs(t.x - s.me.x), Math.abs(t.z - s.me.z)) <= 2;
+  const one = s.npcs.find(
+    (n) =>
+      (n.target === 'me' &&
+        (visitors.has(n.name) || n.name === 'Swarm' || isKind('guardian', n))) ||
+      (isKind('plant', n) && near(n)),
+  );
+  return one?.name ?? trapHere(s)?.name ?? null;
 }

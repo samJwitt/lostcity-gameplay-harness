@@ -7,6 +7,7 @@ export * from './heartbeat.ts';
 export * from './journeys.ts';
 export * from './login-problem.ts';
 export * from './new-account.ts';
+export * from './notices.ts';
 export * from './operator/goal.ts';
 export * from './operator/operator.ts';
 export * from './pilot.ts';

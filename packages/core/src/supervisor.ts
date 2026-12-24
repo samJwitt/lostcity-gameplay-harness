@@ -12,6 +12,8 @@ export interface SupervisorOptions {
   /** Called when the server refuses a name. Return true if there is a new one to try. */
   onRefused?(): Promise<boolean>;
   onLogin?(): void;
+  /** Whether the character can be left alone where it is. Without this it always can. */
+  isSafe?(): boolean;
   now?: () => number;
 }
 
@@ -19,6 +21,10 @@ const STALL_MS = 10_000;
 const LOAD_MS = 5 * 60_000;
 const BUSY_MS = 90_000;
 const LOGOUT_RETRY_MS = 15_000;
+/** The way to somewhere safe may take so long. Then the character logs out where it is. */
+const LEAVE_MS = 4 * 60_000;
+/** The page is loaded again once a day, because its memory grows. */
+const PAGE_MS = 24 * 3_600_000;
 
 /** Keeps the character logged in. Call tick() about once a second. */
 export class Supervisor {
@@ -29,6 +35,8 @@ export class Supervisor {
   status: ClientStatus | null = null;
   loggedInSince: number | null = null;
   reconnects = 0;
+  /** Why there is no use in being logged in right now. The character logs out until it is null. */
+  rest: string | null = null;
 
   readonly #o: SupervisorOptions;
   readonly #now: () => number;
@@ -43,16 +51,30 @@ export class Supervisor {
   #nextLogin = 0;
   #reloads = 0;
   #logoutAsked = 0;
+  /** Since when the character has been on its way out. */
+  #leavingSince: number | null = null;
+  /** Do not go anywhere first. */
+  #hurry = false;
+  /** It was this that logged the character out. */
+  #left = false;
+  #pageSince: number;
 
   constructor(options: SupervisorOptions) {
     this.#o = options;
     this.#now = options.now ?? Date.now;
-    this.#alive = this.#pageStarted = this.#lastTick = this.#now();
+    this.#alive = this.#pageStarted = this.#pageSince = this.#lastTick = this.#now();
   }
 
-  async setMode(mode: Mode): Promise<void> {
+  /** The character should go somewhere safe now, because it is about to log out. */
+  get leaving(): boolean {
+    return this.#leavingSince !== null && !this.#hurry;
+  }
+
+  /** `hurry` logs out right where the character is. */
+  async setMode(mode: Mode, hurry = false): Promise<void> {
     this.mode = mode;
     this.#logoutAsked = 0;
+    this.#hurry = hurry;
     if (mode === 'run' || mode === 'pause') this.retry();
     await this.#o.bridge.setOwnerControl(mode === 'owner');
     await this.tick();
@@ -120,21 +142,42 @@ export class Supervisor {
     this.#attempted = false;
     this.#reloads = 0;
     this.needsOwner = false;
-    if (this.mode === 'stop') {
+    const why = this.#whyLeave(now);
+    if (why === null) this.#leavingSince = null;
+    else {
+      this.#leavingSince ??= now;
+      const safe = this.#hurry || (this.#o.isSafe?.() ?? true);
+      if (!safe && now - this.#leavingSince < LEAVE_MS) {
+        return this.#set('playing', `${why} Going somewhere safe first.`);
+      }
+      this.#left = true;
       if (now - this.#logoutAsked >= LOGOUT_RETRY_MS) {
         this.#logoutAsked = now;
         await this.#o.bridge.logout();
       }
-      return this.#set('playing', 'Logging out');
+      return this.#set('playing', `${why} Logging out.`);
     }
     if (this.mode === 'owner') return this.#set('owner_control', 'You are playing');
     if (this.mode === 'pause') return this.#set('paused', 'Logged in, doing nothing');
     this.#set('playing', 'Logged in');
   }
 
+  /** The character is to log out for this, or null if it is to stay. */
+  #whyLeave(now: number): string | null {
+    if (this.mode === 'stop') return 'Stopping.';
+    if (this.mode !== 'run') return null;
+    if (this.rest) return this.rest;
+    return now - this.#pageSince > PAGE_MS ? 'Loading the game afresh, as every day.' : null;
+  }
+
   async #loggedOut(status: ClientStatus, now: number): Promise<void> {
+    this.#leavingSince = null;
     if (this.mode === 'owner') return this.#set('owner_control', 'You are in control');
     if (this.mode === 'stop') return this.#set('logged_out', 'Stopped');
+    if (this.mode === 'run' && now - this.#pageSince > PAGE_MS) {
+      return this.#reload('Loading the game afresh, as every day.');
+    }
+    if (this.mode === 'run' && this.rest) return this.#set('logged_out', this.rest);
     if (status.reconnecting) return this.#set('recovering', 'Connection lost. Reconnecting.');
     if (status.loginBusy) return this.#set('logging_in', 'Logging in');
 
@@ -170,7 +213,8 @@ export class Supervisor {
 
   #lost(): void {
     this.loggedInSince = null;
-    if (this.mode === 'run' || this.mode === 'pause') this.reconnects++;
+    if (!this.#left && (this.mode === 'run' || this.mode === 'pause')) this.reconnects++;
+    this.#left = false;
   }
 
   async #reload(why: string): Promise<void> {
@@ -183,7 +227,7 @@ export class Supervisor {
     this.#reloads++;
     this.#attempted = false;
     this.#busySince = null;
-    this.#pageStarted = this.#alive = now;
+    this.#pageStarted = this.#pageSince = this.#alive = now;
     this.#lastCycle = -1;
     await this.#o.bridge.reload();
     await this.#o.bridge.setOwnerControl(this.mode === 'owner').catch(() => {});

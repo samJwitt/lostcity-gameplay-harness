@@ -2,6 +2,7 @@ import type { Action, GameBridge, Snapshot, World } from '@harness/protocol';
 import type { Journeys } from './journeys.ts';
 import type { Operator } from './operator/operator.ts';
 import { NotPlaying, Player, type PlayerRecord } from './player.ts';
+import { retreat } from './skills/retreat.ts';
 import { doorTowards, tutorialStep, type Step } from './tutorial.ts';
 
 export interface PilotOptions {
@@ -43,6 +44,9 @@ const progress = (s: Snapshot) =>
 export class Pilot {
   #activity: string | null = null;
   finished = false;
+  /** The character is where it can be left alone. Only looked for when it is about to leave. */
+  safe = false;
+  #leaving = false;
   readonly #o: PilotOptions;
   #abort: AbortController | null = null;
   #playing: Promise<void> = Promise.resolve();
@@ -56,8 +60,18 @@ export class Pilot {
     return this.#activity ?? this.#o.journeys?.activity ?? null;
   }
 
-  /** Call about once a second with whether it may play now. */
-  tick(mayPlay: boolean): void {
+  /**
+   * Call about once a second with whether it may play now, and whether it should rather go
+   * somewhere safe, because the character is about to log out.
+   */
+  tick(mayPlay: boolean, leaving = false): void {
+    if (leaving !== this.#leaving) {
+      this.#leaving = leaving;
+      this.safe = false;
+      this.#abort?.abort();
+      this.#abort = null;
+      this.finished = false;
+    }
     if (!mayPlay) {
       this.#abort?.abort();
       this.#abort = null;
@@ -66,7 +80,11 @@ export class Pilot {
       this.finished = false;
     } else if (!this.#abort && !this.finished) {
       const abort = (this.#abort = new AbortController());
-      this.#playing = this.#play(abort.signal).finally(() => {
+      const before = this.#playing;
+      const work = leaving
+        ? before.then(() => this.#leave(abort.signal))
+        : this.#play(abort.signal);
+      this.#playing = work.finally(() => {
         if (this.#abort === abort) this.#abort = null;
       });
     }
@@ -75,6 +93,18 @@ export class Pilot {
   /** Resolves when nothing is being done any more. Call tick(false) first. */
   stopped(): Promise<void> {
     return this.#playing;
+  }
+
+  async #leave(signal: AbortSignal): Promise<void> {
+    this.#activity = 'Going somewhere safe';
+    try {
+      await retreat(new Player(this.#o.bridge, signal, this.#o.record, this.#o.world));
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!(error instanceof NotPlaying)) console.error('Going somewhere safe failed:', error);
+    }
+    this.safe = this.finished = true;
+    this.#activity = null;
   }
 
   async #play(signal: AbortSignal): Promise<void> {

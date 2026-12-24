@@ -42,14 +42,28 @@ function setup(
   } satisfies GameBridge;
   const onRefused = vi.fn(async () => false);
   const current = { account };
-  const s = new Supervisor({ bridge, account: () => current.account, onRefused, now: () => now });
+  const place = { safe: true };
+  const s = new Supervisor({
+    ...{ bridge, account: () => current.account, onRefused, now: () => now },
+    isSafe: () => place.safe,
+  });
   const run = async (seconds: number) => {
     for (let i = 0; i < seconds; i++) {
       now += 1000;
       await s.tick();
     }
   };
-  return { s, bridge, page, world, run, onRefused, current, skip: (ms: number) => (now += ms) };
+  return {
+    s,
+    bridge,
+    page,
+    world,
+    run,
+    onRefused,
+    current,
+    place,
+    skip: (ms: number) => (now += ms),
+  };
 }
 
 describe('Supervisor', () => {
@@ -187,6 +201,64 @@ describe('Supervisor', () => {
     await t.s.setMode('run');
     await t.run(3);
     expect(t.s.state).toBe('playing');
+  });
+
+  it('waits with logging out until the character is somewhere safe, but not for ever', async () => {
+    const t = setup();
+    await t.run(5);
+    t.place.safe = false;
+    await t.s.setMode('stop');
+    await t.run(60);
+    expect(t.s).toMatchObject({ state: 'playing', leaving: true });
+    expect(t.bridge.logout).not.toHaveBeenCalled();
+    t.place.safe = true;
+    await t.run(2);
+    expect(t.s).toMatchObject({ state: 'logged_out', leaving: false });
+
+    const lost = setup();
+    lost.place.safe = false;
+    await lost.run(5);
+    await lost.s.setMode('stop');
+    await lost.run(250);
+    expect(lost.s.state).toBe('logged_out');
+  });
+
+  it('logs out where it is when there is no time', async () => {
+    const t = setup();
+    await t.run(5);
+    t.place.safe = false;
+    await t.s.setMode('stop', true);
+    expect(t.s.leaving).toBe(false);
+    expect(t.bridge.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays out while there is no use in playing', async () => {
+    const t = setup();
+    await t.run(5);
+    t.s.rest = 'The model is away.';
+    await t.run(600);
+    expect(t.s).toMatchObject({ state: 'logged_out', detail: 'The model is away.' });
+    expect(t.s).toMatchObject({ needsOwner: false, reconnects: 0 });
+    t.s.rest = null;
+    await t.run(5);
+    expect(t.s.state).toBe('playing');
+    expect(t.bridge.login).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads the page again once a day, after logging out', async () => {
+    const t = setup();
+    await t.run(5);
+    t.place.safe = false;
+    await t.run(24 * 3600);
+    expect(t.s.leaving).toBe(true);
+    expect(t.bridge.reload).not.toHaveBeenCalled();
+    t.place.safe = true;
+    await t.run(10);
+    expect(t.bridge.logout).toHaveBeenCalledTimes(1);
+    expect(t.bridge.reload).toHaveBeenCalledTimes(1);
+    expect(t.s).toMatchObject({ state: 'playing', leaving: false, reconnects: 0 });
+    await t.run(3600);
+    expect(t.bridge.reload).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the login screen alone while the owner is in control', async () => {

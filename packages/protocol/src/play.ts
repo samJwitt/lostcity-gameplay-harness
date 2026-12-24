@@ -1,6 +1,8 @@
 /** What the AI is doing, for the window. */
 export interface PlayState {
   objective: string | null;
+  /** The owner's goal, while it rests because it made no progress. */
+  resting: { text: string; until: number } | null;
   /** The measurable parts of the objective. */
   parts: { label: string; now: number; goal: number }[];
   /** The skill that is running, in plain words. */

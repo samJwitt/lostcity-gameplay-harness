@@ -4,19 +4,24 @@ import {
   parseOperatorCall,
   type OperatorToolName,
   type PlayState,
+  type Snapshot,
 } from '@harness/protocol';
 import { findResource, isGathered } from '../facts.ts';
 import { carried, NotPlaying, type Player } from '../player.ts';
+import { eventNow } from '../random-events.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
-import { callText, type Objective, type Store } from '../store.ts';
+import { callText, type StoryKind, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport } from './describe.ts';
 import { Memory } from './memory.ts';
 import { missing, parseGoal, parts, type ParsedGoal } from './goal.ts';
+import { Progress } from './progress.ts';
+import { jobKey, safeJob } from './training.ts';
+import { weigh } from './worth.ts';
 
 /** A new conversation is started above this many tokens. */
 const MOST_TOKENS = 24_000;
@@ -50,10 +55,32 @@ const LOST_AFTER_MS = 110_000;
 /** Dying on the way back again and again only makes it worse. */
 const MOST_DEATHS = 2;
 
+const MINUTE = 60_000;
+/** After so long without progress: ask again, start all over, give the objective a rest. */
+const LADDER = [5 * MINUTE, 15 * MINUTE, 30 * MINUTE];
+/** A skill that got further within this time is left to go on, at the first step. */
+const ADVANCING_MS = MINUTE;
+const REST_MS = 24 * 60 * MINUTE;
+const TRAIN_MINUTES = 30;
+/** When there is nothing safe to train either. */
+const NOTHING_MS = 10 * MINUTE;
+const ASIDE = 'aside';
+/** The same random event seen again after so long is another one. */
+const SAME_EVENT_TICKS = 500;
+const CHECK_MODEL_MS = MINUTE;
+const WILDERNESS = /\b(wilderness|wildy)\b/i;
+
+const advice = [
+  'NO PROGRESS for 5 minutes: no experience, no new items, nowhere new. What you do does not work, so do something different.',
+  'NO PROGRESS for 15 minutes. All that is listed under SO FAR led nowhere, so do not repeat any of it. Think of another way to reach the objective: another place, another resource, or something that has to be done or bought first. Use lookup if you do not know one.',
+];
+
 export interface OperatorOptions {
   /** The model to ask, or null if none is set. */
   model: () => ModelProvider | null;
   store: Store;
+  /** Told about what the owner may want to know at once. */
+  notify?: (kind: StoryKind, text: string) => void;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -92,19 +119,57 @@ export class Operator {
   #lookups = 0;
   /** The character died while the model was thinking, so its answer is out of date. */
   #died = false;
+  readonly #progress = new Progress();
+  /** The step of the ladder that has been taken. */
+  #step = 0;
+  /** How far the running skill has come, and since when. */
+  #furthest = 0;
+  #advancedAt = -Infinity;
+  /** To be told to the model with whatever it is told next. */
+  #advice: string | null = null;
+  /** The objective that rests, while something safe is trained. */
+  #aside: PlayState['resting'] = null;
+  readonly #noJobs = new Set<string>();
+  /** The last random event, and when it was last seen. */
+  #event: { name: string; tick: number } | null = null;
+  #away: string | null = null;
+  #checking = false;
+  #checkedAt = 0;
 
   constructor(options: OperatorOptions) {
     this.#o = options;
     this.#now = options.now ?? Date.now;
     this.#objective = options.store.objective();
     this.#memory = new Memory(options.store, this.#now);
-    if (this.#objective) this.#goal = parseGoal(this.#objective.text);
+    if (this.#objective) this.#begin(this.#objective);
+    this.#aside = JSON.parse(options.store.recall(ASIDE) ?? 'null') as PlayState['resting'];
+  }
+
+  /** Why there is no use in staying in the game right now, or null. */
+  get away(): string | null {
+    return this.#away;
+  }
+
+  /** Call about once a second. Looks whether a model that was away is back. */
+  async tick(): Promise<void> {
+    if (!this.#away || this.#checking || this.#now() - this.#checkedAt < CHECK_MODEL_MS) return;
+    this.#checking = true;
+    this.#checkedAt = this.#now();
+    try {
+      if (!(await this.#o.model()?.ready())) return;
+      this.#away = this.#modelAwaySince = this.#problem = null;
+    } catch {
+      // Still away.
+    } finally {
+      this.#checking = false;
+    }
   }
 
   get state(): PlayState {
     const all = this.#busyMs + this.#idleMs;
     return {
       objective: this.#objective?.text ?? null,
+      resting: this.#aside,
       parts: this.#parts,
       doing: this.#doing,
       share: this.#share,
@@ -118,12 +183,22 @@ export class Operator {
   /** The owner wants this now, instead of whatever goes on. Null takes the goal away. */
   setGoal(text: string | null): void {
     if (this.#objective) this.#end('dropped', 'The owner changed the goal.');
-    if (!text) return;
-    this.#objective = this.#o.store.startObjective(text, 'owner');
-    this.#goal = parseGoal(text);
+    this.#layAside(null);
+    if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
   }
 
-  #end(status: 'done' | 'dropped', reason: string): void {
+  #begin(objective: Objective): void {
+    this.#objective = objective;
+    // Only for the model and the owner are the words a goal.
+    if (objective.source !== 'code') this.#goal = parseGoal(objective.text);
+  }
+
+  #layAside(what: PlayState['resting']): void {
+    this.#aside = what;
+    this.#o.store.keep(ASIDE, JSON.stringify(what));
+  }
+
+  #end(status: 'done' | 'dropped' | 'blocked', reason: string): void {
     this.#o.store.endObjective(this.#objective!.id, status, reason);
     this.#memory.forgetWork();
     this.#objective = null;
@@ -133,7 +208,10 @@ export class Operator {
     this.#why = this.#next = null;
     this.#failed.clear();
     this.#failures = this.#busyMs = this.#idleMs = 0;
-    this.#lastGood = this.#modelAwaySince = this.#problem = null;
+    this.#lastGood = this.#modelAwaySince = this.#problem = this.#advice = null;
+    this.#progress.reset();
+    this.#step = 0;
+    this.#noJobs.clear();
   }
 
   /** Play until the signal ends it. Always throws, in the end, a NotPlaying. */
@@ -147,6 +225,7 @@ export class Operator {
     };
     try {
       player.bank = this.#memory.bank;
+      player.watch = (s) => this.#look(s, player.bank);
       await player.next();
       // The welcome window, or whatever the owner left open.
       await closeWindow(player);
@@ -164,8 +243,9 @@ export class Operator {
         }
         const s = player.now!;
         this.#parts = parts(s, this.#goal);
-        if (!objective) {
-          await player.next();
+        player.mayEnterWilderness = WILDERNESS.test(objective?.text ?? '');
+        if (!objective || this.#away) {
+          await this.#idle(player, () => objective !== this.#objective || !this.#away);
           continue;
         }
         if (player.death) {
@@ -188,6 +268,28 @@ export class Operator {
           }
           this.#end('done', 'All levels are reached.');
           continue;
+        }
+
+        if (objective.source === 'code') {
+          await this.#train(player, objective);
+          continue;
+        }
+        const step = this.#due();
+        if (step > this.#step) {
+          drop(queued, 'There was no progress.');
+          queued = null;
+          this.#step = step;
+          if (step === LADDER.length) {
+            this.#giveRest(objective);
+            continue;
+          }
+          this.#advice = advice[step - 1]!;
+          if (step === 1) this.#tell(this.#describe(player));
+          else {
+            // What was begun would only lead back to the same.
+            this.#memory.forgetWork();
+            this.#talk = null;
+          }
         }
 
         const idleFrom = this.#now();
@@ -229,7 +331,7 @@ export class Operator {
             'refused',
             `REFUSED. This has failed ${SAME_FAILURES} times. Do something else.\n${this.#describe(player)}`,
           );
-          await this.#failure(player, signal);
+          await this.#failure(player);
           continue;
         }
 
@@ -240,11 +342,16 @@ export class Operator {
         // Set from the progress report below, so TypeScript cannot follow it.
         const ahead: { next: Promise<Call | null> | null } = { next: null };
         this.#current = call;
+        this.#furthest = 0;
         this.#lookups = 0;
         const report = await runSkill(player, call.tool, call.args, {
           progress: (share, doing) => {
             this.#doing = doing;
             this.#share = share;
+            if (share !== null && share > this.#furthest) {
+              this.#furthest = share;
+              this.#advancedAt = this.#now();
+            }
             this.#parts = parts(player.now!, this.#goal);
             if (share === null || share < DECIDE_AHEAD_AT || share >= 1 || ahead.next) return;
             if (this.#objective !== running || this.#modelAwaySince !== null) return;
@@ -253,7 +360,7 @@ export class Operator {
             // A failure here only means that the next skill is chosen later.
             ahead.next = this.#decide(player, signal, text).catch(() => null);
           },
-          interrupt: () => (this.#objective === running ? null : 'The owner changed the goal.'),
+          interrupt: () => this.#interrupt(running),
         });
         this.#current = null;
         // Waiting on purpose is idle time too.
@@ -291,7 +398,7 @@ export class Operator {
           this.#next = null;
           this.#tell(`${next ? `${unused}\n` : ''}${result}\n${this.#describe(player)}`);
         }
-        if (!good) await this.#failure(player, signal);
+        if (!good) await this.#failure(player);
       }
     } catch (error) {
       this.#o.store.closeDecisions();
@@ -300,7 +407,76 @@ export class Operator {
       this.#current = null;
       this.#doing = this.#share = this.#next = null;
       throw error;
+    } finally {
+      player.watch = null;
     }
+  }
+
+  /** Called with every new state. */
+  #look(s: Snapshot, bank: Player['bank']): void {
+    const name = eventNow(s);
+    if (name) {
+      const passed = s.tick - (this.#event?.tick ?? -Infinity);
+      if (this.#event?.name !== name || passed > SAME_EVENT_TICKS) {
+        this.#o.store.addEvent('random_event', name);
+      }
+      this.#event = { name, tick: s.tick };
+    }
+    // Without the model nothing much can be expected.
+    if (!this.#objective || this.#modelAwaySince !== null) return this.#progress.pause();
+    if (this.#progress.look(s, bank, this.#now()) < LADDER[0]!) this.#step = 0;
+  }
+
+  /** Which step of the ladder should have been taken by now. */
+  #due(): number {
+    const step = LADDER.filter((ms) => this.#progress.quietMs >= ms).length;
+    // Getting closer to where it is going is progress too, but not for ever.
+    const advancing = this.#current !== null && this.#now() - this.#advancedAt < ADVANCING_MS;
+    return step === 1 && advancing ? 0 : step;
+  }
+
+  #interrupt(running: Objective): string | null {
+    if (this.#objective !== running) return 'The owner changed the goal.';
+    if (this.#due() <= this.#step) return null;
+    return `There was no progress for ${Math.floor(this.#progress.quietMs / MINUTE)} minutes.`;
+  }
+
+  /** Nothing helps, so do something else for a day and then try again. */
+  #giveRest({ text }: Objective): void {
+    const why = `"${text}" made no progress for 30 minutes. It rests for a day while something safe is trained.`;
+    this.#note('no_progress', why);
+    this.#end('blocked', 'No progress for 30 minutes.');
+    this.#layAside({ text, until: this.#now() + REST_MS });
+    this.#begin(this.#o.store.startObjective('Train something safe', 'code'));
+  }
+
+  #note(kind: StoryKind, text: string): void {
+    this.#o.store.addEvent(kind, text);
+    this.#o.notify?.(kind, text);
+  }
+
+  /** Pass the time usefully, without the model, until the objective has rested. */
+  async #train(player: Player, objective: Objective): Promise<void> {
+    if (!this.#aside || this.#now() >= this.#aside.until) {
+      const text = this.#aside?.text;
+      this.#end('done', 'The time for it is over.');
+      this.#layAside(null);
+      if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
+      return;
+    }
+    const job = safeJob(player.now!, this.#noJobs);
+    if (!job) {
+      this.#noJobs.clear();
+      return this.#pause(player, NOTHING_MS);
+    }
+    this.#progress.reset();
+    this.#step = 0;
+    const until = { count: null, level: null, minutes: TRAIN_MINUTES };
+    const { resource, area } = job;
+    const args = { resource, area, when_full: 'bank', until };
+    const why = `"${this.#aside.text}" rests, because it made no progress.`;
+    const report = await this.#runByCode(player, objective, 'gather', args, why);
+    if (report.status !== 'done' && this.#objective === objective) this.#noJobs.add(jobKey(job));
   }
 
   /** The result of a skill whose successor was already chosen, to be told with the next one. */
@@ -312,8 +488,8 @@ export class Operator {
 
   #tell(text: string): void {
     if (!this.#talk) return;
-    this.#talk.tell([this.#carried, text].filter(Boolean).join('\n'));
-    this.#carried = null;
+    this.#talk.tell([this.#carried, this.#advice, text].filter(Boolean).join('\n'));
+    this.#carried = this.#advice = null;
   }
 
   #describe(player: Player): string {
@@ -345,10 +521,17 @@ export class Operator {
     this.#memory.died(death);
     const has = carried(player.now!);
     const items = Object.keys(death.had).filter((name) => (has[name] ?? 0) < death.had[name]!);
-    const late = Date.now() - death.at > LOST_AFTER_MS;
-    if (items.length === 0 || late || ++this.#deaths > MOST_DEATHS) {
-      const lost = items.length > 0 ? ` Lost for good: ${items.join(', ')}.` : '';
-      this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}.${lost}`);
+    const lost = Object.fromEntries(
+      items.map((name) => [name, death.had[name]! - (has[name] ?? 0)]),
+    );
+    const left = LOST_AFTER_MS - (Date.now() - death.at);
+    const { fetch, why } =
+      ++this.#deaths > MOST_DEATHS
+        ? { fetch: false, why: 'the character has died too often there' }
+        : weigh(player.now!, death, lost, player.bank, player.world, left);
+    if (items.length === 0 || !fetch) {
+      const given = items.length > 0 ? ` Given up: ${items.join(', ')}, because ${why}.` : '';
+      this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}.${given}`);
       return;
     }
     const report = await this.#runByCode(
@@ -379,7 +562,7 @@ export class Operator {
         this.#doing = doing;
         this.#share = share;
       },
-      interrupt: () => (this.#objective === objective ? null : 'The owner changed the goal.'),
+      interrupt: () => this.#interrupt(objective),
     });
     this.#busyMs += this.#now() - from;
     this.#doing = this.#share = null;
@@ -434,13 +617,13 @@ export class Operator {
     this.#answer(call, 'refused', `NOT FINISHED: ${levels}.\n${this.#describe(player)}`);
   }
 
-  async #failure(player: Player, signal: AbortSignal): Promise<void> {
+  async #failure(player: Player): Promise<void> {
     if (++this.#failures < ALL_FAILURES) return;
     this.#problem = `${this.#failures} attempts in a row have failed. Taking a break.`;
     this.#failures = 0;
     this.#failed.clear();
     this.#talk = null;
-    await this.#pause(player, signal, BREAK_MS);
+    await this.#pause(player, BREAK_MS);
     this.#problem = null;
   }
 
@@ -459,12 +642,19 @@ export class Operator {
     return work;
   }
 
-  async #pause(player: Player, signal: AbortSignal, ms: number): Promise<void> {
+  async #pause(player: Player, ms: number): Promise<void> {
     const objective = this.#objective;
     const end = this.#now() + ms;
-    while (this.#now() < end && this.#objective === objective && !signal.aborted) {
+    await this.#idle(player, () => this.#now() >= end || this.#objective !== objective);
+  }
+
+  /** Do nothing but look after the character until something is so. */
+  async #idle(player: Player, enough: () => boolean): Promise<void> {
+    do {
+      const interrupt = () => (enough() ? 'Enough.' : null);
+      await runSkill(player, 'wait', { condition: '', limit_seconds: 60 }, { interrupt });
       await player.next();
-    }
+    } while (!enough() && !player.death);
   }
 
   /**
@@ -476,9 +666,8 @@ export class Operator {
     const ahead = running !== null;
     const model = this.#o.model();
     if (!model) {
-      this.#problem = 'No model server is set.';
-      if (!ahead) await this.#sleep(RETRY_MS, signal);
-      return null;
+      const none = new ModelError('unreachable', 'No model server is set.');
+      return ahead ? null : await this.#withoutModel(none, signal);
     }
     if (!this.#talk) this.#talk = this.#open(player, running);
     else if (running) this.#tell(`${running}\n${this.#describe(player)}`);
@@ -551,11 +740,16 @@ export class Operator {
       (r) => `- ${callText(r.tool, JSON.parse(r.args) as object)} → ${describeReport(r.report)}`,
     );
     talk.tell(
-      [before.length > 0 ? `SO FAR\n${before.join('\n')}` : null, running, this.#describe(player)]
+      [
+        before.length > 0 ? `SO FAR\n${before.join('\n')}` : null,
+        this.#advice,
+        running,
+        this.#describe(player),
+      ]
         .filter(Boolean)
         .join('\n'),
     );
-    this.#carried = null;
+    this.#carried = this.#advice = null;
     return talk;
   }
 
@@ -567,8 +761,15 @@ export class Operator {
     const objective = this.#objective;
     const wait = Math.min(LONGEST_RETRY_MS, error.retryAfterMs ?? RETRY_MS + away / 4);
     await this.#sleep(wait, signal);
-    if (!this.#lastGood || away < RETRY_MS || away > FALLBACK_MS || !objective) return null;
-    if (this.#objective !== objective) return null;
+    if (signal.aborted || !objective || this.#objective !== objective) return null;
+    if (away > FALLBACK_MS) {
+      const why = 'The model server has not answered for 30 minutes.';
+      if (!this.#away) this.#note('model_away', `${why} The character logs out until it does.`);
+      this.#checkedAt = this.#now();
+      this.#away = `${why} Waiting for it to come back.`;
+      return null;
+    }
+    if (!this.#lastGood || away < RETRY_MS) return null;
 
     const { tool } = this.#lastGood;
     const args = {

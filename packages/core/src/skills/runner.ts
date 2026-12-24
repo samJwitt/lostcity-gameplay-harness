@@ -122,7 +122,10 @@ export async function runSkill(
       // Before going to the bank too, or it would be put away.
       const busy = player.now!.window ?? player.now!.dialogue;
       if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);
-      return report(await skill.run(ctx, args as never));
+      const end = await skill.run(ctx, args as never);
+      // A random event took the character away while it was busy with a reflex.
+      if (end.status !== 'done' && attempt === 1 && isCaught(player.now!)) continue;
+      return report(end);
     } catch (error) {
       if (error instanceof Died) {
         player.guard = null;

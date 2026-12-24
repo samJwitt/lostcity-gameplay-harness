@@ -5,6 +5,7 @@ import {
   GameServer,
   Heartbeat,
   Journeys,
+  Notices,
   Operator,
   Pilot,
   randomName,
@@ -56,6 +57,7 @@ export class Game {
   readonly store: Store;
   readonly screenshots: Screenshots;
   readonly screenshotDir: string;
+  readonly #notices: Notices;
   lowestLoopHz: number | null = null;
 
   readonly #proxy: Proxy;
@@ -82,6 +84,7 @@ export class Game {
     settings: Settings,
     windowHidden: () => boolean,
     knowledge: Knowledge,
+    notify: (title: string, body: string) => void,
   ): Promise<Game> {
     const checks: Check[] = [
       { name: 'Address', ok: true, detail: 'On your own computer, network or VPN' },
@@ -93,7 +96,7 @@ export class Game {
     ];
     const clientDir = path.join(import.meta.dirname, 'client');
     const proxy = await startProxy({ port: PORT, server, info, clientDir });
-    return new Game(origin, checks, proxy, settings, windowHidden, knowledge);
+    return new Game(origin, checks, proxy, settings, windowHidden, knowledge, notify);
   }
 
   private constructor(
@@ -103,6 +106,7 @@ export class Game {
     settings: Settings,
     windowHidden: () => boolean,
     knowledge: Knowledge,
+    notify: (title: string, body: string) => void,
   ) {
     this.origin = origin;
     this.checks = checks;
@@ -131,12 +135,17 @@ export class Game {
         return true;
       },
       onLogin: () => settings.confirmAccount(origin),
+      isSafe: () => this.pilot.safe,
     });
     const recorder = new Recorder(path.join(dir, 'recordings'), KEEP_RECORDING_DAYS);
     this.store = new Store(path.join(dir, 'harness.sqlite'));
     let model: { url: string; provider: GufoProvider } | null = null;
+    this.#notices = new Notices(notify);
     this.operator = new Operator({
       store: this.store,
+      notify: (kind, what) => {
+        if (kind === 'no_progress' || kind === 'model_away') this.#notices.send(kind, what);
+      },
       model: () => {
         const url = settings.modelUrl;
         if (!url) return null;
@@ -154,6 +163,12 @@ export class Game {
       record: (entry) => {
         recorder.add(entry);
         if (entry.events) this.store.addEvents(entry.events);
+        if (entry.events?.some((e) => e.type === 'died')) {
+          this.#notices.send(
+            'died',
+            'It is back in Lumbridge, and sees whether to fetch its things.',
+          );
+        }
       },
     });
     this.screenshots = new Screenshots({
@@ -170,12 +185,17 @@ export class Game {
   }
 
   async #second(windowHidden: boolean): Promise<void> {
+    void this.operator.tick();
+    this.supervisor.rest = this.operator.away;
     await this.supervisor.tick();
+    const { mode, leaving, needsOwner, detail } = this.supervisor;
     this.pilot.tick(
-      this.supervisor.mode === 'run' &&
+      (mode === 'run' || leaving) &&
         this.supervisor.state === 'playing' &&
         (this.supervisor.status?.sceneReady ?? false),
+      leaving,
     );
+    this.#notices.watch(needsOwner, detail);
     if (this.#recording) return;
     this.#recording = true;
     try {

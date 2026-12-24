@@ -7,7 +7,14 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import type { AppState, DecisionTrace, Mode, PlayState, TimelineEntry } from '@harness/protocol';
+import {
+  stateNames,
+  type AppState,
+  type DecisionTrace,
+  type Mode,
+  type PlayState,
+  type TimelineEntry,
+} from '@harness/protocol';
 import type { HarnessApi } from '../main/preload.ts';
 
 declare global {
@@ -20,16 +27,6 @@ const { harness } = window;
 
 const RULE =
   'For servers you host yourself. Connecting to RuneScape, Old School RuneScape or any public server is prohibited and blocked.';
-
-const stateNames: Record<AppState['state'], string> = {
-  starting: 'Starting',
-  logging_in: 'Logging in',
-  playing: 'Playing',
-  paused: 'Paused',
-  owner_control: 'You are in control',
-  recovering: 'Recovering',
-  logged_out: 'Logged out',
-};
 
 const tabs = { now: 'Now', stats: 'Stats', timeline: 'Timeline', settings: 'Settings' };
 type Tab = keyof typeof tabs;
@@ -251,6 +248,19 @@ function Play({ play }: { play: PlayState }) {
         <dl>
           <dt>Goal</dt>
           <dd>{play.objective}</dd>
+          {play.resting && (
+            <>
+              <dt>Resting</dt>
+              <dd>
+                {play.resting.text}, until{' '}
+                {new Date(play.resting.until).toLocaleString([], {
+                  weekday: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </dd>
+            </>
+          )}
           {play.parts.map((p) => (
             <Fragment key={p.label}>
               <dt className="skill">{p.label}</dt>
@@ -261,7 +271,7 @@ function Play({ play }: { play: PlayState }) {
           ))}
           {play.why && (
             <>
-              <dt>Qwen says</dt>
+              <dt>Why</dt>
               <dd>{play.why}</dd>
             </>
           )}

@@ -3,6 +3,17 @@ import type { DecisionTrace, PlayState, TimelineEntry } from './play.ts';
 export type SupervisorState =
   'starting' | 'logging_in' | 'playing' | 'paused' | 'owner_control' | 'recovering' | 'logged_out';
 
+/** For people to read. */
+export const stateNames: Record<SupervisorState, string> = {
+  starting: 'Starting',
+  logging_in: 'Logging in',
+  playing: 'Playing',
+  paused: 'Paused',
+  owner_control: 'You are in control',
+  recovering: 'Recovering',
+  logged_out: 'Logged out',
+};
+
 /** What the owner has asked for. */
 export type Mode = 'run' | 'pause' | 'owner' | 'stop';
 

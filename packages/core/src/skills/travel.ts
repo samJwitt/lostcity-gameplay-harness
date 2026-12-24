@@ -1,4 +1,4 @@
-import type { Tile } from '@harness/protocol';
+import { inWilderness, type Tile } from '@harness/protocol';
 import { distance, roadTo } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { locate } from '../whereabouts.ts';
@@ -22,6 +22,11 @@ export async function travelTo(
   goal: Tile & { name: string; level?: number },
   within = 4,
 ): Promise<SkillEnd> {
+  if (inWilderness(goal) && !ctx.player.mayEnterWilderness) {
+    return blocked(
+      `${goal.name} is in the Wilderness, where only an objective that names it leads.`,
+    );
+  }
   const { hurry, goal: before } = ctx;
   ctx.hurry = true;
   ctx.goal = goal;

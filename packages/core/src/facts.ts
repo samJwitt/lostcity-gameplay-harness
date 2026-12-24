@@ -249,7 +249,9 @@ export const isTool = (name: string) =>
     name,
   );
 
-export const isFood = (i: { options: string[] }) => i.options.includes('Eat');
+/** The strange fruit helps against poison, but not against wounds. */
+export const isFood = (i: { name: string; options: string[] }) =>
+  i.options.includes('Eat') && i.name !== 'Strange fruit';
 
 export const named = (name: string) => {
   const wanted = plain(name).replace(/s$/, '');
