@@ -86,6 +86,8 @@ export function reflexes(ctx: Ctx): Guard {
       ctx.met.set(name, { name, level, x, z, hits: (ctx.met.get(name)?.hits ?? 0) + 1 });
     }
     if (enemy && mustFlee(s, enemy, food !== undefined)) {
+      const { name, level, x, z } = enemy;
+      ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
       await flee(player, ctx.goal);
       const left = `with ${player.now!.stats['hitpoints']?.now} hitpoints left`;
       const from = `${enemy.name}, level ${enemy.level}`;

@@ -99,6 +99,7 @@ export async function runSkill(
       hurry: false,
       goal: null,
       met,
+      fled: new Map(),
       patient: false,
       windows: skill.windows ?? false,
       heard: [],

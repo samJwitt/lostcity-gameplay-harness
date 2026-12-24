@@ -1,4 +1,4 @@
-import type { Resource, Snapshot, Spot } from '@harness/protocol';
+import type { Resource, Snapshot, Spot, Tile } from '@harness/protocol';
 import {
   comesWith,
   distance,
@@ -11,9 +11,18 @@ import {
 } from '../facts.ts';
 import { DISTURBED, type Player } from '../player.ts';
 import { isBroken } from '../random-events.ts';
-import { describeThreats, isSafe } from '../threats.ts';
+import { describeThreats, isSafe, isWeak } from '../threats.ts';
 import { bankNear, locate } from '../whereabouts.ts';
-import { AREA, callSpot, elsewhere, look, workplacesFor } from '../workplaces.ts';
+import {
+  AREA,
+  callSpot,
+  condition,
+  elsewhere,
+  look,
+  quietWork,
+  risk,
+  workplacesFor,
+} from '../workplaces.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
 import { whereToBuy } from './shop.ts';
@@ -74,7 +83,8 @@ function whereToWork(
   const best = world && workplacesFor(world, s, r, banks)[0];
   if (best) {
     const { x, z, level } = best;
-    return { base: { x, z, level, name: callSpot(world, best) }, doubt: null };
+    const base = { x, z, level, name: callSpot(world, best) };
+    return { base, doubt: risk(world, s, best) };
   }
   const near = sources(s, r)[0];
   return near
@@ -140,6 +150,27 @@ function mending({ player }: Ctx, r: Resource): string {
   return ` The ${broken.toLowerCase()} can be mended: talk to ${who}, who takes coins for it.`;
 }
 
+/** How far from where it attacked somebody will attack again: it walks about and sees far. */
+const HAUNT = 12;
+
+/** Whether the character would have to run again here: it is still weak, or had to run twice. */
+const isHaunted = ({ player, fled }: Ctx, at: Tile) =>
+  [...fled.values()].some(
+    (who) => (who.hits > 1 || isWeak(player.now!)) && distance(who, at) <= HAUNT,
+  );
+
+/** What to do now is for the model to decide. */
+function drivenOff({ player, fled }: Ctx, r: Resource, base: Base): SkillEnd {
+  const { world } = player;
+  const s = player.now!;
+  const who = [...fled.values()].map((w) => `${w.name}, level ${w.level}`).join(' and ');
+  const places = world ? `${elsewhere(world, s, r, base)}${quietWork(world, s)}` : '';
+  return {
+    status: 'interrupted',
+    reason: `Ran away from ${who}, who attacks at the ${r.item} near ${base.name} and would do so again. ${condition(s)}${places}`,
+  };
+}
+
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   for (let i = 0; !player.world && resources.length === 0 && i < PACK_TICKS; i++) {
@@ -156,7 +187,8 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   if (!r) return blocked('What can be gathered is not known, because there is no knowledge pack.');
   const work = whereToWork(player, r, args);
   if (!work) return blocked(`No place is known for ${r.item}. Name an area.`);
-  const doubt = warnOnce(player, `gather ${r.item} at ${args.area}`, work.doubt);
+  const how = isWeak(start.s) ? ' while weak' : '';
+  const doubt = warnOnce(player, `gather ${r.item} at ${args.area}${how}`, work.doubt);
   if (doubt) return doubt;
   let { base } = work;
   let total = 0;
@@ -231,9 +263,12 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       continue;
     }
 
-    const [target] = sources(s, r).filter(
+    const usable = sources(s, r).filter(
       (t) => !useless.has(t.id) && distance(t, base) <= AREA && isSafe(s, t),
     );
+    const target = usable.find((t) => !isHaunted(ctx, t));
+    // Going back to whoever it ran away from would only make it run again.
+    if (!target && (usable.length > 0 || isHaunted(ctx, base))) return drivenOff(ctx, r, base);
     if (!target) {
       if (distance(s.me, base) > 6) {
         const there = await travelTo(ctx, base, 6);

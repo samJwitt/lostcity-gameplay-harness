@@ -31,6 +31,8 @@ export const health = (s: Snapshot) => {
   const hp = s.stats['hitpoints'];
   return hp && hp.level > 0 ? hp.now / hp.level : 1;
 };
+/** Too weak to work next to something that attacks. Food would be eaten by now. */
+export const isWeak = (s: Snapshot) => health(s) < 0.5;
 export const nearlyDead = (s: Snapshot) => (s.stats['hitpoints']?.now ?? 10) <= FEW;
 
 /** Attacks this character right now. Some have no level to show, but visitors cannot be fought. */
@@ -56,7 +58,7 @@ const attacks = (s: Snapshot, n: NpcSeen) => {
 /** Whoever attacks this character or would, and is better kept away from. Nearest first. */
 export const threats = (s: Snapshot): NpcSeen[] =>
   s.npcs
-    .filter((n) => attacks(s, n) && (isPest(n) || isStrong(s, n) || health(s) < 0.5))
+    .filter((n) => attacks(s, n) && (isPest(n) || isStrong(s, n) || isWeak(s)))
     .sort((a, b) => distance(a, s.me) - distance(b, s.me));
 
 /** The places to walk round. */

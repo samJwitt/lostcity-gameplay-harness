@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, ItemSlot, Snapshot, Spot, Workplace, World } from '@harness/protocol';
+import type {
+  Action,
+  ItemSlot,
+  Scenery,
+  Snapshot,
+  Spot,
+  Workplace,
+  World,
+} from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
@@ -313,6 +321,7 @@ describe('gather', () => {
       ...nobody,
       ...{ find: () => null, places: () => [], hunters: {}, shops: () => [] },
       workplaces: () => sites,
+      value: () => null,
       route: (_: Spot, to: Spot) => (asked.push(to), null),
       around: () => ({ here, nearest: here > 0 ? null : nearest }),
     } as unknown as World;
@@ -354,6 +363,24 @@ describe('gather', () => {
     expect(await told(5, [near, good], 'Oak logs', '3200,3200')).not.toContain('NOT STARTED');
     expect(await told(5, [far], 'Oak logs', '3200,3200')).not.toContain('NOT STARTED');
     expect(await told(5, rocks, 'Tin ore', 'Varrock east mine')).not.toContain('NOT STARTED');
+  });
+
+  it('says once that somebody attacks where a weak character is to work', async () => {
+    const mugger = { attackers: [{ name: 'Mugger', level: 6 }] };
+    const sites = [place('Copper ore', 3285, 3362, mugger), place('Logs', 3400, 3300)];
+    const until = { ...never, minutes: 0.001 };
+    for (const area of [null, '3285,3362']) {
+      const args = { ...copper, area, until };
+      const hitpoints = { level: 10, now: 3, xp: 1154 };
+      const weak = map(5, sites)(mine({ stats: { ...snapshot().stats, hitpoints } }));
+      const { reason } = await runSkill(weak, 'gather', args);
+      expect(reason).toMatch(
+        /^NOT STARTED YET: Mugger, level 6, will attack .* 3 of 10 hitpoints left, nothing to eat.*Nobody attacks at: Logs/,
+      );
+      expect((await runSkill(weak, 'gather', args)).reason).not.toContain('NOT STARTED YET');
+      const healthy = map(5, sites)(mine());
+      expect((await runSkill(healthy, 'gather', args)).reason).not.toContain('NOT STARTED YET');
+    }
   });
 
   it('goes to the best place by itself if none is named', async () => {
@@ -617,6 +644,45 @@ describe('reflexes', () => {
 
   const bear = (change = {}) =>
     npc('n1', 'Bear', ['Attack'], { level: 21, target: 'me', x: 3101, z: 3095, ...change });
+
+  it('does not go back to a rock where it would only have to run again', async () => {
+    const rock = (id: string, x: number) =>
+      thing(id, 'Rocks', ['Mine'], { kind: COPPER, x, z: 3362, steps: 3 });
+    const mugger = npc('n1', 'Mugger', ['Attack'], { level: 6, target: 'me', x: 3286, z: 3362 });
+    const play = async (rocks: Scenery[]) => {
+      const t = fakeBridge(
+        snapshot({
+          ...at(snapshot(), 3285, 3362),
+          ...hurt(2),
+          inventory: [item('i0', 'Bronze pickaxe')],
+          scenery: rocks,
+        }),
+        (a, s) => {
+          if (a.do === 'walk') return { npcs: [], ...at(s, a.x, a.z) };
+          if (a.do !== 'interact' || a.option !== 'Mine') return {};
+          if (a.target === 'l1') return { npcs: [mugger] };
+          return { inventory: [...s.inventory, item('i1', 'Copper ore')] };
+        },
+      );
+      const args = { resource: 'copper_ore', area: '3285,3362', when_full: 'drop' };
+      const report = await runSkill(player(t), 'gather', {
+        ...args,
+        until: { ...never, count: 1 },
+      });
+      const mined = actions(t, 'interact').map((a) => 'target' in a && a.target);
+      return { report, mined };
+    };
+    const alone = await play([rock('l1', 3285)]);
+    expect(alone.mined).toEqual(['l1']);
+    expect(alone.report.status).toBe('interrupted');
+    expect(alone.report.reason).toMatch(
+      /^Ran away from Mugger, level 6, .* 2 of 10 hitpoints left/,
+    );
+    // Another rock, out of its reach, will do.
+    const other = await play([rock('l1', 3285), rock('l2', 3302)]);
+    expect(other.mined).toEqual(['l1', 'l2']);
+    expect(other.report.status).toBe('done');
+  });
 
   it('runs from what is far too strong, then goes on', async () => {
     const t = fakeBridge(snapshot({ npcs: [bear()] }), (a, s) =>

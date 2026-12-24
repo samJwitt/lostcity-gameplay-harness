@@ -28,6 +28,8 @@ export interface Ctx {
   goal: Tile | null;
   /** Who has hurt the character, and where. */
   met: Map<string, Met>;
+  /** Who the character had to run away from during this skill, where, and how often. */
+  fled: Map<string, Met>;
   /** This skill works with windows, so they are not closed. */
   windows: boolean;
   /** Waiting on purpose: standing still does not count as being stuck. */
