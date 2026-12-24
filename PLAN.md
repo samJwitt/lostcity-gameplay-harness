@@ -126,12 +126,14 @@ Not tested: hidden running for longer than about ten seconds at a time, `WebCont
 
 Four layers decide what the character does. Faster layers always win.
 
+**The model decides, the harness supplies facts and acts.** The model chooses the method, when to change it, what to get for it and how to pay. The harness says what is possible, does the arithmetic, plays, keeps the character alive, notices changes and checks results. Its actions are general and work on anything in the knowledge pack, so that no code is written for one fish or one method.
+
 | Layer | Runs on | Speed | Job |
 | --- | --- | --- | --- |
 | Reflexes | Code | Every game tick (0.6 s) | Eat, flee, handle random events, close pop-ups |
 | Skills | Code | Every tick, for minutes | Travel, gather, craft, fight, bank, talk |
 | Operator | Qwen, no thinking | A few seconds, when something needs deciding | Choose the next skill and its settings |
-| Strategist | Qwen, thinking | A minute or more, a few times a day | Choose and order objectives |
+| Strategist | Qwen, thinking | A minute or more, a few times a day | Choose and order objectives, plan how to reach one |
 
 ### Repository layout
 
@@ -440,10 +442,12 @@ Shared behaviour, written once in the runner:
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
 | `quest_step` | quest | Performs the next guide step |
-| `train` | skill, target level | Picks a method from the methods table, or takes one |
+| `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
+
+`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish.
 
 ### Reflexes
 
@@ -538,7 +542,7 @@ When a guide step fails twice, give Qwen the guide, the live dialogue and the re
 
 ### 7.3 Training methods
 
-A table of ways to train each skill: level range, requirements, inputs, outputs, place, expected XP per hour and risk. Start with one safe method per band of levels for all 19 skills. Expected rates are replaced by measured ones as the run goes on.
+A table of ways to train each skill: level range, requirements, inputs, outputs, place, expected XP per hour and risk. Start with one safe method per band of levels for all 19 skills. The table is there to choose from: the model sees what suits the character now, what unlocks next and what is missing for it, and makes the choice. Expected rates are replaced by measured ones as the run goes on.
 
 ## 8. The model
 
@@ -606,7 +610,7 @@ Wrap this in a `ModelProvider` interface. Put gufo-specific fields in one adapte
 | No answer for 60 seconds (operator) | Cancel and use the fallback. |
 | Server down | Finish the current skill, then follow the fallback policy. |
 
-**Fallback policy:** continue the current objective with its default method for up to 30 minutes, then go to a bank and log out. Try the model every minute and resume when it returns.
+**Fallback policy:** continue the current objective with the last method that worked for up to 30 minutes, then go to a bank and log out. Try the model every minute and resume when it returns.
 
 gufo has no authentication, so keep its port on the home network.
 
@@ -646,6 +650,8 @@ Every tool call has a `why` field of at most 20 words, which is shown in the app
 Code does the arithmetic and Qwen makes the choice. The planner keeps a dependency graph of 68 quests and 19 skills, and works out which objectives are possible now. It gives the strategist up to eight candidates with estimated time, benefits and risks. Qwen orders the next three to five and says why.
 
 It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours.
+
+**Planning within an objective.** For an objective such as "40 Fishing" the strategist gets the methods up to that level, with their levels, XP, equipment and costs, and writes a short plan, for example: net to 20; meanwhile earn the price of a fly fishing rod and feathers; buy them; fly fish to 40. The plan is saved and shown in the app and to the operator. Each job ends where the next step begins, not at the final level. The plan is looked at again when a method unlocks, a step fails, the character dies, or money or equipment is missing. The model then keeps it or changes it.
 
 Suggested default order: Tutorial Island, early free quests, basic combat and gathering levels, coins and equipment, quests as their requirements are met, then 99s with the slowest skills spread out to avoid months of one activity.
 
