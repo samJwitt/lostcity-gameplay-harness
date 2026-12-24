@@ -4,16 +4,17 @@ import type { Spot, Traveller } from '@harness/protocol';
 import { Collision, TILES, STEPS } from './collision.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
-import { facts, shopOf, shownAs } from './facts.ts';
+import { facts, shownAs } from './facts.ts';
 import { findDoors, findLinks, type Link } from './links.ts';
 import { parseMap } from './map-square.ts';
 import { crewLinks, mazeWalls, tollGate } from './passages.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
 import { sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
+import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -21,6 +22,7 @@ const TABLES = `
   CREATE TABLE door (x INTEGER, z INTEGER, level INTEGER, id INTEGER, name TEXT, option TEXT) STRICT;
   CREATE TABLE link (json TEXT NOT NULL) STRICT;
   CREATE TABLE hunter (json TEXT NOT NULL) STRICT;
+  CREATE TABLE shop (json TEXT NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
@@ -120,6 +122,7 @@ export function readWorld(content: Content) {
     data: { squares: ways(closed, open), doors: [...doors.values()], links, hunters },
     scenery,
     spawns,
+    shops: readShops(content, spawns),
     ground,
     npcs,
     closed,
@@ -152,7 +155,7 @@ function ways(closed: Collision, open: Collision): RouterData['squares'] {
 /** Build the database from the files of the pinned content. */
 export function buildKnowledge(files: Files, to: string, commit: string): Built {
   const content = openContent(files);
-  const { data, scenery, spawns, ground, npcs, closed } = readWorld(content);
+  const { data, scenery, spawns, shops, ground, npcs, closed } = readWorld(content);
   const router = new Router(data);
 
   const names = new Map<string, string>();
@@ -208,6 +211,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const d of data.doors) put('door', d.x, d.z, d.level, d.id, d.name, d.option);
   for (const link of data.links) put('link', JSON.stringify(link));
   for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
+  for (const shop of shops) put('shop', JSON.stringify(shop));
 
   const places = findPlaces(content, scenery, closed, router);
   for (const p of places)

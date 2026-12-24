@@ -45,6 +45,8 @@ const first = [
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
+  '0 10 30: 3',
+  '0 15 45: 4',
   '==== OBJ ====',
   '0 5 5: 1 1',
 ];
@@ -77,8 +79,8 @@ export const files = filesFrom(
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
         '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n3634=shrine',
-      'pack/npc.pack': '1=ogre\n2=seaman_lorris',
-      'pack/obj.pack': '1=gem\n2=coins\n3=box',
+      'pack/npc.pack': '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper',
+      'pack/obj.pack': '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue',
       'scripts/all.loc': `
 [wall]
 name=Wall
@@ -149,6 +151,24 @@ wanderrange=2
 [seaman_lorris]
 name=Seaman Lorris
 op1=Talk-to
+[smith]
+name=Bert
+op1=Talk-to
+op3=Trade
+param=owned_shop,picks
+param=shop_sell_multiplier,1000
+param=shop_buy_multiplier,600
+param=shop_delta,20
+param=shop_title,Bert's Picks.
+[keeper]
+name=Shop keeper
+op1=Talk-to
+op3=Trade
+param=owned_shop,general
+param=shop_sell_multiplier,1300
+param=shop_buy_multiplier,400
+param=shop_delta,30
+param=shop_title,Hometown General Store
 `,
       'scripts/all.hunt': `
 [angry]
@@ -167,6 +187,23 @@ stackable=yes
 [box]
 name=Strange box
 iop1=Open
+[pickaxe]
+name=Bronze pickaxe
+cost=10
+[logs]
+name=Oak logs
+cost=20
+[statue]
+name=Statue
+cost=100
+`,
+      'scripts/all.inv': `
+[picks]
+allstock=no
+stock1=pickaxe,5,100
+[general]
+allstock=yes
+stock1=statue,2,100
 `,
       'scripts/all.rs2': `
 [oploc1,_door_closed]

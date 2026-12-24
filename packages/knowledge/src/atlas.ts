@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { FoundPlace, Route, Spot, Traveller, World } from '@harness/protocol';
+import type { FoundPlace, Route, Shop, Spot, Traveller, World } from '@harness/protocol';
 import { SCHEMA } from './build.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
+import type { ShopType } from './shops.ts';
 
 interface SubjectRow {
   id: number;
@@ -77,6 +78,7 @@ export class Atlas implements World {
   readonly #router: Router;
   readonly #links: Link[];
   readonly #places: PlaceRow[];
+  readonly #shops: ShopType[];
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file, { readOnly: true });
@@ -87,6 +89,7 @@ export class Atlas implements World {
       'SELECT * FROM square',
     );
     this.#links = json<Link>('link');
+    this.#shops = json<ShopType>('shop');
     const hunters = json<Hunter>('hunter');
     this.#router = new Router({
       squares: new Map(squares.map((s) => [s.id, s])),
@@ -143,6 +146,23 @@ export class Atlas implements World {
       .filter(([item, count]) => count === 0 || (who.items[item] ?? 0) < count)
       .map(([what, count]) => (count > 0 ? `${count} ${what}` : what));
     return text.length > 0 ? text.join(' and ') : null;
+  }
+
+  shops(from: Spot, who: Traveller): Shop[] {
+    const cost = this.#router.measure(from, who);
+    return this.#shops
+      .flatMap(({ name, keepers, spots, sells, general, pays }) => {
+        const ways = spots.flatMap((at) => {
+          const c = cost(at, 2);
+          return c === null ? [] : [{ at, c }];
+        });
+        const [best] = ways.sort((a, b) => a.c - b.c);
+        return best
+          ? [{ c: best.c, shop: { name, ...best.at, keepers, sells, general, pays } }]
+          : [];
+      })
+      .sort((a, b) => a.c - b.c)
+      .map(({ shop }) => shop);
   }
 
   value(item: string): number | null {

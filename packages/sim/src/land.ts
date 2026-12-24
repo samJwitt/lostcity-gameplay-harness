@@ -9,6 +9,7 @@ import {
   type Link,
   type Placed,
   type SceneryType,
+  type ShopType,
 } from '@harness/knowledge';
 import { SIZE } from '@harness/bridge/paths';
 
@@ -24,6 +25,7 @@ export interface Thing extends Placed {
 export interface ItemType {
   options: string[];
   stacks: boolean;
+  value: number;
 }
 
 const zoneOf = (level: number, x: number, z: number) => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
@@ -32,6 +34,7 @@ const linkKey = ({ x, z, level }: Spot, option: string) => `${x},${z},${level},$
 /** What does not change in the world: the map, who lives where, and what leads where. */
 export class Land {
   readonly spawns: readonly (Spot & { creature: Creature })[];
+  readonly shops: readonly ShopType[];
   readonly #open: Collision;
   readonly #zones = new Map<number, Thing[]>();
   readonly #links = new Map<string, Link[]>();
@@ -40,9 +43,10 @@ export class Land {
 
   constructor(files: Files) {
     const content = openContent(files);
-    const { data, scenery, doors, types, open, spawns } = readWorld(content);
+    const { data, scenery, doors, types, open, spawns, shops } = readWorld(content);
     this.#open = open;
     this.spawns = spawns;
+    this.shops = shops;
     for (const [key, it] of scenery.entries()) {
       const next = it.type.next ? (types.get(it.type.next) ?? null) : null;
       const zone = zoneOf(it.level, it.x, it.z);
@@ -62,12 +66,13 @@ export class Land {
       this.#items.set(name, {
         options: options.includes('Drop') ? options : [...options, 'Drop'],
         stacks: get('stackable') === 'yes',
+        value: Number(get('cost') ?? 1),
       });
     }
   }
 
   item(name: string): ItemType {
-    return this.#items.get(name) ?? { options: ['Drop'], stacks: false };
+    return this.#items.get(name) ?? { options: ['Drop'], stacks: false, value: 1 };
   }
 
   /** Scenery at most about this far away. */

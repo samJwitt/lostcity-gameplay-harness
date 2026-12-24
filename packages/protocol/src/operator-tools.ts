@@ -113,11 +113,15 @@ export const operatorTools = [
     deposit: z.enum(['all', 'all_except_tools', 'none']),
     withdraw: itemList,
   }),
-  tool('shop', 'Buy from and sell to a shop.', {
-    shop: z.string(),
-    buy: itemList,
-    sell: itemList,
-  }),
+  tool(
+    'shop',
+    'Go to a shop, sell, then buy. Takes the items and coins out of the bank by itself.',
+    {
+      shop: z.string().describe('Name of the shop or its keeper, or "general store"'),
+      buy: itemList,
+      sell: itemList,
+    },
+  ),
   tool('equip', 'Wear or wield items from the inventory.', {
     items: z.array(z.string()).min(1).describe('Item names, or "best for melee"'),
   }),

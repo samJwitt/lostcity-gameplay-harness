@@ -13,10 +13,12 @@ export function forbidden(action: Action, s: Snapshot, world: World | null): str
   if (action.do !== 'interact' || !GETS_RID.test(action.option)) return null;
   const slot = [...s.inventory, ...(s.side?.items ?? [])].find((i) => i.id === action.target);
   if (!slot) return null;
-  const others = s.inventory.some((i) => i.name === slot.name && i.id !== slot.id);
+  // Shops show the bag again beside their own window, with other IDs.
+  const held = s.inventory.reduce((n, i) => n + (i.name === slot.name ? i.count : 0), 0);
+  const gone = Number(/\d+$/.exec(action.option)?.[0] ?? 1);
   const kept =
     slot.name === 'Coins' ||
-    (isTool(slot.name) && !others) ||
+    (isTool(slot.name) && held <= gone) ||
     (world?.value(slot.name) ?? 0) >= PRECIOUS;
   return kept ? `${slot.name} is kept. It is a tool or worth much, so put it in the bank.` : null;
 }

@@ -70,6 +70,13 @@ for (const name of wanted) {
   if (!place) problems.push(`${name} was not found`);
   else if (!there || !back) problems.push(`There is no way to ${name} and back`);
 }
+const shops = atlas.shops(lumbridge, beginner);
+for (const item of ['Bronze pickaxe', 'Bronze axe', 'Small fishing net']) {
+  if (!shops.some((p) => p.sells.some((g) => g.item === item && g.count > 0))) {
+    problems.push(`No shop that can be got to sells a ${item}`);
+  }
+}
+if (!shops.some((p) => p.general)) problems.push('There is no way to a general store');
 // The four places in the maze where the character may begin.
 for (const [x, z] of [
   [11, 53],

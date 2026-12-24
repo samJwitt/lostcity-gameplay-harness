@@ -84,6 +84,47 @@ describe('the simulated game', () => {
     expect(Object.fromEntries(game.bank)).toEqual({ Coins: 18, Pot: 2, Bucket: 1 });
   });
 
+  it('sells and buys in shops, with what is in the bank', async () => {
+    const { game, run } = play({ start: at(3248, 3248), items: ['Pot'] });
+    game.bank.set('Oak logs', 12);
+    const sell = [{ item: 'oak_logs', amount: null }];
+    const sold = await run('shop', { shop: 'general store', buy: [], sell });
+    // The price falls from 8 coins, so it stops early.
+    expect(sold).toMatchObject({ status: 'done' });
+    expect(sold.reason).toMatch(/^Sold Oak logs×10 for 49 coins. The price of Oak logs has fallen/);
+    expect(game.has('Oak logs')).toBe(2);
+    const buy = [{ item: 'Bronze pickaxe', amount: 2 }];
+    const wrong = await run('shop', { shop: 'general store', buy, sell: [] });
+    expect(wrong.status).toBe('blocked');
+    expect(wrong.reason).toMatch(/no Bronze pickaxe/);
+    const bought = await run('shop', { shop: "Bert's Picks", buy, sell: [] });
+    expect(bought).toMatchObject({ status: 'done', items: { 'Bronze pickaxe': 2 } });
+    expect(bought.reason).toBe('Bought Bronze pickaxe×2 for 20 coins.');
+  });
+
+  it('keeps some coins, and says who sells what', async () => {
+    const { game, run } = play({ coins: 40 });
+    game.bank.clear();
+    const statue = [{ item: 'Statue', amount: null }];
+    const dear = await run('shop', { shop: 'Hometown General Store', buy: statue, sell: [] });
+    expect(dear.status).toBe('blocked');
+    const other = await run('shop', { shop: 'Bert', buy: statue, sell: [] });
+    expect(other.reason).toContain('Statue is sold at: Hometown General Store (130 coins).');
+    expect(game.has('Coins')).toBe(40);
+  });
+
+  it('buys a missing tool, and sells some logs if there are too few coins', async () => {
+    const { game, run } = play();
+    game.bank.clear();
+    game.bank.set('Oak logs', 50);
+    const until = { count: 1, level: null, minutes: 1 };
+    const args = { resource: 'copper_ore', area: '3205,3205', when_full: 'bank', until };
+    await run('gather', args);
+    expect(game.has('Bronze pickaxe')).toBe(1);
+    expect(game.bank.get('Oak logs')).toBeGreaterThan(40);
+    expect(game.has('Coins')).toBeGreaterThan(0);
+  }, 20_000);
+
   it('takes the character into a maze, and lets it out again', async () => {
     const { game, run } = play({ start: at(3205, 3205) });
     game.me = at(2891, 4555);

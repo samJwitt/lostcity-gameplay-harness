@@ -7,6 +7,7 @@ import { wearBest } from './gear.ts';
 import { reclaim } from './reclaim.ts';
 import { getFree, isCaught } from './random-events.ts';
 import { reflexes } from './reflexes.ts';
+import { shop } from './shop.ts';
 import { choose, equip, interact, loot, talk, useItem, wait } from './simple.ts';
 import {
   closeWindow,
@@ -31,6 +32,7 @@ export const skills: Record<string, Skill<never>> = {
   gather,
   fight,
   bank,
+  shop,
   equip,
   loot,
   wait,

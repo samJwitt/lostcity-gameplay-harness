@@ -1,3 +1,4 @@
+import { spotKey } from '@harness/protocol';
 import type {
   Action,
   ActResult,
@@ -27,7 +28,7 @@ import {
   xpForLevel,
   type Resource,
 } from '@harness/core';
-import { STEPS, type Collision, type Link } from '@harness/knowledge';
+import { shopPrice, STEPS, type Collision, type Link, type ShopType } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
 
 const UNREACHED = 0x7fffffff;
@@ -141,7 +142,7 @@ const refuse = (
 
 /**
  * A stand-in for the game, client and server, on the real map. It knows walking, doors, ladders,
- * ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, and dying. The
+ * ships, tolls, banks, shops, mining, woodcutting, net fishing, creatures that attack, and dying. The
  * numbers for fights and luck are rough guesses, not the game's own.
  */
 export class Game implements GameBridge {
@@ -180,7 +181,10 @@ export class Game implements GameBridge {
   #path: Tile[] = [];
   #job: Job | null = null;
   #talk: Talk | null = null;
-  #window: 'bank' | 'ship' | 'box' | null = null;
+  #window: 'bank' | 'ship' | 'box' | 'shop' | null = null;
+  /** The shop that was opened last, and what each one has by now. */
+  #shop: ShopType | null = null;
+  readonly #stocks = new Map<string, Map<string, number>>();
   /** What a strange box asks, and which answer is right. */
   #question = { text: '', models: [] as number[], right: 0 };
   #boxAt = 0;
@@ -778,6 +782,13 @@ export class Game implements GameBridge {
       }
       return;
     }
+    if (option === 'Trade') {
+      this.#job = null;
+      const at = (s: Spot) => spotKey(s) === spotKey(b.home);
+      this.#shop = this.#land.shops.find((p) => p.spots.some(at)) ?? null;
+      if (this.#shop) this.#window = 'shop';
+      return;
+    }
     const caught = this.#resource({ ...b, id: '', steps: 0 });
     if (caught) return this.#gather(caught, null);
     this.#job = null;
@@ -889,8 +900,49 @@ export class Game implements GameBridge {
       }));
   }
 
+  /** What a shop has. Things sold to it stay, and nothing comes back. */
+  #stock(shop: ShopType): Map<string, number> {
+    let stock = this.#stocks.get(shop.name);
+    if (!stock) {
+      stock = new Map(shop.sells.map((g) => [g.item, g.count]));
+      this.#stocks.set(shop.name, stock);
+    }
+    return stock;
+  }
+
+  #trade(shop: ShopType, name: string, option: string): void {
+    const stock = this.#stock(shop);
+    const usual = shop.sells.find((g) => g.item === name)?.count;
+    const buys = option.startsWith('Buy');
+    const { value } = this.#land.item(name);
+    if (!buys && (name === 'Coins' || (!shop.general && usual === undefined))) {
+      return this.#say("You can't sell this item to this shop.");
+    }
+    for (let i = 0; i < Number(option.split(' ')[1]); i++) {
+      const has = stock.get(name) ?? 0;
+      const share = buys ? shop.asks : shop.pays;
+      const price = shopPrice(value, share, shop.delta, has - (usual ?? 0));
+      if (buys) {
+        const cost = Math.max(1, price);
+        if (this.has('Coins') < cost) return this.#say("You don't have enough coins.");
+        if (has === 0) return this.#say('The shop has run out of stock.');
+        if (!this.give(name)) return this.#say("You don't have enough inventory space.");
+        this.#take('Coins', cost);
+        stock.set(name, has - 1);
+      } else {
+        if (this.has(name) === 0) return;
+        this.#take(name, 1);
+        stock.set(name, has + 1);
+        if (price > 0) this.give('Coins', price);
+      }
+    }
+  }
+
   #slots(kind: 'i' | 's'): ItemSlot[] {
-    const amounts = ['1', '5', '10', 'All', 'X'].map((n) => `Deposit ${n}`);
+    const amounts =
+      this.#window === 'shop'
+        ? ['Value', 'Sell 1', 'Sell 5', 'Sell 10']
+        : ['1', '5', '10', 'All', 'X'].map((n) => `Deposit ${n}`);
     return this.bag.map(({ name, count }, i) => ({
       ...{ id: `${kind}${i}`, name, count },
       options: kind === 's' ? amounts : this.#land.item(name).options,
@@ -954,9 +1006,17 @@ export class Game implements GameBridge {
                   ...{ component, kind: 'press' as const, text: '', sets: null },
                 })),
               })
-            : this.#window && window(3281),
+            : this.#window === 'shop' && this.#shop
+              ? window(3824, {
+                  text: [this.#shop.name],
+                  items: [...this.#stock(this.#shop)].map(([name, count], i) => ({
+                    ...{ id: `b${i}`, name, count },
+                    options: ['Value', 'Buy 1', 'Buy 5', 'Buy 10'],
+                  })),
+                })
+              : this.#window && window(3281),
       side:
-        this.#window === 'bank'
+        this.#window === 'bank' || this.#window === 'shop'
           ? window(5063, { items: this.#slots('s') })
           : this.#tab === 'controls'
             ? window(147, { buttons: [runButton] })
@@ -1100,6 +1160,14 @@ export class Game implements GameBridge {
         this.#take(name, count);
         this.bank.set(name, (this.bank.get(name) ?? 0) + count);
       }
+      return ok;
+    }
+    if (this.#window === 'shop' && this.#shop && (kind === 's' || kind === 'b')) {
+      const names =
+        kind === 's' ? this.bag.map((b) => b.name) : [...this.#stock(this.#shop).keys()];
+      const name = names[index];
+      if (!name) return refuse('stale', 'It is gone.');
+      this.#trade(this.#shop, name, option);
       return ok;
     }
     if (kind === 'i') return this.#handle(index, option);

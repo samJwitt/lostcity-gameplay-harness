@@ -1,5 +1,6 @@
 import { get, param, type Config, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
+import { shopOf } from './shops.ts';
 
 /** Something that can be looked up. */
 export interface Subject {
@@ -59,14 +60,6 @@ export const shownAs = ({ category, name }: Creature): string => {
   const fish = spots[category ?? '']?.map(([, , f]) => f.replace('Raw ', ''));
   return fish ? `Fishing spot for ${fish.join(', ')}` : name;
 };
-
-/** The shop that a character runs. */
-export function shopOf({ config, name }: Creature): { title: string; stock: string } | null {
-  const stock = param(config, 'owned_shop');
-  if (!stock) return null;
-  const title = param(config, 'shop_title') ?? `${name}'s shop`;
-  return { stock, title: title.replace(/[.:]+$/, '') };
-}
 
 /** Collects sentences on each subject, from many files. */
 export class Notes {

@@ -429,18 +429,20 @@ Shared behaviour, written once in the runner:
 | `agility` | course, laps | |
 | `pray` | bones, method | |
 | `bank` | deposit, withdraw | Goes to the nearest reachable bank |
-| `shop` | buy or sell list | |
+| `shop` | shop, buy and sell lists | Fetches coins and goods from the bank, sells first, then buys |
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
 | `quest_step` | quest | Performs the next guide step |
 | `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
-**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `equip`, `loot` and `wait`. Code also has one of its own, `reclaim`, which fetches what was lost at a death.
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. Code also has one of its own, `reclaim`, which fetches what was lost at a death.
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
-`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish. It refuses trees far from a bank when the list has some nearer to one, and goes back from the bank to where it worked last.
+`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish. It refuses trees far from a bank when the list has some nearer to one, and goes back from the bank to where it worked last. Without a tool in the bag or the bank, it buys a plain one at the nearest shop that has one, and first sells a little of what was gathered at a general store if there are too few coins.
+
+`shop` knows the shops whose keeper has a "Trade" option (`packages/knowledge/src/shops.ts`). Those that only open in a conversation are missing. When told to sell all of something, it stops once the price has fallen to half.
 
 ### Reflexes
 
@@ -732,7 +734,7 @@ A supervisor owns one state machine: `starting → logging_in → playing ⇄ pa
 
 The harness never waits for a person. Asking for help always comes with switching to other work.
 
-**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. **Not built yet:** a coin reserve, which comes with `shop`, because nothing but tolls costs money so far; and a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
+**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. `shop` keeps 30 coins for tolls and ships, unless it buys a tool. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
 
 ## 12. Steps the owner does by hand
 
@@ -787,7 +789,7 @@ Content build, `lookup`, global routing with doors, ladders and boats.
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
 **Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
 
-**Built** on December 24, 2026, and not passed, because the 72 hours on the owner's server have not been run. The owner put M5 before `shop`, `make`, a wider `gather` and planning within an objective.
+**Built** on December 24, 2026, and not passed, because the 72 hours on the owner's server have not been run. The owner put M5 before `make`, a wider `gather` and planning within an objective. `shop` had no milestone. It was built during M5, because a pickaxe lost at a death had blocked mining on the owner's server.
 
 Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character deals with all twelve kinds of random events, at work and on the way (`pnpm sim events`), though with bad luck it sometimes loses hitpoints to a strange plant. On December 24, 2026, `pnpm sim soak 72 --seed 11 --seconds 3400` got through 72 hours, which take about 15 minutes: every day a server restart, a network drop, a stuck page and two hours without the model, and once a goal that nobody can reach. There was one death among about 1,000 random events, and at most 59 minutes without experience while there was a goal. It does not show the daily page reload, because the stuck page is reloaded before a day has passed; only a unit test does. Earlier runs showed four faults, now mended: without a goal the reflexes were off, so the character died of random events; what random events gave passed for progress, so a hopeless goal was kept for ever; nobody looked after the character during breaks, so strange boxes filled the bag; and a mime or maze that came in the middle of running away ended the job.
 
@@ -814,11 +816,11 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), and `pnpm sim play "<goal>"` lets the real model play. Three limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, net fishing, creatures that attack, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), and `pnpm sim play "<goal>"` lets the real model play. Three limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
-- Poison, spells, quests, shops and making things are missing.
+- Poison, spells, quests and making things are missing.
 
 It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 

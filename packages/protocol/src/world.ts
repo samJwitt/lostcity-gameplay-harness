@@ -46,6 +46,25 @@ export interface FoundPlace extends Spot {
   outside?: true;
 }
 
+export interface Goods {
+  item: string;
+  /** In coins, while the shop has as many as usual. */
+  price: number;
+  /** How many it has as a rule. */
+  count: number;
+}
+
+/** A shop, at the place of whoever opens it. */
+export interface Shop extends FoundPlace {
+  /** The names of the characters to trade with. */
+  keepers: string[];
+  sells: Goods[];
+  /** It buys anything. Other shops only buy what they sell. */
+  general: boolean;
+  /** The share of what an item is worth that it pays, as long as it has none. */
+  pays: number;
+}
+
 /** What is known about the game's world, from the pinned content. */
 export interface World {
   /** The best way, or null if there is none. `closed` are spots of doors, ladders and tiles. */
@@ -59,6 +78,8 @@ export interface World {
   /** The nearest town or other named place, as the crow flies. */
   near(at: Spot): FoundPlace | null;
   nearestBank(from: Spot, who: Traveller): FoundPlace | null;
+  /** All shops that can be got to, the nearest first. */
+  shops(from: Spot, who: Traveller): Shop[];
   /** What an item is worth in coins, by the game's own list. */
   value(item: string): number | null;
   /** A short answer to a question about the game. */

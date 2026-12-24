@@ -26,6 +26,7 @@ const world = (steps = 50): World => ({
   places: () => [],
   near: () => null,
   nearestBank: () => null,
+  shops: () => [],
   value: (name) => values[name] ?? null,
   lookup: () => '',
   hunters: {},
@@ -140,6 +141,22 @@ describe('guardrails', () => {
     expect(await drop('i2')).toBe(true);
     expect(await drop('i2', [bag[1]!])).toBe(false);
     expect(await drop('i4')).toBe(true);
+  });
+
+  it('never sells the last tool in a shop', async () => {
+    const sell = async (inventory: typeof bag, option: string) => {
+      const items = inventory.map((i) => ({ ...i, id: `s${i.id}`, options: ['Sell 1', 'Sell 5'] }));
+      const side = { component: 1, text: [], buttons: [], items, design: false };
+      const p = player(
+        fakeBridge(snapshot({ inventory, side }), () => ({})),
+        world(),
+      );
+      await p.state();
+      return (await p.send({ do: 'interact', target: 'si2', option })) === null;
+    };
+    expect(await sell(bag, 'Sell 1')).toBe(true);
+    expect(await sell(bag, 'Sell 5')).toBe(false);
+    expect(await sell([bag[1]!], 'Sell 1')).toBe(false);
   });
 
   it('goes into the Wilderness only when the objective says so', async () => {
