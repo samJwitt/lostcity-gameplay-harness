@@ -513,6 +513,50 @@ describe('reflexes', () => {
     expect(t.actions.at(-1)).toMatchObject({ option: 'Mine' });
   });
 
+  it('steps away from a rock that hisses, and mines another', async () => {
+    const rock = (id: string, kind: number, x: number) =>
+      thing(id, 'Rocks', ['Mine'], { kind, x, steps: Math.abs(x - 3100) - 1 });
+    const pick = item('i0', 'Bronze pickaxe');
+    const t = fakeBridge(
+      snapshot({ scenery: [rock('l1', 2090, 3101), rock('l2', 2090, 3108)], inventory: [pick] }),
+      (a, s) => {
+        if (a.do === 'walk') return { me: { ...s.me, x: a.x, z: a.z, animating: false } };
+        if (a.do !== 'interact') return {};
+        const me = { ...s.me, animating: true };
+        if (a.target === 'l1') return { me, scenery: [rock('l9', 2119, 3101), s.scenery[1]!] };
+        return { inventory: [...s.inventory, item('i1', 'Copper ore')] };
+      },
+    );
+    const until = { ...never, count: 1 };
+    const args = { resource: 'copper_ore', area: null, when_full: 'drop', until };
+    expect(await runSkill(player(t), 'gather', args)).toMatchObject({ status: 'done' });
+    expect(t.actions.map((a) => a.do)).toEqual(['interact', 'walk', 'interact']);
+    expect(t.actions.at(-1)).toMatchObject({ target: 'l2' });
+  });
+
+  it('picks up the net that a fish throws away, but not one that it drops itself', async () => {
+    const net = { ...thing('g1', 'Small fishing net', ['Take'], { steps: 3 }), count: 1 };
+    const run = async (steps: number) => {
+      const t = fakeBridge(
+        snapshot({ inventory: [item('i0', net.name)] }),
+        (_, s) => ({ ground: [], inventory: [...s.inventory, item('i0', net.name)] }),
+        (s) => (s.tick === 1 ? { inventory: [], ground: [{ ...net, steps }] } : {}),
+      );
+      await runSkill(player(t), 'wait', wait);
+      return t.actions;
+    };
+    expect(await run(3)).toEqual([{ do: 'interact', target: 'g1', option: 'Take' }]);
+    expect(await run(0)).toEqual([]);
+  });
+
+  it('runs from the guardians of random events, however weak they are', async () => {
+    const zombie = npc('n1', 'Zombie', ['Attack'], { kind: 419, level: 14, target: 'me' });
+    const me = { ...snapshot().me, combatLevel: 40 };
+    const t = fakeBridge(snapshot({ me, npcs: [zombie] }), () => ({ npcs: [] }));
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions.map((a) => a.do)).toEqual(['walk']);
+  });
+
   it('does not run from a visitor, which shows no level either', async () => {
     const dwarf = npc('n1', 'Drunken Dwarf', ['Talk-to'], { target: 'me', steps: 1 });
     const t = fakeBridge(snapshot({ npcs: [dwarf] }), () => ({}));

@@ -84,6 +84,28 @@ describe('the simulated game', () => {
     expect(Object.fromEntries(game.bank)).toEqual({ Coins: 18, Pot: 2, Bucket: 1 });
   });
 
+  it('takes the character into a maze, and lets it out again', async () => {
+    const { game, run } = play({ start: at(3205, 3205) });
+    game.me = at(2891, 4555);
+    game.step();
+    // From wherever it was taken, so also from here.
+    expect(game.befall('Maze')).toBe(true);
+    await run('wait', { condition: 'x', limit_seconds: 0 });
+    expect(game.events.solved).toEqual({ Maze: 1 });
+  });
+
+  it('has a mime to copy and a box to open', async () => {
+    const { game, run } = play();
+    game.befall('Mime');
+    expect(game.me).toEqual(at(2008, 4762));
+    await run('travel', { place: '3215,3205,0' });
+    expect(game.events).toMatchObject({ solved: { Mime: 1 }, harmed: {} });
+    game.befall('Strange box');
+    await run('travel', { place: '3205,3205,0' });
+    expect(game.events).toMatchObject({ solved: { 'Strange box': 1 }, harmed: {} });
+    expect(game.bag).toEqual([{ name: 'Coins', count: 80 }]);
+  });
+
   it('plays the same game for the same numbers', async () => {
     const same = async () => {
       let n = 7;

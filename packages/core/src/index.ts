@@ -12,6 +12,7 @@ export * from './operator/operator.ts';
 export * from './pilot.ts';
 export * from './player.ts';
 export * from './proxy.ts';
+export * from './random-events.ts';
 export * from './recorder.ts';
 export * from './screenshots.ts';
 export * from './server-address.ts';

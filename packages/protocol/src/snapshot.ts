@@ -16,11 +16,15 @@ export interface Entity extends Tile {
 }
 
 export interface NpcSeen extends Entity {
+  /** The game's number for this type. A whirlpool looks like any "Fishing spot" without it. */
+  kind: number;
   /** Combat level; 0 if it cannot be fought. */
   level: number;
   /** Share of hitpoints left while its health bar shows, 0 to 1. */
   health: number | null;
   animating: boolean;
+  /** The game's number for how it moves right now, or null if it does nothing special. */
+  animation: number | null;
   /** What it is facing: this character, someone else, or nothing. */
   target: 'me' | 'other' | null;
 }
@@ -65,6 +69,8 @@ export interface OpenWindow {
   items: ItemSlot[];
   /** The character design window, which only shows for a new account. */
   design: boolean;
+  /** The game's numbers for the items shown as pictures only, in order. Left out if none are. */
+  models?: number[];
 }
 
 export interface Dialogue {

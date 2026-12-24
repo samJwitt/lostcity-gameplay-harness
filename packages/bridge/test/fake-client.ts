@@ -24,6 +24,8 @@ export const com = (id: number, change: Partial<InterfaceType> = {}): InterfaceT
   targetMask: 0,
   scripts: null,
   scriptOperand: null,
+  model1Type: 0,
+  model1Id: 0,
   ...change,
 });
 

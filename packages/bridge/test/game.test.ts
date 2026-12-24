@@ -68,9 +68,10 @@ describe('snapshot', () => {
     const t = setup({ npc: [null, npc(52, 50)], npcCount: 1, npcIds: [1] });
     const [rat] = (await t.look()).npcs;
     expect(rat).toMatchObject({ name: 'Giant rat', options: ['Attack'], steps: 1, target: null });
-    t.client.npc = [null, npc(55, 50, { faceEntity: 32768 + 9 })];
+    expect(rat).toMatchObject({ kind: t.client.npc[1]!.type!.id, animation: null });
+    t.client.npc = [null, npc(55, 50, { faceEntity: 32768 + 9, primaryAnim: 860 })];
     const [moved] = (await t.look()).npcs;
-    expect(moved).toMatchObject({ id: rat!.id, steps: 4, target: 'me' });
+    expect(moved).toMatchObject({ id: rat!.id, steps: 4, target: 'me', animation: 860 });
   });
 
   it('shows no way to something behind a wall', async () => {
@@ -201,6 +202,14 @@ describe('act', () => {
       [274, 0, 0, 21],
       [240, 0, 0, 0],
     ]);
+  });
+
+  it('names the items that a window shows as pictures', async () => {
+    const t = setup({ mainModalId: 30 });
+    const picture = (id: number, model1Type: number, model1Id: number) =>
+      com(id, { type: 6, model1Type, model1Id });
+    t.show(layer(30, 31, 32, 33), picture(31, 4, 3085), picture(32, 1, 99), picture(33, 4, 3063));
+    expect((await t.look()).window?.models).toEqual([3085, 3063]);
   });
 
   it('presses only buttons that are on screen and meant for the AI', async () => {

@@ -1,4 +1,5 @@
 import type { NpcSeen, Scenery, Snapshot, Tile } from '@harness/protocol';
+import { isTrap } from './random-events.ts';
 
 /**
  * The few places and resources that the first skills need, for the pinned revision. Taken
@@ -125,7 +126,7 @@ const ore = (item: string, level: number, xp: number, kinds: number[]): Resource
   level,
   xp,
   option: 'Mine',
-  tool: / pickaxe$/i,
+  tool: /^(?!broken ).* pickaxe$/i,
   source: { kinds },
 });
 const logs = (item: string, level: number, xp: number, ...names: string[]): Resource => ({
@@ -134,19 +135,19 @@ const logs = (item: string, level: number, xp: number, ...names: string[]): Reso
   level,
   xp,
   option: 'Chop down',
-  tool: / axe$/i,
+  tool: /^(?!broken ).* axe$/i,
   source: { names },
 });
 
 export const resources: Resource[] = [
-  ore('Copper ore', 1, 17.5, [2090, 2091, 2119, 2120, 4976, 4977, 4978]),
-  ore('Tin ore', 1, 17.5, [2094, 2095, 2123, 2124, 4979, 4980, 4981]),
-  ore('Clay', 1, 5, [2108, 2109, 2137, 2138, 4994, 4995, 4996]),
-  ore('Iron ore', 15, 35, [2092, 2093, 2121, 2122, 4982, 4983, 4984]),
-  ore('Silver ore', 20, 40, [2100, 2101, 2129, 2130]),
-  ore('Coal', 30, 50, [2096, 2097, 2125, 2126, 4985, 4986, 4987]),
-  ore('Gold ore', 40, 65, [2098, 2099, 2127, 2128]),
-  ore('Mithril ore', 55, 80, [2102, 2103, 2131, 2132, 4988, 4989, 4990]),
+  ore('Copper ore', 1, 17.5, [2090, 2091, 4976, 4977, 4978]),
+  ore('Tin ore', 1, 17.5, [2094, 2095, 4979, 4980, 4981]),
+  ore('Clay', 1, 5, [2108, 2109, 4994, 4995, 4996]),
+  ore('Iron ore', 15, 35, [2092, 2093, 4982, 4983, 4984]),
+  ore('Silver ore', 20, 40, [2100, 2101]),
+  ore('Coal', 30, 50, [2096, 2097, 4985, 4986, 4987]),
+  ore('Gold ore', 40, 65, [2098, 2099]),
+  ore('Mithril ore', 55, 80, [2102, 2103, 4988, 4989, 4990]),
   logs('Logs', 1, 25, 'Tree', 'Dead tree', 'Evergreen'),
   logs('Oak logs', 15, 37.5, 'Oak'),
   logs('Willow logs', 30, 67.5, 'Willow'),
@@ -196,14 +197,14 @@ export function findResource(name: string): Resource | null {
 }
 
 export function gives(r: Resource, thing: Scenery | NpcSeen): boolean {
-  if (!thing.options.some((o) => plain(o) === plain(r.option))) return false;
+  if (isTrap(thing) || !thing.options.some((o) => plain(o) === plain(r.option))) return false;
   if ('kinds' in r.source) return 'kind' in thing && r.source.kinds.includes(thing.kind);
   return r.source.names.includes(thing.name);
 }
 
 /** Everything in view that gives the resource, nearest first. */
 export const sources = (s: Snapshot, r: Resource): (Scenery | NpcSeen)[] =>
-  // Fishing spots are characters. A tree that is one is a random event, and breaks the axe.
+  // Fishing spots are characters.
   [...(r.skill === 'fishing' ? s.npcs : s.scenery)]
     .filter((t) => t.steps !== null && gives(r, t))
     .sort((a, b) => a.steps! - b.steps!);

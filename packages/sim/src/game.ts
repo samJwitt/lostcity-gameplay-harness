@@ -17,7 +17,16 @@ import type {
   Tile,
 } from '@harness/protocol';
 import { detour, distances, nearestTile, SIZE } from '@harness/bridge/paths';
-import { gives, resources, xpForLevel, type Resource } from '@harness/core';
+import {
+  cubeParts,
+  gives,
+  inMaze,
+  kinds,
+  mimicry,
+  resources,
+  xpForLevel,
+  type Resource,
+} from '@harness/core';
 import { STEPS, type Collision, type Link } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
 
@@ -45,7 +54,7 @@ export interface GameOptions {
   coins?: number;
   /** Creatures attack. True by default. */
   danger?: boolean;
-  /** Genies, swarms and tools that break. */
+  /** Random events. They come far more often than in the real game. */
   mishaps?: boolean;
   /** The share of doors that stand open at first. */
   openDoors?: number;
@@ -57,8 +66,41 @@ export interface GameOptions {
   random?: () => number;
 }
 
+export const mishaps = [
+  ...(['Genie', 'Swarm', 'Guardian', 'Strange plant', 'Strange box', 'Mime', 'Maze'] as const),
+  ...(['Lost head', 'Gas', 'Ent', 'Whirlpool', 'Big fish'] as const),
+] as const;
+export type Mishap = (typeof mishaps)[number];
+
+/** Combat levels of the guardians. They are chosen to be too much for the character. */
+const GUARDIANS = [14, 29, 49, 79, 120, 159];
+const TRAP_TICKS = 60;
+/** So many goes at a trap end badly. */
+const TRAP_ROLLS = 5;
+const BOX_TICKS = 150;
+const RIPE_TICKS = 90;
+const MIME = { x: 31 * 64 + 24, z: 74 * 64 + 26, level: 0 };
+const MAZE_STARTS = [
+  [11, 53],
+  [53, 53],
+  [53, 11],
+  [11, 11],
+].map(([x, z]) => ({ x: 45 * 64 + x!, z: 71 * 64 + z!, level: 0 }));
+const MIMED = ['Cry', 'Think', 'Laugh', 'Dance', 'Climb Rope', 'Lean on air', 'Glass Wall'].concat(
+  'Glass Box',
+);
+const COLOURS = ['Red', 'Blue', 'Yellow'];
+const BOX_BUTTONS = [6560, 6561, 6562];
+
 interface Being extends Spot {
   key: number;
+  /** The game's number for its type. */
+  kind: number;
+  animation: number | null;
+  /** From a random event: gone for good once left behind, and at this tick at the latest. */
+  until: number;
+  since: number;
+  rolls: number;
   name: string;
   options: string[];
   /** Combat level. */
@@ -109,6 +151,11 @@ export class Game implements GameBridge {
   deaths = 0;
   /** What a test may want to know. */
   readonly counts = { doors: 0, links: 0, ships: 0, steps: 0, kills: 0 };
+  /** Random events that have come, that were solved, and that did harm. */
+  readonly events = { came: {}, solved: {}, harmed: {} } as Record<
+    'came' | 'solved' | 'harmed',
+    Partial<Record<Mishap, number>>
+  >;
   readonly damage: Record<string, number> = {};
   bag: { name: string; count: number }[];
   worn: string[] = [];
@@ -133,7 +180,14 @@ export class Game implements GameBridge {
   #path: Tile[] = [];
   #job: Job | null = null;
   #talk: Talk | null = null;
-  #window: 'bank' | 'ship' | null = null;
+  #window: 'bank' | 'ship' | 'box' | null = null;
+  /** What a strange box asks, and which answer is right. */
+  #question = { text: '', models: [] as number[], right: 0 };
+  #boxAt = 0;
+  /** Where a random event has taken the character from. */
+  #taken: { by: 'Mime' | 'Maze'; from: Spot; right: number } | null = null;
+  /** Rocks that hiss, until when, and how often they have been mined. */
+  readonly #gas = new Map<number, { until: number; rolls: number }>();
   #asks: string | null = null;
   #sails: { link: Link; at: number } | null = null;
   #tab: Tab = 'inventory';
@@ -158,7 +212,7 @@ export class Game implements GameBridge {
     if (this.#o.coins > 0) this.give('Coins', this.#o.coins);
     this.#all = land.spawns.map(({ creature: c, x, z, level }) =>
       this.#being({
-        ...{ x, z, level, name: c.name, options: c.options },
+        ...{ x, z, level, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
         crew: land.crew({ x, z, level }),
       }),
@@ -170,6 +224,7 @@ export class Game implements GameBridge {
     return {
       ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: undefined },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
+      ...{ kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
       home: { x: b.x, z: b.z, level: b.level },
       ...b,
     };
@@ -355,6 +410,7 @@ export class Game implements GameBridge {
     this.#swingDoors();
     this.#fight();
     if (this.#o.mishaps) this.#mishap();
+    this.#events();
     if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
     if (this.#sails) {
       if (this.tick < this.#sails.at) return;
@@ -406,7 +462,7 @@ export class Game implements GameBridge {
         b.angry = false;
         b.calmUntil = this.tick + 10;
         // Swarms do not follow for long, and do not come back.
-        if (b.fights === 0) b.back = Infinity;
+        if (b.until !== Infinity) b.back = Infinity;
       }
       const wants =
         b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);
@@ -450,28 +506,221 @@ export class Game implements GameBridge {
 
   #mishap(): void {
     const { random } = this.#o;
-    if (this.tick - this.#mishapAt < 400 || random() > 0.005 || this.#window) return;
-    this.#mishapAt = this.tick;
-    const at = { ...this.me, x: this.me.x + 1 };
-    const kind = random();
-    const tool = this.bag.find((b) => /^Bronze (pick)?axe$/.test(b.name));
-    if (kind < 0.4) this.visitor('Genie', at);
-    else if (kind < 0.7 || !tool) this.visitor('Swarm', at);
-    else {
-      const part = tool.name === 'Bronze axe' ? 'Axe' : 'Pickaxe';
-      tool.name = `${part} handle`;
-      this.drop(`${part} head`);
-      this.#job = null;
+    if (this.tick - this.#mishapAt < 300 || random() > 0.01 || this.#window) return;
+    // Not all of them can happen at any time, so try a few.
+    for (let i = 0; i < 4; i++) {
+      if (this.befall(mishaps[Math.floor(random() * mishaps.length)]!)) return;
     }
   }
 
-  /** Let a random event happen. */
-  visitor(name: 'Genie' | 'Swarm', { x, z, level }: Spot = this.me): void {
-    const bites = name === 'Swarm';
-    const options = [bites ? 'Attack' : 'Talk-to'];
-    const hp = 255;
-    this.#beings.push(this.#being({ name, x, z, level, options, hp, wander: 3, angry: true }));
-    if (!bites) this.#beings.at(-1)!.nextHit = Infinity;
+  #count(what: keyof Game['events'], mishap: Mishap): void {
+    this.events[what][mishap] = (this.events[what][mishap] ?? 0) + 1;
+  }
+
+  /** Let a random event happen. False if it cannot, here and now. */
+  befall(mishap: Mishap): boolean {
+    if (this.#taken || this.#sails || !this.#begin(mishap)) return false;
+    this.#mishapAt = this.tick;
+    this.#count('came', mishap);
+    return true;
+  }
+
+  #begin(mishap: Mishap): boolean {
+    const { x, z, level } = this.me;
+    const until = this.tick + 1000;
+    const add = (b: { name: string; options: string[] } & Partial<Being>) => {
+      const near = { x: x + 1, z, level, hp: 255, wander: 3, until };
+      this.#beings.push(this.#being({ ...near, angry: true, ...b }));
+    };
+    const job = this.#job;
+    const doing = job && this.#path.length === 0 ? job : null;
+    const holds = (name: RegExp) => this.bag.find((b) => name.test(b.name));
+    switch (mishap) {
+      case 'Genie':
+        add({ name: mishap, options: ['Talk-to'], nextHit: Infinity });
+        return true;
+      case 'Swarm':
+        add({ name: mishap, options: ['Attack'] });
+        return true;
+      case 'Guardian': {
+        const tier = GUARDIANS.findIndex(
+          (_, i) => this.combatLevel <= [10, 20, 40, 60, 90, 126][i]!,
+        );
+        const fights = GUARDIANS[tier]!;
+        add({ name: 'Rock Golem', options: ['Attack'], kind: 413 + tier, fights, hp: fights * 3 });
+        return true;
+      }
+      case 'Strange plant': {
+        const [kind] = kinds.plant.ids;
+        add({ name: mishap, options: ['Pick'], kind, angry: false, wander: 0 });
+        return true;
+      }
+      case 'Strange box':
+        if (this.has(mishap) > 0 || !this.give(mishap)) return false;
+        this.#boxAt = this.tick;
+        this.#leave();
+        this.#talk = { text: 'You have been given a Mysterious box!', choices: [] };
+        return true;
+      case 'Mime':
+      case 'Maze': {
+        const from = { ...this.me };
+        this.#leave();
+        this.#jump(mishap === 'Mime' ? MIME : MAZE_STARTS[Math.floor(this.#o.random() * 4)]!);
+        this.#taken = { by: mishap, from, right: 0 };
+        this.#talk = { text: "Then you'll be returned to where you were.", choices: [] };
+        if (mishap === 'Mime') {
+          const at = { x: MIME.x + 3, z: MIME.z, level: 0 };
+          const [kind] = kinds.mime.ids;
+          add({ ...at, name: mishap, options: [], kind, angry: false, wander: 0, until: Infinity });
+        }
+        return true;
+      }
+      case 'Lost head': {
+        const tool = holds(/^Bronze (pick)?axe$/);
+        if (!tool) return false;
+        const part = tool.name === 'Bronze axe' ? 'Axe' : 'Pickaxe';
+        tool.name = `${part} handle`;
+        this.drop(`${part} head`);
+        this.#job = null;
+        return true;
+      }
+      case 'Gas':
+        if (!doing || !('thing' in doing) || doing.option !== 'Mine') return false;
+        this.#gas.set(doing.thing.key, { until: this.tick + TRAP_TICKS, rolls: 0 });
+        return true;
+      case 'Ent': {
+        if (!doing || !('thing' in doing) || doing.option !== 'Chop down') return false;
+        const { thing } = doing;
+        this.#empty.set(thing.key, this.tick + TRAP_TICKS);
+        add({
+          ...{ x: thing.x, z: thing.z, name: thing.type.name!, options: ['Chop down'] },
+          ...{ kind: kinds.ent.ids[0]!, angry: false, wander: 0, until: this.tick + TRAP_TICKS },
+        });
+        // The character chops on by itself.
+        this.#job = { being: this.#beings.at(-1)!, option: 'Chop down' };
+        return true;
+      }
+      case 'Whirlpool': {
+        if (!doing || !('being' in doing) || doing.option !== 'Net') return false;
+        const spot = doing.being;
+        spot.back = this.tick + TRAP_TICKS;
+        const { name, options } = spot;
+        const kind = kinds.whirlpool.ids[1]!;
+        add({
+          ...{ x: spot.x, z: spot.z, name, options, kind, angry: false, wander: 0 },
+          until: this.tick + TRAP_TICKS,
+        });
+        this.#job = null;
+        return true;
+      }
+      case 'Big fish': {
+        const net = holds(/fishing net$/i);
+        const lands = [2, 3, 1].flatMap((n) => [
+          { x: x + n, z },
+          { x: x - n, z },
+          { x, z: z + n },
+          { x, z: z - n },
+        ]);
+        const to = lands.find((t) => this.#stepsTo(t) !== null);
+        if (!net || !to || !doing || doing.option !== 'Net') return false;
+        this.#take(net.name, 1);
+        this.drop(net.name, 1, { ...to, level });
+        return true;
+      }
+    }
+  }
+
+  /** What random events do as time goes by. */
+  #events(): void {
+    for (const b of this.#beings) {
+      if (this.tick > b.until) b.back = Infinity;
+      if (b.kind !== kinds.plant.ids[0] || this.tick - b.since < 2 * RIPE_TICKS) continue;
+      Object.assign(b, { kind: b.kind + 1, options: ['Attack'], angry: true, wander: 3 });
+      this.#count('harmed', 'Strange plant');
+    }
+    if (this.has('Strange box') > 0 && this.tick - this.#boxAt >= BOX_TICKS) {
+      this.#boxAt = this.tick;
+      this.give('Strange box');
+      this.#count('harmed', 'Strange box');
+    }
+    if (this.#taken?.by !== 'Mime') return;
+    const mime = this.#beings.find((b) => b.kind === kinds.mime.ids[0]);
+    if (!mime) return;
+    const now = this.tick % 32;
+    if (now === 0 && this.#talk?.choices.length) this.#talk = null;
+    if (now === 2) mime.animation = mimicry[Math.floor(this.#o.random() * mimicry.length)]!;
+    if (now === 5) [mime.rolls, mime.animation] = [mime.animation!, null];
+    if (now === 8) {
+      mime.animation = 858;
+      this.#talk = { text: '', choices: MIMED };
+    }
+    if (now === 10) mime.animation = null;
+  }
+
+  #mimic(option: number): void {
+    const taken = this.#taken!;
+    const mime = this.#beings.find((b) => b.kind === kinds.mime.ids[0])!;
+    if (mimicry[option - 1] === mime.rolls) taken.right++;
+    else {
+      taken.right = 0;
+      this.#count('harmed', 'Mime');
+    }
+    if (taken.right === 4) this.#return();
+  }
+
+  /** The random event lets go of the character. */
+  #return(): void {
+    const { by, from } = this.#taken!;
+    this.#taken = null;
+    this.#count('solved', by);
+    this.#jump(from);
+  }
+
+  #ask(): void {
+    const { random } = this.#o;
+    const some = <T>(all: T[]) =>
+      all.map((v) => [random(), v] as const).sort((a, b) => a[0] - b[0]);
+    const shapes = some(Object.keys(cubeParts)).map(([, v]) => v);
+    const colours = some(COLOURS).map(([, v]) => v);
+    const right = Math.floor(random() * 3);
+    this.#question = {
+      text:
+        random() < 0.5
+          ? `What colour is the ${shapes[right]}?`
+          : `Which shape is ${colours[right]}?`,
+      models: colours.map((c, i) => cubeParts[shapes[i]!]![COLOURS.indexOf(c)]!),
+      right,
+    };
+    this.#window = 'box';
+  }
+
+  #answer(button: number): void {
+    this.#window = null;
+    if (button === this.#question.right) {
+      this.#take('Strange box', 1);
+      if (this.has('Strange box') > 0) return;
+      this.give('Coins', 80);
+      this.#count('solved', 'Strange box');
+    } else {
+      this.give('Strange box');
+      this.#count('harmed', 'Strange box');
+    }
+  }
+
+  /** One more go at a trap. True if it was one too many. */
+  #sprung(mishap: Mishap, trap: { rolls: number }): boolean {
+    this.#busy = true;
+    if (this.tick % 4 !== 0 || ++trap.rolls < TRAP_ROLLS) return false;
+    this.#job = null;
+    trap.rolls = 0;
+    this.#count('harmed', mishap);
+    return true;
+  }
+
+  #break(tool: RegExp, broken: string | null): void {
+    const it = this.bag.find((b) => tool.test(b.name));
+    if (it && broken) it.name = broken;
+    else if (it) this.#take(it.name, 1);
   }
 
   // What the character is busy with
@@ -509,12 +758,31 @@ export class Game implements GameBridge {
       this.gain('hitpoints', 1.33 * hit);
       return;
     }
+    if ((kinds.ent.ids as readonly number[]).includes(b.kind)) {
+      if (this.#sprung('Ent', b)) this.#break(/^Bronze axe$/, 'Broken axe');
+      return;
+    }
+    if ((kinds.whirlpool.ids as readonly number[]).includes(b.kind)) {
+      if (this.#sprung('Whirlpool', b)) this.#break(/fishing net$/i, null);
+      return;
+    }
+    if (option === 'Pick') {
+      this.#job = null;
+      if (this.tick - b.since < RIPE_TICKS) {
+        this.#say("The fruit isn't ready to be picked yet...");
+      } else if (this.give('Strange fruit')) {
+        b.back = Infinity;
+        this.#count('solved', 'Strange plant');
+      }
+      return;
+    }
     const caught = this.#resource({ ...b, id: '', steps: 0 });
     if (caught) return this.#gather(caught, null);
     this.#job = null;
     if (b.name === 'Genie') {
       b.back = Infinity;
       this.give('Lamp');
+      this.#count('solved', 'Genie');
     }
     const text = b.crew ? 'Do you want to go on a trip?' : 'Good day to you.';
     this.#talk = { text, choices: [], ...(b.crew && { link: b.crew, given: 0 }) };
@@ -524,6 +792,15 @@ export class Game implements GameBridge {
     resources.find((r) => gives(r, seen as Scenery));
 
   #use(t: Thing, option: string): void {
+    const gas = this.#gas.get(t.key);
+    if (gas && gas.until > this.tick) {
+      if (!this.#sprung('Gas', gas)) return;
+      this.#break(/^Bronze pickaxe$/, 'Broken pickaxe');
+      this.hp -= 10;
+      if (this.hp <= 0) this.#die();
+      return;
+    }
+    if (this.#taken?.by === 'Maze' && option === 'Touch') return this.#return();
     const resource = this.#resource(this.#seenThing(t));
     if (resource && option === resource.option) return this.#gather(resource, t);
     this.#job = null;
@@ -533,6 +810,10 @@ export class Game implements GameBridge {
     } else if (link) {
       this.counts.links++;
       this.#jump(link.to);
+    } else if (inMaze(this.me) && option === 'Open') {
+      // The last wall lets the character in to the shrine, which it then stands inside of.
+      this.me = { ...this.me, x: this.me.x + 1 };
+      this.#steps = null;
     } else if (/^bank/i.test(t.type.name ?? '')) this.#window = 'bank';
     else if (option === 'Open' && (t.door || t.next)) {
       this.#opened.add(t.key);
@@ -570,11 +851,13 @@ export class Game implements GameBridge {
 
   #seenThing(t: Thing): Entity & { kind: number } {
     const empty = (this.#empty.get(t.key) ?? 0) > this.tick;
+    const gas = (this.#gas.get(t.key)?.until ?? 0) > this.tick;
+    const kind = empty ? EMPTY_ROCK : gas ? kinds.gasRock.ids[0]! : t.type.id;
     return {
-      id: `l${t.key}${empty ? 'e' : ''}`,
+      id: `l${t.key}${empty ? 'e' : gas ? 'g' : ''}`,
       name: t.type.name ?? '',
       options: this.#optionsOf(t),
-      ...{ kind: empty ? EMPTY_ROCK : t.type.id, x: t.x, z: t.z, steps: null },
+      ...{ kind, x: t.x, z: t.z, steps: null },
     };
   }
 
@@ -596,9 +879,10 @@ export class Game implements GameBridge {
       .filter((b) => b.back <= this.tick && far(b, this.me) < 15)
       .map((b) => ({
         ...{ id: `n${b.key}`, name: b.name, options: b.options, x: b.x, z: b.z, level: b.fights },
+        ...{ kind: b.kind, animation: b.animation },
         steps: this.#stepsTo(b) ?? this.#beside(b)?.steps ?? null,
         health: b.hp < b.most ? Math.max(0, b.hp / b.most) : null,
-        animating: false,
+        animating: b.animation !== null,
         target: b.angry ? 'me' : null,
       }));
   }
@@ -660,7 +944,15 @@ export class Game implements GameBridge {
       window:
         this.#window === 'bank'
           ? window(5292, { text: ['The Bank of RuneScape'], items: inBank })
-          : this.#window && window(3281),
+          : this.#window === 'box'
+            ? window(6554, {
+                text: [this.#question.text],
+                models: this.#question.models,
+                buttons: BOX_BUTTONS.map((component) => ({
+                  ...{ component, kind: 'press' as const, text: '', sets: null },
+                })),
+              })
+            : this.#window && window(3281),
       side:
         this.#window === 'bank'
           ? window(5063, { items: this.#slots('s') })
@@ -687,6 +979,7 @@ export class Game implements GameBridge {
         return ok;
       case 'press':
         if (a.component === RUN.component) this.#running = this.#energy >= 1;
+        else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
         return ok;
       case 'amount':
         if (this.#asks === null) return refuse('not_open', 'Nothing asks for an amount.');
@@ -742,6 +1035,7 @@ export class Game implements GameBridge {
   #choose(option: number): ActResult {
     const { link, given = 0, choices = [] } = this.#talk ?? {};
     this.#talk = null;
+    if (choices === MIMED) this.#mimic(option);
     if (!link || choices[option - 1] !== link.answers[given]) return ok;
     if (given + 1 < link.answers.length) {
       this.#talk = { text: 'And?', choices: [], link, given: given + 1 };
@@ -823,7 +1117,10 @@ export class Game implements GameBridge {
     const thing = this.#land.near(this.me, 41).find((t) => this.#seenThing(t).id === target);
     if (!thing) return refuse('stale', 'It is gone.');
     if (!this.#optionsOf(thing).includes(option)) return refuse('no_option', `No "${option}".`);
-    return this.#go(this.#nearest(this.#walls.around(thing)), { thing, option });
+    // Inside of the shrine in the maze, nobody can stand, but the last wall leads there.
+    const within = far(thing, this.me) === 0 || (inMaze(this.me) && option === 'Touch');
+    const free = this.#nearest(this.#walls.around(thing));
+    return this.#go(within ? { at: this.me } : free, { thing, option });
   }
 
   /** Walk up to something and then use it. */
@@ -838,7 +1135,10 @@ export class Game implements GameBridge {
     if (!it?.count) return refuse('stale', 'It is gone.');
     if (option === 'Drop') this.drop(it.name, it.count);
     else if (option === 'Eat') this.hp = Math.min(this.level('hitpoints'), this.hp + 3);
-    else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
+    else if (option === 'Open' && it.name === 'Strange box') {
+      this.#ask();
+      return ok;
+    } else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
     else return ok;
     // The slot stays until the next tick, so that the others keep their numbers.
     it.count = 0;

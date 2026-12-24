@@ -9,6 +9,7 @@ import {
   type Resource,
 } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
+import { isBroken } from '../random-events.ts';
 import { describeThreats, isSafe } from '../threats.ts';
 import { bankNear, locate } from '../whereabouts.ts';
 import { drop, useBank } from './bank.ts';
@@ -107,6 +108,18 @@ function visitBank(ctx: Ctx, r: Resource): Promise<SkillEnd> {
 const bankMayHave = ({ player }: Ctx, r: Resource) =>
   player.bank === null || Object.keys(player.bank).some((name) => r.tool.test(name));
 
+/** Who mends a tool that a random event broke, if there is one. */
+function mending({ player }: Ctx, r: Resource): string {
+  const { inventory, worn } = player.now!;
+  const all = [...inventory, ...worn].map((i) => i.name).concat(Object.keys(player.bank ?? {}));
+  const broken = all.find(
+    (name) => isBroken(name) && / pickaxe$/i.test(name) === (r.skill === 'mining'),
+  );
+  if (!broken || r.skill === 'fishing') return '';
+  const who = r.skill === 'mining' ? 'Nurmof in the Dwarven Mine' : 'Bob in Lumbridge';
+  return ` The ${broken.toLowerCase()} can be mended: talk to ${who}, who takes coins for it.`;
+}
+
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const r = findResource(args.resource)!;
@@ -158,7 +171,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         if (fetched.status !== 'done') return fetched;
       }
       if (hasTool(player.now!, r)) continue;
-      return blocked(`There is no tool for ${r.item}, neither in the bag nor in the bank.`);
+      return blocked(
+        `There is no tool for ${r.item}, neither in the bag nor in the bank.${mending(ctx, r)}`,
+      );
     }
     if (isFull(s)) {
       if (args.when_full === 'stop') return done(`The bag is full. ${got()} ${r.item} in all.`);

@@ -68,6 +68,7 @@ export const npc = (
   level: 0,
   health: null,
   animating: false,
+  animation: null,
   target: null,
   ...change,
 });

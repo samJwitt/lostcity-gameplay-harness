@@ -145,6 +145,12 @@ export class Atlas implements World {
     return text.length > 0 ? text.join(' and ') : null;
   }
 
+  value(item: string): number | null {
+    const row = this.#db.prepare('SELECT value FROM item WHERE name = ?').get(item) as
+      { value: number } | undefined;
+    return row?.value ?? null;
+  }
+
   places(): FoundPlace[] {
     return this.#places.map(asFound);
   }

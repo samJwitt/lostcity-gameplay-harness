@@ -1,6 +1,7 @@
 import type { Collision } from './collision.ts';
 import type { Creature } from './creatures.ts';
 import type { Link } from './links.ts';
+import type { Scenery } from './scenery.ts';
 import type { Coord } from './script.ts';
 
 /**
@@ -84,6 +85,31 @@ export function* crewLinks(
         };
       }
     }
+  }
+}
+
+const MAZE_WALL = 'macro_maze_wall_door';
+/** Beyond a wall, by the way it faces: west, north, east, south. */
+const BEYOND = [
+  [-1, 0],
+  [0, 1],
+  [1, 0],
+  [0, -1],
+] as const;
+
+/** The walls of the maze that a random event takes the character to. Some open one way only. */
+export function* mazeWalls(all: Scenery[], walls: Collision): Generator<Link> {
+  for (const { type, level, x, z, angle } of all) {
+    if (type.category !== MAZE_WALL || type.opensFrom === null) continue;
+    const [dx, dz] = BEYOND[angle]!;
+    const own = { level, x, z };
+    const other = { level, x: x + dx, z: z + dz };
+    // The last one leads into the shrine itself, which is no place to walk to.
+    if (!walls.canStand(level, other.x, other.z)) continue;
+    const use = { ...own, name: type.name ?? '', option: 'Open', npc: false };
+    const rest = { use, answers: [], cost: 3, levels: {}, items: {} };
+    if (type.opensFrom !== 2) yield { from: own, to: other, ...rest };
+    if (type.opensFrom !== 1) yield { from: other, to: own, ...rest };
   }
 }
 

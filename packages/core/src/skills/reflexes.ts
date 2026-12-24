@@ -2,6 +2,7 @@ import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import { health, isPest, isStrong, nearlyDead } from '../threats.ts';
 import { flee } from './flee.ts';
+import { randomEvents } from './random-events.ts';
 import type { Guard } from '../player.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
@@ -25,7 +26,7 @@ const turned = (before: Snapshot) => (now: Snapshot) =>
 
 /**
  * What the character does by itself during any skill: eat, get away, close boxes and answer
- * friendly visitors. The complete set comes with M5.
+ * friendly visitors, and deal with the other random events.
  */
 export function reflexes(ctx: Ctx): Guard {
   const { player } = ctx;
@@ -37,9 +38,15 @@ export function reflexes(ctx: Ctx): Guard {
   let same = 0;
   let before = '';
   const visited = new Set<string>();
+  const event = randomEvents(ctx);
 
   return async (s, news) => {
     ctx.heard = [...ctx.heard, ...words(news)].slice(-12);
+
+    if (await event(s, news)) {
+      player.disturbed = true;
+      return;
+    }
 
     if (!ctx.ownDialogue && s.dialogue) {
       if (s.dialogue.canContinue) await player.do({ do: 'continue' }, turned(s));

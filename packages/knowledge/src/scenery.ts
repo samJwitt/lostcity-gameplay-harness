@@ -18,6 +18,8 @@ export interface SceneryType {
   next: string | null;
   /** Bits for the sides from which it cannot be used, before it is turned. */
   closedSides: number;
+  /** For the walls of the maze: 0 opens from both sides, 1 from its own tile, 2 from the other. */
+  opensFrom: number | null;
 }
 
 /** One piece of scenery on the map. */
@@ -37,6 +39,7 @@ export function sceneryTypes(content: Content): Map<number, SceneryType> {
   const read = (id: number, key: string, c: Config): SceneryType => {
     const options = [1, 2, 3, 4, 5].map((n) => get(c, `op${n}`) ?? null);
     const active = get(c, 'active');
+    const from = param(c, 'approach_direction');
     const side = SIDES[get(c, 'forceapproach') ?? ''];
     return {
       id,
@@ -50,6 +53,7 @@ export function sceneryTypes(content: Content): Map<number, SceneryType> {
       active: active ? active === 'yes' : options.some(Boolean),
       next: param(c, 'next_loc_stage') ?? null,
       closedSides: side ? 15 & ~side : 0,
+      opensFrom: from === undefined ? null : Number(from),
     };
   };
   return new Map(

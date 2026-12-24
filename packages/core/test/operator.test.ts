@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
 import type { Snapshot, World } from '@harness/protocol';
 import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
-import { fakeBridge, item, snapshot, thing } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 type Reply = [tool: string, args: object] | string | Error | ((r: ChatRequest) => Reply);
 const never = { count: null, level: null, minutes: null };
@@ -185,14 +185,14 @@ describe('Operator', () => {
     const o = setup(['bank', { why: 'The bag is full.', deposit: 'all', withdraw: [] }], wait);
     o.t.game.now = { ...o.t.game.now, inventory: [item('i5', 'Logs')] };
     o.operator.setGoal('get rich');
-    const guard = { ...thing('n1', 'Jail guard', ['Attack']), level: 26, health: null };
+    const guard = npc('n1', 'Jail guard', ['Attack'], { level: 26 });
     const { snapshot: look } = o.t.bridge;
     // Wherever it goes, the guard is there.
     o.t.bridge.snapshot = async () => {
       const s = (await look())!;
       const { x, z } = s.me;
       const stats = { ...s.stats, hitpoints: { level: 10, now: 4, xp: 1154 } };
-      return { ...s, stats, npcs: [{ ...guard, x, z, animating: false, target: 'me' as const }] };
+      return { ...s, stats, npcs: [{ ...guard, x, z, target: 'me' as const }] };
     };
     // The second is for what comes after the bank.
     await o.playUntil(() => o.requests.length === 3);
@@ -247,7 +247,7 @@ describe('Operator', () => {
   it('runs from danger even while the model thinks', async () => {
     const o = setup();
     o.operator.setGoal('get rich');
-    const bear = { ...thing('n1', 'Bear', ['Attack']), level: 21, health: null, animating: false };
+    const bear = npc('n1', 'Bear', ['Attack'], { level: 21 });
     o.t.game.now = { ...o.t.game.now, npcs: [{ ...bear, target: 'me' }] };
     await o.playUntil(() => o.t.actions.some((a) => a.do === 'walk'));
     expect(o.requests).toHaveLength(1);

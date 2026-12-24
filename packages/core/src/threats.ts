@@ -1,5 +1,6 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance } from './facts.ts';
+import { isKind } from './random-events.ts';
 
 /**
  * Creatures that attack first, and from how many tiles away, taken from the pinned content for
@@ -36,8 +37,8 @@ export const nearlyDead = (s: Snapshot) => (s.stats['hitpoints']?.now ?? 10) <= 
 export const isAttacker = (n: NpcSeen) =>
   n.target === 'me' && n.health !== 0 && (n.level > 0 || n.options.includes('Attack'));
 
-/** A swarm, say. It is next to impossible to kill, but gives up after a few tiles. */
-export const isPest = (n: NpcSeen) => isAttacker(n) && n.level === 0;
+/** From a random event, such as a swarm or a rock golem. Hard to kill, but soon left behind. */
+export const isPest = (n: NpcSeen) => isAttacker(n) && (n.level === 0 || isKind('guardian', n));
 
 /** Far too strong for this character. */
 export const isStrong = (s: Snapshot, { level }: { level: number }) =>

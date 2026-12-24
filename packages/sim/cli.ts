@@ -3,6 +3,7 @@
  *
  *   pnpm sim journeys [count]        random journeys between named places
  *   pnpm sim travel <from> <to>      one journey, by names or x,z,level
+ *   pnpm sim events                  every random event, at work and on the way
  *   pnpm sim play "<goal>"           the real model plays towards a goal
  */
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ import {
 import { GufoProvider } from '@harness/model';
 import type { FoundPlace, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
-import { Game, Land, STARTER, type GameOptions } from './src/index.ts';
+import { Game, Land, mishaps, STARTER, type GameOptions, type Mishap } from './src/index.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -30,7 +31,7 @@ const { values, positionals } = parseArgs({
     coins: { type: 'string', default: '200' },
     /** Nothing attacks. */
     safe: { type: 'boolean', default: false },
-    /** Genies, swarms and broken tools. */
+    /** Random events. */
     mishaps: { type: 'boolean', default: false },
     /** Run it again with the same number to get the same doors and luck. */
     seed: { type: 'string', default: String(Date.now() % 100_000) },
@@ -147,6 +148,43 @@ async function journeys(count: number, seed: number): Promise<void> {
   );
 }
 
+const jobs = [
+  { resource: 'copper_ore', area: 'Varrock east mine', at: { x: 3285, z: 3362, level: 0 } },
+  { resource: 'logs', area: 'Lumbridge', at: { x: 3233, z: 3221, level: 0 } },
+  { resource: 'raw_shrimps', area: 'Draynor fishing', at: { x: 3087, z: 3229, level: 0 } },
+];
+
+/** Let each random event happen during a job, and see whether the job goes on after it. */
+async function events(seed: number): Promise<void> {
+  let bad = 0;
+  for (const mishap of mishaps) {
+    const report: Record<string, number> = {};
+    const troubles: string[] = [];
+    for (const [i, job] of jobs.entries()) {
+      const { game, player } = open({
+        ...{ start: job.at, items: STARTER, random: numbers(seed + i), mishaps: false },
+      });
+      const step = game.step.bind(game);
+      game.step = () => {
+        step();
+        if (game.tick >= 40 && !game.events.came[mishap]) game.befall(mishap);
+      };
+      const until = { count: 12, level: null, minutes: null };
+      const args = { resource: job.resource, area: job.area, when_full: 'drop', until };
+      const { status, reason } = await runSkill(player, 'gather', args);
+      for (const [what, counts] of Object.entries(game.events)) {
+        report[what] = (report[what] ?? 0) + (counts[mishap as Mishap] ?? 0);
+      }
+      if (game.deaths > 0) report['deaths'] = (report['deaths'] ?? 0) + game.deaths;
+      if (status !== 'done') troubles.push(`${job.resource}: ${status}. ${reason}`);
+    }
+    if (troubles.length > 0 || report['harmed'] || !report['came']) bad++;
+    console.log(`${mishap.padEnd(14)} ${JSON.stringify(report)} ${troubles.join(' ')}`);
+  }
+  console.log(bad === 0 ? 'All random events are dealt with.' : `${bad} random events did harm.`);
+  process.exitCode = bad === 0 ? 0 : 1;
+}
+
 async function play(goal: string, seed: number): Promise<void> {
   const url = process.env['MODEL_BASE_URL'];
   if (!url) throw new Error('Set MODEL_BASE_URL in .env.');
@@ -185,9 +223,10 @@ else if (command === 'travel' && args.length === 2) {
   const times = Number(values.times);
   for (let i = 0; i < times; i++) if (await journey(from, to, seed + i)) arrived++;
   console.log(`${arrived} of ${times} arrived.`);
-} else if (command === 'play' && args[0]) await play(args[0], seed);
+} else if (command === 'events') await events(seed);
+else if (command === 'play' && args[0]) await play(args[0], seed);
 else {
-  console.log('pnpm sim journeys [count] | travel <from> <to> | play "<goal>"');
+  console.log('pnpm sim journeys [count] | travel <from> <to> | events | play "<goal>"');
   process.exitCode = 1;
 }
 atlas.close();

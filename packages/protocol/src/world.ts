@@ -59,6 +59,8 @@ export interface World {
   /** The nearest town or other named place, as the crow flies. */
   near(at: Spot): FoundPlace | null;
   nearestBank(from: Spot, who: Traveller): FoundPlace | null;
+  /** What an item is worth in coins, by the game's own list. */
+  value(item: string): number | null;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /** Creatures that attack first, and from how many tiles away. */

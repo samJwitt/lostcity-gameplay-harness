@@ -49,6 +49,21 @@ const first = [
   '0 5 5: 1 1',
 ];
 const cellar = ['==== MAP ====', ...water(edge), '==== LOC ====', '0 20 20: 8 10 0'];
+/** The square of the maze: a wall across it, with one door for each direction. */
+const maze = [
+  '==== MAP ====',
+  ...water(edge),
+  '==== LOC ====',
+  ...wall(20, 1, 62, [10, 50]),
+  '0 20 10: 13 0 0',
+  '0 20 50: 14 0 0',
+  // The shrine behind the last wall, and walls around it.
+  '0 30 32: 15 0 2',
+  '0 30 31: 1 0 2',
+  '0 30 33: 1 0 2',
+  ...[31, 32, 33].flatMap((n) => [`0 34 ${n}: 1 0 0`, `0 ${n} 30: 1 0 1`, `0 ${n} 34: 1 0 3`]),
+  '0 31 31: 3634 10 0',
+];
 const second = ['==== MAP ====', ...water(edge), '==== LOC ===='];
 
 export const files = filesFrom(
@@ -57,12 +72,13 @@ export const files = filesFrom(
       'maps/m50_50.jm2': first.join('\n'),
       'maps/m50_150.jm2': cellar.join('\n'),
       'maps/m46_49.jm2': second.join('\n'),
+      'maps/m45_71.jm2': maze.join('\n'),
       'maps/labels.txt':
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n3634=shrine',
       'pack/npc.pack': '1=ogre\n2=seaman_lorris',
-      'pack/obj.pack': '1=gem\n2=coins',
+      'pack/obj.pack': '1=gem\n2=coins\n3=box',
       'scripts/all.loc': `
 [wall]
 name=Wall
@@ -100,6 +116,26 @@ name=Crate
 [broken_fence]
 name=Broken fence
 op1=Climb-over
+[maze_own_side]
+name=Wall
+op1=Open
+param=approach_direction,1
+category=macro_maze_wall_door
+[maze_other_side]
+name=Wall
+op1=Open
+param=approach_direction,2
+category=macro_maze_wall_door
+[maze_both_sides]
+name=Wall
+op1=Open
+param=approach_direction,0
+category=macro_maze_wall_door
+[shrine]
+name=Strange shrine
+op1=Touch
+width=3
+length=3
 `,
       'scripts/all.npc': `
 [ogre]
@@ -127,6 +163,10 @@ desc=It shines.
 cost=70
 [coins]
 name=Coins
+stackable=yes
+[box]
+name=Strange box
+iop1=Open
 `,
       'scripts/all.rs2': `
 [oploc1,_door_closed]

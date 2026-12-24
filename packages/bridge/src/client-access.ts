@@ -188,6 +188,9 @@ export interface InterfaceType {
   targetMask: number;
   scripts: ArrayLike<Numbers | null> | null;
   scriptOperand: Numbers | null;
+  /** 4 if the picture is an item, which `model1Id` then names. */
+  model1Type: number;
+  model1Id: number;
 }
 
 /** What the page entry file hands over. */

@@ -42,9 +42,16 @@ describe('the content', () => {
       'Ladder Climb-up',
       'Seaman Lorris Talk-to',
       'Trapdoor Climb-down',
+      'Wall Open', // of the maze
     ]);
     const up = data.links.find((l) => l.use.option === 'Climb-up' && l.from.z < 6400)!;
     expect(up.to).toEqual({ ...up.from, level: 1 });
+  });
+
+  it('gives what things are worth', () => {
+    expect([atlas.value('Pretty gem'), atlas.value('Coins'), atlas.value('Moon')]).toEqual([
+      ...[70, 1, null],
+    ]);
   });
 
   it('is only built again for other content', () => {
@@ -66,6 +73,17 @@ describe('routes', () => {
   it('do not use a door that did not work', () => {
     const shut = new Set([spotKey(at(30, 40))]);
     expect(atlas.route(at(28, 40), at(33, 40), who, shut)).toBeNull();
+  });
+
+  it('go through the walls of the maze only the way that they open', () => {
+    const maze = (x: number, z: number) => ({ x: 2880 + x, z: 4544 + z, level: 0 });
+    const [west, east] = [maze(11, 11), maze(30, 32)];
+    const through = (route: Route | null) =>
+      route?.steps.flatMap((s) => (s.by ? [s.by.z - 4544] : []));
+    expect(through(atlas.route(west, east, who))).toEqual([50]);
+    expect(through(atlas.route(east, west, who))).toEqual([10]);
+    // The last one leads into the shrine.
+    expect(atlas.route(west, maze(31, 32), who)?.short).toBeGreaterThan(0);
   });
 
   it('climb a fence that others use too, on to its own tile', () => {

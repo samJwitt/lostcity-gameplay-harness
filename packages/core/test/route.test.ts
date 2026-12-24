@@ -50,6 +50,7 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
     places: () => [place],
     near: () => null,
     nearestBank: () => null,
+    value: () => null,
     lookup: () => '',
     hunters: {},
   };

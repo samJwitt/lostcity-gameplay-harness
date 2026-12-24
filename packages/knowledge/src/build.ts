@@ -7,13 +7,13 @@ import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shopOf, shownAs } from './facts.ts';
 import { findDoors, findLinks, type Link } from './links.ts';
 import { parseMap } from './map-square.ts';
-import { crewLinks, tollGate } from './passages.ts';
+import { crewLinks, mazeWalls, tollGate } from './passages.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
 import { sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -22,6 +22,7 @@ const TABLES = `
   CREATE TABLE link (json TEXT NOT NULL) STRICT;
   CREATE TABLE hunter (json TEXT NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
+  CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
   CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
   CREATE INDEX spawn_subject ON spawn (subject);
@@ -99,6 +100,7 @@ export function readWorld(content: Content) {
     ...findLinks(scenery, scripts, closed, doors, byKey),
     ...crewLinks(spawns, closed),
     ...tollGate(),
+    ...mazeWalls(scenery, closed),
   ].map((l) => ({
     ...l,
     items: Object.fromEntries(Object.entries(l.items).map(([k, n]) => [itemName(k), n])),
@@ -210,6 +212,15 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const places = findPlaces(content, scenery, closed, router);
   for (const p of places)
     put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0, p.outside ? 1 : 0);
+
+  const values = new Map<string, number>();
+  for (const { lines } of objs.values()) {
+    const read = (key: string) => lines.find(([k]) => k === key)?.[1];
+    const name = read('name');
+    // Of things with the same name, the cheapest: it is better not to die for a mistake.
+    if (name) values.set(name, Math.min(values.get(name) ?? Infinity, Number(read('cost') ?? 1)));
+  }
+  for (const [name, value] of values) put('item', name, value);
 
   const subjects = notes.subjects();
   const search = db.prepare('INSERT INTO search (rowid, name, words, text) VALUES (?, ?, ?, ?)');

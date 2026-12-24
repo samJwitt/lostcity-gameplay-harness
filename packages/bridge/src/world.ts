@@ -84,6 +84,7 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
         entity: {
           id,
           name: type.name!,
+          kind: type.id,
           options: options.map((o) => o.option),
           steps: stepsToEntity(map, distance, npc),
           x: client.mapBuildBaseX + npc.routeX[0]!,
@@ -94,6 +95,7 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
               ? npc.health / npc.totalHealth
               : null,
           animating: npc.primaryAnim !== -1,
+          animation: npc.primaryAnim === -1 ? null : npc.primaryAnim,
           target: facing < 0 ? null : facing - 32768 === client.selfSlot ? 'me' : 'other',
         },
         target: {

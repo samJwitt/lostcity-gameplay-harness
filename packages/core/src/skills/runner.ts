@@ -5,6 +5,7 @@ import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { wearBest } from './gear.ts';
 import { reclaim } from './reclaim.ts';
+import { getFree, isCaught } from './random-events.ts';
 import { reflexes } from './reflexes.ts';
 import { choose, equip, interact, loot, talk, useItem, wait } from './simple.ts';
 import {
@@ -87,8 +88,6 @@ export async function runSkill(
   if (!skill) return report({ status: 'blocked', reason: `"${name}" does not exist yet.` });
 
   for (let attempt = 1; ; attempt++) {
-    const problem = skill.check?.(player.now!, args as never, player.world);
-    if (problem) return report({ status: 'blocked', reason: problem });
     const ctx: Ctx = {
       player,
       progress: (share, doing) => progress(ctx.within ?? share, doing),
@@ -102,13 +101,22 @@ export async function runSkill(
       windows: skill.windows ?? false,
       heard: [],
     };
-    const reflex = reflexes(ctx);
-    player.guard = async (s, news) => {
+    const heed = () => {
       const reason = interrupt();
       if (reason) throw new Interrupted(reason);
-      await reflex(s, news);
     };
     try {
+      if (isCaught(player.now!)) {
+        player.guard = async () => heed();
+        await getFree(ctx);
+      }
+      const problem = skill.check?.(player.now!, args as never, player.world);
+      if (problem) return report({ status: 'blocked', reason: problem });
+      const reflex = reflexes(ctx);
+      player.guard = async (s, news) => {
+        heed();
+        await reflex(s, news);
+      };
       if (!ctx.windows) await closeWindow(player);
       if (couldRun(player.now!)) await turnRunOn(player);
       // Before going to the bank too, or it would be put away.

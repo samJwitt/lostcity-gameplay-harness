@@ -5,6 +5,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { spotKey, type Traveller } from '@harness/protocol';
+import { cubeParts, kinds, MAZE_END, mimicry, mimicryKeys } from '../core/src/random-events.ts';
 import {
   Atlas,
   buildKnowledge,
@@ -25,7 +26,8 @@ const [dir] = process.argv.slice(2);
 const files = dir ? filesIn(dir) : filesFrom(await fetchContent(contentUrl(commit)));
 
 const problems: string[] = [];
-const { data, closed, spawns } = readWorld(openContent(files));
+const content = openContent(files);
+const { data, closed, spawns } = readWorld(content);
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
@@ -68,6 +70,38 @@ for (const name of wanted) {
   if (!place) problems.push(`${name} was not found`);
   else if (!there || !back) problems.push(`There is no way to ${name} and back`);
 }
+// The four places in the maze where the character may begin.
+for (const [x, z] of [
+  [11, 53],
+  [53, 53],
+  [53, 11],
+  [11, 11],
+] as const) {
+  const from = { x: 45 * 64 + x, z: 71 * 64 + z, level: 0 };
+  const route = atlas.route(from, MAZE_END, beginner);
+  if (route?.short !== 0) problems.push(`There is no way through the maze from ${x},${z}`);
+}
+for (const [what, { pack, key, ids }] of Object.entries(kinds)) {
+  const names = content.pack(pack);
+  for (const id of ids) {
+    const name = names.get(id) ?? '';
+    if (!key.test(name)) problems.push(`${what}: ${pack} ${id} is ${name || 'nothing'}`);
+  }
+  const all = [...names.values()].filter((name) => key.test(name)).length;
+  if (all !== ids.length) problems.push(`${what}: ${ids.length} known, but there are ${all}`);
+}
+for (const [i, id] of mimicry.entries()) {
+  const name = content.pack('seq').get(id);
+  if (name !== mimicryKeys[i]) problems.push(`Movement ${id} is ${name}, not ${mimicryKeys[i]}`);
+}
+for (const [shape, ids] of Object.entries(cubeParts)) {
+  for (const [i, colour] of ['red', 'blue', 'yellow'].entries()) {
+    const name = content.pack('obj').get(ids[i]!);
+    const right = `macro_cube_${colour}${shape.toLowerCase()}`;
+    if (name !== right) problems.push(`Item ${ids[i]} is ${name}, not ${right}`);
+  }
+}
+if (atlas.value('Rune pickaxe') !== 32_000) problems.push('A rune pickaxe is not worth 32,000');
 for (const question of ['iron ore', 'Cook', 'air rune', 'furnace', "Bob's Brilliant Axes"]) {
   if (atlas.lookup(question, lumbridge, beginner).startsWith('Nothing')) {
     problems.push(`Nothing is known about ${question}`);
