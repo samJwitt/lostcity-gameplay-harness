@@ -63,6 +63,7 @@ function simpleModel(
   isAway: () => boolean,
   sleep: (ms: number) => Promise<void>,
   random: () => number,
+  levelOf: (skill: string) => number,
 ): ModelProvider {
   let calls = 0;
   /** How often it has been told in a row that something did not work. */
@@ -70,8 +71,18 @@ function simpleModel(
   const pick = (told: string): [string, object] => {
     vain = /REFUSED|→ (blocked|stuck)/.test(told) ? vain + 1 : 0;
     if (random() < 0.05) return ['dance', {}];
-    const open = operator()
-      .state.parts.filter((p) => p.now < p.goal)
+    if (told.includes('LOST at')) return ['reclaim', {}];
+    const seller = /nearest first: ([^(]+) \(([^)]*?) for \d+ coins/.exec(told);
+    if (seller && /ENOUGH/.test(told)) {
+      const [, shop, item] = seller;
+      return ['shop', { shop, buy: [{ item, amount: 1 }], sell: [] }];
+    }
+    const { parts, objective } = operator().state;
+    const meanwhile = ['mining', 'woodcutting', 'fishing'].map((label) => {
+      return { label, now: levelOf(label), goal: 99 };
+    });
+    const open = (objective === 'Train something safe' ? meanwhile : parts)
+      .filter((p) => p.now < p.goal)
       .sort((a, b) => a.now - b.now);
     // Try the next best thing when one does not work.
     const next = open[vain % open.length];
@@ -182,6 +193,7 @@ export async function soak(
     () => is('model away'),
     sleep,
     random,
+    (skill) => game.level(skill),
   );
   const operator = new Operator({
     ...{ store, sleep, model: () => model },

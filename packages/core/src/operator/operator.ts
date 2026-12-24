@@ -7,7 +7,7 @@ import {
   type Snapshot,
 } from '@harness/protocol';
 import { findResource, isGathered } from '../facts.ts';
-import { carried, NotPlaying, type Player } from '../player.ts';
+import { carried, NotPlaying, type Death, type Player } from '../player.ts';
 import { eventNow } from '../random-events.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
@@ -16,12 +16,11 @@ import { threats } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { callText, type StoryKind, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
-import { describe, describeReport } from './describe.ts';
+import { describe, describeReport, duration } from './describe.ts';
 import { Memory } from './memory.ts';
 import { missing, parseGoal, parts, type ParsedGoal } from './goal.ts';
 import { Progress } from './progress.ts';
-import { jobKey, safeJob } from './training.ts';
-import { weigh } from './worth.ts';
+import { appraise, weigh } from './worth.ts';
 
 /** A new conversation is started above this many tokens. */
 const MOST_TOKENS = 24_000;
@@ -45,6 +44,7 @@ const MOST_LOOKUPS = 4;
 
 const offered = [
   ...Object.keys(skills),
+  'reclaim',
   'lookup',
   'remember',
   'finish_objective',
@@ -61,9 +61,8 @@ const LADDER = [5 * MINUTE, 15 * MINUTE, 30 * MINUTE];
 /** A skill that got further within this time is left to go on, at the first step. */
 const ADVANCING_MS = MINUTE;
 const REST_MS = 24 * 60 * MINUTE;
-const TRAIN_MINUTES = 30;
-/** When there is nothing safe to train either. */
-const NOTHING_MS = 10 * MINUTE;
+/** What the model works on while the owner's objective rests. It chooses what to train. */
+const MEANWHILE = 'Train something safe';
 const ASIDE = 'aside';
 /** The same random event seen again after so long is another one. */
 const SAME_EVENT_TICKS = 500;
@@ -129,7 +128,8 @@ export class Operator {
   #advice: string | null = null;
   /** The objective that rests, while something safe is trained. */
   #aside: PlayState['resting'] = null;
-  readonly #noJobs = new Set<string>();
+  /** What lies where the character died last. */
+  #lost: { death: Death; items: Record<string, number> } | null = null;
   /** The last random event, and when it was last seen. */
   #event: { name: string; tick: number } | null = null;
   #away: string | null = null;
@@ -211,7 +211,7 @@ export class Operator {
     this.#lastGood = this.#modelAwaySince = this.#problem = this.#advice = null;
     this.#progress.reset();
     this.#step = 0;
-    this.#noJobs.clear();
+    this.#lost = null;
   }
 
   /** Play until the signal ends it. Always throws, in the end, a NotPlaying. */
@@ -275,8 +275,10 @@ export class Operator {
           continue;
         }
 
-        if (objective.source === 'code') {
-          await this.#train(player, objective);
+        if (this.#hasRested()) {
+          drop(queued, 'The time for it is over.');
+          queued = null;
+          this.#endRest();
           continue;
         }
         const step = this.#due();
@@ -285,7 +287,8 @@ export class Operator {
           queued = null;
           this.#step = step;
           if (step === LADDER.length) {
-            this.#giveRest(objective);
+            if (objective.source !== 'code') this.#giveRest(objective);
+            else this.#startAfresh();
             continue;
           }
           this.#advice = advice[step - 1]!;
@@ -328,6 +331,16 @@ export class Operator {
           const { status, text } = this.#lookup(player, String(call.args['query']));
           this.#answer(call, status, `${text}\n${this.#describe(player)}`);
           continue;
+        }
+        if (call.tool === 'reclaim') {
+          if (this.#lostFor() <= 0) {
+            const text = `NOT DONE. Nothing lies anywhere any more.\n${this.#describe(player)}`;
+            this.#answer(call, 'refused', text);
+            continue;
+          }
+          const { death, items } = this.#lost!;
+          const { x, z, level } = death;
+          call.args = { ...call.args, x, z, level, items: Object.keys(items) };
         }
         const key = JSON.stringify([call.tool, { ...call.args, why: '' }]);
         if ((this.#failed.get(key) ?? 0) >= SAME_FAILURES) {
@@ -381,6 +394,10 @@ export class Operator {
           continue;
         }
 
+        // If nothing was there, or no way, trying again does not help.
+        if (call.tool === 'reclaim' && ['done', 'blocked'].includes(report.status)) {
+          this.#lost = null;
+        }
         this.#memory.ended(call, report);
         const good = report.status === 'done';
         const result = `LAST ${callText(call.tool, call.args)} → ${describeReport(report)}`;
@@ -442,17 +459,18 @@ export class Operator {
 
   #interrupt(running: Objective): string | null {
     if (this.#objective !== running) return 'The owner changed the goal.';
+    if (this.#hasRested()) return 'The time for it is over.';
     if (this.#due() <= this.#step) return null;
     return `There was no progress for ${Math.floor(this.#progress.quietMs / MINUTE)} minutes.`;
   }
 
   /** Nothing helps, so do something else for a day and then try again. */
   #giveRest({ text }: Objective): void {
-    const why = `"${text}" made no progress for 30 minutes. It rests for a day while something safe is trained.`;
+    const why = `"${text}" made no progress for 30 minutes. It rests for a day, and the model trains something else.`;
     this.#note('no_progress', why);
     this.#end('blocked', 'No progress for 30 minutes.');
     this.#layAside({ text, until: this.#now() + REST_MS });
-    this.#begin(this.#o.store.startObjective('Train something safe', 'code'));
+    this.#begin(this.#o.store.startObjective(MEANWHILE, 'code'));
   }
 
   #note(kind: StoryKind, text: string): void {
@@ -460,28 +478,25 @@ export class Operator {
     this.#o.notify?.(kind, text);
   }
 
-  /** Pass the time usefully, without the model, until the objective has rested. */
-  async #train(player: Player, objective: Objective): Promise<void> {
-    if (!this.#aside || this.#now() >= this.#aside.until) {
-      const text = this.#aside?.text;
-      this.#end('done', 'The time for it is over.');
-      this.#layAside(null);
-      if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
-      return;
-    }
-    const job = safeJob(player.now!, this.#noJobs);
-    if (!job) {
-      this.#noJobs.clear();
-      return this.#pause(player, NOTHING_MS);
-    }
+  /** The owner's objective has rested long enough. */
+  #hasRested(): boolean {
+    if (this.#objective?.source !== 'code') return false;
+    return !this.#aside || this.#now() >= this.#aside.until;
+  }
+
+  #endRest(): void {
+    const text = this.#aside?.text;
+    this.#end('done', 'The time for it is over.');
+    this.#layAside(null);
+    if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
+  }
+
+  /** What the model has tried led nowhere, so it thinks again without all that. */
+  #startAfresh(): void {
     this.#progress.reset();
     this.#step = 0;
-    const until = { count: null, level: null, minutes: TRAIN_MINUTES };
-    const { resource, area } = job;
-    const args = { resource, area, when_full: 'bank', until };
-    const why = `"${this.#aside.text}" rests, because it made no progress.`;
-    const report = await this.#runByCode(player, objective, 'gather', args, why);
-    if (report.status !== 'done' && this.#objective === objective) this.#noJobs.add(jobKey(job));
+    this.#memory.forgetWork();
+    this.#talk = null;
   }
 
   /** The result of a skill whose successor was already chosen, to be told with the next one. */
@@ -499,12 +514,50 @@ export class Operator {
 
   #describe(player: Player): string {
     this.#memory.bank = player.bank;
+    const objective = this.#objective;
+    let text = objective?.text ?? '';
+    if (objective?.source === 'code' && this.#aside) {
+      const hours = Math.ceil((this.#aside.until - this.#now()) / (60 * MINUTE));
+      text = `${MEANWHILE} for the next ${hours} hours. What to train, and where, is your choice. "${this.#aside.text}" led nowhere, so it rests until then: do not work on it now.`;
+    }
+    const lost = this.#describeLost(player);
     return describe(
       player.now!,
-      this.#objective && { text: this.#objective.text, parsed: this.#goal },
-      this.#memory.lines(player.now!, this.#objective?.text ?? ''),
+      objective && { text, parsed: this.#goal },
+      [...(lost ? [lost] : []), ...this.#memory.lines(player.now!, objective?.text ?? '')],
       player.world,
     );
+  }
+
+  /** How long what was lost at the last death still lies there, in milliseconds. */
+  #lostFor(): number {
+    return this.#lost ? LOST_AFTER_MS - (Date.now() - this.#lost.death.at) : 0;
+  }
+
+  /** What the model needs to know to decide whether to go back for it. */
+  #describeLost(player: Player): string | null {
+    const left = this.#lostFor();
+    if (!this.#lost || left <= 0) return null;
+    const { death, items } = this.#lost;
+    const { coins, onlyTools, risky, wayMs } = appraise(
+      player.now!,
+      death,
+      items,
+      player.bank,
+      player.world,
+    );
+    const names = Object.entries(items).map(([name, n]) => (n > 1 ? `${name}×${n}` : name));
+    const by = death.by && `${death.by.name}, level ${death.by.level}`;
+    return [
+      `LOST at ${death.x},${death.z}: ${names.join(', ')}. Worth about ${coins} coins.`,
+      onlyTools.length > 0 && `There is no other ${onlyTools.join(', ')}.`,
+      `It is gone in ${duration(left)}, and ${wayMs === null ? 'no way there is known' : `the way takes about ${duration(wayMs)}`}.`,
+      by && `${by}, may still be there${risky ? ' and is too strong to fight' : ''}.`,
+      this.#deaths > 1 && `The character has died ${this.#deaths} times in a row.`,
+      'Whether to go back for it is your choice: reclaim does it.',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   #lookup(player: Player, query: string): { status: string; text: string } {
@@ -518,33 +571,41 @@ export class Operator {
     return { status: 'done', text: `FOUND\n${player.world.lookup(query, s.me, traveller(s))}` };
   }
 
-  /** Fetch what was lost, before it is gone. What came of it is told with the next state. */
+  /** Take note of a death. Whether to go back is for the model to decide, if there is one. */
   async #afterDeath(player: Player, objective: Objective): Promise<void> {
     const death = player.death!;
     player.death = null;
     this.#died = true;
+    this.#deaths++;
     this.#memory.died(death);
     const has = carried(player.now!);
-    const items = Object.keys(death.had).filter((name) => (has[name] ?? 0) < death.had[name]!);
+    const names = Object.keys(death.had).filter((name) => (has[name] ?? 0) < death.had[name]!);
     const lost = Object.fromEntries(
-      items.map((name) => [name, death.had[name]! - (has[name] ?? 0)]),
+      names.map((name) => [name, death.had[name]! - (has[name] ?? 0)]),
     );
-    const left = LOST_AFTER_MS - (Date.now() - death.at);
+    this.#lost = names.length > 0 ? { death, items: lost } : null;
+    if (names.length === 0 || this.#modelAwaySince === null) {
+      this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}. It is back in Lumbridge.`);
+      return;
+    }
+    // What was lost does not wait for the model to come back.
     const { fetch, why } =
-      ++this.#deaths > MOST_DEATHS
+      this.#deaths > MOST_DEATHS
         ? { fetch: false, why: 'the character has died too often there' }
-        : weigh(player.now!, death, lost, player.bank, player.world, left);
-    if (items.length === 0 || !fetch) {
-      const given = items.length > 0 ? ` Given up: ${items.join(', ')}, because ${why}.` : '';
-      this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}.${given}`);
+        : weigh(player.now!, death, lost, player.bank, player.world, this.#lostFor());
+    this.#lost = null;
+    if (!fetch) {
+      this.#carry(
+        `THE CHARACTER DIED at ${death.x},${death.z}. Given up: ${names.join(', ')}, because ${why}.`,
+      );
       return;
     }
     const report = await this.#runByCode(
       player,
       objective,
       'reclaim',
-      { x: death.x, z: death.z, level: death.level, items },
-      'The character died, so this fetches what was lost.',
+      { x: death.x, z: death.z, level: death.level, items: names },
+      'The character died while the model was away, so this fetches what was lost.',
     );
     this.#carry(
       `THE CHARACTER DIED at ${death.x},${death.z}. Fetching what was lost: ${describeReport(report)}`,
@@ -611,6 +672,11 @@ export class Operator {
 
   /** Accept that the objective is done, unless the game says otherwise. */
   #finish(call: Call, player: Player): void {
+    if (this.#objective!.source === 'code') {
+      const text =
+        'NOT FINISHED: this lasts until its time is over. Train something else if you like.';
+      return this.#answer(call, 'refused', `${text}\n${this.#describe(player)}`);
+    }
     const short = missing(player.now!, this.#goal);
     if (short.length === 0) {
       this.#o.store.endDecision(call.id, 'done', 'Accepted.');

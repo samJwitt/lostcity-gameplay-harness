@@ -124,10 +124,31 @@ function mending({ player }: Ctx, r: Resource): string {
   return ` The ${broken.toLowerCase()} can be mended: talk to ${who}, who takes coins for it.`;
 }
 
+/** What speaks against a place: a long way to the bank, with others that are nearer to one. */
+function longWay(world: World | null, s: Snapshot, r: Resource, args: GatherArgs): string | null {
+  const place = args.area && args.when_full === 'bank' ? locate(world, s, args.area) : null;
+  if (!place) return null;
+  const toBank = (p: Tile) => {
+    const spot = { x: p.x, z: p.z, level: 0 };
+    return distance(spot, bankNear(world, s, spot));
+  };
+  const far = toBank(place);
+  const nearer = places.filter((p) => p.has.includes(r.item) && toBank(p) < far / 2);
+  if (far <= BANK_FAR || nearer.length === 0) return null;
+  const names = nearer.map((p) => p.name).join(', ');
+  return `${place.name} is ${far} tiles from a bank. Nearer to one, ${r.item} can be had at: ${names}.`;
+}
+
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const r = findResource(args.resource)!;
   const start = { s: await player.state(), at: Date.now() };
+  const long = longWay(player.world, start.s, r, args);
+  const key = `far ${r.item} at ${args.area}`;
+  if (long && !player.told.has(key)) {
+    player.told.add(key);
+    return blocked(`NOT STARTED YET: ${long} Ask for the same again to work there all the same.`);
+  }
   let total = 0;
   let held = count(start.s, r.item);
   /** How many have been gathered. Counts what appears in the bag, however much is dropped. */
@@ -254,7 +275,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
 }
 
 export const gather: Skill<GatherArgs> = {
-  check(s, { resource, area, when_full }, world) {
+  check(s, { resource, area }, world) {
     const r = findResource(resource);
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
@@ -269,15 +290,6 @@ export const gather: Skill<GatherArgs> = {
         // The rocks of the known places are all listed. Trees are not.
         if ('kinds' in r.source) {
           return `${known.name} has no ${r.item}. It is at: ${names(others) || 'no known place'}.`;
-        }
-        const toBank = (p: Tile) => {
-          const spot = { x: p.x, z: p.z, level: 0 };
-          return distance(spot, bankNear(world, s, spot));
-        };
-        const far = toBank(known);
-        const nearer = others.filter((p) => toBank(p) < far / 2);
-        if (when_full === 'bank' && far > BANK_FAR && nearer.length > 0) {
-          return `${known.name} is ${far} tiles from a bank. Nearer to one, ${r.item} can be had at: ${names(nearer)}.`;
         }
       }
     }

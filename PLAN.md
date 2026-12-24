@@ -436,13 +436,13 @@ Shared behaviour, written once in the runner:
 | `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
-**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. Code also has one of its own, `reclaim`, which fetches what was lost at a death.
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. `reclaim` fetches what was lost at a death, when the model asks for it.
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
-`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish. It refuses trees far from a bank when the list has some nearer to one, and goes back from the bank to where it worked last. Without a tool in the bag or the bank, it ends and says which shops sell one, for how much, and how many coins there are. Whether to buy one, which, and what to sell for it is the model's choice.
+`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish. If a place is far from a bank and others are nearer to one, it says so once before it starts, and works there if it is asked again. It goes back from the bank to where it worked last. Without a tool in the bag or the bank, it ends and says which shops sell one, for how much, and how many coins there are. Whether to buy one, which, and what to sell for it is the model's choice.
 
-`shop` knows the shops whose keeper has a "Trade" option (`packages/knowledge/src/shops.ts`). Those that only open in a conversation are missing. When told to sell all of something, it stops once the price has fallen to half.
+`shop` knows the shops whose keeper has a "Trade" option (`packages/knowledge/src/shops.ts`). Those that only open in a conversation are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
 
 ### Reflexes
 
@@ -466,7 +466,7 @@ These run every tick and can interrupt any skill. They are in `packages/core/src
 - **Tool and place hazards:** gas from rocks, whirlpool, lost axe head or pickaxe head, poisonous chest. Stop, move away, or recover the part.
 - **Puzzles:** strange box (it multiplies in the inventory until solved), mime, maze. The state holds the answer to each, so no screenshot is needed.
 
-**Death.** The three most valuable items are kept, or none if skulled. Everything else drops at the spot. The character reappears in Lumbridge. Recovery compares the value of the lost items (from the game's own prices, and more for a tool that the character has no other of) with the way there and the strength of the killer, then fetches or writes them off. The best defence is a rule that skills carry only what they need.
+**Death.** The three most valuable items are kept, or none if skulled. Everything else drops at the spot. The character reappears in Lumbridge. Recovery compares the value of the lost items (from the game's own prices, and more for a tool that the character has no other of) with the way there and the strength of the killer, and tells the model, together with how long they will still lie there. The model decides whether to go back. Only while the model does not answer does code decide, because the things do not wait (`worth.ts`). The best defence is a rule that skills carry only what they need.
 
 ## 7. Knowledge pack
 
@@ -730,11 +730,11 @@ A supervisor owns one state machine: `starting → logging_in → playing ⇄ pa
 
 1. After 5 minutes without any, tell the operator so and ask it again. A skill that is still getting closer to its end is left alone.
 2. After 15, start a new conversation with the failure history and the demand for another way, and forget unfinished work. From M6 on, ask the strategist to replan.
-3. After 30, give that objective a rest of 24 hours, notify the owner, and train something safe that code chooses (`training.ts`). Then try the objective again. A new goal from the owner ends the rest.
+3. After 30, give that objective a rest of 24 hours, notify the owner, and tell the model to train something safe meanwhile. What and where is its choice. Then try the objective again. A new goal from the owner ends the rest.
 
 The harness never waits for a person. Asking for help always comes with switching to other work.
 
-**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. `shop` keeps 30 coins for tolls and ships, unless it buys a tool. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
+**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. Whatever else the harness knows better than the model is said, not enforced: the model gets a fact once, and may still insist. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
 
 ## 12. Steps the owner does by hand
 
@@ -789,7 +789,7 @@ Content build, `lookup`, global routing with doors, ladders and boats.
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
 **Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
 
-**Built** on December 24, 2026, and not passed, because the 72 hours on the owner's server have not been run. The owner put M5 before `make`, a wider `gather` and planning within an objective. `shop` had no milestone. It was built during M5, because a pickaxe lost at a death had blocked mining on the owner's server. In the simulated game, without a pickaxe, the real model chose what to sell, bought one and mined on, with and without coins to begin with.
+**Built** on December 24, 2026, and not passed, because the 72 hours on the owner's server have not been run. The owner put M5 before `make`, a wider `gather` and planning within an objective. `shop` had no milestone. It was built during M5, because a pickaxe lost at a death had blocked mining on the owner's server. In the simulated game, without a pickaxe, the real model bought one and mined on. With coins it sold nothing, and without any it sold five ore for three coins, because the harness says whether the coins are enough. On the owner's word, what code used to decide for the model was handed over the same day: whether to go back after a death, what to train while an objective rests, whether a place far from a bank will do, and how many coins to keep.
 
 Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character deals with all twelve kinds of random events, at work and on the way (`pnpm sim events`), though with bad luck it sometimes loses hitpoints to a strange plant. On December 24, 2026, `pnpm sim soak 72 --seed 11 --seconds 3400` got through 72 hours, which take about 15 minutes: every day a server restart, a network drop, a stuck page and two hours without the model, and once a goal that nobody can reach. There was one death among about 1,000 random events, and at most 59 minutes without experience while there was a goal. It does not show the daily page reload, because the stuck page is reloaded before a day has passed; only a unit test does. Earlier runs showed four faults, now mended: without a goal the reflexes were off, so the character died of random events; what random events gave passed for progress, so a hopeless goal was kept for ever; nobody looked after the character during breaks, so strange boxes filled the bag; and a mime or maze that came in the middle of running away ended the job.
 

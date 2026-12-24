@@ -20,8 +20,8 @@ import { travelTo } from './travel.ts';
 
 const COINS = 'Coins';
 const NO_PACK = 'Shops are not known yet, because the knowledge pack is still being built.';
-/** Kept for tolls and ships, unless it is a tool that is bought. */
-const RESERVE = 30;
+/** What a ship costs. The model is told once before it is left with less. */
+const FARE = 30;
 /** Prices go up while a shop has less than usual. */
 const DEARER = 1.5;
 /** A shop that pays less than this share of its first price has had enough. */
@@ -196,7 +196,10 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
         amount === null &&
         coins / many < (player.world?.value(name) ?? 0) * shop.pays * TOO_CHEAP
       ) {
-        return void problems.set(item, `The price of ${name} has fallen too low to sell more.`);
+        return void problems.set(
+          item,
+          `The price of ${name} has fallen to half, so the rest is kept. Name an amount to sell more.`,
+        );
       }
     }
   };
@@ -208,20 +211,20 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
       const left = (amount ?? 1) - (bought.get(name) ?? 0);
       if (left <= 0) return;
       const price = priceAt(shop, item)?.price ?? player.world?.value(name) ?? 1;
-      const spare = wealth(player) - (isTool(name) ? 0 : RESERVE);
-      if (spare < price) {
-        const why = `${name} costs about ${price} coins, and ${RESERVE} coins are kept for tolls and ships`;
-        return void problems.set(item, `${why}. There are ${wealth(player)}.`);
+      const coins = count(player.now!, COINS);
+      if (coins < price) {
+        const why = `${name} costs about ${price} coins, and there are ${coins} in the bag`;
+        return void problems.set(item, `${why}.`);
       }
       if (isFull(player.now!) && count(player.now!, name) === 0) {
         return void problems.set(item, `The bag is full, so ${name} was not bought.`);
       }
-      const n = click(Math.min(left, Math.floor(spare / price)));
-      const { many, coins, why } = await deals(slot, `buy ${n}`, name);
+      const n = click(Math.min(left, Math.floor(coins / price)));
+      const { many, coins: paid, why } = await deals(slot, `buy ${n}`, name);
       if (!isOpen(player.now!)) return;
       if (many === 0) return void problems.set(item, `${name} was not bought: ${why}`);
       bought.set(name, (bought.get(name) ?? 0) + many);
-      spent += coins;
+      spent += paid;
     }
   };
 
@@ -241,6 +244,7 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
         sold.size > 0 && `Sold ${list(sold)} for ${earned} coins.`,
         bought.size > 0 && `Bought ${list(bought)} for ${spent} coins.`,
         ...problems.values(),
+        (sold.size > 0 || bought.size > 0) && `There are ${wealth(player)} coins now.`,
       ].filter(Boolean);
       const all = deal.buy.every(({ item }) =>
         [...bought.keys()].some((n) => named(item)({ name: n })),
@@ -259,21 +263,36 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
 /** Shops and tools to name: enough for a choice. */
 const MOST_NAMED = 2;
 
+/** What there is to pay with, and whether that will do. */
+function purse(player: Player, cost: number): string {
+  const coins = wealth(player);
+  if (coins >= cost) {
+    return `There are ${coins} coins in the bag and the bank. That is ENOUGH, so sell nothing for it.`;
+  }
+  const general = shopsFor(player).find((p) => p.general);
+  const how = general
+    ? ` ${general.name} buys anything: sell there with one call of shop, no more than it takes, and buy with the next.`
+    : '';
+  return `There are only ${coins} coins in the bag and the bank, ${cost - coins} too few. Sell something first.${how}`;
+}
+
 /**
- * Where a tool can be bought, for how much, and what there is to pay with. What to buy, and what
- * to sell for it, is for the model to decide.
+ * Where a tool can be bought, for how much, and whether there are coins for it. What to buy, and
+ * what to sell for it, is for the model to decide.
  */
 export function whereToBuy(player: Player, tool: RegExp, level: number): string {
   if (!player.world) return NO_PACK;
   const offers = shopsFor(player).flatMap((p) => {
-    const fit = p.sells.filter(
-      (g) => g.count > 0 && tool.test(g.item) && bestTool([g.item], level),
-    );
+    const fit = p.sells
+      .filter((g) => g.count > 0 && tool.test(g.item) && bestTool([g.item], level))
+      .sort((a, b) => a.price - b.price);
     const list = fit.map((g) => `${g.item} for ${g.price} coins`).join(', ');
-    return list ? [`${p.name} (${list})`] : [];
+    return list ? [{ price: fit[0]!.price, text: `${p.name} (${list})` }] : [];
   });
   if (offers.length === 0) return 'No shop that can be got to sells one.';
-  return `One can be bought with shop, nearest first: ${offers.slice(0, MOST_NAMED).join('; ')}. There are ${wealth(player)} coins in the bag and the bank. Coins come from selling things at a general store.`;
+  const named = offers.slice(0, MOST_NAMED);
+  const cheapest = Math.min(...named.map((o) => o.price));
+  return `One can be bought with shop, nearest first: ${named.map((o) => o.text).join('; ')}. ${purse(player, cheapest)}`;
 }
 
 export const shop: Skill<Deal & { shop: string }> = {
@@ -287,19 +306,42 @@ export const shop: Skill<Deal & { shop: string }> = {
           ? 'Coins cannot be sold.'
           : null,
   async run(ctx, { shop: text, buy, sell }) {
-    const shops = shopsFor(ctx.player);
+    const { player } = ctx;
+    // Without a look into the bank nobody knows whether there are coins enough.
+    if (buy.length > 0 && player.bank === null) {
+      const seen = await useBank(ctx, () => false);
+      if (seen.status !== 'done') return seen;
+      ctx.windows = true;
+    }
+    const shops = shopsFor(player);
     const found = findShop(shops, text);
-    const sellers = (item: string) =>
-      shops
-        .flatMap((p) =>
-          priceAt(p, item)?.count ? [`${p.name} (${priceAt(p, item)!.price} coins)`] : [],
-        )
-        .slice(0, 3)
-        .join(', ') || 'no shop that can be got to';
-    const where = buy.map(({ item }) => `${item} is sold at: ${sellers(item)}.`).join(' ');
-    if (!found) return blocked(`No way to a shop "${text}" is known. ${where}`.trim());
-    const absent = buy.filter(({ item }) => !priceAt(found, item) && !found.general);
-    if (absent.length > 0) return blocked(`${found.name} does not sell that. ${where}`);
+    const sellers = (item: string) => shops.filter((p) => priceAt(p, item)?.count);
+    /** Where to get what is wanted, and whether there are coins for it. */
+    const where = () => {
+      const places = buy.map(({ item }) => {
+        const list = sellers(item)
+          .slice(0, 3)
+          .map((p) => `${p.name} (${priceAt(p, item)!.price} coins)`);
+        return `${item} is sold at: ${list.join(', ') || 'no shop that can be got to'}.`;
+      });
+      const costs = buy.map(({ item, amount }) => {
+        const prices = sellers(item).map((p) => priceAt(p, item)!.price);
+        return Math.min(...prices) * (amount ?? 1);
+      });
+      const cost = costs.reduce((a, b) => a + b, 0);
+      return [...places, buy.length > 0 && Number.isFinite(cost) && purse(player, cost)]
+        .filter(Boolean)
+        .join(' ');
+    };
+    if (!found) return blocked(`No way to a shop "${text}" is known. ${where()}`.trim());
+    // A general store may have what others have sold to it, but that is only luck.
+    const absent = buy.filter(
+      ({ item }) => !priceAt(found, item) && !(found.general && sellers(item).length === 0),
+    );
+    if (absent.length > 0) {
+      const names = absent.map((i) => i.item).join(', ');
+      return blocked(`${found.name} does not sell ${names}, so nothing was done. ${where()}`);
+    }
     const unwanted = sell.filter(({ item }) => !priceAt(found, item) && !found.general);
     if (unwanted.length > 0) {
       const general = shops.find((p) => p.general);
@@ -307,8 +349,27 @@ export const shop: Skill<Deal & { shop: string }> = {
         `${found.name} does not buy ${unwanted.map((i) => i.item).join(', ')}. ${general ? `${general.name} buys anything.` : ''}`.trim(),
       );
     }
-    const end = await trade(ctx, found, { buy, sell });
-    const elsewhere = end.status === 'blocked' && buy.some(({ item }) => !priceAt(found, item));
-    return elsewhere ? blocked(`${end.reason} ${where}`) : end;
+    const cost = buy.reduce(
+      (n, { item, amount }) => n + (priceAt(found, item)?.price ?? 1) * (amount ?? 1),
+      0,
+    );
+    const left = wealth(player) - cost;
+    const key = `poor ${JSON.stringify(buy)}`;
+    const tools = buy.every(({ item }) => isTool(item));
+    if (sell.length === 0 && !tools && left >= 0 && left < FARE && !player.told.has(key)) {
+      player.told.add(key);
+      return blocked(
+        `NOT DONE YET: this would leave ${left} coins, and a ship costs ${FARE}. Ask for it again to buy it all the same.`,
+      );
+    }
+    // Things are sold to pay for something only if that is needed.
+    const enough = buy.length > 0 && left >= 0;
+    const end = await trade(ctx, found, { buy, sell: enough ? [] : sell });
+    return enough && sell.length > 0
+      ? {
+          ...end,
+          reason: `${end.reason} Nothing was sold, because there were coins enough. To sell all the same, call shop with sell only.`,
+        }
+      : end;
   },
 };

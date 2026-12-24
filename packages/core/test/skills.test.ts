@@ -300,18 +300,17 @@ describe('gather', () => {
     });
   });
 
-  it('refuses trees far from a bank if others are near one', async () => {
+  it('says once that others are nearer to a bank, and then does as it is told', async () => {
     const stats = { ...snapshot().stats, woodcutting: { level: 15, now: 15, xp: 2411 } };
     const start = { stats, inventory: [item('i1', 'Bronze axe')] };
     const args = { ...copper, resource: 'Oak logs', area: 'Varrock east mine' };
     const until = { ...never, minutes: 0.001 };
-    const far = await runSkill(player(mine(start)), 'gather', {
-      ...args,
-      when_full: 'bank',
-      until,
-    });
+    const p = player(mine(start));
+    const banked = { ...args, when_full: 'bank', until };
+    const far = await runSkill(p, 'gather', banked);
     expect(far).toMatchObject({ status: 'blocked' });
     expect(far.reason).toMatch(/tiles from a bank.*Varrock west bank/);
+    expect((await runSkill(p, 'gather', banked)).reason).not.toContain('tiles from a bank');
     const kept = await runSkill(player(mine(start)), 'gather', { ...args, until });
     expect(kept.reason).not.toContain('tiles from a bank');
   });

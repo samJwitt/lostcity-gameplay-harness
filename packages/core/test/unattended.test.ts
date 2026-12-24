@@ -3,7 +3,6 @@ import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model
 import type { Snapshot, World } from '@harness/protocol';
 import { Notices, NotPlaying, Operator, Pilot, Player, runSkill, Store } from '../src/index.ts';
 import { Progress } from '../src/operator/progress.ts';
-import { jobKey, safeJob } from '../src/operator/training.ts';
 import { weigh } from '../src/operator/worth.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
@@ -212,27 +211,8 @@ describe('Progress', () => {
   });
 });
 
-describe('safeJob', () => {
-  it('trains the lowest skill in the best way that it can', () => {
-    const at = (woodcutting: number, mining: number, fishing: number, combatLevel = 20) => {
-      const level = (n: number) => ({ level: n, now: n, xp: 0 });
-      const stats = {
-        ...{ woodcutting: level(woodcutting), mining: level(mining), fishing: level(fishing) },
-      };
-      return snapshot({ stats, me: { ...snapshot().me, combatLevel } });
-    };
-    expect(safeJob(at(16, 20, 30), new Set())).toMatchObject({ resource: 'Oak logs' });
-    // Mining is next lowest, where the wizards at the fishing place would attack.
-    expect(safeJob(at(40, 5, 1, 3), new Set())).toMatchObject({ resource: 'Copper ore' });
-    const no = new Set<string>();
-    const tried: string[] = [];
-    for (let job; (job = safeJob(at(40, 1, 1), no)); no.add(jobKey(job))) tried.push(job.resource);
-    expect(tried.sort()).toEqual(['Copper ore', 'Logs', 'Oak logs', 'Raw shrimps', 'Willow logs']);
-  });
-});
-
 describe('Operator without anyone watching', () => {
-  function setup(chat: (r: ChatRequest) => Error | null) {
+  function setup(chat: (r: ChatRequest) => Error | null, reply: [string, object] = ['wait', wait]) {
     let now = 1_000_000;
     const requests: string[] = [];
     let ready = false;
@@ -245,14 +225,14 @@ describe('Operator without anyone watching', () => {
         requests.push(String(request.messages.at(-1)!.content));
         const error = chat(request);
         if (error) throw error;
-        const args = JSON.stringify({ why: 'Because.', ...wait });
+        const args = JSON.stringify({ why: 'Because.', ...reply[1] });
         return {
           ...{ content: '', thinking: '', finishReason: 'tool_calls', firstTokenMs: null },
           toolCalls: [
             {
               id: `c${requests.length}`,
               type: 'function',
-              function: { name: 'wait', arguments: args },
+              function: { name: reply[0], arguments: args },
             },
           ],
           usage: {
@@ -315,12 +295,11 @@ describe('Operator without anyone watching', () => {
       expect.objectContaining({ text: 'find the end of the rainbow', status: 'blocked' }),
     );
 
-    // It trains by itself, without the model, and after a restart too.
+    // The model chooses what to do meanwhile, after a restart too.
     operator = o.make();
     const asked = o.requests.length;
-    const trained = () => o.store.timeline().some((e) => e.title.startsWith('gather'));
-    await o.playUntil(operator, trained);
-    expect(o.requests).toHaveLength(asked);
+    await o.playUntil(operator, () => o.requests.length > asked);
+    expect(o.requests.at(-1)).toMatch(/What to train, and where, is your choice.*rainbow/);
     expect(operator.state).toMatchObject({
       objective: 'Train something safe',
       resting: { text: 'find the end of the rainbow' },
@@ -329,6 +308,19 @@ describe('Operator without anyone watching', () => {
     o.skip(24 * 3_600_000);
     await o.playUntil(operator, () => operator.state.objective === 'find the end of the rainbow');
     expect(operator.state.resting).toBeNull();
+  });
+
+  it('does not let the model end the rest early', async () => {
+    const o = setup(() => null, ['finish_objective', { evidence: 'Trained enough.' }]);
+    o.store.keep('aside', JSON.stringify({ text: 'get 5 Mining', until: 1_000_000 + 3_600_000 }));
+    o.store.startObjective('Train something safe', 'code');
+    const operator = o.make();
+    await o.playUntil(operator, () => o.requests.length > 1);
+    expect(o.requests[1]).toContain('NOT FINISHED');
+    expect(operator.state).toMatchObject({
+      objective: 'Train something safe',
+      resting: { text: 'get 5 Mining' },
+    });
   });
 
   it('forgets the resting goal when the owner sets another', async () => {

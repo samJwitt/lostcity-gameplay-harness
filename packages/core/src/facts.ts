@@ -10,13 +10,32 @@ export interface Place extends Tile {
   /** Resources found here. */
   has: string[];
   bank?: true;
+  /**
+   * Steps to the nearest bank without a toll, if that is not next to it. A weak character may
+   * have to go a longer way round dangers. `pnpm knowledge` checks them.
+   */
+  toBank?: number;
   note?: string;
 }
 
 export const places: Place[] = [
-  { name: 'Lumbridge', x: 3233, z: 3221, has: ['Logs'], note: 'castle; trees around it' },
-  { name: 'Lumbridge church', x: 3243, z: 3208, has: [], note: 'Father Aereck' },
-  { name: 'Lumbridge goblins', x: 3252, z: 3233, has: ['Logs'], note: 'goblins, low level' },
+  {
+    name: 'Lumbridge',
+    x: 3233,
+    z: 3221,
+    toBank: 158,
+    has: ['Logs'],
+    note: 'castle; trees around it',
+  },
+  { name: 'Lumbridge church', x: 3243, z: 3208, toBank: 174, has: [], note: 'Father Aereck' },
+  {
+    name: 'Lumbridge goblins',
+    x: 3252,
+    z: 3233,
+    toBank: 177,
+    has: ['Logs'],
+    note: 'goblins, low level',
+  },
   {
     name: 'Draynor bank',
     x: 3093,
@@ -25,18 +44,26 @@ export const places: Place[] = [
     bank: true,
     note: 'the nearest bank to Lumbridge; jail guards to its east hit weakly, bears on the road from Lumbridge hit hard, and travel goes round both',
   },
-  { name: 'Draynor fishing', x: 3087, z: 3229, has: ['Raw shrimps', 'Willow logs'] },
-  { name: 'Al Kharid mine', x: 3296, z: 3296, has: ['Iron ore'], note: 'scorpions attack' },
+  { name: 'Draynor fishing', x: 3087, z: 3229, toBank: 33, has: ['Raw shrimps', 'Willow logs'] },
+  {
+    name: 'Al Kharid mine',
+    x: 3296,
+    z: 3296,
+    toBank: 133,
+    has: ['Iron ore'],
+    note: 'scorpions attack',
+  },
   {
     name: 'Varrock east mine',
     x: 3285,
     z: 3362,
+    toBank: 98,
     has: ['Copper ore', 'Tin ore', 'Iron ore', 'Logs'],
   },
-  { name: 'Varrock west mine', x: 3182, z: 3371, has: ['Clay', 'Tin ore', 'Iron ore'] },
+  { name: 'Varrock west mine', x: 3182, z: 3371, toBank: 72, has: ['Clay', 'Tin ore', 'Iron ore'] },
   { name: 'Varrock east bank', x: 3253, z: 3420, has: ['Logs', 'Oak logs'], bank: true },
   { name: 'Varrock west bank', x: 3185, z: 3440, has: ['Logs', 'Oak logs'], bank: true },
-  { name: 'Varrock square', x: 3212, z: 3424, has: [] },
+  { name: 'Varrock square', x: 3212, z: 3424, toBank: 36, has: [] },
 ];
 
 /**

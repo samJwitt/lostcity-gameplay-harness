@@ -5,6 +5,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { spotKey, type Traveller } from '@harness/protocol';
+import { places } from '../core/src/facts.ts';
 import { cubeParts, kinds, MAZE_END, mimicry, mimicryKeys } from '../core/src/random-events.ts';
 import {
   Atlas,
@@ -77,6 +78,16 @@ for (const item of ['Bronze pickaxe', 'Bronze axe', 'Small fishing net']) {
   }
 }
 if (!shops.some((p) => p.general)) problems.push('There is no way to a general store');
+/** Pays no toll, and does not have to go round what only attacks the weak. */
+const walker: Traveller = { combat: 20, levels: {}, items: {} };
+for (const p of places) {
+  const at = { x: p.x, z: p.z, level: 0 };
+  const bank = atlas.nearestBank(at, walker);
+  const steps = (bank && atlas.route(at, bank, walker)?.steps.length) ?? Infinity;
+  if (Math.abs(steps - (p.toBank ?? 0)) > 15) {
+    problems.push(`${p.name} is ${steps} steps from a bank, not ${p.toBank ?? 0}`);
+  }
+}
 // The four places in the maze where the character may begin.
 for (const [x, z] of [
   [11, 53],

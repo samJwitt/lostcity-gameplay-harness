@@ -115,13 +115,14 @@ export const operatorTools = [
   }),
   tool(
     'shop',
-    'Go to a shop, sell, then buy. Takes the items and coins out of the bank by itself.',
+    'Go to one shop, sell there, then buy there. It must be a shop that has what you buy. Takes the items and coins out of the bank by itself.',
     {
       shop: z.string().describe('Name of the shop or its keeper, or "general store"'),
       buy: itemList,
-      sell: itemList,
+      sell: itemList.describe('Empty if there are coins enough. Else sell no more than it takes'),
     },
   ),
+  tool('reclaim', 'Go back to where the character died and pick up what is listed under LOST.', {}),
   tool('equip', 'Wear or wield items from the inventory.', {
     items: z.array(z.string()).min(1).describe('Item names, or "best for melee"'),
   }),

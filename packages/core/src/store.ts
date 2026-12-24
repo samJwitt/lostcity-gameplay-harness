@@ -346,7 +346,23 @@ const counts = (json: unknown) =>
 export function callText(tool: string, args: object): string {
   const a = args as Record<string, unknown>;
   const until = (a['until'] ?? {}) as Record<string, number | null>;
-  const main = ['place', 'npc', 'resource', 'item', 'target', 'option', 'items', 'evidence', 'fact']
+  const deals = (['sell', 'buy'] as const).flatMap((k) => {
+    const list = (a[k] ?? []) as { item: string; amount: number | null }[];
+    const some = list.map((i) => (i.amount === null ? `all ${i.item}` : `${i.amount} ${i.item}`));
+    return some.length > 0 ? [`${k} ${some.join(', ')}`] : [];
+  });
+  const main = [
+    'shop',
+    'place',
+    'npc',
+    'resource',
+    'item',
+    'target',
+    'option',
+    'items',
+    'evidence',
+    'fact',
+  ]
     .filter((k) => a[k] !== undefined && a[k] !== null)
     .map((k) => String(a[k]));
   const area = a['area'] ? [`at ${String(a['area'])}`] : [];
@@ -355,5 +371,7 @@ export function callText(tool: string, args: object): string {
     until['count'] ? `${until['count']} times` : '',
     until['minutes'] ? `for ${until['minutes']} min` : '',
   ].filter(Boolean);
-  return [tool.replaceAll('_', ' '), ...main, ...area, ends.join(' or ')].filter(Boolean).join(' ');
+  return [tool.replaceAll('_', ' '), ...main, ...deals, ...area, ends.join(' or ')]
+    .filter(Boolean)
+    .join(' ');
 }

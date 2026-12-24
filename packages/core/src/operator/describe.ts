@@ -137,7 +137,7 @@ const withLevel = (item: string) => {
 const placeLines = places.map((p) =>
   [
     `- ${p.name} (${p.x},${p.z})`,
-    p.bank ? 'has a bank' : '',
+    p.bank ? 'has a bank' : `about ${p.toBank} steps from a bank`,
     p.has.length > 0 ? `has ${p.has.map(withLevel).join(', ')}` : '',
     p.note ?? '',
   ]
@@ -157,7 +157,9 @@ How to choose:
 - Work towards OBJECTIVE. If it names several things, do them one after another.
 - For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one.
 - gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept. A small last load stays in the bag until the next bank trip, and is put away by code once OBJECTIVE is reached, so do not bank it. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
-- gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds. If there is no tool at all, gather says who sells one: whether to buy it, which one, and what to sell for it is your choice.
+- gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds. If there is no tool at all, gather says who sells one: whether to buy it, which one, and what to sell if coins are short is your choice.
+- The harness only carries out what you decide and tells you the facts. If it says NOT STARTED YET or NOT DONE YET, it tells you something you may not have known: ask for something better, or for the same again if you still want it.
+- Sell something only if coins are short for what you want to buy, or if the objective is to get coins. Coins in the bank count too.
 - shop sells first and then buys, and takes the items and coins it needs out of the bank by itself. General stores buy anything, for less the more they have of it. lookup says who sells something.
 - Bank trips take time, so gather near a bank. area null picks a good place.
 - Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
@@ -167,7 +169,7 @@ How to choose:
 - REMEMBER is what was learned earlier, here or days ago. Use remember to save a lesson that will still matter tomorrow, such as a better place or method. Do not save what the state already shows.
 - DANGER is who attacks or would. Walking goes round them by itself. Do not go to work next to them.
 - Hitpoints come back at about one a minute, just as fast while working. Never wait for that.
-- After a death the lost things are fetched by code. Then go on with OBJECTIVE.
+- LOST is what lies where the character died. Weigh what it is worth to you against the time left and who killed the character. reclaim goes back for it.
 - Putting on better gear, eating, running from danger, closing message boxes and opening doors happen by themselves.
 - If something was refused or blocked, read the reason and do something different. Do not repeat it.
 - "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.

@@ -213,8 +213,8 @@ describe('Operator', () => {
     expect(o.store.recall('unfinished')).toBe('[]');
   });
 
-  it('goes back for what was lost at death, once told', async () => {
-    const o = setup(wait, wait);
+  it('lets the model decide whether to go back for what was lost at death', async () => {
+    const o = setup(wait, ['reclaim', {}], wait);
     o.operator.setGoal('get rich');
     const lost = o.t.game.now.inventory;
     const { snapshot: look, act } = o.t.bridge;
@@ -236,8 +236,13 @@ describe('Operator', () => {
       o.t.game.now = { ...s, ground, inventory: [...s.inventory, item(taken.id, taken.name)] };
       return { ok: true };
     };
-    await o.playUntil(() => o.requests.length === 2);
-    expect(last(o.requests[1]!)).toMatch(/THE CHARACTER DIED .* done after/);
+    await o.playUntil(() => o.requests.length === 3);
+    expect(last(o.requests[1]!)).toMatch(/THE CHARACTER DIED/);
+    expect(last(o.requests[1]!)).toMatch(
+      /LOST at .*: Bronze axe, Bronze pickaxe.*your choice: reclaim does it/,
+    );
+    expect(last(o.requests[2]!)).toMatch(/LAST reclaim.* done after/);
+    expect(last(o.requests[2]!)).not.toContain('LOST at');
     expect(o.t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze axe', 'Bronze pickaxe']);
     expect(o.store.timeline().map((e) => e.title)).toContainEqual(
       expect.stringMatching(/^reclaim/),
