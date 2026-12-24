@@ -15,6 +15,7 @@ import {
   type Ctx,
   type Skill,
   type SkillEnd,
+  warnOnce,
 } from './skill.ts';
 import { travelTo } from './travel.ts';
 
@@ -354,14 +355,14 @@ export const shop: Skill<Deal & { shop: string }> = {
       0,
     );
     const left = wealth(player) - cost;
-    const key = `poor ${JSON.stringify(buy)}`;
     const tools = buy.every(({ item }) => isTool(item));
-    if (sell.length === 0 && !tools && left >= 0 && left < FARE && !player.told.has(key)) {
-      player.told.add(key);
-      return blocked(
-        `NOT DONE YET: this would leave ${left} coins, and a ship costs ${FARE}. Ask for it again to buy it all the same.`,
-      );
-    }
+    const scant = sell.length === 0 && !tools && left >= 0 && left < FARE;
+    const doubt = warnOnce(
+      player,
+      `buy ${JSON.stringify(buy)}`,
+      scant ? `This would leave ${left} coins, and a ship costs ${FARE}.` : null,
+    );
+    if (doubt) return doubt;
     // Things are sold to pay for something only if that is needed.
     const enough = buy.length > 0 && left >= 0;
     const end = await trade(ctx, found, { buy, sell: enough ? [] : sell });

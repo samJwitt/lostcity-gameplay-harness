@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, ItemSlot, Snapshot } from '@harness/protocol';
+import type { Action, ItemSlot, Snapshot, World } from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
@@ -311,8 +311,65 @@ describe('gather', () => {
     expect(far).toMatchObject({ status: 'blocked' });
     expect(far.reason).toMatch(/tiles from a bank.*Varrock west bank/);
     expect((await runSkill(p, 'gather', banked)).reason).not.toContain('tiles from a bank');
-    const kept = await runSkill(player(mine(start)), 'gather', { ...args, until });
-    expect(kept.reason).not.toContain('tiles from a bank');
+  });
+
+  /** Knows how many there are around a place. */
+  const map = (here: number) => {
+    const nearest = { name: 'Elsewhere', x: 3300, z: 3301, level: 0 };
+    const nobody = {
+      nearestBank: () => null,
+      route: () => null,
+      near: () => null,
+      missing: () => null,
+    };
+    const world = {
+      ...nobody,
+      ...{ find: () => null, places: () => [], hunters: {}, shops: () => [] },
+      around: () => ({ here, nearest: here > 0 ? null : nearest }),
+    } as unknown as World;
+    return (t: Game) => new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  };
+
+  it('says once what a place is not known for, whatever the place and the resource', async () => {
+    const levels = Object.fromEntries(
+      ['mining', 'woodcutting', 'fishing'].map((n) => [n, { level: 60, now: 60, xp: 273742 }]),
+    );
+    const start = { stats: { ...snapshot().stats, ...levels } };
+    const until = { ...never, minutes: 0.001 };
+    const warning = async (here: number, resource: string, area: string) => {
+      const p = map(here)(mine(start));
+      const args = { resource, area, when_full: 'drop', until };
+      const { reason } = await runSkill(p, 'gather', args);
+      // It is only said once.
+      expect((await runSkill(p, 'gather', args)).reason).not.toContain('NOT STARTED YET');
+      return reason;
+    };
+    expect(await warning(3, 'Willow logs', 'Varrock west mine')).toMatch(
+      /west mine is not known for Willow logs, but for Clay.*: 3 within.*Known for .*Draynor bank/,
+    );
+    expect(await warning(2, 'Tin ore', 'Al Kharid mine')).toMatch(/not known for Tin ore/);
+    expect(await warning(0, 'Raw shrimps', 'Varrock square')).toMatch(
+      /No Raw shrimps can be had .*Known for Raw shrimps: Draynor fishing/,
+    );
+    // No place is written down for it, so there is only the map to go by.
+    expect(await warning(0, 'Yew logs', '3200,3200')).toMatch(/nearest is at 3300,3301,0/);
+    for (const [resource, area] of [
+      ['Oak logs', 'Varrock west bank'],
+      ['Coal', 'Al Kharid mine'],
+      ['Yew logs', '3200,3200'],
+    ] as const) {
+      expect(await warning(3, resource, area)).not.toContain('NOT STARTED YET');
+    }
+  });
+
+  it('says once that a creature does not live where it is to be fought', async () => {
+    const t = fakeBridge(snapshot({ npcs: [] }), () => ({}));
+    const args = { npc: 'Cow', area: 'Lumbridge', style: 'attack', until: never };
+    const report = await runSkill(map(0)(t), 'fight', args);
+    expect(report.reason).toMatch(
+      /^NOT STARTED YET: No Cow lives within .* of Lumbridge\. The near/,
+    );
+    expect(t.actions).toEqual([]);
   });
 
   it('goes back from the bank to where it worked, not to the middle of the place', async () => {

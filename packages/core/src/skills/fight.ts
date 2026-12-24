@@ -1,7 +1,7 @@
-import type { NpcSeen, Snapshot } from '@harness/protocol';
+import type { FoundPlace, NpcSeen, Snapshot, World } from '@harness/protocol';
 import { distance, isFood, named } from '../facts.ts';
-import { locate } from '../whereabouts.ts';
-import { blocked, done, isFull, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import { locate, traveller } from '../whereabouts.ts';
+import { blocked, done, isFull, warnOnce, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { travelTo } from './travel.ts';
 import { tally, type UntilArgs } from './until.ts';
 
@@ -41,6 +41,17 @@ async function loot({ player }: Ctx, at: { x: number; z: number }): Promise<void
   }
 }
 
+/** What the model may not have known when it chose the place. */
+function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace): string | null {
+  const found = world?.around('npc', npc, place, AREA + 8, traveller(s));
+  if (!found || found.here > 0) return null;
+  const { nearest } = found;
+  const where = nearest
+    ? ` The nearest is at ${nearest.x},${nearest.z},${nearest.level}, near ${nearest.name}.`
+    : '';
+  return `No ${npc} lives within ${AREA + 8} tiles of ${place.name}.${where}`;
+}
+
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
   ctx.fighting = true;
@@ -50,7 +61,14 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let waited = 0;
   let fruitless = 0;
   if (args.area) {
-    const there = await travelTo(ctx, locate(player.world, start.s, args.area)!, 8);
+    const place = locate(player.world, start.s, args.area)!;
+    const doubt = warnOnce(
+      player,
+      `fight ${args.npc} at ${args.area}`,
+      doubts(player.world, start.s, args.npc, place),
+    );
+    if (doubt) return doubt;
+    const there = await travelTo(ctx, place, 8);
     if (there.status !== 'done') return there;
   }
   const { x, z, level } = player.now!.me;

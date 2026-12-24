@@ -176,6 +176,14 @@ type=player
 find_newmode=opplayer2
 check_nottoostrong=on
 `,
+      'scripts/all.dbrow': `
+[gem_rock_table]
+table=mining_table
+data=rock,gem_rocks
+data=rock_output,gem
+data=rock_level,1
+data=rock_exp,50
+`,
       'scripts/all.obj': `
 [gem]
 name=Pretty gem

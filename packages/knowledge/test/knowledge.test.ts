@@ -147,6 +147,17 @@ describe('places', () => {
     expect(atlas.nearestBank(at(5, 5), who)).toMatchObject({ name: 'Hometown bank' });
   });
 
+  it('say how many of something are near, or where the nearest is', () => {
+    // The rocks are at 40,8, and a gem that lies about somewhere is not gathered.
+    const gems = (from: Spot) => atlas.around('item', 'Pretty gem', from, 10, who);
+    expect(gems(at(38, 5))).toEqual({ here: 1, nearest: null });
+    expect(gems(at(10, 5))).toMatchObject({ here: 0, nearest: { ...at(40, 8), name: 'Hometown' } });
+    expect(gems(at(38, 5, 1))).toMatchObject({ here: 0 });
+    expect(atlas.around('npc', 'ogres', at(20, 30), 10, who)).toMatchObject({ here: 1 });
+    expect(atlas.around('npc', 'Dragon', at(5, 5), 10, who)).toBeNull();
+    expect(atlas.around('item', 'Coins', at(5, 5), 10, who)).toBeNull();
+  });
+
   it('say who attacks first', () => {
     expect(atlas.hunters).toEqual({ Ogre: { range: 3 } });
   });

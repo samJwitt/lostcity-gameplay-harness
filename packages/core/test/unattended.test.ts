@@ -26,6 +26,7 @@ const world = (steps = 50): World => ({
   near: () => null,
   nearestBank: () => null,
   shops: () => [],
+  around: () => null,
   value: (name) => values[name] ?? null,
   lookup: () => '',
   hunters: {},

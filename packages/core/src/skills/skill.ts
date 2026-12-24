@@ -87,3 +87,13 @@ export const count = (s: Snapshot, name: string) =>
 
 export const INVENTORY_SIZE = 28;
 export const isFull = (s: Snapshot) => s.inventory.length >= INVENTORY_SIZE;
+
+/**
+ * Tell the model something that it may not have known, before it is carried out. If it asks for
+ * the same again, it gets it. `text` is null if there is nothing to say.
+ */
+export function warnOnce(player: Player, about: string, text: string | null): SkillEnd | null {
+  if (!text || player.told.has(about)) return null;
+  player.told.add(about);
+  return blocked(`NOT STARTED YET: ${text} Ask for the same again to do it all the same.`);
+}

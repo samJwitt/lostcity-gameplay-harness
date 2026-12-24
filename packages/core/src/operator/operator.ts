@@ -128,6 +128,8 @@ export class Operator {
   #advice: string | null = null;
   /** The objective that rests, while something safe is trained. */
   #aside: PlayState['resting'] = null;
+  /** What the model was warned of while it works on this objective. */
+  readonly #told = new Set<string>();
   /** What lies where the character died last. */
   #lost: { death: Death; items: Record<string, number> } | null = null;
   /** The last random event, and when it was last seen. */
@@ -212,6 +214,7 @@ export class Operator {
     this.#progress.reset();
     this.#step = 0;
     this.#lost = null;
+    this.#told.clear();
   }
 
   /** Play until the signal ends it. Always throws, in the end, a NotPlaying. */
@@ -225,6 +228,7 @@ export class Operator {
     };
     try {
       player.bank = this.#memory.bank;
+      player.told = this.#told;
       player.watch = (s) => this.#look(s, player.bank);
       await player.next();
       // The welcome window, or whatever the owner left open.

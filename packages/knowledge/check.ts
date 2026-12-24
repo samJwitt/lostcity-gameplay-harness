@@ -78,6 +78,13 @@ for (const item of ['Bronze pickaxe', 'Bronze axe', 'Small fishing net']) {
   }
 }
 if (!shops.some((p) => p.general)) problems.push('There is no way to a general store');
+for (const p of places) {
+  for (const item of p.has) {
+    if (!atlas.around('item', item, { ...p, level: 0 }, 30, beginner)?.here) {
+      problems.push(`There is no ${item} at ${p.name}`);
+    }
+  }
+}
 /** Pays no toll, and does not have to go round what only attacks the weak. */
 const walker: Traveller = { combat: 20, levels: {}, items: {} };
 for (const p of places) {

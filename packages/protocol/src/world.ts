@@ -80,6 +80,17 @@ export interface World {
   nearestBank(from: Spot, who: Traveller): FoundPlace | null;
   /** All shops that can be got to, the nearest first. */
   shops(from: Spot, who: Traveller): Shop[];
+  /**
+   * Where an item is gathered, or a creature lives: at how many spots near to `at`, and at which
+   * one outside of that is nearest to it. Null if nothing is known about it.
+   */
+  around(
+    kind: 'item' | 'npc',
+    name: string,
+    at: Spot,
+    within: number,
+    who: Traveller,
+  ): { here: number; nearest: FoundPlace | null } | null;
   /** What an item is worth in coins, by the game's own list. */
   value(item: string): number | null;
   /** A short answer to a question about the game. */

@@ -165,6 +165,33 @@ export class Atlas implements World {
       .map(({ shop }) => shop);
   }
 
+  around(
+    kind: 'item' | 'npc',
+    name: string,
+    at: Spot,
+    within: number,
+    who: Traveller,
+  ): { here: number; nearest: FoundPlace | null } | null {
+    const subject = this.#subject(`${kind}:${name}`) ?? this.#subject(`${kind}:${singular(name)}`);
+    if (!subject) return null;
+    // An item is gathered from scenery and fishing spots. Whoever else has it only drops it.
+    const from = (JSON.parse(subject.see) as string[]).filter((key) =>
+      /^(scenery:|npc:Fishing spot)/.test(key),
+    );
+    const ids = kind === 'npc' ? [subject.id] : from.map((key) => this.#subject(key)?.id ?? -1);
+    const all = ids.flatMap((id) => this.#spawns(id));
+    if (all.length === 0) return null;
+    const isHere = (p: Spot) => p.level === at.level && far(p, at) <= within;
+    const others = all.filter((p) => !isHere(p));
+    const here = all.length - others.length;
+    // Looking for the nearest takes a while, and only matters if there is none here.
+    const next = here === 0 ? this.#nearest(others, at, who) : null;
+    return {
+      here,
+      nearest: next && { ...next, name: this.near(next)?.name ?? 'nowhere in particular' },
+    };
+  }
+
   value(item: string): number | null {
     const row = this.#db.prepare('SELECT value FROM item WHERE name = ?').get(item) as
       { value: number } | undefined;
@@ -319,7 +346,7 @@ export class Atlas implements World {
   #subject(key: string): SubjectRow | undefined {
     const at = key.indexOf(':');
     return this.#db
-      .prepare('SELECT * FROM subject WHERE kind = ? AND name = ?')
+      .prepare('SELECT * FROM subject WHERE kind = ? AND name = ? COLLATE NOCASE')
       .get(key.slice(0, at), key.slice(at + 1)) as unknown as SubjectRow | undefined;
   }
 

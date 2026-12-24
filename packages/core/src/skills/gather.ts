@@ -11,7 +11,7 @@ import {
 import { DISTURBED } from '../player.ts';
 import { isBroken } from '../random-events.ts';
 import { describeThreats, isSafe } from '../threats.ts';
-import { bankNear, locate } from '../whereabouts.ts';
+import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
 import { whereToBuy } from './shop.ts';
@@ -20,6 +20,7 @@ import {
   count,
   done,
   isFull,
+  warnOnce,
   words,
   type Ctx,
   type Skill,
@@ -47,6 +48,9 @@ const BANK_NEAR = 20;
 
 /** Work this far from a bank wants a good reason, if there is some nearer to one. */
 const BANK_FAR = 40;
+
+/** Other places to name: enough for a choice. */
+const MOST_NAMED = 3;
 
 /** Fewer things than this are not worth a walk to the bank. They go along with the next load. */
 const SMALL_LOAD = 14;
@@ -124,31 +128,61 @@ function mending({ player }: Ctx, r: Resource): string {
   return ` The ${broken.toLowerCase()} can be mended: talk to ${who}, who takes coins for it.`;
 }
 
-/** What speaks against a place: a long way to the bank, with others that are nearer to one. */
-function longWay(world: World | null, s: Snapshot, r: Resource, args: GatherArgs): string | null {
-  const place = args.area && args.when_full === 'bank' ? locate(world, s, args.area) : null;
+/** What the model may not have known when it chose the place, or null if nothing speaks against it. */
+function doubts(world: World | null, s: Snapshot, r: Resource, args: GatherArgs): string | null {
+  const place = args.area ? locate(world, s, args.area) : null;
   if (!place) return null;
   const toBank = (p: Tile) => {
     const spot = { x: p.x, z: p.z, level: 0 };
     return distance(spot, bankNear(world, s, spot));
   };
-  const far = toBank(place);
-  const nearer = places.filter((p) => p.has.includes(r.item) && toBank(p) < far / 2);
-  if (far <= BANK_FAR || nearer.length === 0) return null;
-  const names = nearer.map((p) => p.name).join(', ');
-  return `${place.name} is ${far} tiles from a bank. Nearer to one, ${r.item} can be had at: ${names}.`;
+  const others = places.filter((p) => p.name !== place.name && p.has.includes(r.item));
+  const known = places.find((p) => p.name === place.name);
+  const found = world?.around('item', r.item, place, AREA, traveller(s));
+  const says: string[] = [];
+  let better = others;
+  if (found?.here === 0) {
+    const { nearest } = found;
+    says.push(`No ${r.item} can be had within ${AREA} tiles of ${place.name}.`);
+    if (nearest && others.length === 0) {
+      says.push(
+        `The nearest is at ${nearest.x},${nearest.z},${nearest.level}, near ${nearest.name}.`,
+      );
+    }
+  } else if (known && !known.has.includes(r.item) && others.length > 0) {
+    const has = known.has.length > 0 ? `, but for ${known.has.join(', ')}` : '';
+    says.push(`${place.name} is not known for ${r.item}${has}.`);
+    if (found)
+      says.push(`The map has some around it all the same: ${found.here} within ${AREA} tiles.`);
+  } else better = [];
+  if (args.when_full === 'bank' && found?.here !== 0) {
+    const far = toBank(place);
+    const nearer = others.filter((p) => toBank(p) < far / 2);
+    if (far > BANK_FAR && nearer.length > 0) {
+      says.push(`${place.name} is ${far} tiles from a bank.`);
+      better = nearer;
+    }
+  }
+  if (says.length === 0) return null;
+  const list = better
+    .map((p) => ({ name: p.name, far: toBank(p) }))
+    .sort((a, b) => a.far - b.far)
+    .slice(0, MOST_NAMED)
+    .map((p) => `${p.name} (${p.far <= 5 ? 'by a bank' : `${p.far} tiles from a bank`})`);
+  if (list.length > 0) says.push(`Known for ${r.item}: ${list.join(', ')}.`);
+  return says.join(' ');
 }
 
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const r = findResource(args.resource)!;
   const start = { s: await player.state(), at: Date.now() };
-  const long = longWay(player.world, start.s, r, args);
-  const key = `far ${r.item} at ${args.area}`;
-  if (long && !player.told.has(key)) {
-    player.told.add(key);
-    return blocked(`NOT STARTED YET: ${long} Ask for the same again to work there all the same.`);
-  }
+  const doubt = warnOnce(
+    player,
+    `gather ${r.item} at ${args.area}`,
+    doubts(player.world, start.s, r, args),
+  );
+  if (doubt) return doubt;
   let total = 0;
   let held = count(start.s, r.item);
   /** How many have been gathered. Counts what appears in the bag, however much is dropped. */
@@ -283,14 +317,12 @@ export const gather: Skill<GatherArgs> = {
     if (area) {
       const place = locate(world, s, area);
       if (!place) return `Unknown place "${area}".`;
-      const known = places.find((p) => p.name === place.name);
-      if (known && !known.has.includes(r.item)) {
-        const others = places.filter((p) => p.has.includes(r.item));
-        const names = (list: typeof others) => list.map((p) => p.name).join(', ');
-        // The rocks of the known places are all listed. Trees are not.
-        if ('kinds' in r.source) {
-          return `${known.name} has no ${r.item}. It is at: ${names(others) || 'no known place'}.`;
-        }
+      // With the map at hand, `doubts` knows better.
+      const known = world ? null : places.find((p) => p.name === place.name);
+      // The rocks of the known places are all listed. Trees are not.
+      if (known && 'kinds' in r.source && !known.has.includes(r.item)) {
+        const names = places.filter((p) => p.has.includes(r.item)).map((p) => p.name);
+        return `${known.name} has no ${r.item}. It is at: ${names.join(', ') || 'no known place'}.`;
       }
     }
     return null;
