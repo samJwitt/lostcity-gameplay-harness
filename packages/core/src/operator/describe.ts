@@ -3,6 +3,7 @@ import { distance, findResource, nearestPlace, oreIn, places, resources } from '
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
+import { xpForLevel } from '../skills/until.ts';
 import { parts, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
@@ -42,6 +43,17 @@ function group<T extends Entity>(all: T[], name: (t: T) => string, most: number)
 
 const away = (t: Entity) => (t.steps === null ? 'no way there' : `${t.steps} steps`);
 
+/** How much is left to a level. Without this the model guesses, and is far off. */
+function toGo(s: Snapshot, skill: string, goal: number): string {
+  const stat = s.stats[skill];
+  const left = xpForLevel(goal) - (stat?.xp ?? 0);
+  if (!stat || stat.level >= goal || left <= 0) return '';
+  const ways = resources
+    .filter((r) => r.skill === skill && r.level <= stat.level)
+    .map((r) => `${Math.ceil(left / r.xp)} ${r.item}`);
+  return `: ${left} xp to go${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
+}
+
 /** The state as compact text (PLAN.md, section 8.5). No player names. */
 export function describe(
   s: Snapshot,
@@ -51,8 +63,10 @@ export function describe(
   const lines: string[] = [];
   const { me } = s;
   if (goal) {
-    const levels = parts(s, goal.parsed).map((p) => `${p.label} ${p.now}/${p.goal}`);
-    lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join(', ')})` : ''}`);
+    const levels = parts(s, goal.parsed).map(
+      (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal)}`,
+    );
+    lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join('; ')})` : ''}`);
   }
   lines.push(...memory);
   const place = nearestPlace(me);
@@ -139,8 +153,8 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 
 How to choose:
 - Work towards OBJECTIVE. If it names several things, do them one after another.
-- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null unless you want to stop earlier.
-- gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept, and the last load is banked too. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
+- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one.
+- gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept. A small last load stays in the bag until the next bank trip, and is put away by code once OBJECTIVE is reached, so do not bank it. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
 - gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds.
 - Bank trips take time, so gather near a bank. area null picks a good place.
 - Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.

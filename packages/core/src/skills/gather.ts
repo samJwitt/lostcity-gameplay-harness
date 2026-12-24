@@ -44,6 +44,9 @@ const BANK_TRIPS = 6;
 /** A bank this near is worth a visit before starting, to be rid of what is not needed. */
 const BANK_NEAR = 20;
 
+/** Fewer things than this are not worth a walk to the bank. They go along with the next load. */
+const SMALL_LOAD = 14;
+
 const hasTool = (s: Snapshot, r: Resource) =>
   [...s.inventory, ...s.worn].some((i) => r.tool.test(i.name));
 
@@ -135,7 +138,14 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     ctx.within = share;
     if (over) {
       const reason = `${over} ${got()} ${r.item} in all.`;
-      if (args.when_full !== 'bank' || !s.inventory.some(isGathered)) return done(reason);
+      const load = s.inventory.filter(isGathered).length;
+      if (args.when_full !== 'bank' || load === 0) return done(reason);
+      const near =
+        distance(
+          nearestPlace(s.me, (p) => p.bank === true)!,
+          s.me,
+        ) <= BANK_NEAR;
+      if (load < SMALL_LOAD && !near) return done(`${reason} The last ${load} are in the bag.`);
       // Bring in the last load too.
       const banked = await visitBank(ctx, r);
       return banked.status === 'done' ? done(`${reason} ${banked.reason}`) : banked;

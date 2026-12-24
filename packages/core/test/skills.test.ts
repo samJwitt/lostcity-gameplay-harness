@@ -199,15 +199,23 @@ describe('gather', () => {
     const bread = item('i7', 'Bread', ['Eat', 'Drop']);
     const t = mine({ inventory: [pick, item('i6', 'Bronze axe'), bread] });
     const inside = withBank(t);
-    const until = { ...never, count: 3 };
+    const until = { ...never, count: 14 };
     const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
     const p = player(t);
     const report = await runSkill(p, 'gather', args);
     expect(report).toMatchObject({ status: 'done' });
-    expect(report.reason).toMatch(/^Got 3.*Deposited 2 kinds/);
+    expect(report.reason).toMatch(/^Got 14.*Deposited 2 kinds/);
     expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze pickaxe', 'Bread']);
     expect(inside()).toEqual(['Bronze axe', 'Copper ore']);
     expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Copper ore']);
+  });
+
+  it('does not walk to the bank for a few items', async () => {
+    const t = mine({ me: { ...snapshot().me, x: 3285, z: 3365 } });
+    const until = { ...never, count: 3 };
+    const report = await runSkill(player(t), 'gather', { ...copper, when_full: 'bank', until });
+    expect(report).toMatchObject({ status: 'done', items: { 'Copper ore': 3 } });
+    expect(report.reason).toContain('The last 3 are in the bag.');
   });
 
   it('opens the bank again if a swarm drives it away', async () => {
@@ -688,6 +696,15 @@ describe('reflexes', () => {
 });
 
 describe('describe', () => {
+  it('says how much is left to a level', () => {
+    const goal = { levels: [{ skill: 'mining', level: 15 }], complete: true };
+    const mining = { level: 14, now: 14, xp: 2187 };
+    const s = snapshot({ stats: { ...snapshot().stats, mining } });
+    expect(describeState(s, { text: 'get 15 mining', parsed: goal })).toMatch(
+      /mining 14\/15: 224 xp to go, that is .*13 Tin ore/,
+    );
+  });
+
   it('names the ore in rocks, leaves out empty ones, and hides player names', () => {
     const s = snapshot({
       scenery: [

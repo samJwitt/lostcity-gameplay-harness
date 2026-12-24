@@ -18,6 +18,7 @@ interface Unfinished extends Call {
 
 const KEY = 'unfinished';
 const BANK = 'bank';
+const RUNNING = 'running';
 /** What is worth coming back to. Single steps only make sense at the time. */
 const LASTING = new Set(['bank', 'gather', 'fight', 'travel']);
 /** Going somewhere is only a means, so doing one of these settles it. */
@@ -30,6 +31,10 @@ const DAY_MS = 24 * 3_600_000;
 const FACT_DAYS = 30;
 
 const about = ({ tool, args }: Call) => `${tool} ${String(args['resource'] ?? args['npc'] ?? '')}`;
+
+/** The level that a job is to reach, if any. */
+const levelOf = ({ args }: Call) =>
+  (args['until'] as { level?: number | null } | undefined)?.level ?? null;
 
 /** What must not be forgotten: unfinished work, dangers and lessons. Outlasts a restart. */
 export class Memory {
@@ -64,6 +69,7 @@ export class Memory {
   /** The goal has gone, and with it all that was begun for it. */
   forgetWork(): void {
     this.#save([]);
+    this.leave(null);
   }
 
   /** Take note of how a skill ended. */
@@ -74,7 +80,9 @@ export class Memory {
     if (report.status === 'done') {
       this.#save(
         this.#unfinished.filter(
-          (u) => about(u) !== about(call) && !(u.tool === 'travel' && PURPOSES.has(call.tool)),
+          (u) =>
+            (about(u) !== about(call) || (levelOf(u) !== null && levelOf(call) === null)) &&
+            !(u.tool === 'travel' && PURPOSES.has(call.tool)),
         ),
       );
     } else if (report.status !== 'blocked') {
@@ -83,6 +91,22 @@ export class Memory {
       // It cannot be done so, and the model has been told why.
       this.#save(this.#unfinished.filter((u) => about(u) !== about(call)));
     }
+  }
+
+  /** Play ends in the middle of this, or between two skills. */
+  leave(call: Call | null): void {
+    this.#store.keep(RUNNING, JSON.stringify(call && { tool: call.tool, args: call.args }));
+  }
+
+  /**
+   * What to go straight on with when play begins again, once. Only work towards a level: it
+   * ends in the right place however often it was stopped.
+   */
+  resume(): Call | null {
+    const call = JSON.parse(this.#store.recall(RUNNING) ?? 'null') as Call | null;
+    this.leave(null);
+    if (!call || (call.tool !== 'gather' && call.tool !== 'fight')) return null;
+    return levelOf(call) === null ? null : call;
   }
 
   /** Something was begun, and stopped before it was done. */
@@ -133,7 +157,7 @@ export class Memory {
       // Nothing is left to bank if it was lost or dropped.
       if (u.tool === 'bank') return s.inventory.some(isGathered);
       const skill = findResource(String(u.args['resource']))?.skill;
-      const level = (u.args['until'] as { level?: number | null } | undefined)?.level;
+      const level = levelOf(u);
       return !skill || !level || (s.stats[skill]?.level ?? 1) < level;
     });
     const bank = Object.entries(this.bank ?? {}).map(([name, n]) =>

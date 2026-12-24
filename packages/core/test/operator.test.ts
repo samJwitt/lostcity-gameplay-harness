@@ -153,6 +153,8 @@ describe('Operator', () => {
     expect(o.decisions()).toMatchObject([
       { title: 'gather copper_ore to level 5', status: 'done' },
       { title: 'gather logs to level 5', status: 'done' },
+      // There is no bank in this world.
+      { title: 'bank', text: expect.stringContaining('last load') as unknown },
     ]);
     expect(o.requests[0]!.tools!.map((t) => t.function.name)).not.toContain('quest_step');
     expect(o.requests[0]).toMatchObject({ effort: 'none' });
@@ -348,6 +350,36 @@ describe('Operator', () => {
     await o.playUntil(() => o.requests.length === 2);
     expect(last(o.requests[1]!)).toMatch(/^You were away[^]*OBJECTIVE chop for ever/);
     o.wellFormed();
+  });
+
+  it('goes straight on with the job after the owner has played, without asking', async () => {
+    const o = setup(gather('logs', { level: 90 }), gather('logs', { count: 1 }), wait);
+    o.operator.setGoal('get 99 Woodcutting');
+    await o.playUntil(() => o.operator.state.doing !== null);
+    await o.playUntil(() => (o.t.game.now.stats['woodcutting']?.level ?? 1) >= 20);
+    expect(o.requests).toHaveLength(1);
+    expect(o.decisions()).toMatchObject([
+      { title: 'gather logs to level 90', status: 'interrupted' },
+      { title: 'gather logs to level 90', text: 'Going on with what was stopped.' },
+    ]);
+    // With another goal it is not wanted any more.
+    o.operator.setGoal('sit still');
+    await o.playUntil(() => o.requests.length === 2);
+    o.wellFormed();
+  });
+
+  it('does not take a short job for the end of a long one', async () => {
+    const o = setup(gather('logs', { count: 1 }), wait);
+    o.operator.setGoal('get 99 Woodcutting');
+    const args = { resource: 'logs', until: { ...never, level: 99 } };
+    o.store.keep('unfinished', JSON.stringify([{ tool: 'gather', args, why: 'x', tries: 1 }]));
+    const again = new Operator({ model: () => o.provider, store: o.store });
+    const abort = new AbortController();
+    const playing = again.play(new Player(o.t.bridge, abort.signal), abort.signal).catch(() => {});
+    await until(() => o.requests.length === 2);
+    abort.abort();
+    await playing;
+    expect(last(o.requests[1]!)).toContain('UNFINISHED gather logs to level 99');
   });
 
   it('repeats what last worked while the model is away', async () => {

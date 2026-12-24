@@ -5,9 +5,9 @@ import {
   type OperatorToolName,
   type PlayState,
 } from '@harness/protocol';
-import { findResource } from '../facts.ts';
+import { findResource, isGathered } from '../facts.ts';
 import { carried, NotPlaying, type Player } from '../player.ts';
-import { runSkill, skills } from '../skills/runner.ts';
+import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
@@ -130,6 +130,8 @@ export class Operator {
   async play(player: Player, signal: AbortSignal): Promise<never> {
     let queued: Call | null = null;
     let objective = this.#objective;
+    /** The goal is reached, and what is left in the bag has been taken to the bank. */
+    let stored = false;
     const drop = (call: Call | null, reason: string) => {
       if (call) this.#answer(call, 'not run', `NOT RUN. ${reason}`);
     };
@@ -139,10 +141,16 @@ export class Operator {
       // The welcome window, or whatever the owner left open.
       await closeWindow(player);
       this.#tell(`You were away for a while. The state now:\n${this.#describe(player)}`);
+      const before = this.#memory.resume();
+      if (before && objective) {
+        const why = 'Going on with what was stopped.';
+        queued = this.#byCode(objective, before.tool, before.args, why);
+      }
       for (;;) {
         if (objective !== this.#objective) {
           objective = this.#objective;
           queued = null;
+          stored = false;
         }
         const s = player.now!;
         this.#parts = parts(s, this.#goal);
@@ -160,6 +168,14 @@ export class Operator {
         }
         if (this.#goal.complete && missing(s, this.#goal).length === 0) {
           drop(queued, 'The objective is reached.');
+          queued = null;
+          if (!stored && s.inventory.some(isGathered)) {
+            stored = true;
+            const args = { deposit: 'all_except_tools', withdraw: [] };
+            const why = 'The objective is reached, so this puts away the last load.';
+            await this.#runByCode(player, objective, 'bank', args, why);
+            continue;
+          }
           this.#end('done', 'All levels are reached.');
           continue;
         }
@@ -264,6 +280,7 @@ export class Operator {
     } catch (error) {
       this.#o.store.closeDecisions();
       if (this.#current) this.#memory.stopped(this.#current, 'Play was stopped or handed over.');
+      this.#memory.leave(this.#current);
       this.#current = null;
       this.#doing = this.#share = this.#next = null;
       throw error;
@@ -306,13 +323,28 @@ export class Operator {
       this.#carry(`THE CHARACTER DIED at ${death.x},${death.z}.${lost}`);
       return;
     }
-    const call = this.#byCode(
+    const report = await this.#runByCode(
+      player,
       objective,
       'reclaim',
       { x: death.x, z: death.z, items },
       'The character died, so this fetches what was lost.',
     );
-    this.#why = String(call.args['why']);
+    this.#carry(
+      `THE CHARACTER DIED at ${death.x},${death.z}. Fetching what was lost: ${describeReport(report)}`,
+    );
+  }
+
+  /** Run a skill that the model did not ask for. */
+  async #runByCode(
+    player: Player,
+    objective: Objective,
+    tool: string,
+    args: Record<string, unknown>,
+    why: string,
+  ): Promise<SkillReport> {
+    const call = this.#byCode(objective, tool, args, why);
+    this.#why = why;
     const from = this.#now();
     const report = await runSkill(player, call.tool, call.args, {
       progress: (share, doing) => {
@@ -325,14 +357,12 @@ export class Operator {
     this.#doing = this.#share = null;
     this.#o.store.addRun(call.id, objective.id, call.tool, call.args, report);
     this.#o.store.endDecision(call.id, report.status, describeReport(report));
-    this.#carry(
-      `THE CHARACTER DIED at ${death.x},${death.z}. Fetching what was lost: ${describeReport(report)}`,
-    );
+    return report;
   }
 
   /** Something that code decides, noted like the model's own decisions. */
   #byCode(objective: Objective, tool: string, args: Record<string, unknown>, why: string): Call {
-    const all = { why, ...args };
+    const all = { ...args, why };
     const id = this.#o.store.addDecision({
       objectiveId: objective.id,
       tool,
