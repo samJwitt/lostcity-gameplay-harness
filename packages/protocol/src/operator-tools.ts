@@ -1,0 +1,196 @@
+import { z } from 'zod';
+
+/**
+ * The operator's fixed tool list (PLAN.md, sections 6 and 8.5).
+ *
+ * The list is part of the prompt, so changing a name, a description or the order
+ * makes the model server process every conversation again.
+ * Strict schemas require every property: optional values are nullable.
+ */
+
+const why = z
+  .string()
+  .max(200)
+  .describe('Reason for this choice, at most 20 words. Shown to the owner.');
+
+const until = z
+  .strictObject({
+    count: z.int().min(1).max(10000).nullable().describe('Stop after this many items or kills'),
+    level: z.int().min(2).max(99).nullable().describe('Stop at this skill level'),
+    minutes: z.int().min(1).max(120).nullable().describe('Stop after this many minutes'),
+  })
+  .describe('Stops at whichever comes first. Use null for conditions that do not apply.');
+
+const itemList = z.array(
+  z.strictObject({ item: z.string(), amount: z.int().min(1).nullable().describe('null = all') }),
+);
+
+const skillName = z.enum([
+  'attack',
+  'defence',
+  'strength',
+  'hitpoints',
+  'ranged',
+  'prayer',
+  'magic',
+  'cooking',
+  'woodcutting',
+  'fletching',
+  'fishing',
+  'firemaking',
+  'crafting',
+  'smithing',
+  'mining',
+  'herblore',
+  'agility',
+  'thieving',
+  'runecraft',
+]);
+
+function tool<S extends z.ZodRawShape>(name: string, description: string, shape: S) {
+  return { name, description, params: z.strictObject({ why, ...shape }) };
+}
+
+export const operatorTools = [
+  tool('travel', 'Walk to a named place or to coordinates, using doors, ladders and boats.', {
+    place: z.string().describe('Place name, or "x,z,level"'),
+  }),
+  tool('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {
+    npc: z.string().describe('Name, or an ID from NEAR such as n4'),
+    purpose: z.string(),
+  }),
+  tool('choose', 'Pick an option in the open dialogue.', {
+    option: z.int().min(1).max(5).describe('Option number as shown in SCREEN'),
+  }),
+  tool('interact', 'One-off action on something visible.', {
+    target: z.string().describe('ID from NEAR, such as l7 or g3'),
+    option: z.string().describe('Menu option as shown in brackets'),
+  }),
+  tool('use_item', 'Use an inventory item on a target.', {
+    item: z.string(),
+    target: z.string().describe('ID from NEAR, or another inventory item'),
+  }),
+  tool('gather', 'Mine, chop or fish repeatedly until a condition is met.', {
+    resource: z.string().describe('For example iron_ore, oak_logs, raw_shrimps'),
+    area: z.string().nullable().describe('null = nearest suitable place'),
+    when_full: z.enum(['bank', 'drop', 'stop']),
+    until,
+  }),
+  tool('make', 'Cook, smith, smelt, craft, fletch, mix, craft runes or light fires.', {
+    product: z.string(),
+    amount: z.int().min(1).nullable().describe('null = as many as materials allow'),
+  }),
+  tool('fight', 'Fight one kind of NPC repeatedly, eating and looting by rule.', {
+    npc: z.string(),
+    area: z.string().nullable().describe('null = nearest suitable place'),
+    style: z.enum(['attack', 'strength', 'defence', 'ranged', 'magic']),
+    until,
+  }),
+  tool('cast', 'Cast a spell, including alchemy and teleports.', {
+    spell: z.string(),
+    target: z.string().nullable().describe('NPC, item or null'),
+    amount: z.int().min(1),
+  }),
+  tool('thieve', 'Pickpocket an NPC or steal from a stall or chest repeatedly.', {
+    target: z.string(),
+    until,
+  }),
+  tool('agility', 'Run laps of an agility course.', {
+    course: z.string(),
+    laps: z.int().min(1).max(500),
+  }),
+  tool('pray', 'Bury bones or offer them at an altar.', {
+    bones: z.string(),
+    method: z.enum(['bury', 'altar']),
+  }),
+  tool('bank', 'Go to the nearest reachable bank, then deposit and withdraw.', {
+    deposit: z.enum(['all', 'all_except_tools', 'none']),
+    withdraw: itemList,
+  }),
+  tool('shop', 'Buy from and sell to a shop.', {
+    shop: z.string(),
+    buy: itemList,
+    sell: itemList,
+  }),
+  tool('equip', 'Wear or wield items from the inventory.', {
+    items: z.array(z.string()).min(1).describe('Item names, or "best for melee"'),
+  }),
+  tool('loot', 'Pick up items from the ground nearby.', {
+    items: z.array(z.string()).min(1),
+    radius: z.int().min(1).max(20),
+  }),
+  tool('quest_step', "Do the next step of a quest's guide.", {
+    quest: z.string(),
+  }),
+  tool('train', 'Train a skill to a level, with the best known method unless one is given.', {
+    skill: skillName,
+    level: z.int().min(2).max(99),
+    method: z.string().nullable(),
+  }),
+  tool('wait', 'Wait for something to happen.', {
+    condition: z.string(),
+    limit_seconds: z.int().min(1).max(600),
+  }),
+  tool('lookup', 'Search game knowledge: items, NPCs, shops, places, requirements, quests.', {
+    query: z.string(),
+  }),
+  tool('look', 'Ask a question about a screenshot. Only when the text state does not explain it.', {
+    question: z.string(),
+  }),
+  tool('remember', 'Save a lasting fact or lesson.', {
+    fact: z.string(),
+    about: z.string().describe('Place, NPC, item or skill it concerns'),
+  }),
+  tool('finish_objective', 'Say that the objective is complete. Code checks it.', {
+    evidence: z.string(),
+  }),
+  tool('request_replan', 'Send a problem you cannot solve to the strategist.', {
+    problem: z.string(),
+  }),
+  tool('ask_owner', 'Ask the owner a question, then carry on with something else.', {
+    question: z.string(),
+  }),
+] as const;
+
+export type OperatorToolName = (typeof operatorTools)[number]['name'];
+
+export interface FunctionTool {
+  type: 'function';
+  function: { name: string; description: string; strict: true; parameters: object };
+}
+
+/** The tool list in the shape of the Chat Completions API. */
+export function operatorToolSchemas(): FunctionTool[] {
+  return operatorTools.map((t) => {
+    const parameters: Record<string, unknown> = z.toJSONSchema(t.params);
+    delete parameters['$schema'];
+    return {
+      type: 'function',
+      function: { name: t.name, description: t.description, strict: true, parameters },
+    };
+  });
+}
+
+export type ParsedCall =
+  { ok: true; name: string; args: Record<string, unknown> } | { ok: false; reason: string };
+
+/** Check a tool call from the model against its schema. */
+export function parseOperatorCall(name: string, argsJson: string): ParsedCall {
+  const found = operatorTools.find((t) => t.name === name);
+  if (!found) return { ok: false, reason: `unknown tool "${name}"` };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(argsJson);
+  } catch {
+    return { ok: false, reason: `${name}: arguments are not valid JSON` };
+  }
+  const parsed = found.params.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      reason: `${name}: ${issue?.path.join('.') || 'arguments'}: ${issue?.message}`,
+    };
+  }
+  return { ok: true, name, args: parsed.data };
+}

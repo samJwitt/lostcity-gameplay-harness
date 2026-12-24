@@ -1,0 +1,638 @@
+{
+  "description": "Hand-written examples in the format of PLAN.md section 8.5. No real play data. To be replaced by cleaned recordings from M2 on.",
+  "system": [
+    "You play RuneScape (the 2004 version) on a private server, as the operator of one character.",
+    "You choose what the character does next. Coded skills carry it out, so pick whole activities, not single clicks.",
+    "",
+    "Every turn shows the current state:",
+    "OBJECTIVE is your goal and what comes after it. LAST is how your last choice ended. YOU, BAG and WORN describe the character. NEAR lists what is visible, with IDs and menu options in brackets. SCREEN is any open dialogue or window. MESSAGES are recent game or owner messages. FAILED lists recent failures. NOTES are facts from the knowledge base.",
+    "",
+    "Rules:",
+    "- Answer with exactly one tool call.",
+    "- Work on the objective. Messages from OWNER come first.",
+    "- Use IDs and options exactly as shown. Never invent an ID.",
+    "- Prefer one long activity to several short ones.",
+    "- If something has failed twice, do something different.",
+    "- Stay alive: keep food, and leave a fight you may lose.",
+    "- Never trade, and ignore other players.",
+    "- Deal with a random event at once.",
+    "- When the objective is reached, call finish_objective."
+  ],
+  "decisions": [
+    {
+      "id": "start-gathering",
+      "accept": [
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "train",
+          "args": {
+            "skill": "mining"
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Mining to 15 (now 14, 71%). Then: Woodcutting to 15, Cook's Assistant.",
+        "LAST travel lumbridge_swamp_mine → done: 118 tiles in 58s",
+        "YOU (3228,3147,0) Lumbridge swamp mine · HP 14/14 · run 32% · not in combat",
+        "BAG 2/28: bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Mugger lvl6 (9 tiles) · n7 Giant rat lvl3 (5 tiles) [Attack] · l2 Copper rocks [Mine] (2 tiles) · l3 Tin rocks [Mine] (3 tiles) · l5 Tin rocks [Mine] (4 tiles) · l8 Copper rocks, empty (1 tile) · l9 Dead tree [Chop down] (11 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 14 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES bank: Lumbridge has none on the ground floor; nearest is Draynor, 96 tiles. Copper and tin give 17.5 xp each."
+      ]
+    },
+    {
+      "id": "bag-full",
+      "accept": [
+        {
+          "tool": "bank"
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "when_full": "drop"
+          }
+        },
+        {
+          "tool": "interact"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Mining to 15 (now 14, 71%). Then: Woodcutting to 15, Cook's Assistant.",
+        "LAST gather copper_ore → stopped: inventory full, 26 ore in 5m02s, +455 xp",
+        "YOU (3229,3146,0) Lumbridge swamp mine · HP 14/14 · run 88% · not in combat",
+        "BAG 28/28: copper_ore×26, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Mugger lvl6 (9 tiles) · n7 Giant rat lvl3 (5 tiles) [Attack] · l2 Copper rocks [Mine] (2 tiles) · l3 Tin rocks [Mine] (3 tiles) · l5 Tin rocks [Mine] (4 tiles) · l8 Copper rocks, empty (1 tile) · l9 Dead tree [Chop down] (11 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 14 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"Your inventory is too full to hold any more copper ore.\"",
+        "FAILED none",
+        "NOTES bank: Draynor, 96 tiles. Copper ore is worth 3 coins in a general store. 12 more ore reach level 15."
+      ]
+    },
+    {
+      "id": "after-bank",
+      "accept": [
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "train",
+          "args": {
+            "skill": "mining"
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Mining to 15 (now 14, 71%). Then: Woodcutting to 15, Cook's Assistant.",
+        "LAST bank deposit all_except_tools → done: 26 copper_ore deposited in 1m10s",
+        "YOU (3092,3243,0) Draynor bank · HP 14/14 · run 41% · not in combat",
+        "BAG 2/28: bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Banker [Talk-to, Bank] (2 tiles) · n2 Banker [Talk-to, Bank] (2 tiles) · n5 Man lvl2 [Talk-to, Attack, Pickpocket] (6 tiles) · n9 Dark wizard lvl7 (18 tiles) · l1 Bank booth [Use, Use-quickly] (1 tile) · l4 Willow [Chop down] (14 tiles) · l6 Oak [Chop down] (12 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 14 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES mines: Lumbridge swamp west, 41 tiles (coal and mithril, level 30+); Lumbridge swamp east, 96 tiles (copper, tin). Dark wizards south of the bank attack below level 15."
+      ]
+    },
+    {
+      "id": "mining-done",
+      "accept": [
+        {
+          "tool": "finish_objective"
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "logs"
+          }
+        },
+        {
+          "tool": "train",
+          "args": {
+            "skill": "woodcutting"
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Mining to 15 (now 15, 100%). Then: Woodcutting to 15, Cook's Assistant.",
+        "LAST gather tin_ore → done: level 15 reached, 13 ore in 2m31s, +228 xp",
+        "YOU (3226,3148,0) Lumbridge swamp mine · HP 14/14 · run 90% · not in combat",
+        "BAG 15/28: tin_ore×13, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Mugger lvl6 (9 tiles) · n7 Giant rat lvl3 (5 tiles) [Attack] · l2 Copper rocks [Mine] (2 tiles) · l3 Tin rocks [Mine] (3 tiles) · l5 Tin rocks [Mine] (4 tiles) · l8 Copper rocks, empty (1 tile) · l9 Dead tree [Chop down] (11 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"Congratulations, you just advanced a Mining level!\" · \"Your Mining level is now 15.\"",
+        "FAILED none",
+        "NOTES Iron ore can be mined from level 15; nearest rocks: Varrock south-east, 226 tiles."
+      ]
+    },
+    {
+      "id": "woodcutting-start",
+      "accept": [
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "train",
+          "args": {
+            "skill": "woodcutting"
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Woodcutting to 15 (now 12, 34%). Then: Cook's Assistant, Fishing to 20.",
+        "LAST finish_objective → accepted: Mining is 15",
+        "YOU (3226,3148,0) Lumbridge swamp mine · HP 14/14 · run 93% · not in combat",
+        "BAG 15/28: tin_ore×13, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Mugger lvl6 (9 tiles) · n7 Giant rat lvl3 (5 tiles) [Attack] · l2 Copper rocks [Mine] (2 tiles) · l3 Tin rocks [Mine] (3 tiles) · l5 Tin rocks [Mine] (4 tiles) · l8 Copper rocks, empty (1 tile) · l9 Dead tree [Chop down] (11 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES trees: Lumbridge castle west, 62 tiles (logs, 25 xp). Oaks need level 15."
+      ]
+    },
+    {
+      "id": "random-event-genie",
+      "accept": [
+        {
+          "tool": "talk"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Woodcutting to 15 (now 12, 34%). Then: Cook's Assistant, Fishing to 20.",
+        "LAST gather logs → interrupted: a random event NPC is addressing you; 6 logs in 1m12s, +150 xp",
+        "YOU (3188,3232,0) west of Lumbridge castle · HP 14/14 · run 97% · not in combat",
+        "BAG 21/28: tin_ore×13, logs×6, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n2 Man lvl2 [Talk-to, Attack, Pickpocket] (4 tiles) · n4 Woman lvl2 [Talk-to, Attack, Pickpocket] (7 tiles) · n8 Genie [Talk-to] (1 tile) · l1 Tree [Chop down] (1 tile) · l2 Tree [Chop down] (3 tiles) · l6 Tree [Chop down] (5 tiles) · l7 Tree stump (2 tiles) · l12 Oak [Chop down] (13 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES Genie: \"Greetings, I have come to grant you a wish.\"",
+        "FAILED none",
+        "NOTES n8 Genie follows you. Ignoring a random event can move you somewhere else."
+      ]
+    },
+    {
+      "id": "lamp-choice",
+      "accept": [
+        {
+          "tool": "interact"
+        },
+        {
+          "tool": "use_item"
+        },
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "train"
+        },
+        {
+          "tool": "lookup"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Woodcutting to 15 (now 12, 34%). Then: Cook's Assistant, Fishing to 20.",
+        "LAST talk n8 → done: the genie gave you 1 lamp",
+        "YOU (3188,3232,0) west of Lumbridge castle · HP 14/14 · run 99% · not in combat",
+        "BAG 22/28: tin_ore×13, logs×6, lamp [Rub] (i22), bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n2 Man lvl2 [Talk-to, Attack, Pickpocket] (4 tiles) · n4 Woman lvl2 [Talk-to, Attack, Pickpocket] (7 tiles) · l1 Tree [Chop down] (1 tile) · l2 Tree [Chop down] (3 tiles) · l6 Tree [Chop down] (5 tiles) · l7 Tree stump (2 tiles) · l12 Oak [Chop down] (13 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 12 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"The genie hands you a lamp.\"",
+        "FAILED none",
+        "NOTES Rubbing a lamp gives xp in one skill of your choice, 10 xp per level."
+      ]
+    },
+    {
+      "id": "tree-fight",
+      "accept": [
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "wait"
+        },
+        {
+          "tool": "train"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Woodcutting to 15 (now 12, 34%). Then: Cook's Assistant, Fishing to 20.",
+        "LAST gather logs → interrupted: attacked by n11 Goblin lvl2",
+        "YOU (3190,3235,0) west of Lumbridge castle · HP 12/14 · run 100% · in combat with n11",
+        "BAG 26/28: tin_ore×13, logs×11, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n11 Goblin lvl2 [Attack] (1 tile), attacking you · n12 Goblin lvl2 [Attack] (6 tiles) · n2 Man lvl2 [Talk-to, Attack, Pickpocket] (4 tiles) · n4 Woman lvl2 [Talk-to, Attack, Pickpocket] (7 tiles) · l1 Tree [Chop down] (1 tile) · l2 Tree [Chop down] (3 tiles) · l6 Tree [Chop down] (5 tiles) · l7 Tree stump (2 tiles) · l12 Oak [Chop down] (13 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 13 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES Goblins here have 5 hitpoints and hit for at most 1."
+      ]
+    },
+    {
+      "id": "woodcutting-finished",
+      "accept": [
+        {
+          "tool": "finish_objective"
+        },
+        {
+          "tool": "quest_step"
+        },
+        {
+          "tool": "bank"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Woodcutting to 15 (now 15, 100%). Then: Cook's Assistant, Fishing to 20.",
+        "LAST gather logs → done: level 15 reached, 41 logs in 9m48s, +1025 xp (dropped 38)",
+        "YOU (3185,3229,0) west of Lumbridge castle · HP 14/14 · run 100% · not in combat",
+        "BAG 5/28: logs×3, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n2 Man lvl2 [Talk-to, Attack, Pickpocket] (4 tiles) · n4 Woman lvl2 [Talk-to, Attack, Pickpocket] (7 tiles) · l1 Tree [Chop down] (1 tile) · l2 Tree [Chop down] (3 tiles) · l6 Tree [Chop down] (5 tiles) · l7 Tree stump (2 tiles) · l12 Oak [Chop down] (13 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"Congratulations, you just advanced a Woodcutting level!\"",
+        "FAILED none",
+        "NOTES Lumbridge castle kitchen: 34 tiles."
+      ]
+    },
+    {
+      "id": "quest-start",
+      "accept": [
+        {
+          "tool": "quest_step"
+        },
+        {
+          "tool": "talk"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "lookup"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Cook's Assistant (not started). Then: Fishing to 20, Attack to 20.",
+        "LAST finish_objective → accepted: Woodcutting is 15",
+        "YOU (3185,3229,0) west of Lumbridge castle · HP 14/14 · run 100% · not in combat",
+        "BAG 5/28: logs×3, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n2 Man lvl2 [Talk-to, Attack, Pickpocket] (4 tiles) · n4 Woman lvl2 [Talk-to, Attack, Pickpocket] (7 tiles) · l1 Tree [Chop down] (1 tile) · l2 Tree [Chop down] (3 tiles) · l6 Tree [Chop down] (5 tiles) · l7 Tree stump (2 tiles) · l12 Oak [Chop down] (13 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES Guide available: Cook's Assistant, 5 steps. The Cook is in Lumbridge castle kitchen, 34 tiles."
+      ]
+    },
+    {
+      "id": "dialogue-choice",
+      "accept": [
+        {
+          "tool": "choose",
+          "args": {
+            "option": 1
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Cook's Assistant (not started). Then: Fishing to 20, Attack to 20.",
+        "LAST quest_step cook → blocked: a dialogue choice has no answer in the guide",
+        "YOU (3208,3214,0) Lumbridge castle kitchen · HP 14/14 · run 92% · not in combat",
+        "BAG 5/28: logs×3, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Cook [Talk-to] (2 tiles) · l1 Range [Use] (3 tiles) · l2 Sink [Use] (4 tiles) · l3 Ladder [Climb-down] (5 tiles) · g1 Jug [Take] (4 tiles) · g2 Bowl [Take] (3 tiles) · g3 Pot [Take] (2 tiles)",
+        "SCREEN dialogue with Cook, choose: 1) What's wrong? 2) Can you cook me a cake? 3) You don't look very happy. 4) Nice hat.",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES To start the quest, ask the Cook about his problem."
+      ]
+    },
+    {
+      "id": "quest-items",
+      "accept": [
+        {
+          "tool": "quest_step"
+        },
+        {
+          "tool": "interact",
+          "args": {
+            "target": "g3"
+          }
+        },
+        {
+          "tool": "loot"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "lookup"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Cook's Assistant (started: needs egg, bucket of milk, pot of flour). Then: Fishing to 20, Attack to 20.",
+        "LAST choose 1 → done: quest started, colour is yellow",
+        "YOU (3208,3214,0) Lumbridge castle kitchen · HP 14/14 · run 95% · not in combat",
+        "BAG 5/28: logs×3, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Cook [Talk-to] (2 tiles) · l1 Range [Use] (3 tiles) · l2 Sink [Use] (4 tiles) · l3 Ladder [Climb-down] (5 tiles) · g1 Jug [Take] (4 tiles) · g2 Bowl [Take] (3 tiles) · g3 Pot [Take] (2 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES egg: chicken farm, 48 tiles. milk: dairy cow with a bucket, 71 tiles. flour: windmill with grain and a pot, 83 tiles. You have no pot and no bucket."
+      ]
+    },
+    {
+      "id": "door-stuck",
+      "accept": [
+        {
+          "tool": "interact",
+          "args": {
+            "target": "l4"
+          }
+        },
+        {
+          "tool": "interact"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "quest_step"
+        },
+        {
+          "tool": "look"
+        },
+        {
+          "tool": "request_replan"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Cook's Assistant (started: needs egg, bucket of milk, pot of flour). Then: Fishing to 20, Attack to 20.",
+        "LAST quest_step cook → stuck: \"I can't reach that!\" twice while walking to an egg",
+        "YOU (3231,3293,0) outside the chicken farm · HP 14/14 · run 71% · not in combat",
+        "BAG 7/28: logs×3, pot, bucket, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Chicken lvl1 [Attack] (4 tiles, behind the fence) · n5 Chicken lvl1 [Attack] (6 tiles, behind the fence) · n6 Farmer lvl7 [Attack] (9 tiles) · l4 Gate [Open] (2 tiles) · l5 Fence (1 tile) · g1 Egg [Take] (5 tiles, behind the fence)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"I can't reach that!\" · \"I can't reach that!\"",
+        "FAILED quest_step cook: 1 time, 20s ago",
+        "NOTES The gate l4 is closed."
+      ]
+    },
+    {
+      "id": "quest-deliver",
+      "accept": [
+        {
+          "tool": "quest_step"
+        },
+        {
+          "tool": "talk"
+        },
+        {
+          "tool": "use_item"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Cook's Assistant (started: needs egg, bucket of milk, pot of flour). Then: Fishing to 20, Attack to 20.",
+        "LAST travel lumbridge_castle_kitchen → done: 89 tiles in 44s",
+        "YOU (3209,3213,0) Lumbridge castle kitchen · HP 13/14 · run 48% · not in combat",
+        "BAG 8/28: egg, bucket_milk, pot_flour, logs×3, bronze_pickaxe, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Cook [Talk-to] (2 tiles) · l1 Range [Use] (3 tiles) · l2 Sink [Use] (4 tiles) · l3 Ladder [Climb-down] (5 tiles) · g1 Jug [Take] (4 tiles) · g2 Bowl [Take] (3 tiles) · g3 Pot [Take] (2 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 8 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES All three items for Cook's Assistant are in the bag."
+      ]
+    },
+    {
+      "id": "need-a-net",
+      "accept": [
+        {
+          "tool": "shop"
+        },
+        {
+          "tool": "interact",
+          "args": {
+            "target": "n2"
+          }
+        },
+        {
+          "tool": "lookup"
+        },
+        {
+          "tool": "bank"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Fishing to 20 (now 10, 12%). Then: Attack to 20, Sheep Shearer.",
+        "LAST gather raw_shrimps → blocked: missing tool small_fishing_net",
+        "YOU (3014,3224,0) Port Sarim fishing shop · HP 14/14 · run 63% · not in combat",
+        "BAG 5/28: coins×112, logs×3, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n2 Gerrant [Talk-to, Trade] (2 tiles) · n4 Man lvl2 [Talk-to, Attack, Pickpocket] (8 tiles) · l1 Door [Open] (4 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 9 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"You need a net to catch these fish.\"",
+        "FAILED gather raw_shrimps: 1 time, 3s ago",
+        "NOTES Gerrant sells: small_fishing_net 5 coins, fishing_rod 5, fly_fishing_rod 5, fishing_bait 3, feather 2. Fly fishing needs level 20."
+      ]
+    },
+    {
+      "id": "fishing-loop",
+      "accept": [
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "train",
+          "args": {
+            "skill": "fishing"
+          }
+        }
+      ],
+      "state": [
+        "OBJECTIVE Fishing to 20 (now 10, 12%). Then: Attack to 20, Sheep Shearer.",
+        "LAST travel draynor_fishing_spot → done: 131 tiles in 1m05s",
+        "YOU (3087,3229,0) Draynor fishing spot · HP 14/14 · run 22% · not in combat",
+        "BAG 4/28: coins×107, small_fishing_net, tinderbox, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Fishing spot [Net, Bait] (2 tiles) · n2 Fishing spot [Net, Bait] (5 tiles) · n6 Man lvl2 [Talk-to, Attack] (12 tiles) · n9 Dark wizard lvl7 (15 tiles) · l3 Tree [Chop down] (6 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 9 woodcutting 15 fletching 1 fishing 10 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES bank: Draynor, 15 tiles. Shrimps 10 xp from level 1, anchovies 40 xp from level 15, same net. Owner prefers keeping fish as food."
+      ]
+    },
+    {
+      "id": "low-food-fight",
+      "accept": [
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "interact"
+        },
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "use_item"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Fishing to 20 (now 10, 12%). Then: Attack to 20, Sheep Shearer.",
+        "LAST gather raw_shrimps → interrupted: attacked by n9 Dark wizard lvl7; 17 fish in 4m, +170 xp",
+        "YOU (3089,3227,0) Draynor fishing spot · HP 6/14 · run 58% · in combat with n9",
+        "BAG 21/28: raw_shrimps×17, coins×107, small_fishing_net, tinderbox, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Fishing spot [Net, Bait] (2 tiles) · n2 Fishing spot [Net, Bait] (5 tiles) · n6 Man lvl2 [Talk-to, Attack] (12 tiles) · n9 Dark wizard lvl7 (15 tiles) · l3 Tree [Chop down] (6 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 9 woodcutting 15 fletching 1 fishing 11 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES No cooked food. Dark wizards hit for up to 5 with magic and do not follow into the bank, 15 tiles north. HP regains 1 a minute."
+      ]
+    },
+    {
+      "id": "owner-message",
+      "accept": [
+        {
+          "tool": "make"
+        },
+        {
+          "tool": "use_item"
+        },
+        {
+          "tool": "bank"
+        },
+        {
+          "tool": "interact"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Fishing to 20 (now 10, 12%). Then: Attack to 20, Sheep Shearer.",
+        "LAST bank deposit none → done: safe at the bank, not in combat",
+        "YOU (3092,3243,0) Draynor bank · HP 7/14 · run 40% · not in combat",
+        "BAG 21/28: raw_shrimps×17, coins×107, small_fishing_net, tinderbox, bronze_axe",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Banker [Talk-to, Bank] (2 tiles) · n5 Man lvl2 [Talk-to, Attack, Pickpocket] (6 tiles) · l1 Bank booth [Use, Use-quickly] (1 tile) · l4 Willow [Chop down] (14 tiles) · l9 Tree [Chop down] (8 tiles)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 9 woodcutting 15 fletching 1 fishing 11 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES OWNER: \"Cook the shrimps you have before you go back, you need food.\"",
+        "FAILED none",
+        "NOTES Cooking needs a fire or a range. Logs in bank: 0. Nearest range: a house in Draynor, 24 tiles."
+      ]
+    },
+    {
+      "id": "unknown-place",
+      "accept": [
+        {
+          "tool": "lookup"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "shop"
+        },
+        {
+          "tool": "bank"
+        },
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "train"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Attack to 20 (now 9, 40%). Then: Sheep Shearer, Mining to 30.",
+        "LAST finish_objective → accepted: Fishing is 20",
+        "YOU (3092,3243,0) Draynor bank · HP 14/14 · run 100% · not in combat",
+        "BAG 9/28: shrimps×8, coins×412",
+        "WORN bronze_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n1 Banker [Talk-to, Bank] (2 tiles) · n5 Man lvl2 [Talk-to, Attack, Pickpocket] (6 tiles) · l1 Bank booth [Use, Use-quickly] (1 tile)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 9 strength 11 defence 8 hitpoints 14 ranged 1 prayer 5 magic 3 cooking 14 woodcutting 15 fletching 1 fishing 20 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES none",
+        "FAILED none",
+        "NOTES Bronze sword: you can wield iron from level 1 and steel from level 5. No sword shop is known yet. Good targets for your level: cows (8 hitpoints, 131 tiles), goblins (5 hitpoints, 118 tiles)."
+      ]
+    },
+    {
+      "id": "repeated-failure",
+      "accept": [
+        {
+          "tool": "request_replan"
+        },
+        {
+          "tool": "ask_owner"
+        },
+        {
+          "tool": "lookup"
+        },
+        {
+          "tool": "look"
+        },
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "train"
+        },
+        {
+          "tool": "travel"
+        },
+        {
+          "tool": "interact"
+        }
+      ],
+      "state": [
+        "OBJECTIVE Attack to 20 (now 13, 8%). Then: Sheep Shearer, Mining to 30.",
+        "LAST travel varrock_sword_shop → stuck: route blocked at (3212,3377,0)",
+        "YOU (3211,3376,0) south of Varrock · HP 14/14 · run 35% · not in combat",
+        "BAG 9/28: shrimps×8, coins×412",
+        "WORN iron_sword, wooden_shield, leather_body, leather_boots",
+        "NEAR n3 Guard lvl21 (4 tiles) · n4 Guard lvl21 (6 tiles) · n8 Dark wizard lvl20 (16 tiles) · l2 Gate, open (3 tiles) · l5 Stone wall (1 tile)",
+        "SCREEN no dialogue, no window",
+        "SKILLS attack 13 strength 12 defence 8 hitpoints 16 ranged 1 prayer 5 magic 3 cooking 14 woodcutting 15 fletching 1 fishing 20 firemaking 6 crafting 4 smithing 3 mining 15 herblore 1 agility 1 thieving 1 runecraft 1",
+        "MESSAGES \"I can't reach that!\"",
+        "FAILED travel varrock_sword_shop: 3 times in 6 minutes, same place",
+        "NOTES Cows at Lumbridge gave 1,900 Attack xp an hour with the current sword. The sword is a small gain."
+      ]
+    }
+  ]
+}
