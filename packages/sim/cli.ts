@@ -4,6 +4,7 @@
  *   pnpm sim journeys [count]        random journeys between named places
  *   pnpm sim travel <from> <to>      one journey, by names or x,z,level
  *   pnpm sim events                  every random event, at work and on the way
+ *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
  *   pnpm sim play "<goal>"           the real model plays towards a goal
  */
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ import {
 import { GufoProvider } from '@harness/model';
 import type { FoundPlace, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
-import { Game, Land, mishaps, STARTER, type GameOptions, type Mishap } from './src/index.ts';
+import { Game, Land, mishaps, soak, STARTER, type GameOptions, type Mishap } from './src/index.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -39,6 +40,10 @@ const { values, positionals } = parseArgs({
     /** The longest that it may take. */
     seconds: { type: 'string', default: '55' },
     'xp-rate': { type: 'string', default: '10' },
+    /** The hour of the first day at which a soak begins. */
+    from: { type: 'string', default: '0' },
+    /** Print every decision of a soak. */
+    story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
   },
@@ -215,6 +220,41 @@ async function play(goal: string, seed: number): Promise<void> {
   console.log(`${ended} after ${game.tick} ticks. Deaths: ${game.deaths}. ${levels.join(', ')}`);
 }
 
+/** No more than this without any experience: 30 minutes on the ladder, and some to start. */
+const LONGEST_IDLE = 60;
+
+async function unattended(hours: number, seed: number): Promise<void> {
+  const random = numbers(seed);
+  const game = new Game(land, {
+    ...{ start: LUMBRIDGE, items: STARTER, danger: !values.safe, mishaps: true, coins, random },
+    xpRate: Number(values['xp-rate']),
+  });
+  const r = await soak(
+    game,
+    atlas,
+    hours,
+    random,
+    Number(values.from),
+    Number(values.seconds) * 1000,
+  );
+  const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
+  if (values.story) console.log(r.story.join('\n'));
+  console.log(
+    `${r.hours.toFixed(1)} of ${hours} hours, seed ${seed}: in the game ${Math.round(r.loggedIn * 100)}% of the time, ${r.deaths} deaths, at most ${Math.round(r.longestIdle)} minutes without experience.`,
+  );
+  console.log(
+    `Troubles: ${JSON.stringify(r.troubles)}. Random events: ${JSON.stringify(r.events)}`,
+  );
+  console.log(`${r.reconnects} reconnects, ${r.reloads} reloads, ${r.logouts} logouts. ${r.state}`);
+  console.log(`Levels: ${levels.join(', ')}`);
+  console.log([...r.goals, ...r.notices].join('\n'));
+  for (const e of new Set(r.errors)) console.log(`ERROR ${e}`);
+  const good =
+    r.errors.length === 0 && r.longestIdle <= LONGEST_IDLE && r.state === 'playing, Logged in';
+  console.log(good ? 'It got through.' : 'IT DID NOT GET THROUGH.');
+  process.exitCode = good ? 0 : 1;
+}
+
 const seed = Number(values.seed);
 if (command === 'journeys') await journeys(Number(args[0] ?? 40), seed);
 else if (command === 'travel' && args.length === 2) {
@@ -224,9 +264,12 @@ else if (command === 'travel' && args.length === 2) {
   for (let i = 0; i < times; i++) if (await journey(from, to, seed + i)) arrived++;
   console.log(`${arrived} of ${times} arrived.`);
 } else if (command === 'events') await events(seed);
+else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
 else if (command === 'play' && args[0]) await play(args[0], seed);
 else {
-  console.log('pnpm sim journeys [count] | travel <from> <to> | events | play "<goal>"');
+  console.log(
+    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | play "<goal>"',
+  );
   process.exitCode = 1;
 }
 atlas.close();

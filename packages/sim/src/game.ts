@@ -576,7 +576,9 @@ export class Game implements GameBridge {
         return true;
       }
       case 'Lost head': {
-        const tool = holds(/^Bronze (pick)?axe$/);
+        // It comes off while the tool is in use.
+        if (!doing || !['Mine', 'Chop down'].includes(doing.option)) return false;
+        const tool = holds(doing.option === 'Mine' ? /^Bronze pickaxe$/ : /^Bronze axe$/);
         if (!tool) return false;
         const part = tool.name === 'Bronze axe' ? 'Axe' : 'Pickaxe';
         tool.name = `${part} handle`;
