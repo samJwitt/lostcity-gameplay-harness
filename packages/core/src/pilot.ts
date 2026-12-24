@@ -121,9 +121,12 @@ export class Pilot {
       const aside = step.why === STEP_ASIDE;
       this.activity = step.why;
       const outcome = await player.do(step.act);
-      if (outcome.status === 'failed' && step.act.do === 'walk' && !aside) {
+      if (outcome.status !== 'ok' && step.act.do === 'walk' && !aside) {
         const door = doorTowards(player.now!, step.act);
-        if (door) await player.do(door.act);
+        if (door) {
+          this.activity = door.why;
+          await player.do(door.act);
+        }
       }
     }
   }

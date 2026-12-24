@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '@harness/protocol';
-import { Pilot, tutorialStep } from '../src/index.ts';
+import { doorTowards, Pilot, tutorialStep } from '../src/index.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 const at = (title: string, text = '', change: Partial<Snapshot> = {}) =>
@@ -149,6 +150,30 @@ describe('tutorialStep', () => {
   });
 });
 
+/** States from real runs in which the script once got stuck. */
+describe('recorded situations', () => {
+  const [behindGate, atInstructor] = readFileSync(
+    new URL('fixtures/tutorial-ranging.jsonl', import.meta.url),
+    'utf8',
+  )
+    .trim()
+    .split('\n')
+    .map((line) => (JSON.parse(line) as { snapshot: Snapshot }).snapshot);
+
+  it('goes back through the gate it came from to reach the rats', () => {
+    const railings = { x: 3108, z: 9512 };
+    expect(act(behindGate!)).toEqual({ do: 'walk', ...railings });
+    const door = doorTowards(behindGate!, railings)!;
+    expect(
+      behindGate!.scenery.find((l) => 'target' in door.act && l.id === door.act.target),
+    ).toMatchObject({ name: 'Gate', x: 3094 });
+  });
+
+  it('goes to the railings instead of shooting at a rat behind the rocks', () => {
+    expect(act(atInstructor!)).toEqual({ do: 'walk', x: 3108, z: 9512 });
+  });
+});
+
 describe('Pilot', () => {
   /** Chop, light, then leave the island. */
   function island(chopWorks = () => true) {
@@ -197,6 +222,35 @@ describe('Pilot', () => {
     await finish(pilot);
     expect(pilot.finished).toBe(true);
     expect(t.actions.map((a) => a.do)).toContain('walk');
+  });
+
+  it('opens the door when there is no way to where it is going', async () => {
+    let open = false;
+    const instructor = npc('n1', 'Quest Guide', ['Talk-to'], { x: 3084, z: 3124 });
+    const t = fakeBridge(
+      at('', 'Talk with the Quest Guide.', { scenery: [thing('l1', 'Door', ['Open'])] }),
+      (action, s) => {
+        if (action.do === 'walk') {
+          return open
+            ? { npcs: [instructor], me: { ...s.me, x: action.x, z: action.z } }
+            : { ok: false, reason: 'no_path', detail: 'No open path.' };
+        }
+        if (action.do === 'interact' && action.target === 'l1') {
+          open = true;
+          return { me: { ...s.me, x: s.me.x + 1 } };
+        }
+        return { tutorial: null, me: { ...s.me, x: 3222, z: 3222 } };
+      },
+    );
+    const pilot = new Pilot({ bridge: t.bridge });
+    await finish(pilot);
+    expect(pilot.finished).toBe(true);
+    expect(t.actions).toMatchObject([
+      { do: 'walk' },
+      { do: 'interact', target: 'l1' },
+      { do: 'walk' },
+      { do: 'interact', target: 'n1' },
+    ]);
   });
 
   it('stops at once when it may not play', async () => {

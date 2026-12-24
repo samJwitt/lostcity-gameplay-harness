@@ -78,7 +78,8 @@ const pointedAt =
       .filter((l) => distance(l, at) <= radius && l.options.some((o) => wanted.test(o)))
       .sort((a, b) => distance(a, at) - distance(b, at));
     if (!found) return approach(s, at, 'Follow the arrow');
-    return interact(found, wanted, `Use the ${found.name.toLowerCase()} at the arrow`);
+    const door = found.steps === null ? doorTowards(s, at) : null;
+    return door ?? interact(found, wanted, `Use the ${found.name.toLowerCase()} at the arrow`);
   };
 
 const use = (what: ItemSlot, on: { id: string; name: string }): Step => ({
