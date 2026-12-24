@@ -16,9 +16,8 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 
 | Milestone | State |
 | --- | --- |
-| M0 to M3 | Passed |
-| M4 | Built. Its test, `pnpm journeys`, is running on the owner's server: 11 of 50 journeys count so far, and all 11 arrived. **Not passed yet.** |
-| M5 | Next. [Section 13](#m5-unattended-running) lists what exists already and what is missing. |
+| M0 to M4 | Passed |
+| M5 | Built, and tried in the simulated game only. **Not passed:** the 72 hours on the owner's server are still to come. [Section 13](#m5-unattended-running) says how to run them. |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -445,27 +444,27 @@ Shared behaviour, written once in the runner:
 
 ### Reflexes
 
-These run every tick and can interrupt any skill. They are in `packages/core/src/skills/reflexes.ts`; [M5](#m5-unattended-running) says which are missing.
+These run every tick and can interrupt any skill. They are in `packages/core/src/skills/reflexes.ts` and the files beside it. Trade and duel requests need no answer, so nothing is done about them.
 
 | Trigger | Response |
 | --- | --- |
 | Hitpoints below threshold (default 50%, higher when the enemy hits hard) | Eat |
-| No food and hitpoints below 35%, or a surprise attacker well above own level | Run to the retreat point, or teleport |
-| Poisoned | Cure if possible, otherwise raise the food threshold |
+| No food and hitpoints below 40%, or a surprise attacker well above own level | Run, or teleport to a town if hitpoints are below 40%, there is no food, and level and runes allow it |
+| Poisoned | Cure if possible, otherwise raise the food threshold to 70% |
 | "Continue" box, level-up message or quest scroll with nothing pending | Dismiss |
 | Trade or duel request | Ignore |
 | Run energy above 60% while travelling | Turn run on |
 | Random event | Run its handler |
 | Death | Record cause, item losses and place, then run recovery |
 
-**Random events.** The server rolls every 500 ticks (5 minutes): 1 in 24, or 1 in 12 after staying in the same area. Expect one every one to two hours on average, so on a months-long run there will be thousands.
+**Random events** (`packages/core/src/random-events.ts` and `skills/random-events.ts`; `pnpm knowledge` checks their IDs against the pinned content). The server rolls every 500 ticks (5 minutes): 1 in 24, or 1 in 12 after staying in the same area. Expect one every one to two hours on average, so on a months-long run there will be thousands.
 
 - **Harmless if answered:** genie, drunken dwarf, mysterious old man. Talk to them promptly; ignoring the genie teleports the character to a random place.
-- **Hostile:** swarm, rock golem, river troll, tree spirit, zombie, shade, watchman. Fight or run, depending on level.
+- **Hostile:** swarm, rock golem, river troll, tree spirit, zombie, shade, watchman. The server picks one that is too strong for the character, so it always runs.
 - **Tool and place hazards:** gas from rocks, whirlpool, lost axe head or pickaxe head, poisonous chest. Stop, move away, or recover the part.
-- **Puzzles:** strange box (it multiplies in the inventory until solved), mime, maze. Take the logic from `content/scripts/macro events/scripts/general/`. Use a screenshot only if the state does not contain the answer.
+- **Puzzles:** strange box (it multiplies in the inventory until solved), mime, maze. The state holds the answer to each, so no screenshot is needed.
 
-**Death.** The three most valuable items are kept, or none if skulled. Everything else drops at the spot. The character reappears in Lumbridge. Recovery compares the value of the lost items with the risk, then fetches or writes them off. The best defence is a rule that skills carry only what they need.
+**Death.** The three most valuable items are kept, or none if skulled. Everything else drops at the spot. The character reappears in Lumbridge. Recovery compares the value of the lost items (from the game's own prices, and more for a tool that the character has no other of) with the way there and the strength of the killer, then fetches or writes them off. The best defence is a rule that skills carry only what they need.
 
 ## 7. Knowledge pack
 
@@ -604,7 +603,7 @@ Wrap this in a `ModelProvider` interface. Put gufo-specific fields in one adapte
 | No answer for 60 seconds (operator) | Cancel and use the fallback. |
 | Server down | Finish the current skill, then follow the fallback policy. |
 
-**Fallback policy:** continue the current objective with the last method that worked for up to 30 minutes, then go to a bank and log out. Try the model every minute and resume when it returns.
+**Fallback policy:** continue the current objective with the last method that worked for up to 30 minutes, then go to a bank and log out. Try the model every minute and resume when it returns. Without a model address the same happens.
 
 gufo has no authentication, so keep its port on the home network.
 
@@ -684,7 +683,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 ## 10. The app
 
-**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. Stop safely only logs out; it does not go somewhere safe first. The Steer, Progress and Model tabs, the overlay, the menu bar icon and the notifications are not built yet.
+**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Steer, Progress and Model tabs, the overlay, and notifications for quests and steps that wait for the owner are not built yet.
 
 **Main window**
 
@@ -697,7 +696,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
   - *Progress:* quests done, all skill levels, XP per hour, estimated time to finish.
   - *Model:* delay, tokens per second, cache hit rate, errors.
   - *Settings:* server address, model address, account, thresholds, retention.
-- **Top bar:** Run, Pause, Take over, and Stop safely (go somewhere safe, then log out).
+- **Top bar:** Run, Pause, Take over, and Stop safely (go to the nearest bank, for at most 4 minutes, then log out). Quitting the app logs out on the spot.
 
 **Menu bar icon** with status and the same four controls, so the window can stay closed.
 
@@ -711,7 +710,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 ## 11. Staying up for months
 
-A supervisor owns one state machine: `starting → logging_in → playing ⇄ paused / owner_control → recovering → logged_out`. It is built (`packages/core/src/supervisor.ts`), but the no-progress ladder, the guardrails, the notifications and the daily reload are not.
+A supervisor owns one state machine: `starting → logging_in → playing ⇄ paused / owner_control → recovering → logged_out`. It is built (`packages/core/src/supervisor.ts`).
 
 | Failure | Response |
 | --- | --- |
@@ -723,17 +722,17 @@ A supervisor owns one state machine: `starting → logging_in → playing ⇄ pa
 | Game page crashed or loop stalled for 10 seconds | Reload the page and log in. |
 | Core crashed | Restart it and restore the objective and plan from the database. |
 | Mac woke from sleep | Check the connection, then recover as above. |
-| Memory growth | Reload the game page once a day at a safe spot. |
+| Memory growth | Go to a bank once a day, log out, reload the game page and log in. |
 
-**No-progress ladder.** Progress is XP, quest stage, new items or distance towards a destination.
+**No-progress ladder** (`packages/core/src/operator/progress.ts`). Progress is XP, more of an item than ever before in the bag and the bank together, a new part of the map, or something not heard before in a conversation. What random events give does not count. Quest stage follows in M6. Time without the model does not count against the objective.
 
-1. After 5 minutes without any, ask the operator again with the failure history.
-2. After 15, ask the strategist to replan.
-3. After 30, block that objective for 24 hours, notify the owner, and train something safe.
+1. After 5 minutes without any, tell the operator so and ask it again. A skill that is still getting closer to its end is left alone.
+2. After 15, start a new conversation with the failure history and the demand for another way, and forget unfinished work. From M6 on, ask the strategist to replan.
+3. After 30, give that objective a rest of 24 hours, notify the owner, and train something safe that code chooses (`training.ts`). Then try the objective again. A new goal from the owner ends the rest.
 
 The harness never waits for a person. Asking for help always comes with switching to other work.
 
-**Guardrails in code, not in the prompt:** never drop or sell items on a protected list, keep a coin reserve, stay out of the Wilderness unless the objective needs it, and limit any one objective to a time budget.
+**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. **Not built yet:** a coin reserve, which comes with `shop`, because nothing but tolls costs money so far; and a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
 
 ## 12. Steps the owner does by hand
 
@@ -782,29 +781,22 @@ Snapshots, events, actions, settling, recorded fixtures.
 ### M4. Knowledge and world router
 Content build, `lookup`, global routing with doors, ladders and boats.
 **Done when** 50 random pairs of places reachable by a low-level character are travelled with at least 48 successes.
-**Built** on December 24, 2026. The test on the owner's server is still running, so it has not passed. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, which leaves about 45 places, all east of White Wolf Mountain. It may still pay the toll to Al Kharid where that is shorter. The results go to `journeys.jsonl` beside the other records. The first run, started on December 24, 2026, showed that the way into the Lumber Yard, a broken fence, was missing and that stopping outside it counted as arriving. Both are fixed, and such arrivals are taken out of the results at the next start, which left 11 of 11. Journeys that a loading screen interrupted were dropped without a result, at least five in the first hour; now they go on.
+**Passed** on December 24, 2026, by the owner's decision after 17 journeys instead of 50. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, which leaves about 45 places, all east of White Wolf Mountain. It may still pay the toll to Al Kharid where that is shorter. The results go to `journeys.jsonl` beside the other records. The first run, started on December 24, 2026, showed that the way into the Lumber Yard, a broken fence, was missing and that stopping outside it counted as arriving. Both are fixed, and such arrivals are taken out of the results at the next start, which left 11 of 11. Journeys that a loading screen interrupted were dropped without a result, at least five in the first hour; now they go on.
 
 ### M5. Unattended running
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
 **Done when** it runs for 72 hours without help, surviving a server restart, a gufo restart, a network drop and at least ten random events.
 
-**Before starting:**
+**Built** on December 24, 2026, and not passed, because the 72 hours on the owner's server have not been run. The owner put M5 before `shop`, `make`, a wider `gather` and planning within an objective.
 
-- Look at `journeys.jsonl`. M4 passes when at least 48 of 50 arrive. If it is not finished, ask the owner whether to begin anyway.
-- One overnight run is still missing from M1: let the app play or stand idle with the window closed and the screen locked, then run `pnpm soak:report 480` and look at the memory in `heartbeat.jsonl`.
-- **Ask the owner about the order.** The model can only plan as well as the actions allow, and `gather` still knows only the M3 list, there is no `shop` or `make`, and the model does not plan within an objective (section 8.6). Doing these before M5 was proposed and is not decided.
+Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character deals with all twelve kinds of random events, at work and on the way (`pnpm sim events`), though with bad luck it sometimes loses hitpoints to a strange plant. Six runs of three to four hours of `pnpm sim soak`, begun at different hours of the day, got through a server restart, a network drop, a stuck page, two hours without the model and a goal that nobody can reach. The first runs showed three faults, now mended: what random events gave passed for progress, so a hopeless goal was kept for ever; nobody looked after the character during breaks, so strange boxes filled the bag; and a mime or maze that came in the middle of running away ended the job.
 
-**Exists already:** eating, running away, fighting back, walking away from swarms, closing boxes and windows, answering the genie, the drunken dwarf and the mysterious old man, putting a lost axe or pickaxe head back on while gathering, trying again once after 20 seconds without change, fetching what was lost at a death (at most two deaths in a row), logging in again, reloading a crashed or stalled page, and noticing that the Mac was asleep. Without the model, the last good skill is repeated for up to 30 minutes.
+**Still to do, on the real servers and by the owner:**
 
-**Missing:**
+1. One overnight run, which is still missing from M1: let the app play or stand idle with the window closed and the screen locked, then run `pnpm soak:report 480` and look at the memory in `heartbeat.jsonl`.
+2. The 72 hours. Set a goal that lasts, and meanwhile restart the game server once, restart gufo once, and turn the network off for a minute. Also keep gufo off for over 30 minutes once, to see the character log out and come back. The Timeline tab shows random events, deaths, breaks without progress and times without the model.
 
-- Random events: gas, whirlpools, the poisonous chest and the puzzles. The hostile ones are only met with the general rules for attackers, which has not been tested with each of them.
-- Poison, and leaving by teleport.
-- Weighing the lost items against the risk after a death.
-- The no-progress ladder. Now the same call is refused after three failures in a row, and after eight failures of any kind there is a break of one minute.
-- Going to a bank and logging out when the model is away for more than 30 minutes, and going somewhere safe on Stop safely.
-- The guardrails in section 11, the daily page reload, notifications and the menu bar icon.
-- Trying out a server restart, a gufo restart and a network drop on the real servers.
+**Not tried on the real server:** every random event but the swarm and the friendly visitors, poison, teleports, and the messages that go with them. The simulated game has no poison and no spells, so those two are only tested against fakes.
 
 ### M6. Strategist and quests
 Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
@@ -822,11 +814,11 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, death, and with `--mishaps` genies, swarms and broken tools. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, and `pnpm sim play "<goal>"` lets the real model play. Three limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, mining, woodcutting, net fishing, creatures that attack, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), and `pnpm sim play "<goal>"` lets the real model play. Three limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
-- Other random events, quests, shops and making things are missing. Add the events here first when building M5.
+- Poison, spells, quests, shops and making things are missing.
 
 It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 

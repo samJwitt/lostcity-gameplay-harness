@@ -4,7 +4,7 @@ A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted
 
 > **For servers you host yourself.** Connecting to RuneScape, Old School RuneScape or any public server is prohibited and blocked. There is no override.
 
-**Status:** early development. It can finish Tutorial Island, travel the world and work towards goals such as mining and woodcutting levels. It is not ready to run unattended for days. The design, the milestones and how far they are is in [PLAN.md](PLAN.md).
+**Status:** early development. It can finish Tutorial Island, travel the world and work towards goals such as mining and woodcutting levels. It is built to run unattended for days, but that has only been tried in a simulated game. The design, the milestones and how far they are is in [PLAN.md](PLAN.md).
 
 ## How it works
 
@@ -25,6 +25,8 @@ cp .env.example .env             # then set your addresses and the account name
 pnpm journeys                    # the app, but it first travels between 50 random places
 pnpm knowledge                   # build the knowledge pack and check every route link
 pnpm sim journeys                # random journeys in a simulated game; no servers needed
+pnpm sim events                  # every random event of the game, one after another
+pnpm sim soak 4 --from 8.9       # hours of unattended play, with things going wrong
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm bench:model                 # 20 decisions, thinking off and on
 pnpm bench:model --mode clock    # what a changing system prompt costs
@@ -37,11 +39,13 @@ On first start macOS asks whether Electron may find devices on your local networ
 
 On first start the app also gets the game content of the pinned commit from GitHub and builds its knowledge of the world from it: maps, routes, items, characters and shops. That takes less than a minute, happens once, and stays on your computer.
 
-Closing the window hides it and the game goes on; quit the app to log out. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
+Closing the window hides it and the game goes on. The icon in the menu bar shows what it does and has the same controls as the window: Run, Pause, Take over and Stop safely, which goes to a bank before it logs out. Quitting the app logs out at once. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 
 In Run mode the character finishes Tutorial Island by a script, without the model. After that, type a goal in the Now tab, such as "get 15 Mining and 15 Woodcutting". The model picks the skills to reach it; so far it can look things up, travel anywhere it can walk, climb or sail to, talk, gather, fight, bank and handle items. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
 
 **The journey test.** `pnpm journeys` logs in, travels between 50 random places and then goes back to the goal. A goal set meanwhile is saved until then. It only picks places that can be reached for free, although it may pay the 10-coin toll to Al Kharid where that is shorter, and avoids very dangerous ways. Expect a few hours. Each result is printed in the terminal, and after a break the test goes on where it was.
+
+**Left alone,** the character eats, runs from danger, deals with random events, fetches what it lost at a death if that is worth it, and logs in again after a lost connection. When a goal makes no progress for 30 minutes, it rests for a day while something safe is trained. When the model server is away for 30 minutes, the character goes to a bank and logs out until it is back. Once a day it logs out for a moment to load the game page afresh. macOS shows a notification for a death, for no progress, for a model that stays away, and when the app needs you; allow them for Electron when asked.
 
 **The unattended test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 
