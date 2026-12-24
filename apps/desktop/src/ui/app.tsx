@@ -210,15 +210,16 @@ function Stats({ stats }: { stats: AppState['stats'] }) {
     <section>
       <ul className="stats">
         {skills.map(({ name, now, level, xp, next }) => (
-          <li key={name} title={`${xp.toLocaleString()} xp`}>
+          <li
+            key={name}
+            title={`${xp.toLocaleString()} xp${next ? `, ${next.xp.toLocaleString()} to the next level` : ''}`}
+          >
             <span className="skill quiet">{name}</span>
             <span className="level">
               <strong className={now < level ? 'lowered' : now > level ? 'raised' : ''}>
                 {now}/{level}
               </strong>
-              <small className="quiet">
-                {next ? `${short.format(next.xp)} xp left` : 'Highest'}
-              </small>
+              <small className="quiet">{next ? short.format(next.xp) : 'Highest'}</small>
             </span>
             <progress value={next?.share ?? 1} aria-label={`${name}, way to the next level`} />
           </li>
