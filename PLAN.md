@@ -440,7 +440,7 @@ Shared behaviour, written once in the runner:
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
-`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish.
+`gather` works with everything the knowledge pack knows how to mine, cut or catch. **Not so yet:** it still uses the short hand-written list from M3, in which raw shrimps are the only fish. It refuses trees far from a bank when the list has some nearer to one, and goes back from the bank to where it worked last.
 
 ### Reflexes
 

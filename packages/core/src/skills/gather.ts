@@ -44,6 +44,9 @@ const BANK_TRIPS = 6;
 /** A bank this near is worth a visit before starting, to be rid of what is not needed. */
 const BANK_NEAR = 20;
 
+/** Work this far from a bank wants a good reason, if there is some nearer to one. */
+const BANK_FAR = 40;
+
 /** Fewer things than this are not worth a walk to the bank. They go along with the next load. */
 const SMALL_LOAD = 14;
 
@@ -148,6 +151,8 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const useless = new Set<string>();
   let fruitless = 0;
   let waited = 0;
+  /** Where something was gathered last. The middle of the work place may be well beyond it. */
+  let last: typeof base | null = null;
 
   for (;;) {
     const s = player.now!;
@@ -185,7 +190,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
         const banked = await visitBank(ctx, r);
         if (banked.status !== 'done') return banked;
         if (isFull(player.now!)) return blocked(`The bag is full of things other than ${r.item}.`);
-        const back = await travelTo(ctx, base, 10);
+        const back = await travelTo(ctx, last ?? base, 10);
         if (back.status !== 'done') return back;
       }
       continue;
@@ -231,6 +236,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     const no = heard.find((t) => /you need an? .*(level|axe|pickaxe)/i.test(t));
     if (no && hasTool(player.now!, r)) return blocked(no);
     if (got() > before) {
+      last = { ...base, x: target.x, z: target.z, level: s.me.level };
       fruitless = 0;
       waited = 0;
     } else if (outcome.reason !== DISTURBED) {
@@ -246,7 +252,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
 }
 
 export const gather: Skill<GatherArgs> = {
-  check(s, { resource, area }, world) {
+  check(s, { resource, area, when_full }, world) {
     const r = findResource(resource);
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
@@ -255,10 +261,22 @@ export const gather: Skill<GatherArgs> = {
       const place = locate(world, s, area);
       if (!place) return `Unknown place "${area}".`;
       const known = places.find((p) => p.name === place.name);
-      // The rocks of the known places are all listed. Trees are not.
-      if (known && 'kinds' in r.source && !known.has.includes(r.item)) {
-        const others = places.filter((p) => p.has.includes(r.item)).map((p) => p.name);
-        return `${known.name} has no ${r.item}. It is at: ${others.join(', ') || 'no known place'}.`;
+      if (known && !known.has.includes(r.item)) {
+        const others = places.filter((p) => p.has.includes(r.item));
+        const names = (list: typeof others) => list.map((p) => p.name).join(', ');
+        // The rocks of the known places are all listed. Trees are not.
+        if ('kinds' in r.source) {
+          return `${known.name} has no ${r.item}. It is at: ${names(others) || 'no known place'}.`;
+        }
+        const toBank = (p: Tile) => {
+          const spot = { x: p.x, z: p.z, level: 0 };
+          return distance(spot, bankNear(world, s, spot));
+        };
+        const far = toBank(known);
+        const nearer = others.filter((p) => toBank(p) < far / 2);
+        if (when_full === 'bank' && far > BANK_FAR && nearer.length > 0) {
+          return `${known.name} is ${far} tiles from a bank. Nearer to one, ${r.item} can be had at: ${names(nearer)}.`;
+        }
       }
     }
     return null;

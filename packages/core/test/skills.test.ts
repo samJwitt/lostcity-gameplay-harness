@@ -300,6 +300,37 @@ describe('gather', () => {
     });
   });
 
+  it('refuses trees far from a bank if others are near one', async () => {
+    const stats = { ...snapshot().stats, woodcutting: { level: 15, now: 15, xp: 2411 } };
+    const start = { stats, inventory: [item('i1', 'Bronze axe')] };
+    const args = { ...copper, resource: 'Oak logs', area: 'Varrock east mine' };
+    const until = { ...never, minutes: 0.001 };
+    const far = await runSkill(player(mine(start)), 'gather', {
+      ...args,
+      when_full: 'bank',
+      until,
+    });
+    expect(far).toMatchObject({ status: 'blocked' });
+    expect(far.reason).toMatch(/tiles from a bank.*Varrock west bank/);
+    const kept = await runSkill(player(mine(start)), 'gather', { ...args, until });
+    expect(kept.reason).not.toContain('tiles from a bank');
+  });
+
+  it('goes back from the bank to where it worked, not to the middle of the place', async () => {
+    const t = mine();
+    const inside = withBank(t);
+    // The rocks lie 20 tiles from the middle.
+    const args = {
+      ...copper,
+      area: '3285,3343',
+      when_full: 'bank',
+      until: { ...never, count: 30 },
+    };
+    expect(await runSkill(player(t), 'gather', args)).toMatchObject({ status: 'done' });
+    expect(inside()).toEqual(['Copper ore']);
+    expect(actions(t, 'walk')).toEqual([]);
+  });
+
   it('puts a lost pickaxe head back', async () => {
     const t = fakeBridge(
       snapshot({
