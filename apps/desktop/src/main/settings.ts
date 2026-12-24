@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { safeStorage } from 'electron';
+import type { Config } from '@harness/core';
 import { z } from 'zod';
 
 const accountSchema = z.object({
@@ -16,8 +17,10 @@ const accountSchema = z.object({
 const schema = z.object({
   server: z.string().default(''),
   modelUrl: z.string().default(''),
-  /** One account per server address. */
-  accounts: z.record(z.string(), accountSchema).default({}),
+  /** Accounts by server address, then name. None is ever removed: the password exists only here. */
+  accounts: z.record(z.string(), z.record(z.string(), accountSchema)).default({}),
+  /** The account in use on each server, unless .env names one. */
+  current: z.record(z.string(), z.string()).default({}),
 });
 
 export type StoredAccount = z.infer<typeof accountSchema>;
@@ -26,7 +29,10 @@ export class Settings {
   readonly #file: string;
   #data: z.infer<typeof schema>;
 
-  constructor(dir: string) {
+  readonly config: Config;
+
+  constructor(dir: string, config: Config) {
+    this.config = config;
     this.#file = path.join(dir, 'settings.json');
     let raw: unknown = {};
     try {
@@ -39,11 +45,11 @@ export class Settings {
   }
 
   get server() {
-    return this.#data.server;
+    return this.config.server ?? this.#data.server;
   }
 
   get modelUrl() {
-    return this.#data.modelUrl;
+    return this.config.modelUrl ?? this.#data.modelUrl;
   }
 
   set(change: { server?: string; modelUrl?: string }): void {
@@ -52,7 +58,8 @@ export class Settings {
   }
 
   account(server: string): StoredAccount | null {
-    return this.#data.accounts[server] ?? null;
+    const name = this.config.accountName ?? this.#data.current[server];
+    return (name && this.#data.accounts[server]?.[name]) || null;
   }
 
   password(account: StoredAccount): string {
@@ -63,7 +70,8 @@ export class Settings {
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('macOS cannot encrypt the password now, so it was not saved.');
     }
-    this.#data.accounts[server] = {
+    this.#data.current[server] = name;
+    (this.#data.accounts[server] ??= {})[name] = {
       name,
       password: safeStorage.encryptString(password).toString('base64'),
       generated,
@@ -73,7 +81,7 @@ export class Settings {
   }
 
   confirmAccount(server: string): void {
-    const account = this.#data.accounts[server];
+    const account = this.account(server);
     if (!account || account.confirmed) return;
     account.confirmed = true;
     this.#save();

@@ -226,7 +226,7 @@ The 10-minute idle limit lives in the web client (`patches/webclient/0001-idle-l
 
 ### 4.6 Choosing a server
 
-The server is a setting, with no default. The owner enters theirs from `LOCAL.md` on first run. Accept a pasted game link, such as `http://myserver:8888/rs2.cgi?lowmem=1`, and use only its host and port.
+The server is a setting, with no default. `.env` in the project folder, which git ignores, holds `GAME_SERVER_URL`, `MODEL_BASE_URL` and `ACCOUNT_NAME`; the app fills them in by itself, and they win over anything entered in the app. What is left out is asked for on first run. Accept a pasted game link, such as `http://myserver:8888/rs2.cgi?lowmem=1`, and use only its host and port.
 
 **Settings per server**
 
@@ -318,7 +318,7 @@ Someone who hosts their server on a rented machine can reach it through a VPN or
 
 ### 5.1 Logging in
 
-The client is ready once `Client.loopCycle` is above zero. Then set `loginUser` and `loginPass` on the instance and call `login(user, pass, false)`. Set both fields even though they are also passed as arguments, because the client's own reconnect reads them. Success is `ingame === true` and `sceneState === 2`; otherwise read `loginMes1` and `loginMes2`.
+The client is ready once `Client.loopCycle` is above zero, but it is still downloading "extra files" then. Wait until `onDemand.message` stays empty, for at most 5 minutes, so the world does not load black or incomplete. Then set `loginUser` and `loginPass` on the instance and call `login(user, pass, false)`. Set both fields even though they are also passed as arguments, because the client's own reconnect reads them. Success is `ingame === true` and `sceneState === 2`; otherwise read `loginMes1` and `loginMes2`.
 
 ### 5.2 Reading state
 
@@ -696,7 +696,7 @@ One SQLite database in `~/Library/Application Support/<app>/`:
 
 **Taking over.** While the harness plays, a transparent layer blocks mouse and keyboard input to the game, so a stray click cannot disturb it. "Take over" stops the skill, sends no more actions and removes the layer. "Hand back" takes a fresh snapshot and tells Qwen what changed while the owner was playing.
 
-**Account.** Keep the password encrypted with Electron's `safeStorage`. Never put it in a log, trace or prompt. With the server's current settings, an unknown name is registered automatically at first login, so check the spelling. The app uses this to create the AI's account: the model picks the name, code makes a random password that the model never sees, and a taken name is replaced by another. Names have up to 12 characters and passwords up to 20.
+**Account.** Keep the password encrypted with Electron's `safeStorage`. Never put it in a log, trace or prompt. With the server's current settings, an unknown name is registered automatically at first login, so check the spelling. The app uses this to create the AI's account: the name comes from `ACCOUNT_NAME`, or the model picks one if that is not set, code makes a random password that the model never sees, and a taken name is replaced by another unless it is set in `.env`. A saved account is never removed, because its password exists nowhere else. Names have up to 12 characters and passwords up to 20.
 
 ## 11. Staying up for months
 

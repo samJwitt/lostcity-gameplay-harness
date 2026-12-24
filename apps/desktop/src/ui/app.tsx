@@ -46,7 +46,9 @@ export function App() {
         <Controls state={state} />
       </header>
       <main>
-        <GameArea visible={state.server !== null}>{!state.server && <ServerForm intro />}</GameArea>
+        <GameArea visible={state.server !== null}>
+          {!state.server && !state.fixed.server && <ServerForm intro />}
+        </GameArea>
         <aside>
           <nav>
             {(['now', 'settings'] as const).map((t) => (
@@ -107,7 +109,13 @@ function GameArea({ visible, children }: { visible: boolean; children: ReactNode
 }
 
 function Now({ state }: { state: AppState }) {
-  if (!state.server) return <p>{state.detail || 'Connect to your server to begin.'}</p>;
+  if (!state.server)
+    return (
+      <p>
+        {state.detail ||
+          (state.fixed.server ? 'Connecting to your server.' : 'Connect to your server to begin.')}
+      </p>
+    );
   const loaded = state.server.checks.every((c) => c.ok);
   const ago = (at: number | null) =>
     at === null ? 'None yet' : `${duration(Date.now() - at)} ago`;
@@ -123,8 +131,10 @@ function Now({ state }: { state: AppState }) {
           ))}
         </ul>
       )}
-      {loaded && !state.account && !state.modelUrl && <ModelForm url="" />}
-      {loaded && !state.account && <AccountForm />}
+      {loaded && !state.account && !state.modelUrl && !state.fixed.accountName && (
+        <ModelForm url="" />
+      )}
+      {loaded && !state.account && <AccountForm fixed={state.fixed.accountName} />}
       <dl>
         <dt>Account</dt>
         <dd>{state.account?.name ?? 'None yet'}</dd>
@@ -150,13 +160,32 @@ function Now({ state }: { state: AppState }) {
 function SettingsTab({ state }: { state: AppState }) {
   return (
     <section>
-      <ServerForm address={state.server?.address ?? ''} />
-      <ModelForm url={state.modelUrl} />
-      {state.server && <AccountForm name={state.account?.name ?? ''} settings />}
+      {state.fixed.server ? (
+        <FromConfig title="Game server" value={state.server?.address ?? 'Not connected'} />
+      ) : (
+        <ServerForm address={state.server?.address ?? ''} />
+      )}
+      {state.fixed.modelUrl ? (
+        <FromConfig title="Model server" value={state.modelUrl} />
+      ) : (
+        <ModelForm url={state.modelUrl} />
+      )}
+      {state.server && (
+        <AccountForm name={state.account?.name ?? ''} fixed={state.fixed.accountName} settings />
+      )}
       <p className="quiet">
         One screenshot a minute is saved while the account is being played, and kept for 14 days.
       </p>
     </section>
+  );
+}
+
+function FromConfig({ title, value }: { title: string; value: string }) {
+  return (
+    <div className="fixed">
+      <h2>{title}</h2>
+      {value} <span className="quiet">(set in .env)</span>
+    </div>
   );
 }
 
@@ -204,24 +233,37 @@ function ModelForm({ url }: { url: string }) {
   );
 }
 
-function AccountForm({ name = '', settings = false }: { name?: string; settings?: boolean }) {
+function AccountForm({
+  name = '',
+  fixed,
+  settings = false,
+}: {
+  name?: string;
+  /** The name set in .env, if any. */
+  fixed: string | null;
+  settings?: boolean;
+}) {
   return (
     <>
       {!name && (
         <CommandForm
           title="Game account"
-          button="Create an account for the AI"
+          button={fixed ? `Create the account "${fixed}"` : 'Create an account for the AI'}
           busy="Creating"
           run={() => harness.command('createAccount')}
         >
           <p className="quiet">
-            The model picks a name if a model server is set. The app makes a random password and
-            keeps it encrypted on this Mac.
+            {fixed
+              ? 'The AI will always play this account. '
+              : 'The model picks a name if a model server is set. '}
+            The app makes a random password and keeps it encrypted on this Mac.
           </p>
         </CommandForm>
       )}
       <CommandForm
-        title={name ? 'Game account' : 'Or use an account you made'}
+        title={
+          name ? 'Game account' : fixed ? 'Or, if it already exists' : 'Or use an account you made'
+        }
         button="Save"
         busy="Saving"
         run={(form) =>
@@ -230,7 +272,14 @@ function AccountForm({ name = '', settings = false }: { name?: string; settings?
       >
         <label>
           Name
-          <input name="name" required maxLength={12} defaultValue={name} spellCheck={false} />
+          <input
+            name="name"
+            required
+            maxLength={12}
+            defaultValue={fixed ?? name}
+            readOnly={fixed !== null}
+            spellCheck={false}
+          />
         </label>
         <label>
           Password

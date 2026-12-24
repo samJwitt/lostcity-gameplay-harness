@@ -21,13 +21,13 @@ git submodule update --init      # the game client, at its pinned commit
 pnpm install
 pnpm app                         # build and start the app
 pnpm check                       # types, lint and tests; no servers needed
-cp .env.example .env             # then set the address of your model server
+cp .env.example .env             # then set your addresses and the account name
 pnpm bench:model                 # 20 decisions, thinking off and on
 pnpm bench:model --mode clock    # what a changing system prompt costs
 pnpm bench:image                 # what a screenshot costs
 ```
 
-On first start, enter your server's address, then your model server's (optional), then let the app create an account for the AI or enter one you made. A server that registers unknown names at first login needs nothing else.
+The app connects to the servers in `.env` by itself, and always plays the account named there. On first start, click the button that creates it, or enter the password if it already exists. Anything left out of `.env` can be entered in the app instead. A server that registers unknown names at first login needs nothing else.
 
 Closing the window hides it and the game goes on; quit the app to log out. Settings, records and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 

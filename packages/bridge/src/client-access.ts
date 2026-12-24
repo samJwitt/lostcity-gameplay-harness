@@ -18,6 +18,8 @@ export interface GameClient {
   errorLoading: boolean;
   errorHost: boolean;
   errorMessage: string | null;
+  /** Downloads game files; `message` is its progress on the login screen. */
+  onDemand: { message: string } | null;
   menuAction: number[];
   menuParamA: number[];
   menuParamB: number[];
@@ -58,6 +60,7 @@ const instanceFields: (keyof GameClient)[] = [
   'errorLoading',
   'errorHost',
   'errorMessage',
+  'onDemand',
   'menuAction',
   'menuParamA',
   'menuParamB',

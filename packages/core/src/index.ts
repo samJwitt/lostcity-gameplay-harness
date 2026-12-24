@@ -1,3 +1,4 @@
+export * from './config.ts';
 export * from './game-server.ts';
 export * from './heartbeat.ts';
 export * from './login-problem.ts';

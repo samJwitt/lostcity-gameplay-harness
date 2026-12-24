@@ -4,6 +4,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   ipcMain,
   powerSaveBlocker,
   session,
@@ -11,7 +12,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { cleanName, randomName, randomPassword } from '@harness/core';
+import { cleanName, randomName, randomPassword, readConfig } from '@harness/core';
 import { GufoProvider, suggestName } from '@harness/model';
 import type { AppCommands, AppState, Mode } from '@harness/protocol';
 import { Game } from './game.ts';
@@ -46,6 +47,11 @@ function appState(): AppState {
   return {
     server: game && { address: game.origin, checks: checks(game) },
     modelUrl: settings.modelUrl,
+    fixed: {
+      server: settings.config.server !== null,
+      modelUrl: settings.config.modelUrl !== null,
+      accountName: settings.config.accountName,
+    },
     account: account ? { name: account.name, generated: account.generated } : null,
     mode: s?.mode ?? 'run',
     state: s?.state ?? 'starting',
@@ -123,6 +129,7 @@ async function stopPlaying(g: Game): Promise<void> {
 }
 
 async function newName(): Promise<string> {
+  if (settings.config.accountName) return settings.config.accountName;
   if (settings.modelUrl) {
     try {
       const name = cleanName(await suggestName(new GufoProvider({ baseUrl: settings.modelUrl })));
@@ -143,9 +150,11 @@ const commands: {
   [K in keyof AppCommands]: (...args: Parameters<AppCommands[K]>) => Promise<void>;
 } = {
   async setServer(address) {
+    if (settings.config.server) throw new Error('The game server is set in .env.');
     await openServer(String(address));
   },
   async setModelUrl(url) {
+    if (settings.config.modelUrl) throw new Error('The model server is set in .env.');
     const clean = String(url).trim().replace(/\/+$/, '');
     if (clean && !/^https?:\/\/[^/]+.*\/v1$/.test(clean)) {
       throw new Error('Enter an address that ends in /v1, such as http://my-model-server:8080/v1');
@@ -155,7 +164,7 @@ const commands: {
   },
   async setAccount(name, password) {
     const g = current();
-    const clean = cleanName(String(name));
+    const clean = settings.config.accountName ?? cleanName(String(name));
     if (!clean) throw new Error('Names have 1 to 12 letters, digits or spaces.');
     if (!password || String(password).length > 20) {
       throw new Error('Passwords have 1 to 20 characters.');
@@ -165,7 +174,7 @@ const commands: {
   },
   async createAccount() {
     const g = current();
-    if (settings.account(g.origin)?.confirmed) throw new Error('There is already an account.');
+    if (settings.account(g.origin)) throw new Error('There is already an account.');
     settings.setAccount(g.origin, await newName(), randomPassword(), true);
     g.supervisor.retry();
   },
@@ -275,11 +284,19 @@ else {
   });
 
   // Not awaited here: Electron is only ready once this file has finished loading.
-  void app.whenReady().then(start);
+  void app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      dialog.showErrorBox('The app could not start', text(error));
+      app.exit(1);
+    });
 }
 
 async function start(): Promise<void> {
-  settings = new Settings(app.getPath('userData'));
+  const file =
+    app.commandLine.getSwitchValue('config') || path.join(app.getAppPath(), '../../.env');
+  settings = new Settings(app.getPath('userData'), readConfig(file));
   session.defaultSession.webRequest.onBeforeRequest((details, answer) =>
     answer({ cancel: !/^(file|devtools|data|blob):/.test(details.url) }),
   );

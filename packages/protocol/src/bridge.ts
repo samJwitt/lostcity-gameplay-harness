@@ -4,6 +4,8 @@ export interface ClientStatus {
   ready: boolean;
   /** Something is wrong that a reload may not fix, such as a missing client field. */
   fault: string | null;
+  /** Progress of the first download of game files; null once it is done. */
+  downloading: string | null;
   loopCycle: number;
   /** Game loop steps per second over the last seconds; the design rate is 50. */
   loopHz: number | null;

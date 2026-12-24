@@ -158,6 +158,10 @@ export class Supervisor {
       this.needsOwner = true;
       return this.#set('logged_out', 'The AI needs a game account');
     }
+    // Logging in earlier works, but the world would stay black or empty while files arrive.
+    if (status.downloading && now - this.#pageStarted < LOAD_MS) {
+      return this.#set('starting', status.downloading);
+    }
     if (now < this.#nextLogin) return; // keep showing why
     this.#attempted = true;
     this.#set('logging_in', 'Logging in');

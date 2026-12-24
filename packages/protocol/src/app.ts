@@ -14,6 +14,8 @@ export interface Check {
 export interface AppState {
   server: { address: string; checks: Check[] } | null;
   modelUrl: string;
+  /** Set in .env, so not to be changed in the app. */
+  fixed: { server: boolean; modelUrl: boolean; accountName: string | null };
   account: { name: string; generated: boolean } | null;
   mode: Mode;
   state: SupervisorState;

@@ -103,7 +103,8 @@ export class Game {
       },
       onRefused: async () => {
         const account = settings.account(origin);
-        // Only a name the app made up and never used may be replaced.
+        // Only a name the app made up and never used may be replaced, never one set in .env.
+        if (settings.config.accountName) return false;
         if (!account?.generated || account.confirmed || this.#newNames >= MAX_NEW_NAMES)
           return false;
         this.#newNames++;

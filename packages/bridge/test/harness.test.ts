@@ -16,6 +16,7 @@ function setup(change: Partial<GameClient> = {}) {
     errorLoading: false,
     errorHost: false,
     errorMessage: null,
+    onDemand: { message: '' },
     menuAction: [],
     menuParamA: [],
     menuParamB: [],
@@ -68,6 +69,20 @@ describe('page harness', () => {
     expect(t.harness.status().loopHz).toBeNull();
     t.pass(10, 50, 12);
     expect(t.harness.status()).toMatchObject({ loopHz: 50, drawHz: 12 });
+  });
+
+  it('reports the first download until it has been quiet for a while, and only once', () => {
+    const t = setup({ onDemand: { message: 'Loading extra files - 31%' } });
+    t.pass(20);
+    expect(t.harness.status().downloading).toBe('Loading extra files - 31%');
+    t.client.onDemand!.message = '';
+    t.pass(2);
+    expect(t.harness.status().downloading).not.toBeNull();
+    t.pass(1);
+    expect(t.harness.status().downloading).toBeNull();
+    t.client.onDemand!.message = 'Loading extra files - 5%';
+    t.pass(5);
+    expect(t.harness.status().downloading).toBeNull();
   });
 
   it('keeps the player from going idle while the harness is in charge', () => {

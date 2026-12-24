@@ -9,6 +9,7 @@ function setup(
   const page: ClientStatus = {
     ready: true,
     fault: null,
+    downloading: null,
     loopCycle: 1,
     loopHz: 50,
     drawHz: 50,
@@ -55,6 +56,22 @@ describe('Supervisor', () => {
     expect(t.s).toMatchObject({ state: 'playing', reconnects: 0, needsOwner: false });
     expect(t.bridge.login).toHaveBeenCalledTimes(1);
     expect(t.bridge.login).toHaveBeenCalledWith('bot', 'pw');
+  });
+
+  it('waits for the first download before logging in, but not for ever', async () => {
+    const t = setup();
+    t.page.downloading = 'Loading extra files - 31%';
+    await t.run(60);
+    expect(t.bridge.login).not.toHaveBeenCalled();
+    expect(t.s).toMatchObject({ state: 'starting', detail: 'Loading extra files - 31%' });
+    t.page.downloading = null;
+    await t.run(2);
+    expect(t.s.state).toBe('playing');
+
+    const slow = setup();
+    slow.page.downloading = 'Loading extra files - 31%';
+    await slow.run(310);
+    expect(slow.s.state).toBe('playing');
   });
 
   it('waits for an account, then logs in', async () => {

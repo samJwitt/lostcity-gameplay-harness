@@ -6,6 +6,8 @@ const CC_LOGOUT = 205; // ClientCode.CC_LOGOUT
 /** The hosted client's own idle limit, kept while the owner is playing. */
 const OWNER_IDLE_MS = 10 * 60_000;
 const SAMPLES = 6;
+/** Downloads count as finished after this many seconds without a progress message. */
+const QUIET_SECONDS = 3;
 
 /** The parts of the page that the harness uses. */
 export interface PageParts {
@@ -24,6 +26,7 @@ export function createHarness(parts: ClientParts, page: PageParts) {
   const samples: { at: number; loop: number; draw: number }[] = [];
   let ownerControl = false;
   let lastOwnerInput = 0;
+  let quietSeconds = 0;
   let loginBusy = false;
   let loginError: string | null = null;
 
@@ -39,6 +42,9 @@ export function createHarness(parts: ClientParts, page: PageParts) {
     if (samples.length > SAMPLES) samples.shift();
     // The client would report the player as idle after 90 seconds without input.
     if (!ownerControl || now - lastOwnerInput < OWNER_IDLE_MS) client.idleTimer = now;
+    if (Client.loopCycle > 0 && quietSeconds < QUIET_SECONDS) {
+      quietSeconds = client.onDemand?.message ? 0 : quietSeconds + 1;
+    }
     client.midiActive = false;
     client.waveEnabled = false;
   });
@@ -64,6 +70,8 @@ export function createHarness(parts: ClientParts, page: PageParts) {
       return {
         ready: Client.loopCycle > 0,
         fault: fault(),
+        downloading:
+          quietSeconds < QUIET_SECONDS ? client.onDemand?.message || 'Checking game files' : null,
         loopCycle: Client.loopCycle,
         loopHz: rate('loop'),
         drawHz: rate('draw'),
