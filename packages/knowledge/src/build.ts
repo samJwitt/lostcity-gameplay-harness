@@ -1,0 +1,304 @@
+import { existsSync, renameSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import type { Spot, Traveller } from '@harness/protocol';
+import { Collision, TILES } from './collision.ts';
+import { openContent, type Content, type Files } from './content.ts';
+import { creatures, wander, type Creature } from './creatures.ts';
+import { facts, shopOf, shownAs } from './facts.ts';
+import { findDoors, findLinks, type Link } from './links.ts';
+import { parseMap } from './map-square.ts';
+import { crewLinks, tollGate } from './passages.ts';
+import { Router, type Hunter, type RouterData } from './router.ts';
+import { sceneryTypes, type Scenery } from './scenery.ts';
+import { Scripts } from './script.ts';
+
+/** Goes up whenever a database that was built before has to be built again. */
+export const SCHEMA = 1;
+
+const TABLES = `
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+  CREATE TABLE square (id INTEGER PRIMARY KEY, closed BLOB NOT NULL, open BLOB NOT NULL) STRICT;
+  CREATE TABLE door (x INTEGER, z INTEGER, level INTEGER, id INTEGER, name TEXT, option TEXT) STRICT;
+  CREATE TABLE link (json TEXT NOT NULL) STRICT;
+  CREATE TABLE hunter (json TEXT NOT NULL) STRICT;
+  CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER) STRICT;
+  CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
+  CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
+  CREATE INDEX spawn_subject ON spawn (subject);
+  CREATE VIRTUAL TABLE search USING fts5 (name, words, text, tokenize = 'porter unicode61');
+`;
+
+/** Somewhere every character can go. */
+const LUMBRIDGE: Spot = { x: 3222, z: 3222, level: 0 };
+const RICH: Traveller = {
+  combat: 126,
+  levels: {},
+  items: { Coins: 1000 },
+};
+/** A bank belongs to a town rather than to a building that is this much nearer. */
+const TOWN = 45;
+/** Banks this near each other are one. */
+const ONE_BANK = 14;
+/** Items are used on these, so they need not have an option. */
+const WORKSHOP =
+  /^(anvil|furnace|(cooking )?range|altar|spinning wheel|sink|well|fountain|hopper)$/i;
+/** Scenery that is everywhere, and that nobody looks for. */
+const DULL = /^(door|gate|large door|ladder|staircase|wall|bookcase|drawers|stairs|null)$/i;
+
+export interface Built {
+  squares: number;
+  doors: number;
+  links: number;
+  subjects: number;
+  places: number;
+}
+
+/** What a folder with the pinned content comes to, before it is written down. */
+export function readWorld(content: Content) {
+  const types = sceneryTypes(content);
+  const npcs = creatures(content);
+  const scripts = new Scripts(content);
+  const closed = new Collision();
+  const open = new Collision();
+  const scenery: Scenery[] = [];
+  const spawns: (Spot & { creature: Creature })[] = [];
+  const ground: (Spot & { id: number })[] = [];
+  for (const { x: mx, z: mz, text } of content.maps()) {
+    const square = parseMap(text);
+    const [x0, z0] = [mx * 64, mz * 64];
+    for (let level = 0; level < 4; level++) {
+      closed.open(level, x0, z0);
+      open.open(level, x0, z0);
+    }
+    for (const tile of square.blocked) {
+      const [level, x, z] = [tile >> 12, x0 + ((tile >> 6) & 63), z0 + (tile & 63)];
+      closed.block(level, x, z);
+      open.block(level, x, z);
+    }
+    for (const { id, level, x, z, shape, angle } of square.scenery) {
+      const type = types.get(id);
+      if (type) scenery.push({ type, level, x: x0 + x, z: z0 + z, shape, angle });
+    }
+    for (const { id, level, x, z } of square.npcs) {
+      const creature = npcs.get(id);
+      if (creature) spawns.push({ creature, level, x: x0 + x, z: z0 + z });
+    }
+    for (const { id, level, x, z } of square.items) {
+      ground.push({ id, level, x: x0 + x, z: z0 + z });
+    }
+  }
+  const doors = findDoors(scenery, scripts);
+  const byKey = new Map([...types.values()].map((t) => [t.key, t]));
+  for (const it of scenery) {
+    closed.place(it);
+    if (!doors.has(it)) open.place(it);
+  }
+  const objs = content.configs('obj');
+  const itemName = (key: string) => objs.get(key)?.lines.find(([k]) => k === 'name')?.[1] ?? key;
+  const links: Link[] = [
+    ...findLinks(scenery, scripts, closed, doors, byKey),
+    ...crewLinks(spawns, closed),
+    ...tollGate(),
+  ].map((l) => ({
+    ...l,
+    items: Object.fromEntries(Object.entries(l.items).map(([k, n]) => [itemName(k), n])),
+  }));
+  const hunters: Hunter[] = spawns
+    .filter(({ creature }) => creature.hunts && creature.level > 0)
+    .map(({ creature, x, z, level }) => ({
+      x,
+      z,
+      level,
+      name: creature.name,
+      fights: creature.level,
+      ...creature.hunts!,
+      wander: wander(creature),
+    }));
+  return {
+    data: { squares: ways(closed, open), doors: [...doors.values()], links, hunters },
+    scenery,
+    spawns,
+    ground,
+    npcs,
+    closed,
+  };
+}
+
+/** The ways off every tile, for the squares that have any. */
+function ways(closed: Collision, open: Collision): RouterData['squares'] {
+  const squares: RouterData['squares'] = new Map();
+  for (const id of closed.squares.keys()) {
+    const [level, x0, z0] = [id & 3, (id >> 10) * 64, ((id >> 2) & 255) * 64];
+    const both = { closed: new Uint8Array(TILES), open: new Uint8Array(TILES) };
+    let any = false;
+    for (let tile = 0; tile < TILES; tile++) {
+      const [x, z] = [x0 + (tile >> 6), z0 + (tile & 63)];
+      // Upper floors are open everywhere, even where there is nothing: nobody gets there.
+      both.closed[tile] = closed.exits(level, x, z);
+      both.open[tile] = open.exits(level, x, z);
+      any ||= both.open[tile] !== 0;
+    }
+    if (any) squares.set(id, both);
+  }
+  return squares;
+}
+
+/** Build the database from the files of the pinned content. */
+export function buildKnowledge(files: Files, to: string, commit: string): Built {
+  const content = openContent(files);
+  const { data, scenery, spawns, ground, npcs, closed } = readWorld(content);
+  const router = new Router(data);
+
+  const names = new Map<string, string>();
+  for (const { type } of scenery) {
+    const { name, options, key } = type;
+    if (!name || DULL.test(name)) continue;
+    if (options.some(Boolean) || WORKSHOP.test(name)) names.set(key, name);
+  }
+  const plainNames = new Map(names);
+  const notes = facts(content, npcs, names);
+  const where = new Map<string, Spot[]>();
+  const add = (subject: string, { x, z, level }: Spot) => {
+    const all = where.get(subject);
+    if (all) all.push({ x, z, level });
+    else where.set(subject, [{ x, z, level }]);
+  };
+  const options = new Map<string, Set<string>>();
+  for (const it of scenery) {
+    const name = names.get(it.type.key);
+    if (!name) continue;
+    if (plainNames.get(it.type.key) === name) {
+      if (!options.has(name)) options.set(name, new Set());
+      for (const o of it.type.options) if (o) options.get(name)!.add(o);
+    }
+    notes.on('scenery', name);
+    add(`scenery:${name}`, it);
+  }
+  for (const [name, all] of options) {
+    if (all.size > 0) notes.on('scenery', name).push(`Options: ${[...all].join(', ')}`);
+  }
+  for (const it of spawns) {
+    add(`npc:${shownAs(it.creature)}`, it);
+    const shop = shopOf(it.creature);
+    if (shop) add(`shop:${shop.title}`, it);
+  }
+  const objs = content.configs('obj');
+  const itemIds = content.pack('obj');
+  for (const it of ground) {
+    const name = objs.get(itemIds.get(it.id) ?? '')?.lines.find(([k]) => k === 'name')?.[1];
+    if (name) add(`item:${name}`, it);
+  }
+
+  const part = `${to}.part`;
+  rmSync(part, { force: true });
+  const db = new DatabaseSync(part);
+  db.exec(TABLES);
+  db.exec('BEGIN');
+  const put = (table: string, ...values: (string | number | Uint8Array)[]) =>
+    statement(db, `INSERT INTO ${table} VALUES (${values.map(() => '?').join(', ')})`).run(
+      ...values,
+    );
+  for (const [id, { closed: shut, open }] of data.squares) put('square', id, shut, open);
+  for (const d of data.doors) put('door', d.x, d.z, d.level, d.id, d.name, d.option);
+  for (const link of data.links) put('link', JSON.stringify(link));
+  for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
+
+  const places = findPlaces(content, scenery, closed, router);
+  for (const p of places) put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0);
+
+  const subjects = notes.subjects();
+  const search = db.prepare('INSERT INTO search (rowid, name, words, text) VALUES (?, ?, ?, ?)');
+  for (const [i, s] of subjects.entries()) {
+    put('subject', i, s.kind, s.name, s.text, JSON.stringify(s.see));
+    search.run(i, s.name, s.words, s.text);
+    for (const at of where.get(`${s.kind}:${s.name}`) ?? []) {
+      put('spawn', i, at.x, at.z, at.level);
+    }
+  }
+  put('meta', 'schema', String(SCHEMA));
+  put('meta', 'content', commit);
+  db.exec('COMMIT');
+  db.close();
+  if (existsSync(to)) rmSync(to);
+  renameSync(part, to);
+  return {
+    squares: data.squares.size,
+    doors: data.doors.length,
+    links: data.links.length,
+    subjects: subjects.length,
+    places: places.length,
+  };
+}
+
+const prepared = new WeakMap<DatabaseSync, Map<string, ReturnType<DatabaseSync['prepare']>>>();
+function statement(db: DatabaseSync, sql: string) {
+  let all = prepared.get(db);
+  if (!all) prepared.set(db, (all = new Map()));
+  let one = all.get(sql);
+  if (!one) all.set(sql, (one = db.prepare(sql)));
+  return one;
+}
+
+type NamedPlace = Spot & { name: string; bank: boolean; town: boolean };
+
+/** The names on the world map, and the banks. */
+function findPlaces(
+  content: Content,
+  scenery: Scenery[],
+  walls: Collision,
+  router: Router,
+): NamedPlace[] {
+  const labels = content
+    .mapFile('labels.txt')
+    .map((line) => /^=(.+),(\d+),(\d+),([012])$/.exec(line))
+    .filter((m) => m !== null)
+    .map(([, name, x, z, size]) => ({
+      name: name!.replace(/\//g, ' '),
+      x: +x!,
+      z: +z!,
+      level: 0,
+      size: +size!,
+    }));
+  const places: NamedPlace[] = [];
+  router.measure(LUMBRIDGE, RICH);
+  for (const label of labels) {
+    // The largest are whole kingdoms.
+    if (label.size > 1) continue;
+    const at = router.nearReached(label, 12);
+    if (at) places.push({ ...at, name: label.name, bank: false, town: label.size === 1 });
+  }
+  const banks: Spot[] = [];
+  for (const it of scenery) {
+    if (!/^bank (booth|chest)$/i.test(it.type.name ?? '')) continue;
+    if (!it.type.options.some((o) => o && /^(use|bank|open)/i.test(o))) continue;
+    if (banks.some((b) => b.level === it.level && far(b, it) < ONE_BANK)) continue;
+    const at = [...walls.around(it)]
+      .map((t) => ({ ...t, level: it.level }))
+      .find((t) => router.isReached(t));
+    if (at) banks.push(at);
+  }
+  const near = banks.map((b) => {
+    const [label] = labels
+      .filter((l) => l.size < 2 && !/mountain/i.test(l.name))
+      .map((l) => ({ ...l, away: far(l, b) - (l.size === 1 ? TOWN : 0) }))
+      .sort((p, q) => p.away - q.away);
+    return { ...b, label: label! };
+  });
+  for (const { label, x, z, level } of near) {
+    const shares = near.filter((o) => o.label.name === label.name).length > 1;
+    const side =
+      Math.abs(x - label.x) > Math.abs(z - label.z)
+        ? x > label.x
+          ? ' east'
+          : ' west'
+        : z > label.z
+          ? ' north'
+          : ' south';
+    const name = `${label.name}${shares ? side : ''} bank`;
+    places.push({ x, z, level, name, bank: true, town: false });
+  }
+  return places;
+}
+
+const far = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+  Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));

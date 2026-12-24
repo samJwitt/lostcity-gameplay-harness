@@ -1,0 +1,474 @@
+import { get, param, type Config, type Content } from './content.ts';
+import { deathDrop, type Creature } from './creatures.ts';
+
+/** Something that can be looked up. */
+export interface Subject {
+  kind: 'item' | 'npc' | 'scenery' | 'shop' | 'quest' | 'spell' | 'prayer' | 'place';
+  name: string;
+  text: string;
+  /** Other words that should find it. */
+  words: string;
+  /** Names of other subjects whose places are worth telling, as `kind:name`. */
+  see: string[];
+}
+
+const xp = (tenths: string | undefined) => (tenths ? `${Number(tenths) / 10} xp` : '');
+const list = (parts: (string | false | undefined | null)[]) => parts.filter(Boolean).join(', ');
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** The value of a table row's column. */
+const col = (c: Config, name: string) =>
+  c.lines.find(([k, v]) => k === 'data' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);
+const cols = (c: Config, name: string) =>
+  c.lines
+    .filter(([k, v]) => k === 'data' && v.startsWith(`${name},`))
+    .map(([, v]) => v.slice(name.length + 1));
+
+/**
+ * What fishing spots give, by the kind of spot: option, tool, fish, level, and experience. The
+ * scripts have it spread out, so this is written down by hand.
+ */
+const spots: Record<
+  string,
+  [how: string, tool: string, fish: string, level: number, xp: number][]
+> = {
+  saltfish: [
+    ['Net', 'small fishing net', 'Raw shrimps', 1, 10],
+    ['Net', 'small fishing net', 'Raw anchovies', 15, 40],
+    ['Bait', 'fishing rod and bait', 'Raw sardine', 5, 20],
+    ['Bait', 'fishing rod and bait', 'Raw herring', 10, 30],
+  ],
+  freshfish: [
+    ['Lure', 'fly fishing rod and feathers', 'Raw trout', 20, 50],
+    ['Lure', 'fly fishing rod and feathers', 'Raw salmon', 30, 70],
+    ['Bait', 'fishing rod and bait', 'Raw pike', 25, 60],
+  ],
+  rarefish: [
+    ['Cage', 'lobster pot', 'Raw lobster', 40, 90],
+    ['Harpoon', 'harpoon', 'Raw tuna', 35, 80],
+    ['Harpoon', 'harpoon', 'Raw swordfish', 50, 100],
+  ],
+  memberfish: [
+    ['Net', 'big fishing net', 'Raw mackerel', 16, 20],
+    ['Net', 'big fishing net', 'Raw cod', 23, 45],
+    ['Net', 'big fishing net', 'Raw bass', 46, 100],
+    ['Harpoon', 'harpoon', 'Raw shark', 76, 110],
+  ],
+};
+/** The name to look a creature up by. Fishing spots all have the same one in the game. */
+export const shownAs = ({ category, name }: Creature): string => {
+  const fish = spots[category ?? '']?.map(([, , f]) => f.replace('Raw ', ''));
+  return fish ? `Fishing spot for ${fish.join(', ')}` : name;
+};
+
+/** The shop that a character runs. */
+export function shopOf({ config, name }: Creature): { title: string; stock: string } | null {
+  const stock = param(config, 'owned_shop');
+  if (!stock) return null;
+  const title = param(config, 'shop_title') ?? `${name}'s shop`;
+  return { stock, title: title.replace(/[.:]+$/, '') };
+}
+
+/** Collects sentences on each subject, from many files. */
+export class Notes {
+  readonly all = new Map<string, { subject: Subject; says: string[] }>();
+
+  on(kind: Subject['kind'], name: string, words = ''): string[] {
+    const key = `${kind}:${name}`;
+    let entry = this.all.get(key);
+    if (!entry) {
+      entry = { subject: { kind, name, text: '', words, see: [] }, says: [] };
+      this.all.set(key, entry);
+    }
+    if (words && !entry.subject.words.includes(words)) entry.subject.words += ` ${words}`;
+    return entry.says;
+  }
+
+  see(kind: Subject['kind'], name: string, other: string): void {
+    this.on(kind, name);
+    const { see } = this.all.get(`${kind}:${name}`)!.subject;
+    if (!see.includes(other)) see.push(other);
+  }
+
+  readonly #sales = new Map<string, { shop: string; price: number }[]>();
+  readonly #drops = new Map<string, { npc: Creature; share: number }[]>();
+
+  sale(item: string, shop: string, price: number): void {
+    this.#sales.set(item, [...(this.#sales.get(item) ?? []), { shop, price }]);
+  }
+
+  drop(item: string, npc: Creature, share: number): void {
+    if (npc.level === 0) return;
+    this.#drops.set(item, [...(this.#drops.get(item) ?? []), { npc, share }]);
+  }
+
+  /** Where to buy an item and who leaves it behind: only the best, or the text gets long. */
+  #sources(): void {
+    for (const [item, all] of this.#sales) {
+      const best = all.sort((a, b) => a.price - b.price).slice(0, MOST_SOURCES);
+      this.on('item', item).push(
+        `Sold at ${best.map((s) => `${s.shop} (${s.price} coins)`).join(', ')}`,
+      );
+      for (const { shop } of best) this.see('item', item, `shop:${shop}`);
+    }
+    for (const [item, all] of this.#drops) {
+      const names = new Set<string>();
+      const best = all
+        // Weak creatures first, of those that leave it often enough.
+        .sort((a, b) => b.share / (b.npc.level + 5) - a.share / (a.npc.level + 5))
+        .filter(({ npc }) => !names.has(npc.name) && names.add(npc.name))
+        .slice(0, MOST_SOURCES);
+      const text = best.map(({ npc, share }) => {
+        const level = npc.level ? ` level ${npc.level}` : '';
+        return `${npc.name}${level} (${share < 1 ? `1 in ${Math.round(1 / share)}` : 'always'})`;
+      });
+      this.on('item', item).push(`Dropped by ${text.join(', ')}`);
+      for (const { npc } of best) this.see('item', item, `npc:${npc.name}`);
+    }
+  }
+
+  subjects(): Subject[] {
+    this.#sources();
+    return [...this.all.values()].map(({ subject, says }) => ({
+      ...subject,
+      text: [...new Set(says)]
+        .map((t) => t[0]!.toUpperCase() + t.slice(1))
+        .map((t) => (/[.!?]$/.test(t) ? t : `${t}.`))
+        .join(' '),
+    }));
+  }
+}
+
+const MOST_SOURCES = 4;
+const WEAR = /^\[opheld2,(\w+)\]\s*@levelrequire_(\w+?)\((\d+)(?:,\s*(\d+))?/gm;
+const COLOUR = /@\w{3}@/g;
+
+/**
+ * What can be said about everything. `scenery` has the names that players see by the names in
+ * the content, and is given better ones here for rocks, which all look the same.
+ */
+export function facts(
+  content: Content,
+  npcs: Map<number, Creature>,
+  scenery: Map<string, string>,
+): Notes {
+  const notes = new Notes();
+  const objs = content.configs('obj');
+  const itemName = (key: string) => get(objs.get(key) ?? { name: '', file: '', lines: [] }, 'name');
+  const item = (key: string | undefined) => (key && itemName(key)) || key?.replace(/_/g, ' ') || '';
+  /** Things without a name are not items that anyone sees. */
+  const on = (key: string | undefined) => (key && itemName(key) ? notes.on('item', item(key)) : []);
+
+  for (const [key, c] of objs) {
+    const name = itemName(key);
+    if (!name || get(c, 'certlink')) continue;
+    const says = notes.on('item', name);
+    if (says.length > 0) continue;
+    says.push(
+      `${get(c, 'desc') ?? 'An item'}`.replace(/\.$/, ''),
+      list([
+        `worth ${get(c, 'cost') ?? 1} coins`,
+        get(c, 'stackable') === 'yes' && 'stacks',
+        get(c, 'members') === 'yes' && 'members only',
+      ]),
+    );
+  }
+  for (const { text } of content.files('rs2')) {
+    for (const [, key, what, first, second] of text.matchAll(WEAR)) {
+      const skills = what!.split('_and_');
+      const needs = skills.map((s, i) => `${s.replace(/_.*/, '')} ${i === 0 ? first : second}`);
+      if (Number(first) > 1) on(key).push(`Needs ${needs.join(' and ')} to wear`);
+    }
+  }
+
+  const rows = [...content.configs('dbrow').values()];
+  const table = (name: string) => rows.filter((r) => get(r, 'table') === name);
+  for (const r of table('mining_table')) {
+    const out = item(col(r, 'rock_output'));
+    if (!out) continue;
+    const how = `mined at level ${col(r, 'rock_level') ?? 1}, ${xp(col(r, 'rock_exp'))}`;
+    notes.on('item', out).push(`Can be ${how}`);
+    const name = `${out} rocks`;
+    notes.on('scenery', name, `mine rock ${out}`).push(`${out}, ${how}`);
+    notes.see('item', out, `scenery:${name}`);
+    for (const k of cols(r, 'rock')) scenery.set(k, name);
+  }
+  for (const r of table('woodcutting_trees')) {
+    const out = item(col(r, 'product'));
+    if (!out) continue;
+    const how = `cut at woodcutting level ${col(r, 'levelrequired') ?? 1}, ${xp(col(r, 'productexp'))}`;
+    notes.on('item', out).push(`Can be ${how}`);
+    for (const k of cols(r, 'tree')) {
+      const name = scenery.get(k);
+      if (!name) continue;
+      notes.on('scenery', name, `chop ${out}`).push(`Gives ${out}, ${how}`);
+      notes.see('item', out, `scenery:${name}`);
+    }
+  }
+  for (const r of table('smithing')) {
+    const bar = `${col(r, 'bar_amount')} ${item(col(r, 'bar'))}`;
+    on(col(r, 'product')).push(
+      `Smithed on an anvil at level ${col(r, 'levelrequired')} from ${bar}, with a hammer`,
+    );
+  }
+  for (const r of table('cooking_generic')) {
+    const how = `cooking level ${col(r, 'levelrequired')}, ${xp(col(r, 'experience'))}`;
+    on(col(r, 'cooked')).push(`Cooked from ${item(col(r, 'uncooked'))}, ${how}`);
+    on(col(r, 'uncooked')).push(`Cooked on a fire or range at ${how}`);
+  }
+  for (const r of table('fletching_table')) {
+    const [product, amount] = (col(r, 'product') ?? '').split(',');
+    on(product).push(
+      `Fletched${Number(amount) > 1 ? ` ${amount} at a time` : ''} from ${item(col(r, 'item'))} at level ${col(r, 'level')}, ${xp(col(r, 'experience'))}`,
+    );
+  }
+  for (const r of table('fletch_bow_table')) {
+    for (const kind of ['shortbow', 'longbow']) {
+      const [product, level, gain] = (col(r, kind) ?? '').split(',');
+      if (!product) continue;
+      on(product).push(
+        `Cut from ${item(col(r, 'log'))} with a knife at fletching level ${level}, ${xp(gain)}`,
+      );
+    }
+  }
+  for (const r of table('craft_leather_table')) {
+    const [leather, amount] = (col(r, 'leather') ?? '').split(',');
+    on(col(r, 'product')).push(
+      `Crafted from ${amount} ${item(leather)} at level ${col(r, 'levelrequired')}, ${xp(col(r, 'productexp'))}, with needle and thread`,
+    );
+  }
+  for (const r of table('gem_cutting_table')) {
+    on(col(r, 'cut_gem')).push(
+      `Cut from ${item(col(r, 'uncut_gem'))} with a chisel at crafting level ${col(r, 'level')}, ${xp(col(r, 'experience'))}`,
+    );
+  }
+  for (const r of table('runecraft_table')) {
+    const name = `${col(r, 'name')} altar`;
+    const how = `Made from rune essence at level ${col(r, 'level')}, ${xp(col(r, 'experience'))}, at the ${name} with a ${item(col(r, 'talisman'))}`;
+    on(col(r, 'rune')).push(how);
+  }
+  for (const r of table('pickpocket')) {
+    const names = new Set(
+      cols(r, 'npc').flatMap((k) => [...npcs.values()].filter((n) => n.key === k)),
+    );
+    for (const { name } of names) {
+      notes
+        .on('npc', name, 'pickpocket')
+        .push(`Pickpocketed at thieving level ${col(r, 'level')}, ${xp(col(r, 'experience'))}`);
+    }
+  }
+  for (const r of table('magic_spell_table')) {
+    const name = col(r, 'name') ?? get(r, 'name') ?? r.name.replace(/^magic_spell_/, '');
+    const runes = (col(r, 'runesrequired') ?? '').split(',');
+    const needs = [0, 2, 4]
+      .filter((i) => runes[i] && runes[i] !== 'null')
+      .map((i) => `${runes[i + 1]} ${item(runes[i])}`);
+    notes
+      .on(
+        'spell',
+        capital(name.replace(/_/g, ' ').replace(/^teleport (.+)/, '$1 teleport')),
+        'magic spell cast',
+      )
+      .push(
+        list([
+          `Magic level ${col(r, 'levelrequired')}`,
+          needs.length > 0 && `costs ${needs.join(' + ')}`,
+          xp(col(r, 'experience')),
+          col(r, 'maxhit') && `hits up to ${col(r, 'maxhit')}`,
+          col(r, 'members') === 'true' && 'members only',
+        ]),
+      );
+  }
+  for (const r of table('prayers')) {
+    notes.on('prayer', col(r, 'name') ?? r.name).push(`Prayer level ${col(r, 'level')}`);
+  }
+  for (const c of content.configs('struct').values()) {
+    const product = param(c, 'product');
+    if (!product) continue;
+    const level = param(c, 'levelrequired') ?? param(c, 'levelrequire') ?? '1';
+    const second = param(c, 'ingredient_secondary');
+    const from = list([
+      item(param(c, 'ingredient')),
+      second && `${param(c, 'ingredient_secondary_count') ?? 1} ${item(second)}`,
+      item(param(c, 'gem')),
+    ]);
+    const skill = /skill_(\w+)/.exec(c.file)?.[1];
+    if (!skill) continue;
+    on(product).push(
+      `Made by ${skill} at level ${level}${from ? ` from ${from}` : ''}, ${xp(param(c, 'productexp'))}`.replace(
+        /, $/,
+        '',
+      ),
+    );
+  }
+
+  const byKey = new Map([...npcs.values()].map((n) => [n.key, n]));
+  const byName = new Map<string, Creature[]>();
+  for (const n of npcs.values()) byName.set(shownAs(n), [...(byName.get(shownAs(n)) ?? []), n]);
+  for (const [category, all] of Object.entries(spots)) {
+    const name = shownAs({ category, name: '' } as Creature);
+    for (const [how, tool, fish, level, gain] of all) {
+      notes
+        .on('npc', name, 'fish fishing')
+        .push(`${how} (${tool}): ${fish}, level ${level}, ${gain} xp`);
+      notes.on('item', fish).push(`Fished at level ${level}, ${gain} xp, with ${tool}`);
+      notes.see('item', fish, `npc:${name}`);
+    }
+  }
+  const stock = content.configs('inv');
+  const shops = new Set<string>();
+  for (const [name, kinds] of byName) {
+    const levels = [...new Set(kinds.filter((k) => k.level > 0).map((k) => k.level))].sort(
+      (a, b) => a - b,
+    );
+    const says = notes.on('npc', name);
+    if (levels.length > 0) {
+      const hp = [...new Set(kinds.filter((k) => k.level > 0).map((k) => k.hitpoints))];
+      const hunts = kinds.find((k) => k.hunts && k.level > 0);
+      says.unshift(
+        `Combat level ${levels.join(', ')}; ${hp.sort((a, b) => a - b).join(', ')} hitpoints`,
+      );
+      if (hunts) {
+        says.push(
+          hunts.hunts!.always
+            ? 'Attacks everyone it sees'
+            : `Attacks first, unless your combat level is above ${2 * levels.at(-1)!}`,
+        );
+      }
+    } else if (get(kinds[0]!.config, 'desc')) {
+      says.unshift(get(kinds[0]!.config, 'desc')!.replace(/\.$/, ''));
+    }
+    for (const kind of kinds) {
+      const { config } = kind;
+      const { title, stock: key = '' } = shopOf(kind) ?? {};
+      const shop = stock.get(key);
+      if (!shop || !title || shops.has(title)) continue;
+      shops.add(title);
+      const factor = Number(param(config, 'shop_sell_multiplier') ?? 1000) / 1000;
+      const goods = shop.lines
+        .filter(([k]) => /^stock\d+$/.test(k))
+        .map(([, v]) => v.split(','))
+        .map(([key = '', count]) => {
+          const cost = Number(get(objs.get(key) ?? shop, 'cost') ?? 1);
+          return { name: item(key), count: Number(count), price: Math.floor(cost * factor) };
+        });
+      const sold = goods.filter((g) => g.count > 0);
+      notes
+        .on('shop', title, `shop store ${sold.map((g) => g.name).join(' ')}`)
+        .push(
+          `Run by ${name}. Sells ${sold.map((g) => `${g.name} (${g.price})`).join(', ') || 'what others have sold to it'}`,
+        );
+      if (kinds.length < 4) says.push(`Runs ${title}`);
+      for (const g of sold) {
+        notes.sale(g.name, title, g.price);
+      }
+    }
+  }
+
+  drops(content, byKey, (npc, sayings) => {
+    const says = notes.on('npc', npc.name);
+    if (says.some((s) => s.startsWith('Drops'))) return;
+    says.push(
+      `Drops ${sayings.map((d) => `${item(d.item)}${d.count > 1 ? `×${d.count}` : ''}${d.share < 1 ? ` (1 in ${Math.round(1 / d.share)})` : ''}`).join(', ')}`,
+    );
+    for (const d of sayings) {
+      if (d.share < 1 / 200) continue;
+      const name = itemName(d.item);
+      if (name) notes.drop(name, npc, d.share);
+    }
+  });
+
+  for (const { file, text } of content.files('rs2')) {
+    if (!/^quests\/.*journal/.test(file)) continue;
+    const title =
+      /~quest_journal\(\s*"([^"]+)"/.exec(text)?.[1] ?? /\$n\s*=\s*"([^"]+)"/.exec(text)?.[1];
+    if (!title) continue;
+    // What the journal says before the quest is begun.
+    const start = text
+      .slice(text.search(/\bif\s*\(/))
+      .split(/\}\s*else|return;|~quest_journal/)[0]!;
+    const says = [...start.matchAll(/"((?:[^"\\])*)"/g)]
+      .map((m) =>
+        m[1]!
+          .replace(COLOUR, '')
+          .replace(/<[^>]*>/g, '')
+          .replace(/\|+/g, ' ')
+          .trim(),
+      )
+      .filter((t) => t.length > 12);
+    const heard = [...new Set(says)].join(' ').replace(/\s+/g, ' ').slice(0, 500);
+    if (heard) notes.on('quest', title, 'quest start').push(heard.replace(/\.$/, ''));
+  }
+  return notes;
+}
+
+interface Drop {
+  item: string;
+  count: number;
+  /** How often, from 0 to 1. */
+  share: number;
+}
+
+const DROP =
+  /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|\w+),\s*(\d+|[^,]+)/g;
+
+/** What creatures leave behind, read from the scripts that run when they die. */
+function drops(
+  content: Content,
+  npcs: Map<string, Creature>,
+  use: (npc: Creature, drops: Drop[]) => void,
+): void {
+  const all = content.files('rs2');
+  const labels = new Map<string, string>();
+  const heads = /^\[(\w+),([^\]]+)\]/gm;
+  const deaths: [string, string][] = [];
+  for (const { text: raw } of all) {
+    if (!raw.includes('obj_add(') && !raw.includes('ai_queue3')) continue;
+    const text = raw.replace(/\/\/.*$/gm, '');
+    const found = [...text.matchAll(heads)];
+    for (const [i, head] of found.entries()) {
+      const body = text.slice(head.index + head[0].length, found[i + 1]?.index);
+      if (head[1] === 'label' || head[1] === 'proc') labels.set(head[2]!, body);
+      if (head[1] === 'ai_queue3') deaths.push([head[2]!, body]);
+    }
+  }
+  for (const [who, body] of deaths) {
+    const label = /[@~](\w*drop\w*)/.exec(body)?.[1];
+    const text = body.includes('obj_add(') ? body : (labels.get(label ?? '') ?? '');
+    const kinds = who.startsWith('_')
+      ? [...npcs.values()].filter((n) => `_${n.category}` === who)
+      : [npcs.get(who)].filter((n) => n !== undefined);
+    for (const npc of kinds) {
+      const found: Drop[] = [];
+      let of = 0;
+      let before = 0;
+      /** The share that the latest comparison gives to what follows it. */
+      let next = 1;
+      for (const [, sides, below, key, amount] of text.matchAll(DROP)) {
+        if (sides) [of, before] = [Number(sides), 0];
+        if (below) {
+          next = (Number(below) - before) / (of || 1);
+          before = Number(below);
+          continue;
+        }
+        if (!key) continue;
+        const share = of > 0 ? next : 1;
+        found.push({
+          item: key.startsWith('npc_param') ? deathDrop(npc) : key,
+          count: Number(amount) || 1,
+          share,
+        });
+      }
+      if (found.length > 0) use(npc, merge(found));
+    }
+  }
+}
+/** One line for each item, with how often it comes in all. */
+function merge(all: Drop[]): Drop[] {
+  const sums = new Map<string, Drop>();
+  for (const d of all) {
+    const known = sums.get(d.item);
+    if (known) known.share = Math.min(1, known.share + d.share);
+    else sums.set(d.item, { ...d });
+  }
+  return [...sums.values()].sort((a, b) => b.share - a.share);
+}

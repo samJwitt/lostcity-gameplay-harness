@@ -54,9 +54,9 @@ function tool<S extends z.ZodRawShape>(name: string, description: string, shape:
 export const operatorTools = [
   tool(
     'travel',
-    'Walk to a named place or to coordinates on the same floor, opening doors on the way.',
+    'Go to a place, shop, character or thing by name, or to coordinates. Uses doors, stairs and boats.',
     {
-      place: z.string().describe('Place name, or "x,z,level"'),
+      place: z.string().describe('Name, or "x,z,level"'),
     },
   ),
   tool('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {

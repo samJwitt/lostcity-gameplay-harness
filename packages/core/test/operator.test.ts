@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
-import type { Snapshot } from '@harness/protocol';
+import type { Snapshot, World } from '@harness/protocol';
 import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
 import { fakeBridge, item, snapshot, thing } from './fake-bridge.ts';
 
@@ -111,16 +111,19 @@ function setup(...replies: Reply[]) {
     sleep: () => new Promise((done) => setImmediate(done)),
   });
   const t = world();
+  const known: { current: World | null } = { current: null };
   let abort = new AbortController();
   /** Play until something is so, then take the character away. */
   const playUntil = async (enough: () => boolean) => {
     abort = new AbortController();
-    const playing = operator.play(new Player(t.bridge, abort.signal), abort.signal).then(
-      () => {},
-      (error: unknown) => {
-        if (!(error instanceof NotPlaying)) throw error;
-      },
-    );
+    const playing = operator
+      .play(new Player(t.bridge, abort.signal, undefined, () => known.current), abort.signal)
+      .then(
+        () => {},
+        (error: unknown) => {
+          if (!(error instanceof NotPlaying)) throw error;
+        },
+      );
     await until(enough);
     abort.abort();
     await playing;
@@ -140,7 +143,7 @@ function setup(...replies: Reply[]) {
       }
     }
   };
-  return { ...model, store, operator, t, playUntil, decisions, wellFormed };
+  return { ...model, store, operator, t, playUntil, decisions, wellFormed, world: known };
 }
 
 const last = (r: ChatRequest) => String(r.messages.at(-1)!.content);
@@ -258,6 +261,30 @@ describe('Operator', () => {
     o.operator.setGoal('get 5 woodcutting');
     await o.playUntil(() => o.requests.length === 2);
     expect(last(o.requests[1]!)).toContain('REMEMBER Trees by the bank are best.');
+  });
+
+  it('answers questions about the world, but not for ever', async () => {
+    const ask: Reply = ['lookup', { query: 'iron ore' }];
+    const o = setup(ask, ask, ask, ask, ask, wait);
+    const queries: string[] = [];
+    o.world.current = {
+      lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
+      nearestBank: () => null,
+      near: () => null,
+    } as unknown as World;
+    o.operator.setGoal('get rich');
+    await o.playUntil(() => o.requests.length === 6);
+    expect(last(o.requests[1]!)).toMatch(/^FOUND\nIron ore: mined at level 15\.\nOBJECTIVE/);
+    expect(last(o.requests[5]!)).toMatch(/^ENOUGH LOOKED UP/);
+    expect(queries).toEqual(Array(4).fill('iron ore'));
+    o.wellFormed();
+  });
+
+  it('says so when there is no knowledge yet', async () => {
+    const o = setup(['lookup', { query: 'iron ore' }], wait);
+    o.operator.setGoal('get rich');
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[1]!)).toMatch(/^NOT KNOWN/);
   });
 
   it('asks ahead, and only ever adds to the conversation', async () => {

@@ -1,5 +1,6 @@
 import type { ItemSlot, Snapshot } from '@harness/protocol';
-import { isTool, named, nearestPlace } from '../facts.ts';
+import { isTool, named } from '../facts.ts';
+import { bankNear } from '../whereabouts.ts';
 import { blocked, count, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { travelTo } from './travel.ts';
 
@@ -12,8 +13,7 @@ async function open(ctx: Ctx): Promise<SkillEnd | null> {
   let s = await player.state();
   if (isOpen(s)) return null;
   if (!booth(s) || booth(s)!.steps! > 15) {
-    const place = nearestPlace(s.me, (p) => p.bank === true)!;
-    const there = await travelTo(ctx, place, 6);
+    const there = await travelTo(ctx, bankNear(player.world, s), 6);
     if (there.status !== 'done') return there;
     s = player.now!;
   }

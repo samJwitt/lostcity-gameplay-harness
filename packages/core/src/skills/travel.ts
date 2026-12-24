@@ -1,20 +1,22 @@
 import type { Tile } from '@harness/protocol';
-import { threats, toAvoid, isAttacker } from '../threats.ts';
-import { distance, findPlace, roadTo } from '../facts.ts';
+import { distance, roadTo } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
+import { locate } from '../whereabouts.ts';
+import { followRoute } from './route.ts';
 import { blocked, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import { isHeldUp, stride } from './stride.ts';
 
-const LOOK = 'Look again.';
 /** Each door is tried this often on one journey. */
 const DOOR_TRIES = 2;
 /** Points on the road are only passed by. */
 const NEAR_ROAD = 8;
-/** With danger in view, choose the way again this often. */
-const LOOK_TICKS = 4;
 /** An attacker makes the character turn round, and the way has to be taken again. */
 const HELD_UP = 40;
 
-/** Walk to a place on the same floor, along the roads if it is far, opening doors on the way. */
+/** A place this near may be tried without a known way. */
+const WORTH_TRYING = 40;
+
+/** Go to a place by the best way that is known, whatever is in between. */
 export async function travelTo(
   ctx: Ctx,
   goal: Tile & { name: string; level?: number },
@@ -24,13 +26,23 @@ export async function travelTo(
   ctx.hurry = true;
   ctx.goal = goal;
   try {
-    return await go(ctx, goal, within);
+    const { world } = ctx.player;
+    if (!world) return await go(ctx, goal, within);
+    const spot = { ...goal, level: goal.level ?? 0 };
+    const end = await followRoute(ctx, world, spot, within);
+    if (end) return end;
+    const { me } = ctx.player.now!;
+    if (me.level === spot.level && distance(me, spot) <= WORTH_TRYING) {
+      return await go(ctx, goal, within);
+    }
+    return blocked(`No way is known from ${me.x},${me.z},${me.level} to ${goal.name}.`);
   } finally {
     ctx.hurry = hurry;
     ctx.goal = before;
   }
 }
 
+/** Without the knowledge pack: on one floor, along the roads if it is far. */
 async function go(
   ctx: Ctx,
   goal: Tile & { name: string; level?: number },
@@ -80,31 +92,16 @@ async function walkTo(
   while (distance(s.me, goal) > within) {
     report(distance(s.me, goal));
     const before = player.now!.me;
-    const known = new Set(threats(s).map((n) => n.id));
-    const avoid = toAvoid(s);
-    const from = s.tick;
-    const walked = await player.do(
-      { do: 'walk', x: goal.x, z: goal.z, near: true, ...(avoid.length > 0 && { avoid }) },
-      // Go on before standing still, so that the walk does not pause at every stretch.
-      (now) => {
-        report(distance(now.me, goal));
-        if (distance(now.me, goal) <= within) return 'Arrived.';
-        const seen = threats(now);
-        if (seen.some((n) => !known.has(n.id))) return LOOK;
-        const ticks = now.tick - from;
-        if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;
-        const attacker = now.npcs.find((n) => isAttacker(n) && n.id === now.me.target);
-        return attacker && ticks >= 2 ? LOOK : null;
-      },
-    );
+    const walked = await stride(ctx, goal, (now) => {
+      report(distance(now.me, goal));
+      return distance(now.me, goal) <= within;
+    });
     s = player.now!;
     if (distance(before, s.me) > 0) {
       failures = 0;
       continue;
     }
-    if (walked.reason === LOOK && s.npcs.some((n) => n.target === 'me') && heldUp++ < HELD_UP) {
-      continue;
-    }
+    if (isHeldUp(walked, s) && heldUp++ < HELD_UP) continue;
     const open = {
       ...s,
       scenery: s.scenery.filter((l) => (doors.get(`${l.x},${l.z}`) ?? 0) < DOOR_TRIES),
@@ -125,6 +122,11 @@ async function walkTo(
 }
 
 export const travel: Skill<{ place: string }> = {
-  check: (s, { place }) => (findPlace(place, s.me) ? null : `Unknown place "${place}".`),
-  run: async (ctx, { place }) => travelTo(ctx, findPlace(place, (await ctx.player.state()).me)!),
+  check: (s, { place }, world) => (locate(world, s, place) ? null : `Unknown place "${place}".`),
+  run: async (ctx, { place }) => {
+    const { player } = ctx;
+    const goal = locate(player.world, await player.state(), place)!;
+    // A known way ends where someone can stand, so go all the way.
+    return travelTo(ctx, goal, player.world ? 1 : 4);
+  },
 };

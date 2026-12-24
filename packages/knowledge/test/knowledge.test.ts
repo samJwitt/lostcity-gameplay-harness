@@ -1,0 +1,130 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
+import { Atlas, buildKnowledge, isCurrent, openContent, readWorld } from '../src/index.ts';
+import { files } from './world.ts';
+
+/** A tile of the first island. */
+const at = (x: number, z: number, level = 0): Spot => ({ x: 3200 + x, z: 3200 + z, level });
+const who: Traveller = { combat: 3, levels: {}, items: {} };
+const rich = { ...who, items: { Coins: 30 } };
+const used = (route: Route | null) =>
+  route?.steps.flatMap((s) => (s.by ? [`${s.by.name} ${s.by.option}`] : []));
+
+let dir: string;
+let atlas: Atlas;
+beforeAll(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'knowledge-'));
+  const file = path.join(dir, 'knowledge.sqlite');
+  buildKnowledge(files, file, 'abc');
+  atlas = new Atlas(file);
+});
+afterAll(() => {
+  atlas.close();
+  rmSync(dir, { recursive: true });
+});
+
+describe('the content', () => {
+  it('gives the doors that anyone can open, by the scripts', () => {
+    const { data } = readWorld(openContent(files));
+    expect(data.doors).toMatchObject([{ ...at(30, 40), name: 'Door', option: 'Open' }]);
+  });
+
+  it('gives ladders, trapdoors and ships as links', () => {
+    const { data } = readWorld(openContent(files));
+    const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));
+    expect([...kinds].sort()).toEqual([
+      'Gate Open', // the toll gate, which is always there
+      'Ladder Climb-down',
+      'Ladder Climb-up',
+      'Seaman Lorris Talk-to',
+      'Trapdoor Climb-down',
+    ]);
+    const up = data.links.find((l) => l.use.option === 'Climb-up' && l.from.z < 6400)!;
+    expect(up.to).toEqual({ ...up.from, level: 1 });
+  });
+
+  it('is only built again for other content', () => {
+    const file = path.join(dir, 'knowledge.sqlite');
+    expect(isCurrent(file, 'abc')).toBe(true);
+    expect(isCurrent(file, 'def')).toBe(false);
+    expect(isCurrent(path.join(dir, 'none.sqlite'), 'abc')).toBe(false);
+  });
+});
+
+describe('routes', () => {
+  it('go step by step, and through a door', () => {
+    const route = atlas.route(at(28, 40), at(33, 40), who)!;
+    expect(route.steps.map((s) => s.x - 3200)).toEqual([29, 30, 31, 32, 33]);
+    expect(route.steps[1]!.by).toMatchObject({ ...at(30, 40), option: 'Open', moves: false });
+    expect(route.short).toBe(0);
+  });
+
+  it('do not use a door that did not work', () => {
+    const shut = new Set([spotKey(at(30, 40))]);
+    expect(atlas.route(at(28, 40), at(33, 40), who, shut)).toBeNull();
+  });
+
+  it('climb ladders and go down trapdoors', () => {
+    expect(used(atlas.route(at(5, 5), at(8, 8, 1), who))).toEqual(['Ladder Climb-up']);
+    const cellar = { x: 3225, z: 9625, level: 0 };
+    expect(used(atlas.route(at(5, 5), cellar, who))).toEqual(['Trapdoor Climb-down']);
+    expect(used(atlas.route(cellar, at(5, 5), who))).toEqual(['Ladder Climb-up']);
+  });
+
+  it('end beside what cannot be stood on', () => {
+    expect(atlas.route(at(5, 5), at(12, 12), who)).toMatchObject({ short: 1 });
+  });
+
+  it('keep away from what would attack a weak character', () => {
+    const near = (combat: number) =>
+      atlas
+        .route(at(25, 20), at(25, 42), { ...who, combat })!
+        .steps.filter((s) => Math.abs(s.x - 3225) <= 3 && Math.abs(s.z - 3230) <= 3).length;
+    expect(near(3)).toBe(0);
+    expect(near(126)).toBeGreaterThan(0);
+  });
+
+  it('take a ship for those who can pay for it', () => {
+    const island = { x: 2950, z: 3145, level: 1 };
+    const route = atlas.route(at(40, 40), island, rich);
+    expect(route!.steps.find((s) => s.by)!.by).toMatchObject({
+      npc: true,
+      answers: ['Yes please.'],
+      items: { Coins: 30 },
+    });
+    expect(atlas.route(at(40, 40), island, who)).toBeNull();
+    expect(atlas.missing(at(40, 40), island, who)).toBe('30 Coins');
+  });
+});
+
+describe('places', () => {
+  it('are found by name, also what stands there', () => {
+    expect(atlas.find('hometown', at(5, 5), who)).toMatchObject({ name: 'Hometown', ...at(5, 5) });
+    expect(atlas.find('ogre', at(5, 5), who)).toMatchObject({ name: 'Ogre', ...at(25, 30) });
+    expect(atlas.find('the ogre near Hometown', at(5, 5), who)).toMatchObject({ name: 'Ogre' });
+    expect(atlas.find('Atlantis', at(5, 5), who)).toBeNull();
+    // Whole kingdoms are no places to go to.
+    expect(atlas.find('kingdom', at(5, 5), who)).toBeNull();
+    expect(atlas.near(at(8, 8))).toMatchObject({ name: 'Hometown' });
+    expect(atlas.nearestBank(at(5, 5), who)).toMatchObject({ name: 'Hometown bank' });
+  });
+
+  it('say who attacks first', () => {
+    expect(atlas.hunters).toEqual({ Ogre: { range: 3 } });
+  });
+});
+
+describe('lookup', () => {
+  it('answers shortly, with the nearest place', () => {
+    expect(atlas.lookup('ogre', at(5, 5), who)).toMatch(/^Ogre \(npc\): Combat level 53.*Nearest:/);
+    expect(atlas.lookup('where is a pretty gem', at(5, 5), who)).toMatch(
+      /^Pretty gem \(item\): It shines\. Worth 70 coins.*right here/,
+    );
+    expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
+    expect(atlas.lookup('"; DROP', at(5, 5), who)).toMatch(/^Nothing/);
+    expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);
+  });
+});

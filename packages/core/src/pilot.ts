@@ -1,4 +1,5 @@
-import type { Action, GameBridge, Snapshot } from '@harness/protocol';
+import type { Action, GameBridge, Snapshot, World } from '@harness/protocol';
+import type { Journeys } from './journeys.ts';
 import type { Operator } from './operator/operator.ts';
 import { NotPlaying, Player, type PlayerRecord } from './player.ts';
 import { doorTowards, tutorialStep, type Step } from './tutorial.ts';
@@ -7,7 +8,11 @@ export interface PilotOptions {
   bridge: GameBridge;
   /** Plays on after Tutorial Island. Without one, the character then stands still. */
   operator?: Operator;
+  /** A test to do before the operator plays. */
+  journeys?: Journeys;
   record?: (entry: PlayerRecord) => void;
+  /** What is known about the world, once it is. */
+  world?: () => World | null;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
 }
@@ -36,8 +41,7 @@ const progress = (s: Snapshot) =>
 
 /** Plays while the character is the harness's to play: Tutorial Island, then the operator. */
 export class Pilot {
-  /** What it is doing, in plain words. */
-  activity: string | null = null;
+  #activity: string | null = null;
   finished = false;
   readonly #o: PilotOptions;
   #abort: AbortController | null = null;
@@ -47,12 +51,17 @@ export class Pilot {
     this.#o = options;
   }
 
+  /** What it is doing, in plain words. */
+  get activity(): string | null {
+    return this.#activity ?? this.#o.journeys?.activity ?? null;
+  }
+
   /** Call about once a second with whether it may play now. */
   tick(mayPlay: boolean): void {
     if (!mayPlay) {
       this.#abort?.abort();
       this.#abort = null;
-      this.activity = null;
+      this.#activity = null;
       // Someone else has the character now, so look again afterwards.
       this.finished = false;
     } else if (!this.#abort && !this.finished) {
@@ -70,17 +79,19 @@ export class Pilot {
 
   async #play(signal: AbortSignal): Promise<void> {
     try {
-      const player = new Player(this.#o.bridge, signal, this.#o.record);
+      const player = new Player(this.#o.bridge, signal, this.#o.record, this.#o.world);
       await this.#tutorial(player);
-      if (this.#o.operator) {
-        this.activity = null;
-        await this.#o.operator.play(player, signal);
+      const { journeys, operator } = this.#o;
+      if (journeys || operator) this.#activity = null;
+      if (journeys) await journeys.play(player, (ms) => this.#sleep(ms));
+      if (operator) {
+        await operator.play(player, signal);
       }
       this.finished = true;
     } catch (error) {
       if (signal.aborted) return;
       if (!(error instanceof NotPlaying)) console.error('Playing failed:', error);
-      this.activity = 'Looking around';
+      this.#activity = 'Looking around';
       await this.#sleep(ERROR_MS);
     }
   }
@@ -99,7 +110,7 @@ export class Pilot {
 
       let step = tutorialStep(s);
       if (step === 'finished') {
-        this.activity = 'Tutorial Island is finished';
+        this.#activity = 'Tutorial Island is finished';
         return;
       }
       if (step === 'wait') {
@@ -112,7 +123,7 @@ export class Pilot {
       idle = 0;
       if ('stuck' in step) {
         if (++puzzled < PUZZLED_TICKS) continue;
-        this.activity = `Stuck: ${step.stuck}`;
+        this.#activity = `Stuck: ${step.stuck}`;
         this.#o.record?.({ snapshot: s });
         await this.#sleep(SLOW_MS);
         continue;
@@ -123,19 +134,19 @@ export class Pilot {
       tries = now === before ? tries + 1 : 0;
       before = now;
       if (tries >= TRIES_BEFORE_SLOWING) {
-        this.activity = `Stuck: ${step.why} does not work`;
+        this.#activity = `Stuck: ${step.why} does not work`;
         await this.#sleep(SLOW_MS);
       } else if (tries > 0 && tries % TRIES_BEFORE_MOVING === 0) {
         step = this.#stepAside(s);
       }
 
       const aside = step.why === STEP_ASIDE;
-      this.activity = step.why;
+      this.#activity = step.why;
       const outcome = await player.do(step.act);
       if (outcome.status !== 'ok' && step.act.do === 'walk' && !aside) {
         const door = doorTowards(player.now!, step.act);
         if (door) {
-          this.activity = door.why;
+          this.#activity = door.why;
           await player.do(door.act);
         }
       }

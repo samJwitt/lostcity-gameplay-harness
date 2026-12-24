@@ -4,6 +4,7 @@ import { app, powerMonitor } from 'electron';
 import {
   GameServer,
   Heartbeat,
+  Journeys,
   Operator,
   Pilot,
   randomName,
@@ -20,6 +21,7 @@ import {
 import { GufoProvider } from '@harness/model';
 import type { Check } from '@harness/protocol';
 import { GameView } from './game-view.ts';
+import type { Knowledge } from './knowledge.ts';
 import type { Settings } from './settings.ts';
 
 const PORT = 28943;
@@ -79,6 +81,7 @@ export class Game {
     { server, origin, info }: FoundServer,
     settings: Settings,
     windowHidden: () => boolean,
+    knowledge: Knowledge,
   ): Promise<Game> {
     const checks: Check[] = [
       { name: 'Address', ok: true, detail: 'On your own computer, network or VPN' },
@@ -90,7 +93,7 @@ export class Game {
     ];
     const clientDir = path.join(import.meta.dirname, 'client');
     const proxy = await startProxy({ port: PORT, server, info, clientDir });
-    return new Game(origin, checks, proxy, settings, windowHidden);
+    return new Game(origin, checks, proxy, settings, windowHidden, knowledge);
   }
 
   private constructor(
@@ -99,6 +102,7 @@ export class Game {
     proxy: Proxy,
     settings: Settings,
     windowHidden: () => boolean,
+    knowledge: Knowledge,
   ) {
     this.origin = origin;
     this.checks = checks;
@@ -140,9 +144,13 @@ export class Game {
         return model.provider;
       },
     });
+    // Started with --journeys=50, the app first travels between so many random places.
+    const journeys = Number(app.commandLine.getSwitchValue('journeys')) || 0;
     this.pilot = new Pilot({
       bridge: this.view,
       operator: this.operator,
+      world: () => knowledge.atlas,
+      ...(journeys > 0 && { journeys: new Journeys(path.join(dir, 'journeys.jsonl'), journeys) }),
       record: (entry) => {
         recorder.add(entry);
         if (entry.events) this.store.addEvents(entry.events);

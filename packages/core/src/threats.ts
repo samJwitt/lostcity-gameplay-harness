@@ -17,6 +17,10 @@ const hunters: Record<string, { range: number; always?: true }> = {
   'Giant rat': { range: 1 },
   'Giant spider': { range: 1 },
 };
+/** Take over what the knowledge pack knows about the whole world. */
+export function learnHunters(known: typeof hunters): void {
+  Object.assign(hunters, known);
+}
 /** They wander about while the character walks past. */
 const ROOM = 2;
 /** Below this many hitpoints left, even a spider can kill. */

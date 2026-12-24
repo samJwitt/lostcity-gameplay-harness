@@ -1,17 +1,16 @@
-import type { Snapshot, Tile } from '@harness/protocol';
+import type { Snapshot, Spot, Tile, World } from '@harness/protocol';
 import {
   distance,
-  findPlace,
   findResource,
   isFood,
   isGathered,
-  nearestPlace,
   places,
   sources,
   type Resource,
 } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
 import { describeThreats, isSafe } from '../threats.ts';
+import { bankNear, locate } from '../whereabouts.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
 import {
@@ -51,18 +50,23 @@ const hasTool = (s: Snapshot, r: Resource) =>
   [...s.inventory, ...s.worn].some((i) => r.tool.test(i.name));
 
 /** Where to work: the area asked for, or where there is the least walking to do. */
-function workplace(s: Snapshot, r: Resource, area: string | null, banks: boolean) {
-  if (area) return findPlace(area, s.me);
+function workplace(
+  world: World | null,
+  s: Snapshot,
+  r: Resource,
+  area: string | null,
+  banks: boolean,
+) {
+  if (area) return locate(world, s, area);
   const near = sources(s, r)[0];
   const here = { name: 'here', x: near?.x ?? 0, z: near?.z ?? 0, level: s.me.level };
   const known = places.filter((p) => p.has.includes(r.item)).map((p) => ({ ...p, level: 0 }));
   const all = near && near.steps! <= AREA ? [here, ...known] : known;
   // The way there is walked once, the way to the bank again and again.
-  const cost = (p: Tile) => {
-    const bank = nearestPlace(p, (b) => b.bank === true)!;
-    return distance(s.me, p) + (banks ? BANK_TRIPS * distance(p, bank) : 0);
-  };
-  return all.sort((a, b) => cost(a) - cost(b))[0] ?? null;
+  const cost = (p: Spot) =>
+    distance(s.me, p) + (banks ? BANK_TRIPS * distance(p, bankNear(world, s, p)) : 0);
+  const [best] = all.map((p) => ({ p, cost: cost(p) })).sort((a, b) => a.cost - b.cost);
+  return best?.p ?? null;
 }
 
 /** The head of an axe or pickaxe can fly off. Find it and put it back. */
@@ -118,10 +122,10 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   };
   const state = () =>
     tally(args.until, r.skill, start, { s: player.now!, at: Date.now(), count: got() });
-  const found = workplace(start.s, r, args.area, args.when_full === 'bank');
+  const found = workplace(player.world, start.s, r, args.area, args.when_full === 'bank');
   if (!found) return blocked(`No place is known for ${r.item}. Name an area.`);
   let base: Tile & { name: string; level: number } = found;
-  const bank = nearestPlace(start.s.me, (p) => p.bank === true)!;
+  const bank = bankNear(player.world, start.s);
   const junk = start.s.inventory.some(unneeded(start.s, r));
   if (args.when_full === 'bank' && junk && distance(bank, start.s.me) <= BANK_NEAR) {
     const rid = await visitBank(ctx, r);
@@ -140,11 +144,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       const reason = `${over} ${got()} ${r.item} in all.`;
       const load = s.inventory.filter(isGathered).length;
       if (args.when_full !== 'bank' || load === 0) return done(reason);
-      const near =
-        distance(
-          nearestPlace(s.me, (p) => p.bank === true)!,
-          s.me,
-        ) <= BANK_NEAR;
+      const near = distance(bankNear(player.world, s), s.me) <= BANK_NEAR;
       if (load < SMALL_LOAD && !near) return done(`${reason} The last ${load} are in the bag.`);
       // Bring in the last load too.
       const banked = await visitBank(ctx, r);
@@ -231,13 +231,13 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
 }
 
 export const gather: Skill<GatherArgs> = {
-  check(s, { resource, area }) {
+  check(s, { resource, area }, world) {
     const r = findResource(resource);
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
     if (level < r.level) return `${r.item} needs level ${r.level} ${r.skill}; it is ${level} now.`;
     if (area) {
-      const place = findPlace(area, s.me);
+      const place = locate(world, s, area);
       if (!place) return `Unknown place "${area}".`;
       const known = places.find((p) => p.name === place.name);
       // The rocks of the known places are all listed. Trees are not.

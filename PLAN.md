@@ -471,7 +471,7 @@ These run every tick and can interrupt any skill.
 
 ## 7. Knowledge pack
 
-A build script turns the pinned Content repository into one read-only `knowledge.sqlite`. Make it runnable from the app on each user's machine, so the game data itself need not be shipped (see section 15).
+A build script turns the pinned Content repository into one read-only `knowledge.sqlite`. Make it runnable from the app on each user's machine, so the game data itself need not be shipped (see section 15). The app does this by itself at the first start: it gets the `maps`, `pack` and `scripts` folders of the pinned commit from GitHub, builds in a worker thread, which takes about 7 seconds, and keeps only the database (22 MB). The character can play without it until then.
 
 | Data | Source in Content |
 | --- | --- |
@@ -484,7 +484,7 @@ A build script turns the pinned Content repository into one read-only `knowledge
 | Spells and prayers | `magic_spells.dbrow`, `prayers.dbrow` |
 | Quests | `scripts/quests/quest_*`, `scripts/general/scripts/quests.rs2` |
 
-**Check it against the live server.** `GET /crc1` on the server returns checksums of its data files. Compared with a fresh build from the pinned commits, configs, interfaces, textures, media, sounds and the title matched. The version list, which covers models, animations and maps, did not. The cause is not known, and may only be compression differences. Before relying on the router, compare the maps the client downloads with the ones built from Content.
+**Check it against the live server.** `GET /crc1` on the server returns checksums of its data files. Compared with a fresh build from the pinned commits, configs, interfaces, textures, media, sounds and the title matched. The version list, which covers models, animations and maps, did not. The maps themselves were compared on December 24, 2026, as the client downloads them: all 534 squares have exactly the walkable tiles and scenery of the Content repository, so the router can rely on it. The difference is elsewhere, or only in the compression.
 
 It is searched by the `lookup` tool with SQLite full-text search. Return short, ranked answers, such as "Iron ore: mined at level 15, 35 XP; nearest rocks 14 tiles north-east".
 
@@ -494,11 +494,13 @@ The client can only path inside the 104×104 tiles it has loaded, so long trips 
 
 1. Build walkability for every tile from `maps/*.jm2`. Port the logic in the engine's `src/engine/GameMap.ts` and `src/engine/routefinder/`, rather than writing new rules.
 2. Add links that are not walking: doors, gates, ladders, stairs, boats, carts, gliders, teleports, agility shortcuts. Extract the regular ones from `ladders+stairs` and `doors`, and keep a reviewed table for the rest. Each link has requirements (level, quest, item, coins) and a cost in ticks.
-3. Precompute a region graph, then search it with A* and refine locally.
+3. Search all tiles directly. A region graph with A* was planned here, but one search over the whole world takes 3 to 130 ms, so it is not needed.
 4. Weight dangerous places by monster level and aggression against the character's own level. Exclude the Wilderness unless a goal needs it.
 5. Follow the route in hops of about 20–40 tiles. Replan if blocked, and remember blocked links for a while.
 
 Doors change while playing, so always trust the live collision data over the precomputed map.
+
+Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
 
 ### 7.2 Quest guides
 
@@ -772,6 +774,7 @@ Snapshots, events, actions, settling, recorded fixtures.
 ### M4. Knowledge and world router
 Content build, `lookup`, global routing with doors, ladders and boats.
 **Done when** 50 random pairs of places reachable by a low-level character are travelled with at least 48 successes.
+**Built** on December 24, 2026; not yet tried on the owner's server. In a simulated game made from all the map files, with doors that others open and close, 91 of 92 random journeys between named places arrived for a level 3 character with 200 coins among creatures that attack, and 51 of 51 without them. What fails is death on the way to places such as the Black Knights' Fortress. The real model used `lookup` and `travel` to visit places in Falador, Al Kharid and the Dwarven Mine that it had not been told about. `pnpm journeys` runs the test on the real server: 50 journeys one after another between random places that can be reached without paying and without much danger, with the results in `journeys.jsonl` beside the other records.
 
 ### M5. Unattended running
 Reflexes, random events, death recovery, supervisor, no-progress ladder, notifications, menu bar.
@@ -796,7 +799,7 @@ There is no separate test world by the owner's choice, so most testing must not 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one.
 - **Decision set:** about 50 recorded situations with acceptable answers. Run it whenever a prompt, tool or model changes, and track the score.
-- **Knowledge checks:** every guide and every router link is checked in CI.
+- **Knowledge checks:** every guide and every router link is checked in CI. For links this is `pnpm knowledge`, which builds the knowledge pack from the pinned content.
 - **Live checks:** a short script on the AI's own account: log in, walk, bank, talk, log out.
 
 Developing against a live world is slow for rare events and high levels. If that becomes painful, the server image also runs locally with Docker, which would leave the live world untouched. It is not part of this plan.

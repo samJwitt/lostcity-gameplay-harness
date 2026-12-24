@@ -11,6 +11,7 @@ import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
+import { traveller } from '../whereabouts.ts';
 import { callText, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport } from './describe.ts';
@@ -34,8 +35,15 @@ const LONGEST_RETRY_MS = 60_000;
 const FALLBACK_MS = 30 * 60_000;
 const FALLBACK_MINUTES = 5;
 const REMEMBERED_RUNS = 8;
+/** Then it is time to do something. */
+const MOST_LOOKUPS = 4;
 
-const offered = [...Object.keys(skills), 'remember', 'finish_objective'] as OperatorToolName[];
+const offered = [
+  ...Object.keys(skills),
+  'lookup',
+  'remember',
+  'finish_objective',
+] as OperatorToolName[];
 
 /** What lies on the ground after a death is gone after two minutes. */
 const LOST_AFTER_MS = 110_000;
@@ -80,6 +88,8 @@ export class Operator {
   /** The skill that is running. */
   #current: Call | null = null;
   #deaths = 0;
+  /** How many questions were asked since something was last done. */
+  #lookups = 0;
   /** The character died while the model was thinking, so its answer is out of date. */
   #died = false;
 
@@ -207,6 +217,11 @@ export class Operator {
           this.#answer(call, 'done', `NOTED. What do you do next?\n${this.#describe(player)}`);
           continue;
         }
+        if (call.tool === 'lookup') {
+          const { status, text } = this.#lookup(player, String(call.args['query']));
+          this.#answer(call, status, `${text}\n${this.#describe(player)}`);
+          continue;
+        }
         const key = JSON.stringify([call.tool, { ...call.args, why: '' }]);
         if ((this.#failed.get(key) ?? 0) >= SAME_FAILURES) {
           this.#answer(
@@ -225,6 +240,7 @@ export class Operator {
         // Set from the progress report below, so TypeScript cannot follow it.
         const ahead: { next: Promise<Call | null> | null } = { next: null };
         this.#current = call;
+        this.#lookups = 0;
         const report = await runSkill(player, call.tool, call.args, {
           progress: (share, doing) => {
             this.#doing = doing;
@@ -306,7 +322,19 @@ export class Operator {
       player.now!,
       this.#objective && { text: this.#objective.text, parsed: this.#goal },
       this.#memory.lines(player.now!, this.#objective?.text ?? ''),
+      player.world,
     );
+  }
+
+  #lookup(player: Player, query: string): { status: string; text: string } {
+    if (!player.world) {
+      return { status: 'refused', text: 'NOT KNOWN. The knowledge pack is not ready yet.' };
+    }
+    if (++this.#lookups > MOST_LOOKUPS) {
+      return { status: 'refused', text: 'ENOUGH LOOKED UP. Now do something with it.' };
+    }
+    const s = player.now!;
+    return { status: 'done', text: `FOUND\n${player.world.lookup(query, s.me, traveller(s))}` };
   }
 
   /** Fetch what was lost, before it is gone. What came of it is told with the next state. */
@@ -327,7 +355,7 @@ export class Operator {
       player,
       objective,
       'reclaim',
-      { x: death.x, z: death.z, items },
+      { x: death.x, z: death.z, level: death.level, items },
       'The character died, so this fetches what was lost.',
     );
     this.#carry(

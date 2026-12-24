@@ -1,9 +1,10 @@
-import type { Entity, Snapshot } from '@harness/protocol';
-import { distance, findResource, nearestPlace, oreIn, places, resources } from '../facts.ts';
+import type { Entity, Snapshot, World } from '@harness/protocol';
+import { distance, findResource, oreIn, places, resources } from '../facts.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
+import { bankNear, placeAt } from '../whereabouts.ts';
 import { parts, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
@@ -59,6 +60,7 @@ export function describe(
   s: Snapshot,
   goal: { text: string; parsed: ParsedGoal } | null,
   memory: string[] = [],
+  world: World | null = null,
 ): string {
   const lines: string[] = [];
   const { me } = s;
@@ -69,7 +71,7 @@ export function describe(
     lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join('; ')})` : ''}`);
   }
   lines.push(...memory);
-  const place = nearestPlace(me);
+  const place = placeAt(world, me);
   const near = place
     ? distance(place, me) <= 15
       ? ` at ${place.name}`
@@ -119,8 +121,8 @@ export function describe(
   if (s.window) screen.push(`window "${s.window.text.slice(0, 6).join(' ')}"`);
   lines.push(`SCREEN ${screen.join(' · ') || 'no dialogue, no window'}`);
 
-  const bank = nearestPlace(me, (p) => p.bank === true);
-  if (bank) lines.push(`NOTES nearest bank: ${bank.name}, ${distance(bank, me)} tiles`);
+  const bank = bankNear(world, s);
+  lines.push(`NOTES nearest bank: ${bank.name}, ${distance(bank, me)} tiles`);
   const said = [...new Set(s.messages.map((m) => m.text))].slice(-MOST_MESSAGES);
   if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
 
@@ -158,7 +160,8 @@ How to choose:
 - gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds.
 - Bank trips take time, so gather near a bank. area null picks a good place.
 - Gather only what is listed after CAN GATHER. Of that, prefer more xp and a short walk.
-- Use the names under PLACES and RESOURCES. IDs such as l7 are only valid in the newest state.
+- gather knows the names under PLACES and RESOURCES. travel also goes to any other town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way. IDs such as l7 are only valid in the newest state.
+- lookup answers from the game's own data: where something is, who sells or drops it, what a skill, spell or quest needs. Use it before going somewhere new instead of guessing, with a name of one to three words. One lookup is usually enough: then act on it.
 - UNFINISHED is work that was begun and stopped, often by danger. The reason for it still holds: finish it first, by another way or at another place if the same one keeps failing. Never drop it just because something attacked.
 - REMEMBER is what was learned earlier, here or days ago. Use remember to save a lesson that will still matter tomorrow, such as a better place or method. Do not save what the state already shows.
 - DANGER is who attacks or would. Walking goes round them by itself. Do not go to work next to them.

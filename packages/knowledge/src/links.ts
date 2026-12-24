@@ -1,0 +1,109 @@
+import type { Collision } from './collision.ts';
+import type { Scenery, SceneryType } from './scenery.ts';
+import type { Coord, Outcome, Scripts, Use } from './script.ts';
+
+/** A way from one tile to another that is not a step: a ladder, a boat, a gate with a toll. */
+export interface Link {
+  from: Coord;
+  to: Coord;
+  /** What to use there: where it is, its name, and the menu option. */
+  use: Coord & { name: string; option: string; npc: boolean };
+  /** What to answer when asked, tried in this order. */
+  answers: string[];
+  /** How long it takes, as steps. */
+  cost: number;
+  levels: Record<string, number>;
+  /** Items used up or needed. */
+  items: Record<string, number>;
+}
+
+/** A door that opens for anyone. */
+export interface Door extends Coord {
+  id: number;
+  name: string;
+  option: string;
+}
+
+const CLIMB = 6;
+/** Walls and doors, straight and diagonal. */
+const isDoor = ({ shape, type }: Scenery) => type.blocks && (shape < 4 || shape === 9);
+/** Parts of random events and games, which come and go. */
+const NOT_THERE = /^(macro_|castlewars_|trawler|agilityarena|duel|tutorial)/;
+
+/** The doors that anyone can open, by asking the game's own scripts. */
+export function findDoors(all: Scenery[], scripts: Scripts): Map<Scenery, Door> {
+  const doors = new Map<Scenery, Door>();
+  for (const it of all) {
+    const { type, level, x, z, angle, shape } = it;
+    if (!isDoor(it) || NOT_THERE.test(type.key)) continue;
+    for (const [i, option] of type.options.entries()) {
+      const trigger = option && scripts.trigger(i + 1, type.key, type.category);
+      // An open one would only be closed.
+      if (!trigger || /^close/i.test(option)) continue;
+      const loc = { level, x, z };
+      const { opens, to, levels, items } = scripts.outcome(trigger, {
+        name: type.key,
+        next: type.next,
+        at: { ...loc, x: x + 9 },
+        loc,
+        angle,
+        shape,
+      });
+      // Half of a gate looks for the other half, which is next to it, and opens that.
+      const half = /~open_outer_gate|= gate_main_closed/.test(scripts.text(trigger));
+      if (!(opens || half) || to || Object.keys({ ...levels, ...items }).length > 0) continue;
+      doors.set(it, { ...loc, id: type.id, name: type.name ?? '', option });
+      break;
+    }
+  }
+  return doors;
+}
+
+/** What a trapdoor leads to, once it has been opened. */
+function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome] {
+  for (const [i, option] of type.options.entries()) {
+    const trigger = option && scripts.trigger(i + 1, type.key, type.category);
+    if (!trigger) continue;
+    const outcome = scripts.outcome(trigger, { ...use, name: type.key, next: type.next });
+    if (outcome.to) return [option, outcome];
+  }
+  return ['', { to: null, opens: false, becomes: null, levels: {}, items: {} }];
+}
+
+/** Ladders, stairs, trapdoors, stiles and whatever else moves the character by itself. */
+export function* findLinks(
+  all: Scenery[],
+  scripts: Scripts,
+  walls: Collision,
+  doors: Map<Scenery, Door>,
+  types: Map<string, SceneryType>,
+): Generator<Link> {
+  for (const it of all) {
+    const { type, level, x, z, angle, shape } = it;
+    if (doors.has(it) || NOT_THERE.test(type.key) || !type.options.some(Boolean)) continue;
+    const loc = { level, x, z };
+    for (const [i, option] of type.options.entries()) {
+      const trigger = option && scripts.trigger(i + 1, type.key, type.category);
+      if (!trigger) continue;
+      for (const at of walls.around(it)) {
+        const from = { level, ...at };
+        const use = { name: type.key, next: type.next, at: from, loc, angle, shape };
+        const first: Outcome = scripts.outcome(trigger, use);
+        const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
+        const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
+        const { to, levels, items } = through;
+        if (!to || !walls.canStand(to.level, to.x, to.z)) continue;
+        if (to.level === level && to.x === from.x && to.z === from.z) continue;
+        yield {
+          from,
+          to,
+          use: { ...loc, name: type.name ?? '', option: then, npc: false },
+          answers: [],
+          cost: CLIMB,
+          levels,
+          items,
+        };
+      }
+    }
+  }
+}

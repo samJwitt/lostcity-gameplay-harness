@@ -1,0 +1,35 @@
+import type { FoundPlace, Snapshot, Spot, Tile, Traveller, World } from '@harness/protocol';
+import { distance, findPlace, nearestPlace, places } from './facts.ts';
+import { carried } from './player.ts';
+
+/** What the character can pay for, open and survive. */
+export const traveller = (s: Snapshot): Traveller => ({
+  combat: s.me.combatLevel,
+  levels: Object.fromEntries(Object.entries(s.stats).map(([name, stat]) => [name, stat.now])),
+  items: carried(s),
+});
+
+const isCoordinates = (text: string) => /^[(\s]*\d/.test(text);
+const isHandWritten = (text: string) =>
+  places.some((p) => p.name.toLowerCase() === text.trim().toLowerCase());
+
+/** A place, shop, character or thing by name, or `x,z,level`. */
+export function locate(world: World | null, s: Snapshot, text: string): FoundPlace | null {
+  if (!world || isCoordinates(text) || isHandWritten(text)) return findPlace(text, s.me);
+  if (/^(the )?(nearest |closest )?bank$/i.test(text.trim())) return bankNear(world, s);
+  return world.find(text, s.me, traveller(s)) ?? findPlace(text, s.me);
+}
+
+/** The bank that is reached soonest from a place, or from here. */
+export function bankNear(world: World | null, s: Snapshot, at: Spot = s.me): FoundPlace {
+  const known = world?.nearestBank(at, traveller(s));
+  return known ?? { ...nearestPlace(at, (p) => p.bank === true)!, level: 0 };
+}
+
+/** The nearest place with a name, as the crow flies. */
+export function placeAt(world: World | null, at: Spot): (Tile & { name: string }) | null {
+  const [ours, theirs] = [nearestPlace(at), world?.near(at)];
+  if (!ours || !theirs) return ours ?? theirs ?? null;
+  // The hand-written places are smaller, so they say more.
+  return distance(ours, at) <= Math.max(15, distance(theirs, at)) ? ours : theirs;
+}

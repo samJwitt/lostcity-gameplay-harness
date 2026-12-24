@@ -1,0 +1,36 @@
+import type { Snapshot, Tile } from '@harness/protocol';
+import type { Outcome } from '../player.ts';
+import { isAttacker, threats, toAvoid } from '../threats.ts';
+import type { Ctx } from './skill.ts';
+
+export const LOOK = 'Look again.';
+/** With danger in view, choose the way again this often. */
+const LOOK_TICKS = 4;
+
+/** Walk towards a tile until `enough`, or until danger makes it worth choosing the way again. */
+export function stride(
+  { player }: Ctx,
+  goal: Tile,
+  enough: (s: Snapshot) => boolean,
+): Promise<Outcome> {
+  const s = player.now!;
+  const known = new Set(threats(s).map((n) => n.id));
+  const avoid = toAvoid(s);
+  return player.do(
+    { do: 'walk', x: goal.x, z: goal.z, near: true, ...(avoid.length > 0 && { avoid }) },
+    // Go on before standing still, so that the walk does not pause at every stretch.
+    (now) => {
+      if (enough(now)) return 'Arrived.';
+      const seen = threats(now);
+      if (seen.some((n) => !known.has(n.id))) return LOOK;
+      const ticks = now.tick - s.tick;
+      if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;
+      const attacker = now.npcs.find((n) => isAttacker(n) && n.id === now.me.target);
+      return attacker && ticks >= 2 ? LOOK : null;
+    },
+  );
+}
+
+/** An attacker holds the character up, which is no fault of the way. */
+export const isHeldUp = (walked: Outcome, s: Snapshot) =>
+  walked.reason === LOOK && s.npcs.some((n) => n.target === 'me');

@@ -87,7 +87,7 @@ export async function runSkill(
   if (!skill) return report({ status: 'blocked', reason: `"${name}" does not exist yet.` });
 
   for (let attempt = 1; ; attempt++) {
-    const problem = skill.check?.(player.now!, args as never);
+    const problem = skill.check?.(player.now!, args as never, player.world);
     if (problem) return report({ status: 'blocked', reason: problem });
     const ctx: Ctx = {
       player,

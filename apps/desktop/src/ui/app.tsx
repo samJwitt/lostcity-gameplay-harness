@@ -122,7 +122,8 @@ function Now({ state }: { state: AppState }) {
           (state.fixed.server ? 'Connecting to your server.' : 'Connect to your server to begin.')}
       </p>
     );
-  const loaded = state.server.checks.every((c) => c.ok);
+  const { checks } = state.server;
+  const loaded = checks.every((c) => c.ok || c.optional);
   const ago = (at: number | null) =>
     at === null ? 'None yet' : `${duration(Date.now() - at)} ago`;
   return (
@@ -131,9 +132,9 @@ function Now({ state }: { state: AppState }) {
         {state.activity ?? doing(state)}
       </p>
       {loaded && state.account && state.play && <Play play={state.play} />}
-      {!loaded && (
+      {checks.some((c) => !c.ok) && (
         <ul className="checks">
-          {state.server.checks.map((c) => (
+          {checks.map((c) => (
             <li key={c.name} className={c.ok ? 'ok' : ''}>
               <strong>{c.name}</strong> {c.detail}
             </li>

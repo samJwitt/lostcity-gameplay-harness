@@ -1,5 +1,6 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
-import { distance, findPlace, isFood, named } from '../facts.ts';
+import { distance, isFood, named } from '../facts.ts';
+import { locate } from '../whereabouts.ts';
 import { blocked, done, isFull, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { travelTo } from './travel.ts';
 import { tally, type UntilArgs } from './until.ts';
@@ -49,7 +50,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let waited = 0;
   let fruitless = 0;
   if (args.area) {
-    const there = await travelTo(ctx, findPlace(args.area, start.s.me)!, 8);
+    const there = await travelTo(ctx, locate(player.world, start.s, args.area)!, 8);
     if (there.status !== 'done') return there;
   }
   const { x, z, level } = player.now!.me;
@@ -99,8 +100,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
 }
 
 export const fight: Skill<FightArgs> = {
-  check(s, { npc, area }) {
-    if (area && !findPlace(area, s.me)) return `Unknown place "${area}".`;
+  check(s, { npc, area }, world) {
+    if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     const seen = s.npcs.find(named(npc));
     if (!seen && !area) return `There is no ${npc} in view. Travel to one first, or give an area.`;
     if (seen && !seen.options.includes('Attack')) return `${npc} cannot be attacked.`;

@@ -1,0 +1,313 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { FoundPlace, Route, Spot, Traveller, World } from '@harness/protocol';
+import { SCHEMA } from './build.ts';
+import type { Door, Link } from './links.ts';
+import { Router, type Hunter } from './router.ts';
+
+interface SubjectRow {
+  id: number;
+  kind: string;
+  name: string;
+  text: string;
+  see: string;
+}
+type PlaceRow = FoundPlace & { bank: number; town: number };
+
+/** Answers are read by a small model, so they stay short. */
+const MOST_ANSWERS = 3;
+const MOST_TEXT = 420;
+const MOST_ALSO = 5;
+const MOST_SEEN = 2;
+const FAR = Infinity;
+const TOWN = 40;
+/** What is this near to a place belongs to it. */
+const AROUND = 80;
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/'/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+const singular = (text: string) => plain(text).replace(/s$/, '');
+
+const compass = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south'];
+function direction(from: Spot, to: Spot): string {
+  const turn = Math.round(Math.atan2(to.z - from.z, to.x - from.x) / (Math.PI / 4));
+  return compass[(turn + 8) % 8] ?? 'south-east';
+}
+const far = (a: Spot, b: Spot) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+
+export interface KnowledgeInfo {
+  schema: number;
+  content: string;
+}
+
+/** What a database was built from, or null if it is not one or is broken. */
+export function knowledgeInfo(file: string): KnowledgeInfo | null {
+  let db;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    const read = db.prepare('SELECT value FROM meta WHERE key = ?');
+    const value = (key: string) => (read.get(key) as { value: string } | undefined)?.value ?? '';
+    return { schema: Number(value('schema')), content: value('content') };
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
+}
+
+export const isCurrent = (file: string, content: string) => {
+  const info = knowledgeInfo(file);
+  return info?.schema === SCHEMA && info.content === content;
+};
+
+/** The knowledge database, open for questions. */
+export class Atlas implements World {
+  readonly hunters: World['hunters'];
+  readonly #db: DatabaseSync;
+  readonly #router: Router;
+  readonly #links: Link[];
+  readonly #places: PlaceRow[];
+
+  constructor(file: string) {
+    this.#db = new DatabaseSync(file, { readOnly: true });
+    const all = <T>(sql: string) => this.#db.prepare(sql).all() as T[];
+    const json = <T>(table: string) =>
+      all<{ json: string }>(`SELECT json FROM ${table}`).map((r) => JSON.parse(r.json) as T);
+    const squares = all<{ id: number; closed: Uint8Array; open: Uint8Array }>(
+      'SELECT * FROM square',
+    );
+    this.#links = json<Link>('link');
+    const hunters = json<Hunter>('hunter');
+    this.#router = new Router({
+      squares: new Map(squares.map((s) => [s.id, s])),
+      doors: all<Door>('SELECT * FROM door'),
+      links: this.#links,
+      hunters,
+    });
+    this.#places = all<PlaceRow>('SELECT * FROM place').map((p) => ({ ...p }));
+    const known: Record<string, { range: number; always?: true }> = {};
+    for (const { name, range, always } of hunters) {
+      const before = known[name];
+      known[name] = {
+        range: Math.max(range, before?.range ?? 1),
+        ...((always || before?.always) && { always: true }),
+      };
+    }
+    this.hunters = known;
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  route(from: Spot, to: Spot, who: Traveller, closed?: ReadonlySet<string>): Route | null {
+    return this.#router.route(from, to, who, closed);
+  }
+
+  missing(from: Spot, to: Spot, who: Traveller): string | null {
+    const levels: Record<string, number> = {};
+    const items: Record<string, number> = {};
+    for (const link of this.#links) {
+      for (const skill of Object.keys(link.levels)) levels[skill] = 99;
+      for (const item of Object.keys(link.items)) items[item] = 100_000;
+    }
+    const route = this.#router.route(from, to, { ...who, levels, items });
+    if (!route) return null;
+    const needs = new Map<string, number>();
+    let before = from;
+    for (const step of route.steps) {
+      const link = step.by?.moves
+        ? this.#links.find(
+            (l) => far(l.from, before) === 0 && far(l.to, step) === 0 && l.to.level === step.level,
+          )
+        : undefined;
+      for (const [skill, level] of Object.entries(link?.levels ?? {})) {
+        if ((who.levels[skill] ?? 1) < level) needs.set(`${skill} level ${level}`, 0);
+      }
+      for (const [item, count] of Object.entries(link?.items ?? {})) {
+        needs.set(item, (needs.get(item) ?? 0) + count);
+      }
+      before = step;
+    }
+    const text = [...needs]
+      .filter(([item, count]) => count === 0 || (who.items[item] ?? 0) < count)
+      .map(([what, count]) => (count > 0 ? `${count} ${what}` : what));
+    return text.length > 0 ? text.join(' and ') : null;
+  }
+
+  places(): FoundPlace[] {
+    return this.#places.map(({ name, x, z, level }) => ({ name, x, z, level }));
+  }
+
+  near(at: Spot): FoundPlace | null {
+    // A town says more than a pond that happens to be nearer.
+    const away = (p: PlaceRow) => far(p, at) - (p.town === 1 ? TOWN : 0);
+    const [town] = this.#places
+      .filter((p) => p.bank === 0 && p.level === 0)
+      .sort((a, b) => away(a) - away(b));
+    return town ? { name: town.name, x: town.x, z: town.z, level: town.level } : null;
+  }
+
+  nearestBank(from: Spot, who: Traveller): FoundPlace | null {
+    return this.#nearest(
+      this.#places.filter((p) => p.bank === 1),
+      from,
+      who,
+    );
+  }
+
+  #nearest<T extends Spot>(all: T[], from: Spot, who: Traveller): T | null {
+    if (all.length === 0) return null;
+    const cost = this.#router.measure(from, who);
+    let best: T | null = null;
+    let least = Infinity;
+    for (const at of all) {
+      const c = cost(at, 2);
+      if (c !== null && c < least) [best, least] = [at, c];
+    }
+    return best;
+  }
+
+  find(text: string, from: Spot, who: Traveller): FoundPlace | null {
+    const wanted = plain(text);
+    if (!wanted) return null;
+    const exact = this.#places.filter((p) => plain(p.name) === wanted);
+    const words = new Set(wanted.split(' '));
+    const loose = this.#places.filter((p) => {
+      const name = new Set(plain(p.name).split(' '));
+      return [...words].every((w) => name.has(w));
+    });
+    const place =
+      this.#nearest(exact, from, who) ?? exact[0] ?? this.#nearest(loose, from, who) ?? loose[0];
+    if (place) return { name: place.name, x: place.x, z: place.z, level: place.level };
+    // A shop, a character or a thing. Things only by their exact name.
+    const found = this.#search(text);
+    const has = (s: SubjectRow) => [...words].every((w) => plain(s.name).includes(w));
+    const subject =
+      found.find((s) => singular(s.name) === singular(text)) ??
+      found.find((s) => /^(shop|npc)$/.test(s.kind) && has(s));
+    const at = subject && this.#whereIs(subject, from, who);
+    if (at) return { name: subject.name, x: at.x, z: at.z, level: at.level };
+    // "Al Kharid furnace": the furnace that is nearest to Al Kharid.
+    const given = wanted.split(' ').filter((w) => !COMMON.has(w));
+    for (const p of this.#places) {
+      const name = plain(p.name).split(' ');
+      const rest = given.filter((w) => !name.includes(w));
+      if (rest.length === 0 || rest.length + name.length !== given.length) continue;
+      const there = this.find(rest.join(' '), p, who);
+      if (there && far(there, p) <= AROUND) return there;
+    }
+    return null;
+  }
+
+  /** The best matches first: the exact name, then names with the words, then texts with them. */
+  #search(query: string): SubjectRow[] {
+    const words = plain(query)
+      .split(' ')
+      .filter((w) => w && !COMMON.has(w));
+    if (words.length === 0) return [];
+    const ask = (join: string) =>
+      this.#db
+        .prepare(
+          `SELECT s.* FROM search JOIN subject s ON s.id = search.rowid
+           WHERE search MATCH ? ORDER BY bm25(search, 10, 3, 1) LIMIT 40`,
+        )
+        .all(words.map((w) => `"${w}"`).join(join)) as unknown as SubjectRow[];
+    let found = ask(' ');
+    if (found.length === 0) found = ask(' OR ');
+    const wanted = singular(words.join(' '));
+    const buying = /\b(buy|sell|shop|store)\b/i.test(query);
+    const rank = (s: SubjectRow) =>
+      (buying && s.kind === 'shop' ? -1 : 0) +
+      (singular(s.name) === wanted ? 0 : plain(s.name).startsWith(wanted) ? 1 : 2) +
+      // Some characters only ever appear for a moment, in a quest or an event.
+      (s.kind === 'npc' && this.#spawns(s.id).length === 0 ? 3 : 0);
+    return found
+      .map((s, i) => [s, rank(s), i] as const)
+      .sort((a, b) => a[1] - b[1] || a[2] - b[2])
+      .map(([s]) => s);
+  }
+
+  #whereIs(subject: SubjectRow, from: Spot, who: Traveller): Spot | null {
+    return this.#nearest(this.#spawns(subject.id), from, who);
+  }
+
+  #place(at: Spot, from: Spot): string {
+    const steps = far(at, from);
+    const floor = at.level === from.level ? '' : `, floor ${at.level}`;
+    // Cellars and dungeons lie far off on the map.
+    if (Math.abs(at.z - from.z) > 3000) return `underground at ${at.x},${at.z},${at.level}`;
+    const town = this.near(at);
+    const near = town && far(town, at) < 80 ? `, near ${town.name}` : '';
+    const way = steps < 3 ? 'right here' : `${steps} tiles ${direction(from, at)}`;
+    return `${way} at ${at.x},${at.z},${at.level}${floor}${near}`;
+  }
+
+  lookup(query: string, from: Spot, who: Traveller): string {
+    const cost = this.#router.measure(from, who);
+    const nearest = (id: number): { at: Spot; cost: number } | null => {
+      const all = this.#spawns(id).map((at) => ({ at, cost: cost(at, 2) ?? FAR }));
+      return all.sort((a, b) => a.cost - b.cost || far(a.at, from) - far(b.at, from))[0] ?? null;
+    };
+    const told = ({ at, cost: c }: { at: Spot; cost: number }) =>
+      `${this.#place(at, from)}${c === FAR ? ' (no way there is known)' : ''}`;
+
+    const place = this.#places.find((p) => plain(p.name) === plain(query));
+    const found = this.#search(query);
+    const words = plain(query)
+      .split(' ')
+      .filter((w) => !COMMON.has(w))
+      .map(singular);
+    // Besides the best match, only what has all the words in its name is worth the room.
+    const named = found.filter((s, i) => i === 0 || words.every((w) => plain(s.name).includes(w)));
+    const answers: string[] = [];
+    if (place) answers.push(`${place.name} (place): ${this.#place(place, from)}.`);
+    for (const s of named.slice(0, MOST_ANSWERS)) {
+      const parts = [`${s.name} (${s.kind})${s.text ? `: ${shorten(s.text)}` : '.'}`];
+      const here = nearest(s.id);
+      if (here) parts.push(`Nearest: ${told(here)}.`);
+      const others = (JSON.parse(s.see) as string[])
+        .map((key) => ({ key, where: nearest(this.#subject(key)?.id ?? -1) }))
+        .filter((o) => o.where !== null)
+        .sort((a, b) => a.where!.cost - b.where!.cost);
+      for (const { key, where } of others.slice(0, MOST_SEEN)) {
+        parts.push(`Nearest ${key.slice(key.indexOf(':') + 1)}: ${told(where!)}.`);
+      }
+      answers.push(parts.join(' '));
+    }
+    if (answers.length === 0) return `Nothing is known about "${query}".`;
+    const rest = found.filter((s) => !named.slice(0, MOST_ANSWERS).includes(s));
+    const also = [...new Set(rest.map((s) => s.name))].slice(0, MOST_ALSO);
+    if (also.length > 0) answers.push(`Also: ${also.join(', ')}.`);
+    return answers.join('\n');
+  }
+
+  #subject(key: string): SubjectRow | undefined {
+    const at = key.indexOf(':');
+    return this.#db
+      .prepare('SELECT * FROM subject WHERE kind = ? AND name = ?')
+      .get(key.slice(0, at), key.slice(at + 1)) as unknown as SubjectRow | undefined;
+  }
+
+  #spawns(id: number): Spot[] {
+    return this.#db
+      .prepare('SELECT x, z, level FROM spawn WHERE subject = ?')
+      .all(id) as unknown as Spot[];
+  }
+}
+
+/** Words that say nothing about what is wanted. */
+const COMMON = new Set(
+  'a an and are at buy can do does find for from get how i in is it me my near nearest of on or sell the to what where which who with'.split(
+    ' ',
+  ),
+);
+
+function shorten(text: string): string {
+  if (text.length <= MOST_TEXT) return text;
+  const cut = text.slice(0, MOST_TEXT);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(', '), cut.lastIndexOf('. ') + 1))} …`;
+}

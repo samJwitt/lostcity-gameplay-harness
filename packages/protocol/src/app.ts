@@ -10,6 +10,8 @@ export interface Check {
   name: string;
   ok: boolean;
   detail: string;
+  /** The game can be played without it. */
+  optional?: true;
 }
 
 /** Everything the window shows. Never contains a password. */

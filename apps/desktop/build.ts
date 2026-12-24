@@ -51,7 +51,10 @@ await Promise.all([
   }),
   build({
     ...shared,
-    entryPoints: { main: 'src/main/main.ts' },
+    entryPoints: {
+      main: 'src/main/main.ts',
+      'knowledge-worker': 'src/main/knowledge-worker.ts',
+    },
     absWorkingDir: `${root}apps/desktop`,
     outdir: out,
     platform: 'node',

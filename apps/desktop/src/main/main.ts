@@ -16,6 +16,7 @@ import { cleanName, randomName, randomPassword, readConfig } from '@harness/core
 import { GufoProvider, suggestName } from '@harness/model';
 import type { AppCommands, AppQueries, AppState, Mode } from '@harness/protocol';
 import { Game } from './game.ts';
+import { Knowledge } from './knowledge.ts';
 import { Settings } from './settings.ts';
 import type { Bounds } from './preload.ts';
 
@@ -31,6 +32,7 @@ const MAX_GOAL = 300;
 const modes: Mode[] = ['run', 'pause', 'owner', 'stop'];
 
 let settings: Settings;
+let knowledge: Knowledge;
 /** Null if the window was destroyed rather than hidden. The game goes on without it. */
 let window: BrowserWindow | null = null;
 let game: Game | null = null;
@@ -74,6 +76,7 @@ function checks(g: Game) {
   const loaded = status?.ready === true && !status.fault;
   return [
     ...g.checks,
+    knowledge.check,
     {
       name: 'Game',
       ok: loaded,
@@ -113,7 +116,7 @@ async function openServer(address: string): Promise<void> {
       game = null;
       await old.close();
     }
-    game = await Game.open(found, settings, windowHidden);
+    game = await Game.open(found, settings, windowHidden, knowledge);
     settings.set({ server: game.origin });
     attachGame();
     connectProblem = '';
@@ -297,6 +300,7 @@ else {
     void (async () => {
       if (game) await stopPlaying(game);
       await game?.close().catch(() => {});
+      knowledge?.close();
       app.exit(0);
     })();
   });
@@ -315,6 +319,8 @@ async function start(): Promise<void> {
   const file =
     app.commandLine.getSwitchValue('config') || path.join(app.getAppPath(), '../../.env');
   settings = new Settings(app.getPath('userData'), readConfig(file));
+  knowledge = new Knowledge(app.getPath('userData'));
+  knowledge.start();
   session.defaultSession.webRequest.onBeforeRequest((details, answer) =>
     answer({ cancel: !/^(file|devtools|data|blob):/.test(details.url) }),
   );

@@ -1,0 +1,517 @@
+import type { Content } from './content.ts';
+
+/** A position as scripts have it. */
+export interface Coord {
+  level: number;
+  x: number;
+  z: number;
+}
+
+type Value = number | string | boolean | null | Coord | Value[];
+type Env = Map<string, Value>;
+
+/** What was met that this cannot work out without a running game, such as a quest's state. */
+class Unknown extends Error {}
+class Returned extends Error {
+  readonly value: Value;
+  constructor(value: Value) {
+    super('Returned.');
+    this.value = value;
+  }
+}
+
+const TOKEN =
+  /\s*(?:"((?:[^"\\]|\\.)*)"|(\d+_\d+_\d+_\d+_\d+)|(0x[\da-f]+|\d+)|([$^%~@.]?[a-z_][\w:+]*)|(.))/giy;
+
+type Token = { kind: 'text' | 'coord' | 'number' | 'word' | 'sign'; text: string };
+
+function tokens(text: string): Token[] {
+  const out: Token[] = [];
+  TOKEN.lastIndex = 0;
+  for (let m; (m = TOKEN.exec(text));) {
+    const [, string, coord, number, word, sign] = m;
+    if (string !== undefined) out.push({ kind: 'text', text: string });
+    else if (coord) out.push({ kind: 'coord', text: coord });
+    else if (number) out.push({ kind: 'number', text: number });
+    else if (word) out.push({ kind: 'word', text: word });
+    else if (sign?.trim()) out.push({ kind: 'sign', text: sign });
+  }
+  return out;
+}
+
+export function parseCoord(text: string): Coord {
+  const [level = 0, mx = 0, mz = 0, x = 0, z = 0] = text.split('_').map(Number);
+  return { level, x: mx * 64 + x, z: mz * 64 + z };
+}
+
+const isCoord = (v: Value): v is Coord => typeof v === 'object' && v !== null && 'level' in v;
+
+export interface Use {
+  /** The name of what is used. */
+  name: string;
+  /** Where the character stands. */
+  at: Coord;
+  /** What is used. */
+  loc: Coord;
+  angle: number;
+  shape: number;
+  /** What it turns into when it is opened or closed. */
+  next: string | null;
+}
+
+/** What comes of using something. */
+export interface Outcome {
+  /** Where the character is taken. */
+  to: Coord | null;
+  /** What was used is gone for a while, such as a door that has been opened. */
+  opens: boolean;
+  /** What has come in its place. */
+  becomes: string | null;
+  /** The levels that this takes. */
+  levels: Record<string, number>;
+  /** How many of an item have to be carried. */
+  items: Record<string, number>;
+}
+
+interface Script {
+  params: string[];
+  body: string;
+  parsed?: Token[];
+}
+
+const MOST_STEPS = 400;
+const SHAPES: Record<number, string> = {
+  0: 'wall_straight',
+  1: 'wall_diagonalcorner',
+  2: 'wall_l',
+  3: 'wall_squarecorner',
+  9: 'wall_diagonal',
+};
+
+/**
+ * Runs the game's own scripts just far enough to learn where using a piece of scenery takes
+ * the character. Gives up on anything that depends on more than where it stands.
+ */
+export class Scripts {
+  readonly #scripts = new Map<string, Script>();
+  readonly #constants = new Map<string, string>();
+
+  constructor(content: Pick<Content, 'files'>) {
+    for (const { text } of content.files('rs2')) this.add(text);
+    for (const { text } of content.files('constant')) {
+      for (const [, name, value] of text.matchAll(/^\^(\w+)\s*=\s*(.+?)\s*$/gm)) {
+        this.#constants.set(name!, value!);
+      }
+    }
+  }
+
+  add(source: string): void {
+    const text = source.replace(/\/\/.*$/gm, '').replace(/\/\*[^]*?\*\//g, '');
+    const heads = [...text.matchAll(/^\[(\w+),([^\]]+)\](?:\(([^)]*)\))?(?:\([^)]*\))?/gm)];
+    for (const [i, head] of heads.entries()) {
+      const params = [...(head[3] ?? '').matchAll(/\$\w+/g)].map((m) => m[0]);
+      const body = text.slice(head.index + head[0].length, heads[i + 1]?.index);
+      this.#scripts.set(`${head[1]},${head[2]}`, { params, body });
+    }
+  }
+
+  /** The script for an option of a thing: its own, or that of its category. */
+  trigger(option: number, name: string, category: string | null): string | null {
+    const own = `oploc${option},${name}`;
+    if (this.#scripts.has(own)) return own;
+    const shared = `oploc${option},_${category}`;
+    return category !== null && this.#scripts.has(shared) ? shared : null;
+  }
+
+  text(name: string): string {
+    return this.#scripts.get(name)?.body ?? '';
+  }
+
+  /** What a script does, as far as it can be told without a running game. */
+  outcome(name: string, use: Use): Outcome {
+    const run = new Run(this.#scripts, this.#constants, use);
+    try {
+      run.call(name, []);
+    } catch (error) {
+      if (!(error instanceof Unknown) && !(error instanceof Returned)) throw error;
+    }
+    return run.outcome;
+  }
+}
+
+class Run {
+  readonly #scripts: Map<string, Script>;
+  readonly #constants: Map<string, string>;
+  readonly #use: Use;
+  readonly outcome: Outcome = { to: null, opens: false, becomes: null, levels: {}, items: {} };
+  #steps = 0;
+
+  constructor(scripts: Map<string, Script>, constants: Map<string, string>, use: Use) {
+    this.#scripts = scripts;
+    this.#constants = constants;
+    this.#use = use;
+  }
+
+  call(name: string, args: Value[]): Value {
+    const script = this.#scripts.get(name);
+    if (!script) throw new Unknown(name);
+    script.parsed ??= tokens(script.body);
+    const env: Env = new Map(script.params.map((p, i) => [p, args[i] ?? null]));
+    try {
+      new Block(this, script.parsed, env).run();
+    } catch (error) {
+      if (error instanceof Returned) return error.value;
+      throw error;
+    }
+    return null;
+  }
+
+  step(): void {
+    if (++this.#steps > MOST_STEPS) throw new Unknown('too long');
+  }
+
+  constant(name: string): Value {
+    const text = this.#constants.get(name);
+    if (text === undefined) throw new Unknown(name);
+    if (/^-?\d+$/.test(text)) return Number(text);
+    return /^\d+_\d+_\d+_\d+_\d+$/.test(text) ? parseCoord(text) : text;
+  }
+
+  /** Whether a comparison holds for a character that has what it takes. */
+  assume({ what, name }: Need, sign: string, orSame: boolean, than: number): boolean {
+    const least = sign === '<' ? than + (orSame ? 1 : 0) : sign === '=' && than === 0 ? 1 : null;
+    const enough = sign === '>' && what === 'levels' ? than + (orSame ? 0 : 1) : null;
+    const need = least ?? enough;
+    if (need === null || !name) throw new Unknown(name);
+    this.outcome[what][name] = Math.max(this.outcome[what][name] ?? 0, need);
+    return least === null;
+  }
+
+  /** The commands that matter here. */
+  command(name: string, args: Value[]): Value {
+    const { at, loc, angle, shape } = this.#use;
+    const [a, b, c, d] = args;
+    const place = (v: Value | undefined): Coord => {
+      if (v === undefined || !isCoord(v)) throw new Unknown(`${name} without a position`);
+      return v;
+    };
+    switch (name) {
+      case 'coord':
+        return this.outcome.to ?? at;
+      case 'map_members':
+        return true;
+      case 'loc_type':
+        return this.#use.name;
+      case 'string_length':
+        return a === undefined || a instanceof Missing ? 0 : String(a).length;
+      case 'loc_coord':
+        return loc;
+      case 'loc_angle':
+        return angle;
+      case 'loc_shape':
+        return SHAPES[shape] ?? '';
+      case 'movecoord': {
+        const from = place(a);
+        return { level: from.level + Number(c), x: from.x + Number(b), z: from.z + Number(d) };
+      }
+      case 'coordx':
+        return place(a).x;
+      case 'coordy':
+        return place(a).level;
+      case 'coordz':
+        return place(a).z;
+      case 'calc':
+        return a ?? 0;
+      case 'add':
+        return Number(a) + Number(b);
+      case 'sub':
+        return Number(a) - Number(b);
+      case 'modulo':
+        return Number(a) % Number(b);
+      case 'p_teleport':
+      case 'p_telejump':
+      case 'p_walk':
+        this.outcome.to = place(a);
+        return null;
+      case 'p_exactmove':
+        this.outcome.to = place(b);
+        return null;
+      case 'loc_change':
+        this.outcome.becomes = typeof a === 'string' ? a : word(a) || null;
+        this.outcome.opens = true;
+        return null;
+      case 'loc_del':
+        this.outcome.opens = true;
+        return null;
+      case 'loc_param':
+        if (word(a) === 'next_loc_stage' && this.#use.next) return this.#use.next;
+        return new Missing(name) as unknown as Value;
+      case 'stat':
+      case 'stat_base':
+        return new Need('levels', word(a)) as unknown as Value;
+      case 'inv_total':
+        return new Need('items', word(b)) as unknown as Value;
+      default:
+        return new Missing(name) as unknown as Value;
+    }
+  }
+}
+
+/** The result of a command that is not known here. Fine as long as nothing hangs on it. */
+class Missing {
+  readonly name: string;
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+/** How high a level is, or how many of an item are carried: enough, it is assumed. */
+class Need {
+  readonly what: 'levels' | 'items';
+  readonly name: string;
+  constructor(what: Need['what'], name: string) {
+    this.what = what;
+    this.name = name;
+  }
+}
+
+const known = (v: Value): Value => {
+  if (v instanceof Missing || v instanceof Need) throw new Unknown((v as Missing).name);
+  return v;
+};
+/** Names of levels and items look like commands that are not known. */
+const word = (v: Value | undefined): string => (v instanceof Missing ? (v as Missing).name : '');
+
+class Block {
+  readonly #run: Run;
+  readonly #tokens: Token[];
+  readonly #env: Env;
+  #at = 0;
+
+  constructor(run: Run, all: Token[], env: Env) {
+    this.#run = run;
+    this.#tokens = all;
+    this.#env = env;
+  }
+
+  run(): void {
+    while (this.#at < this.#tokens.length) this.#statement(true);
+  }
+
+  #peek(offset = 0): string {
+    const t = this.#tokens[this.#at + offset];
+    return t && t.kind !== 'text' ? t.text : '';
+  }
+  #next(): Token {
+    const t = this.#tokens[this.#at++];
+    if (!t) throw new Unknown('end of script');
+    return t;
+  }
+  #take(text: string): boolean {
+    if (this.#peek() !== text) return false;
+    this.#at++;
+    return true;
+  }
+  #need(text: string): void {
+    if (!this.#take(text)) throw new Unknown(`"${text}" expected, not "${this.#peek()}"`);
+  }
+
+  /** Jump over one statement or block. */
+  #skip(): void {
+    let depth = 0;
+    const word = this.#peek();
+    for (;;) {
+      const { kind, text } = this.#next();
+      if (kind !== 'sign') continue;
+      if (text === '(' || text === '{') depth++;
+      if (text === ')' || text === '}') depth--;
+      if (depth > 0) continue;
+      if (text === '}' || (text === ';' && depth === 0)) break;
+      if (depth < 0) throw new Unknown('unbalanced');
+      // The condition has been read: what it leads to is still to come.
+      if (text === ')' && /^(if|while)$/.test(word) && this.#peek() !== '{') {
+        this.#skip();
+        break;
+      }
+    }
+    if (word === 'if' && this.#take('else')) this.#skip();
+  }
+
+  #body(live: boolean): void {
+    if (!live) return this.#skip();
+    if (!this.#take('{')) return this.#statement(true);
+    while (!this.#take('}')) this.#statement(true);
+  }
+
+  #statement(live: boolean): void {
+    this.#run.step();
+    if (!live) return this.#skip();
+    const word = this.#peek();
+    if (word === '{') return this.#body(true);
+    if (word === ';') return void this.#at++;
+    if (word === 'if') {
+      this.#at++;
+      this.#need('(');
+      const yes = known(this.#expression()) === true;
+      this.#need(')');
+      this.#body(yes);
+      if (this.#take('else')) this.#body(!yes);
+      return;
+    }
+    if (word === 'while') {
+      // Looking for the other half of a door. It does not matter which is found.
+      if (this.#peek(2) !== 'loc_findnext') throw new Unknown('while');
+      return this.#skip();
+    }
+    if (word === 'return') {
+      this.#at++;
+      const values: Value[] = [];
+      if (this.#take('(')) {
+        while (!this.#take(')')) {
+          values.push(this.#expression());
+          this.#take(',');
+        }
+      }
+      throw new Returned(values.length > 1 ? values : (values[0] ?? null));
+    }
+    if (word.startsWith('switch_')) return this.#switch();
+    if (word.startsWith('def_') || (word.startsWith('$') && /^[,=]$/.test(this.#peek(1)))) {
+      if (word.startsWith('def_')) this.#at++;
+      const names = [this.#next().text];
+      while (this.#take(',')) {
+        if (this.#peek().startsWith('def_')) this.#at++;
+        names.push(this.#next().text);
+      }
+      if (this.#take('=')) {
+        const value = this.#expression();
+        if (names.length > 1 && !Array.isArray(value)) throw new Unknown(names.join());
+        for (const [i, name] of names.entries()) {
+          this.#env.set(name, Array.isArray(value) ? (value[i] ?? null) : value);
+        }
+      }
+      this.#need(';');
+      return;
+    }
+    if (/^[%]/.test(word)) return this.#skip();
+    this.#expression();
+    this.#need(';');
+  }
+
+  #switch(): void {
+    this.#at++;
+    this.#need('(');
+    const value = known(this.#expression());
+    this.#need(')');
+    this.#need('{');
+    let found = false;
+    let other: number | null = null;
+    while (!this.#take('}')) {
+      this.#need('case');
+      let hit = false;
+      do {
+        if (this.#take('default')) other = this.#at;
+        else if (same(value, this.#expression())) hit = true;
+      } while (this.#take(','));
+      if (other === this.#at) other = this.#at + 1;
+      this.#need(':');
+      while (this.#peek() !== 'case' && this.#peek() !== '}') {
+        this.#statement(hit && !found);
+      }
+      found ||= hit;
+    }
+    if (found || other === null) return;
+    const end = this.#at;
+    this.#at = other;
+    while (this.#peek() !== 'case' && this.#peek() !== '}') this.#statement(true);
+    this.#at = end;
+  }
+
+  #expression(): Value {
+    let left = this.#compare();
+    for (;;) {
+      if (this.#take('&')) {
+        const right = this.#compare();
+        left = known(left) === true && known(right) === true;
+      } else if (this.#take('|')) {
+        const right = this.#compare();
+        left = known(left) === true || known(right) === true;
+      } else return left;
+    }
+  }
+
+  #compare(): Value {
+    const left = this.#sum();
+    const sign = this.#peek();
+    if (!/^[=!<>]$/.test(sign)) return left;
+    this.#at++;
+    const orSame = sign !== '=' && this.#take('=');
+    const other = this.#sum();
+    // The name of a kind of thing or of a shape.
+    const right = typeof left === 'string' && other instanceof Missing ? word(other) : known(other);
+    // Sounds and the like: whatever is asked for is there.
+    if (left instanceof Missing && word(left) === 'loc_param' && right === null)
+      return sign === '!';
+    if (left instanceof Need) return this.#run.assume(left as Need, sign, orSame, Number(right));
+    if (sign === '=') return same(known(left), right);
+    if (sign === '!') return !same(known(left), right);
+    const [a, b] = [Number(known(left)), Number(right)];
+    return (sign === '<' ? a < b : a > b) || (orSame && a === b);
+  }
+
+  #sum(): Value {
+    let left = this.#value();
+    while (/^[+\-*%/]$/.test(this.#peek())) {
+      const sign = this.#next().text;
+      const [a, b] = [Number(known(left)), Number(known(this.#value()))];
+      if (sign === '+') left = a + b;
+      else if (sign === '-') left = a - b;
+      else if (sign === '*') left = a * b;
+      else if (sign === '%') left = a % b;
+      else left = Math.trunc(a / b);
+    }
+    return left;
+  }
+
+  #args(): Value[] {
+    const all: Value[] = [];
+    if (!this.#take('(')) return all;
+    while (!this.#take(')')) {
+      const v = this.#expression();
+      all.push(...(Array.isArray(v) ? v : [v]));
+      this.#take(',');
+    }
+    return all;
+  }
+
+  #value(): Value {
+    if (this.#take('(')) {
+      const v = this.#expression();
+      this.#need(')');
+      return v;
+    }
+    if (this.#take('-')) return -Number(known(this.#value()));
+    const { kind, text } = this.#next();
+    if (kind === 'text') return text;
+    if (kind === 'coord') return parseCoord(text);
+    if (kind === 'number') return Number(text);
+    if (kind !== 'word') throw new Unknown(text);
+    if (text === 'true') return true;
+    if (text === 'false') return false;
+    if (text === 'null') return null;
+    if (text.startsWith('$')) return this.#env.get(text) ?? null;
+    if (text.startsWith('^')) return this.#run.constant(text.slice(1));
+    if (text.startsWith('%')) return new Missing(text) as unknown as Value;
+    if (text.startsWith('~')) return this.#run.call(`proc,${text.slice(1)}`, this.#args());
+    if (text.startsWith('@')) {
+      this.#run.call(`label,${text.slice(1)}`, this.#args());
+      throw new Returned(null);
+    }
+    return this.#run.command(text, this.#args());
+  }
+}
+
+function same(a: Value, b: Value): boolean {
+  if (a !== null && b !== null && isCoord(a) && isCoord(b)) {
+    return a.level === b.level && a.x === b.x && a.z === b.z;
+  }
+  return a === b;
+}

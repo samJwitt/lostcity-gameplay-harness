@@ -1,4 +1,4 @@
-import type { Action, GameBridge, GameEvent, Snapshot } from '@harness/protocol';
+import type { Action, GameBridge, GameEvent, Snapshot, World } from '@harness/protocol';
 import { eventsBetween } from './events.ts';
 import { isAttacker } from './threats.ts';
 
@@ -36,6 +36,9 @@ export const DISTURBED = 'Something else came first.';
 /** Longer than this without a world is no loading any more. */
 const LOADING_MS = 20_000;
 
+/** A door or ladder that did not work is left alone for five minutes. */
+const SHUT_TICKS = 500;
+
 export class NotPlaying extends Error {}
 
 /** Ends whatever goes on, however deep inside a reflex. */
@@ -44,6 +47,7 @@ export class Died extends Error {}
 export interface Death {
   x: number;
   z: number;
+  level: number;
   at: number;
   /** Who attacked last. */
   by: { name: string; level: number } | null;
@@ -73,10 +77,13 @@ export class Player {
   death: Death | null = null;
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
+  /** What did not work on the way somewhere, by `spotKey`, and until which tick to remember it. */
+  readonly #shut = new Map<string, number>();
   #attacker: Death['by'] = null;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
   readonly #signal: AbortSignal;
+  readonly #world: () => World | null;
   #guarding = false;
   #recordedAt = -Infinity;
   #recordNext = true;
@@ -85,10 +92,32 @@ export class Player {
     bridge: GameBridge,
     signal: AbortSignal,
     record: (entry: PlayerRecord) => void = () => {},
+    world: () => World | null = () => null,
   ) {
     this.#bridge = bridge;
     this.#signal = signal;
     this.#record = record;
+    this.#world = world;
+  }
+
+  /** What is known about the world. It may come later, because it has to be built first. */
+  get world(): World | null {
+    return this.#world();
+  }
+
+  /** The doors, ladders and tiles to leave alone for now. */
+  get shut(): ReadonlySet<string> {
+    for (const [key, until] of this.#shut) if (this.now!.tick >= until) this.#shut.delete(key);
+    return new Set(this.#shut.keys());
+  }
+
+  markShut(key: string): void {
+    this.#shut.set(key, this.now!.tick + SHUT_TICKS);
+  }
+
+  /** Everything may be tried again. */
+  forgetShut(): void {
+    this.#shut.clear();
   }
 
   /** The current state, read if there is none yet. */
@@ -117,8 +146,8 @@ export class Player {
     const worst = attackers.sort((a, b) => b.level - a.level)[0];
     if (worst) this.#attacker = { name: worst.name, level: worst.level };
     if (before && events.some((e) => e.type === 'died')) {
-      const { x, z } = before.me;
-      this.death = { x, z, at: Date.now(), by: this.#attacker, had: carried(before) };
+      const { x, z, level } = before.me;
+      this.death = { x, z, level, at: Date.now(), by: this.#attacker, had: carried(before) };
       this.#attacker = null;
       if (this.guard) throw new Died('The character died.');
     }

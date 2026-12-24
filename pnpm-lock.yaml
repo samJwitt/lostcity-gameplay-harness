@@ -218,6 +218,9 @@ importers:
       '@harness/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@harness/knowledge':
+        specifier: workspace:*
+        version: link:../../packages/knowledge
       '@harness/model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -258,6 +261,12 @@ importers:
       '@harness/model':
         specifier: workspace:*
         version: link:../model
+      '@harness/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+
+  packages/knowledge:
+    dependencies:
       '@harness/protocol':
         specifier: workspace:*
         version: link:../protocol

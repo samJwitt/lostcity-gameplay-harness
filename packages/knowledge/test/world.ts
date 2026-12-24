@@ -1,0 +1,137 @@
+import { filesFrom } from '../src/index.ts';
+
+/**
+ * A small invented world in the format of the content: two islands. On the first, a wall with a
+ * door and a locked door, a house with a ladder and a cellar under a trapdoor. A ship goes to the
+ * second one.
+ */
+const wall = (x: number, from: number, to: number, except: number[]) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+    .filter((z) => !except.includes(z))
+    .map((z) => `0 ${x} ${z}: 1 0 0`);
+/** Water all round the island, and across it. */
+const water = (blocked: (x: number, z: number) => boolean) => {
+  const lines: string[] = [];
+  for (let x = 0; x < 64; x++) {
+    for (let z = 0; z < 64; z++) if (blocked(x, z)) lines.push(`0 ${x} ${z}: h1 f1`);
+  }
+  return lines;
+};
+const edge = (x: number, z: number) => x === 0 || z === 0 || x === 63 || z === 63;
+
+const first = [
+  '==== MAP ====',
+  ...water(edge),
+  '==== LOC ====',
+  // The wall is on the west side of x=30, with a door at z=40 and a locked one at z=10.
+  ...wall(30, 1, 62, [40, 10]),
+  '0 30 40: 2 0 0',
+  '0 30 10: 3 0 0',
+  '0 12 12: 4 10 0',
+  '1 12 12: 5 10 0',
+  '0 20 20: 6 10 0',
+  '0 50 50: 9 10 0',
+  '0 40 8: 10 10 0',
+  '==== NPC ====',
+  '0 25 30: 1',
+  '0 60 30: 2',
+  '==== OBJ ====',
+  '0 5 5: 1 1',
+];
+const cellar = ['==== MAP ====', ...water(edge), '==== LOC ====', '0 20 20: 8 10 0'];
+const second = ['==== MAP ====', ...water(edge), '==== LOC ===='];
+
+export const files = filesFrom(
+  new Map(
+    Object.entries({
+      'maps/m50_50.jm2': first.join('\n'),
+      'maps/m50_150.jm2': cellar.join('\n'),
+      'maps/m46_49.jm2': second.join('\n'),
+      'maps/labels.txt': '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2',
+      'pack/loc.pack':
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks',
+      'pack/npc.pack': '1=ogre\n2=seaman_lorris',
+      'pack/obj.pack': '1=gem\n2=coins',
+      'scripts/all.loc': `
+[wall]
+name=Wall
+[door]
+name=Door
+op1=Open
+category=door_closed
+[locked_door]
+name=Door
+op1=Open
+[ladder]
+name=Ladder
+op1=Climb-up
+[ladder_top]
+name=Ladder
+op1=Climb-down
+[trapdoor]
+name=Trapdoor
+op1=Open
+param=next_loc_stage,trapdoor_open
+[trapdoor_open]
+name=Trapdoor
+op1=Climb-down
+[cellar_ladder]
+name=Ladder
+op1=Climb-up
+[bank_booth]
+name=Bank booth
+op1=Use
+[gem_rocks]
+name=Rocks
+op1=Mine
+`,
+      'scripts/all.npc': `
+[ogre]
+name=Ogre
+op2=Attack
+vislevel=53
+hitpoints=60
+huntmode=angry
+huntrange=3
+wanderrange=2
+[seaman_lorris]
+name=Seaman Lorris
+op1=Talk-to
+`,
+      'scripts/all.hunt': `
+[angry]
+type=player
+find_newmode=opplayer2
+check_nottoostrong=on
+`,
+      'scripts/all.obj': `
+[gem]
+name=Pretty gem
+desc=It shines.
+cost=70
+[coins]
+name=Coins
+`,
+      'scripts/all.rs2': `
+[oploc1,_door_closed]
+~open_door(loc_coord);
+
+[proc,open_door](coord $at)
+loc_del(100);
+
+[oploc1,locked_door]
+if (%some_quest < 5) {
+  mes("The door is locked.");
+  return;
+}
+loc_del(100);
+
+[oploc1,ladder] p_telejump(movecoord(coord, 0, 1, 0));
+[oploc1,ladder_top] p_telejump(movecoord(coord, 0, -1, 0));
+[oploc1,trapdoor] loc_change(trapdoor_open, 100);
+[oploc1,trapdoor_open] p_telejump(movecoord(coord, 0, 0, 6400));
+[oploc1,cellar_ladder] p_telejump(movecoord(coord, 0, 0, -6400));
+`,
+    }),
+  ),
+);

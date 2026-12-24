@@ -1,4 +1,4 @@
-import type { GameEvent, Snapshot, Tile } from '@harness/protocol';
+import type { GameEvent, Snapshot, Tile, World } from '@harness/protocol';
 import type { Player } from '../player.ts';
 
 export interface SkillEnd {
@@ -40,7 +40,7 @@ export interface Skill<A> {
   /** Works with windows or may open one, so they are left alone while it runs. */
   windows?: true;
   /** Why this cannot work, before anything is done. */
-  check?(s: Snapshot, args: A): string | null;
+  check?(s: Snapshot, args: A, world: World | null): string | null;
   run(ctx: Ctx, args: A): Promise<SkillEnd>;
 }
 
