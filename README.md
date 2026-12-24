@@ -29,6 +29,8 @@ pnpm bench:image                 # what a screenshot costs
 
 The app connects to the servers in `.env` by itself, and always plays the account named there. On first start, click the button that creates it, or enter the password if it already exists. Anything left out of `.env` can be entered in the app instead. A server that registers unknown names at first login needs nothing else.
 
+On first start macOS asks whether Electron may find devices on your local network. Allow it, or the app cannot reach your servers. To change it later: System Settings > Privacy & Security > Local Network > Electron.
+
 Closing the window hides it and the game goes on; quit the app to log out. Settings, records and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 
 **The 8-hour test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it. Then run `pnpm soak:report`.

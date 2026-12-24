@@ -23,6 +23,14 @@ const MAX_NEW_NAMES = 5;
 
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+function serverProblem(origin: string, error: unknown): string {
+  // macOS answers this at once, without trying, when an app may not use the local network.
+  if ((error as NodeJS.ErrnoException).code === 'EHOSTUNREACH') {
+    return `Cannot reach ${origin}. If the server is running, macOS is probably blocking this app: open System Settings > Privacy & Security > Local Network and turn on Electron.`;
+  }
+  return `The server at ${origin} did not answer as expected: ${text(error)}.`;
+}
+
 export interface FoundServer {
   server: GameServer;
   origin: string;
@@ -53,9 +61,7 @@ export class Game {
     try {
       return { server, origin, info: await readServerInfo(server) };
     } catch (error) {
-      throw new Error(`The server at ${origin} did not answer as expected: ${text(error)}`, {
-        cause: error,
-      });
+      throw new Error(serverProblem(origin, error), { cause: error });
     }
   }
 

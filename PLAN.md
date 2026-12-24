@@ -216,6 +216,7 @@ Bind to loopback only. Keep the port fixed, because the client's cache is stored
 - Closing the main window hides it. Only Quit stops the app.
 - Hold `powerSaveBlocker.start('prevent-app-suspension')` while running. The display may sleep; the Mac may not. A laptop with its lid closed still sleeps, so tell the user to keep it open or use a desktop Mac.
 - Electron's `ready` event comes only after the main file has loaded, so never await `app.whenReady()` at its top level.
+- macOS asks once whether the app may use the local network. If refused, every connection to a private address fails with `EHOSTUNREACH`, although the same address works from a terminal. Say so in the error.
 - Do not let uncaught errors open Electron's error dialog, which waits for a person. Log them.
 - The window can be destroyed instead of hidden. The game must go on without it.
 - Never use macOS accessibility, synthetic system events or the real mouse.
