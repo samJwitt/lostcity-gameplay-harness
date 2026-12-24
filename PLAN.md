@@ -756,8 +756,8 @@ A command-line script that sends 20 recorded decisions to gufo and prints delay,
 ### M1. Client in a window
 Build pipeline, proxy, Electron shell, login, live view, Pause and Take over.
 Includes the server settings and the address check from section 4.6.
-**Done when** the character stays logged in on the owner's server for 8 hours with the window closed and the screen locked, the loop rate stays above 45 Hz, and all address tests pass.
-**Status, December 24, 2026:** built. The title screen loads from the owner's server, and login, reconnecting, Take over and hidden running were tested against a local stand-in. The 8-hour run on the real server is still to do; judge it with `pnpm soak:report`.
+**Done when** the character stays logged in on the owner's server for 30 minutes with the window closed and the screen locked, the loop rate stays above 45 Hz, and all address tests pass.
+**Status, December 24, 2026:** built. The title screen loads from the owner's server, and login, reconnecting, Take over and hidden running were tested against a local stand-in. On the real server the account was created and logged in. The 30-minute run is judged with `pnpm soak:report`. The owner shortened it from 8 hours, because it already covers throttling and the idle limits; slow memory growth and long connections need one overnight run (`pnpm soak:report 480`) before M5.
 
 ### M2. Bridge
 Snapshots, events, actions, settling, recorded fixtures.

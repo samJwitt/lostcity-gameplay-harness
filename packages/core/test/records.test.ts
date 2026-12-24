@@ -99,8 +99,12 @@ describe('soakReport', () => {
     }));
 
   it('passes eight good hours', () => {
-    expect(soakReport(beats(480))).toMatchObject({ minutes: 480, lowestLoopHz: 49, passed: true });
-    expect(soakReport(beats(479)).passed).toBe(false);
+    expect(soakReport(beats(480), 480)).toMatchObject({
+      minutes: 480,
+      lowestLoopHz: 49,
+      passed: true,
+    });
+    expect(soakReport(beats(479), 480).passed).toBe(false);
   });
 
   it.each([
@@ -108,14 +112,32 @@ describe('soakReport', () => {
     ['an open window', { windowHidden: false }],
     ['an unlocked screen', { screenLocked: false }],
   ])('starts again after %s', (_, change) => {
-    const report = soakReport(beats(900, (i) => (i === 450 ? change : {})));
+    const report = soakReport(
+      beats(900, (i) => (i === 450 ? change : {})),
+      480,
+    );
     expect(report).toMatchObject({ minutes: 450, passed: false });
   });
 
   it('starts again after a gap or a reconnect, and fails on a slow loop', () => {
-    expect(soakReport(beats(900, (i) => (i > 450 ? { reconnects: 1 } : {}))).passed).toBe(false);
-    expect(soakReport(beats(900).filter((_, i) => i !== 450)).passed).toBe(false);
-    expect(soakReport(beats(500, (i) => (i === 9 ? { lowestLoopHz: 45 } : {}))).passed).toBe(false);
+    expect(
+      soakReport(
+        beats(900, (i) => (i > 450 ? { reconnects: 1 } : {})),
+        480,
+      ).passed,
+    ).toBe(false);
+    expect(
+      soakReport(
+        beats(900).filter((_, i) => i !== 450),
+        480,
+      ).passed,
+    ).toBe(false);
+    expect(
+      soakReport(
+        beats(500, (i) => (i === 9 ? { lowestLoopHz: 45 } : {})),
+        480,
+      ).passed,
+    ).toBe(false);
   });
 });
 

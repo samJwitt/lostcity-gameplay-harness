@@ -33,7 +33,7 @@ On first start macOS asks whether Electron may find devices on your local networ
 
 Closing the window hides it and the game goes on; quit the app to log out. Settings, records and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
 
-**The 8-hour test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it. Then run `pnpm soak:report`.
+**The unattended test.** Plug the Mac in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 
 `bench:model` exits with an error if the thinking-off run misses the M0 targets in [PLAN.md](PLAN.md). Run the benchmarks one at a time while nothing else uses the model server. Results are saved in `results/`, which git ignores.
 

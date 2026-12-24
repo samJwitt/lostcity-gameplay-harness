@@ -71,9 +71,9 @@ export interface SoakReport {
 
 /**
  * Milestone M1: the longest run of whole minutes logged in with the window closed and the
- * screen locked. It passes at 8 hours with the loop above 45 Hz throughout.
+ * screen locked. It passes when that is long enough, with the loop above 45 Hz throughout.
  */
-export function soakReport(beats: Beat[]): SoakReport {
+export function soakReport(beats: Beat[], minutesNeeded: number): SoakReport {
   let best: Beat[] = [];
   let run: Beat[] = [];
   for (const beat of beats) {
@@ -91,6 +91,6 @@ export function soakReport(beats: Beat[]): SoakReport {
     from: best[0]?.at ?? null,
     lowestLoopHz: lowest,
     lowestDrawHz: best.reduce<number | null>((n, b) => lower(n, b.lowestDrawHz), null),
-    passed: best.length >= 8 * 60 && lowest !== null && lowest > 45,
+    passed: best.length >= minutesNeeded && lowest !== null && lowest > 45,
   };
 }
