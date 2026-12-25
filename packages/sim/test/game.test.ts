@@ -255,10 +255,56 @@ describe('the simulated game', () => {
     });
 
     it('does not go for food with enough of it in the bag', async () => {
-      const { game, run } = fighter({ items: Array<string>(12).fill('Shrimps') });
+      const { game, run } = fighter({ items: Array<string>(14).fill('Shrimps') });
       game.bank.set('Shrimps', 200);
       await run('fight', { ...fight, food: 'Shrimps', until: { ...until, count: 1 } });
       expect(game.bank.get('Shrimps')).toBe(200);
+    });
+
+    it('eats to make room for loot when it is hurt', async () => {
+      const { game, run } = fighter({ items: Array<string>(28).fill('Shrimps') });
+      game.hp = game.level('hitpoints') - 20;
+      const loot = ['Bones'];
+      const report = await run('fight', { ...fight, loot, until: { ...until, count: 1 } });
+      expect(report).toMatchObject({ status: 'done', items: { Bones: 1 } });
+      expect(game.look().ground.map((g) => g.name)).not.toContain('Shrimps');
+    });
+
+    it('drops food to make room for loot when it is not hurt', async () => {
+      const items = Array<string>(28).fill('Shrimps');
+      const { game, player, run } = fighter({ items });
+      player.watch = () => void (game.hp = game.level('hitpoints'));
+      const loot = ['Bones'];
+      const report = await run('fight', { ...fight, loot, until: { ...until, count: 1 } });
+      expect(report).toMatchObject({ status: 'done', items: { Bones: 1 } });
+      expect(game.look().ground.map((g) => g.name)).toContain('Shrimps');
+    });
+
+    it('leaves food where it is for the loot that nobody asked for', async () => {
+      const { run } = fighter({ items: Array<string>(28).fill('Shrimps') });
+      const report = await run('fight', { ...fight, until: { ...until, count: 1 } });
+      expect(report.items['Bones']).toBeUndefined();
+    });
+
+    it('takes a bag full of loot to the bank, and comes back with food', async () => {
+      const bag = ['Shrimps', 'Bones'].flatMap((name) => Array<string>(14).fill(name));
+      const { game, player, run } = fighter({ items: bag });
+      game.bank.set('Shrimps', 200);
+      const meals: number[] = [];
+      player.watch = (s) => {
+        meals.push(s.inventory.filter((i) => i.name === 'Shrimps').length);
+        // Hurt a little, so that food is only eaten to make room.
+        game.hp = game.level('hitpoints') - 5;
+      };
+      const report = await run('fight', {
+        ...{ ...fight, food: 'Shrimps', loot: ['Bones'] },
+        until: { ...until, count: 20 },
+      });
+      expect(report).toMatchObject({ status: 'done', reason: 'Got 20. 20 kills.' });
+      expect(game.bank.get('Bones')).toBe(28);
+      // All of the room is for food.
+      expect(Math.max(...meals)).toBe(28);
+      expect(game.deaths).toBe(0);
     });
 
     it('says once that there is food in the bank, and what there is if it is another', async () => {

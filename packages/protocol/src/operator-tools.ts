@@ -115,7 +115,7 @@ export const operatorTools = [
   ),
   job(
     'fight',
-    'Fight one kind of NPC repeatedly. Eats when hurt, and picks up what is worth taking.',
+    'Fight one kind of NPC repeatedly. Eats when hurt, picks up loot, and banks it when the bag is full.',
     {
       npc: z.string(),
       area: z
@@ -127,12 +127,14 @@ export const operatorTools = [
         .string()
         .nullable()
         .describe(
-          'Food to fetch from the bank, and again each time it is eaten up, as in FOOD: Lobster. null = only what is in the bag',
+          'Food to fill the bag with from the bank, and again each time it is eaten up, as in FOOD: Lobster. null = only what is in the bag',
         ),
       loot: z
         .array(z.string())
         .nullable()
-        .describe('Names of items to pick up; null = coins, runes, arrows and gems'),
+        .describe(
+          'Names of items to pick up; null = coins, runes, arrows and gems. In a full bag food is eaten or dropped for it',
+        ),
       until,
     },
   ),

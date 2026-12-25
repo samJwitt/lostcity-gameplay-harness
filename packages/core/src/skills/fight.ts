@@ -8,6 +8,7 @@ import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
 import {
   blocked,
+  count,
   done,
   INVENTORY_SIZE,
   isFull,
@@ -33,14 +34,14 @@ export interface FightArgs {
 const AREA = 25;
 const WAIT_TICKS = 50;
 const FRUITLESS = 8;
+/** Turns for one heap of loot, those that make room for it too. */
+const MOST_LOOT = 8;
 const LOOT = /^(coins|.* rune|.* arrow|uncut .*)$/i;
-/** Places in the bag that food leaves for loot. */
-const FOR_LOOT = 6;
 /** With fewer meals than this, a fight does not begin if the bank has more. */
 const FEW_MEALS = 5;
 /** With a bank this near, half a load is few. */
 const BANK_NEAR = 20;
-const HALF_LOAD = (INVENTORY_SIZE - FOR_LOOT) / 2;
+const HALF_LOAD = INVENTORY_SIZE / 2;
 /** Before going back to the fight, the character eats until it has this much. */
 const RECOVERED = 0.8;
 /** With nothing left to eat, more is fetched below this. */
@@ -64,26 +65,60 @@ async function setStyle({ player }: Ctx, style: FightArgs['style']): Promise<voi
   await player.next();
 }
 
+const mealsIn = (s: Snapshot) => s.inventory.filter(isFood).length;
+
+/** Eat the least of the food in a full bag, or drop it if nothing is there to heal. */
+async function makeRoom(player: Player): Promise<boolean> {
+  const s = player.now!;
+  const heals = (i: { name: string }) => healsOf(player.world, i.name);
+  const [meal] = s.inventory.filter(isFood).sort((a, b) => heals(a) - heals(b));
+  if (!meal) return false;
+  const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
+  const option = now < level ? 'Eat' : 'Drop';
+  // Half a pie may be left, which is the next to go.
+  const bag = (n: Snapshot) => n.inventory.map((i) => i.name).join();
+  const isGone = (n: Snapshot) => bag(n) !== bag(s);
+  await player.do({ do: 'interact', target: meal.id, option }, (n) => (isGone(n) ? 'Gone.' : null));
+  return isGone(player.now!);
+}
+
+/** Pick up what is wanted. Returns whether the bag is full of loot now, without any food in it. */
 async function loot(
   { player }: Ctx,
   at: { x: number; z: number },
   wanted: FightArgs['loot'],
-): Promise<void> {
+): Promise<boolean> {
+  const { world } = player;
   const isWanted = (g: { name: string }) =>
     wanted ? wanted.some((name) => named(name)(g)) : LOOT.test(g.name);
-  for (let i = 0; i < 3; i++) {
-    const item = player.now!.ground.find(
-      (g) => isWanted(g) && g.steps !== null && distance(g, at) <= 2,
-    );
-    if (!item || isFull(player.now!)) return;
-    await player.do({ do: 'interact', target: item.id, option: 'Take' });
+  const isMeal = (g: { name: string }) => world?.foods[g.name] !== undefined;
+  let isNews = false;
+  for (let i = 0; i < MOST_LOOT; i++) {
+    const s = player.now!;
+    // What is added to a stack needs no room, and food is not worth giving up food for.
+    const fits = (g: { name: string }) =>
+      !isFull(s) || (count(s, g.name) > 0 && (world?.stacks(g.name) ?? false));
+    const item = s.ground
+      .filter((g) => isWanted(g) && g.steps !== null && distance(g, at) <= 2)
+      .filter((g) => fits(g) || !isMeal(g))
+      .sort((a, b) => Number(isMeal(a)) - Number(isMeal(b)))[0];
+    if (!item) break;
+    isNews = true;
+    if (fits(item)) await player.do({ do: 'interact', target: item.id, option: 'Take' });
+    else if (!(await makeRoom(player))) break;
   }
+  return isNews && isFull(player.now!) && mealsIn(player.now!) === 0;
 }
 
-const mealsIn = (s: Snapshot) => s.inventory.filter(isFood).length;
-
-/** Get food out of the bank, and eat until the character is well enough to go on. */
-async function fetchFood(ctx: Ctx, food: string, style: FightArgs['style']): Promise<SkillEnd> {
+/**
+ * Leave the loot in the bank, get food out of it, and eat until the character is well enough to
+ * go on.
+ */
+async function resupply(
+  ctx: Ctx,
+  food: string | null,
+  style: FightArgs['style'],
+): Promise<SkillEnd> {
   const { player } = ctx;
   const { fighting } = ctx;
   // Not every rat on the way to the bank is worth turning round for.
@@ -94,23 +129,23 @@ async function fetchFood(ctx: Ctx, food: string, style: FightArgs['style']): Pro
       (style === 'magic' && / rune$/i.test(name)) ||
       (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
     for (let round = 0; round < 2; round++) {
-      ctx.progress(null, `Fetching ${food}`);
+      ctx.progress(null, food ? `Fetching ${food}` : 'Banking the loot');
       const visit = await useBank(
         ctx,
         (i) => !isFood(i) && !needed(i.name),
         (holds) => {
-          const room = INVENTORY_SIZE - FOR_LOOT - player.now!.inventory.length;
-          return room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : [];
+          const room = INVENTORY_SIZE - player.now!.inventory.length;
+          return food && room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : [];
         },
       );
       if (visit.status !== 'done') return visit;
       const before = mealsIn(player.now!);
-      const heals = healsOf(player.world, food);
       for (;;) {
         const s = player.now!;
         const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
         const meal = s.inventory.find(isFood);
-        if (!meal || now + heals > level || health(s) >= RECOVERED) break;
+        if (!meal || now + healsOf(player.world, meal.name) > level || health(s) >= RECOVERED)
+          break;
         const left = mealsIn(s);
         await player.do({ do: 'interact', target: meal.id, option: 'Eat' }, (n) =>
           mealsIn(n) < left ? 'Eaten.' : null,
@@ -120,7 +155,7 @@ async function fetchFood(ctx: Ctx, food: string, style: FightArgs['style']): Pro
       // The places that this made free are filled again.
       if (mealsIn(player.now!) === before) break;
     }
-    return done('Fetched food.');
+    return done('Ready to go on.');
   } finally {
     ctx.fighting = fighting;
   }
@@ -191,7 +226,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const isNear = distance(bankNear(player.world, s), s.me) <= BANK_NEAR;
   const isShort = mealsIn(s) < (isNear ? HALF_LOAD : FEW_MEALS);
   if (food && isShort && (player.bank?.[food] ?? 0) > 0) {
-    const fed = await fetchFood(ctx, food, style);
+    const fed = await resupply(ctx, food, style);
     if (fed.status !== 'done') return fed;
   }
 
@@ -212,6 +247,18 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let trips = 0;
   const flights = () => [...ctx.fled.values()].reduce((n, who) => n + who.hits, 0);
   let fled = flights();
+  let isLaden = false;
+  /** Set when a visit to the bank did not empty the bag. */
+  let keepsAll = false;
+  const visitBank = async (): Promise<SkillEnd | null> => {
+    const visit = await resupply(ctx, food, style);
+    if (visit.status !== 'done') return visit;
+    keepsAll = isFull(player.now!) && mealsIn(player.now!) === 0;
+    const back = await travelTo(ctx, base, 5);
+    if (back.status !== 'done') return back;
+    ctx.fighting = true;
+    return null;
+  };
 
   for (;;) {
     const s = player.now!;
@@ -231,11 +278,14 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (++trips > VAIN_TRIPS) {
         return blocked(`${npc} is too strong: even with ${food} there was no kill for long.`);
       }
-      const fed = await fetchFood(ctx, food!, style);
-      if (fed.status !== 'done') return fed;
-      const back = await travelTo(ctx, base, 5);
-      if (back.status !== 'done') return back;
-      ctx.fighting = true;
+      const failed = await visitBank();
+      if (failed) return failed;
+      continue;
+    }
+    if (isLaden && !keepsAll) {
+      isLaden = false;
+      const failed = await visitBank();
+      if (failed) return failed;
       continue;
     }
     const free = (n: NpcSeen) =>
@@ -266,7 +316,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       fruitless = waited = trips = 0;
       await player.next();
       await player.next();
-      await loot(ctx, last, args.loot);
+      isLaden = await loot(ctx, last, args.loot);
     } else if (learned(player.now!) === before && ++fruitless >= FRUITLESS) {
       return { status: 'stuck', reason: `Attacking ${npc} has no effect. ${outcome.reason}` };
     }

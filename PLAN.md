@@ -423,7 +423,7 @@ Shared behaviour, written once in the runner:
 | `use_item` | item, target | |
 | `gather` | resource, area, stop condition | Mining, woodcutting, fishing; drop or bank |
 | `make` | product, amount | Cooking, smithing, crafting, fletching, herblore, runecraft, firemaking |
-| `fight` | NPC, area, style, food, loot, stop condition | Fetches the food from the bank, and again when it is eaten up. The bank is the retreat point |
+| `fight` | NPC, area, style, food, loot, stop condition | Fills the bag with the food from the bank, and again when it is eaten up. In a full bag it eats a meal to make room for loot, or drops one at full health; full of loot without food, it goes to the bank, gets food and comes back. The bank is the retreat point |
 | `cast` | spell, target, amount | Includes alchemy and teleports |
 | `thieve` | target, stop condition | |
 | `agility` | course, laps | |
