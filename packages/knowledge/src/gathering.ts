@@ -1,4 +1,4 @@
-import type { Resource, Spot, Traveller, Workplace } from '@harness/protocol';
+import type { Attacker, Resource, Spot, Traveller, Workplace } from '@harness/protocol';
 import type { Content } from './content.ts';
 import type { Creature } from './creatures.ts';
 import { col, cols, spots, xpOf } from './facts.ts';
@@ -6,7 +6,9 @@ import type { Hunter, Router } from './router.ts';
 import type { Scenery, SceneryType } from './scenery.ts';
 
 /** A place to work as it is in the database. What depends on the character comes later. */
-export type Site = Omit<Workplace, 'way' | 'attackers'>;
+export type Site = Omit<Workplace, 'way' | 'attackers'> & {
+  hunters: (Attacker & { always: boolean })[];
+};
 export type Source = Spot & { item: string };
 
 /** Sources this near to each other are one place to work. */
@@ -82,7 +84,7 @@ export function readResources(
 const far = (a: Spot, b: Spot) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 
 /** Put what lies together into one place, the densest first. */
-function gatherTogether<T extends Spot>(all: T[]): { middle: T; count: number }[] {
+function gatherTogether<T extends Spot>(all: T[]): { middle: T; members: T[] }[] {
   const cell = (p: Spot, dx = 0, dz = 0) =>
     `${Math.floor(p.x / TOGETHER) + dx},${Math.floor(p.z / TOGETHER) + dz},${p.level}`;
   const cells = Map.groupBy(all, (p) => cell(p));
@@ -99,12 +101,12 @@ function gatherTogether<T extends Spot>(all: T[]): { middle: T; count: number }[
   );
   const left = new Set(all);
   const count = new Map(all.map((p) => [p, beside.get(p)!.length]));
-  const found: { middle: T; count: number }[] = [];
+  const found: { middle: T; members: T[] }[] = [];
   while (left.size > 0) {
     let middle: T | null = null;
     for (const p of left) if (!middle || count.get(p)! > count.get(middle)!) middle = p;
     const members = beside.get(middle!)!.filter((p) => left.has(p));
-    found.push({ middle: middle!, count: members.length });
+    found.push({ middle: middle!, members });
     for (const p of members) {
       left.delete(p);
       for (const q of beside.get(p)!) count.set(q, count.get(q)! - 1);
@@ -137,14 +139,16 @@ export function findSites(
   resources: Resource[],
   sources: Source[],
   banks: (Spot & { name: string })[],
+  hunters: Hunter[],
   router: Router,
 ): Site[] {
   const sites = resources.flatMap(({ item, skill }) => {
     const all = sources.filter((s) => s.item === item);
     const least = all.length < RARE ? 1 : FEW[skill];
-    const good = gatherTogether(all).filter((s) => s.count >= least);
-    return good.map(({ middle: { x, z, level }, count }): Site => {
-      return { item, x, z, level, count, bank: null };
+    const good = gatherTogether(all).filter((s) => s.members.length >= least);
+    return good.map(({ middle: { x, z, level }, members }): Site => {
+      const count = members.length;
+      return { item, x, z, level, count, bank: null, hunters: attackersAt(members, hunters) };
     });
   });
   for (const bank of banks) {
@@ -159,14 +163,30 @@ export function findSites(
   return sites;
 }
 
-/** Who attacks a character of this level where it works. */
-export function attackersAt(site: Spot, hunters: Hunter[], combat: number): Workplace['attackers'] {
-  const all = hunters.filter(
-    (h) =>
-      h.level === site.level &&
-      (h.always || combat <= h.fights * 2) &&
-      far(h, site) <= h.range + Math.min(h.wander, 4) + TOGETHER / 2,
-  );
-  const kinds = new Map(all.map((h) => [`${h.name} ${h.fights}`, h]));
-  return [...kinds.values()].map(({ name, fights }) => ({ name, level: fights }));
+/** The share of the time that somebody who walks about at random is near enough to attack. */
+function nearness(h: Hunter, at: Spot): number {
+  // Whoever works at something stands beside it.
+  const reach = h.range + 1;
+  const along = (home: number, x: number) => {
+    const from = Math.max(home - h.wander, x - reach);
+    const to = Math.min(home + h.wander, x + reach);
+    return Math.max(0, to - from + 1) / (2 * h.wander + 1);
+  };
+  return along(h.x, at.x) * along(h.z, at.z);
+}
+
+/** Who attacks at a place, whatever the level of the character. */
+export function attackersAt(work: Spot[], hunters: Hunter[]): Site['hunters'] {
+  const all = new Map<string, Site['hunters'][number]>();
+  for (const h of hunters.filter((q) => q.level === work[0]!.level)) {
+    const often = work.reduce((n, at) => n + nearness(h, at), 0) / work.length;
+    if (often === 0) continue;
+    const key = `${h.name} ${h.fights}`;
+    const others = all.get(key)?.often ?? 0;
+    all.set(key, {
+      ...{ name: h.name, level: h.fights, always: h.always },
+      often: Math.round(100 * Math.min(1, others + often)) / 100,
+    });
+  }
+  return [...all.values()];
 }

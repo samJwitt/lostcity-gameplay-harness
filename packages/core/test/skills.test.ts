@@ -350,7 +350,9 @@ describe('gather', () => {
     // It is far from a bank, or under attack, and somewhere else is much better.
     const far = place('Oak logs', 3205, 3200, { bank: { name: 'Some bank', steps: 200 } });
     expect(await told(5, [far, good], 'Oak logs', '3200,3200')).toMatch(/200 steps from Some bank/);
-    const bad = place('Oak logs', 3205, 3200, { attackers: [{ name: 'Troll', level: 90 }] });
+    const bad = place('Oak logs', 3205, 3200, {
+      attackers: [{ name: 'Troll', level: 90, often: 0.2 }],
+    });
     expect(await told(5, [bad, good], 'Oak logs', '3200,3200')).toMatch(/BY Troll lvl90/);
     // A mine is an odd place for trees, even if it has some.
     const trees = place('Oak logs', 3290, 3360, { way: 60 });
@@ -366,8 +368,14 @@ describe('gather', () => {
   });
 
   it('says once that somebody attacks where a weak character is to work', async () => {
-    const mugger = { attackers: [{ name: 'Mugger', level: 6 }] };
-    const sites = [place('Copper ore', 3285, 3362, mugger), place('Logs', 3400, 3300)];
+    const mugger = { attackers: [{ name: 'Mugger', level: 6, often: 0.2 }] };
+    const rat = { way: 400, attackers: [{ name: 'Giant rat', level: 6, often: 0.01 }] };
+    const sites = [
+      place('Copper ore', 3285, 3362, mugger),
+      place('Logs', 3400, 3300),
+      place('Tin ore', 3410, 3300),
+      place('Copper ore', 3420, 3300, rat),
+    ];
     const until = { ...never, minutes: 0.001 };
     for (const area of [null, '3285,3362']) {
       const args = { ...copper, area, until };
@@ -375,7 +383,7 @@ describe('gather', () => {
       const weak = map(5, sites)(mine({ stats: { ...snapshot().stats, hitpoints } }));
       const { reason } = await runSkill(weak, 'gather', args);
       expect(reason).toMatch(
-        /^NOT STARTED YET: Mugger, level 6, will attack .* 3 of 10 hitpoints left, nothing to eat.*Nobody attacks at: Logs/,
+        /^NOT STARTED YET: Mugger, level 6, will attack .* 3 of 10 hitpoints left, nothing to eat.*go on with mining .*: Copper ore .* 3420,.*Giant rat lvl6 comes by seldom\).*Tin ore .*Other work in safety: Logs/,
       );
       expect((await runSkill(weak, 'gather', args)).reason).not.toContain('NOT STARTED YET');
       const healthy = map(5, sites)(mine());
@@ -989,7 +997,7 @@ describe('describe', () => {
   it('lists what can be gathered, the best places first, and what comes next', () => {
     const site = (item: string, x: number, steps: number, way: number): Workplace => ({
       ...{ item, x, z: 3300, level: 0, count: 5, bank: { name: 'Some bank', steps } },
-      ...{ way, attackers: [{ name: 'Mugger', level: 6 }] },
+      ...{ way, attackers: [{ name: 'Mugger', level: 6, often: 0.2 }] },
     });
     const world = {
       near: () => null,

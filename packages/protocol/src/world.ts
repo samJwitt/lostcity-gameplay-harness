@@ -81,6 +81,14 @@ export interface Resource {
   kinds: number[];
 }
 
+/** Somebody who attacks first. */
+export interface Attacker {
+  name: string;
+  level: number;
+  /** How much of the time it is near enough to attack, from 0 to 1. */
+  often: number;
+}
+
 /** Rocks, trees or fishing spots of one kind that are close together. */
 export interface Workplace extends Spot {
   item: string;
@@ -90,7 +98,7 @@ export interface Workplace extends Spot {
   /** What the way there costs, in steps, with danger counted in. */
   way: number;
   /** Who attacks this character there. */
-  attackers: { name: string; level: number }[];
+  attackers: Attacker[];
 }
 
 /** What is known about the game's world, from the pinned content. */

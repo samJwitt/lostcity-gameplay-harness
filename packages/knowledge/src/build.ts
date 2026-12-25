@@ -15,7 +15,7 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -229,7 +229,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const some = new Set(sources.map((s) => s.item));
   for (const r of resources) if (some.has(r.item)) put('resource', JSON.stringify(r));
   const banks = places.filter((p) => p.bank);
-  for (const site of findSites(resources, sources, banks, router))
+  for (const site of findSites(resources, sources, banks, data.hunters, router))
     put('site', JSON.stringify(site));
 
   const values = new Map<string, number>();

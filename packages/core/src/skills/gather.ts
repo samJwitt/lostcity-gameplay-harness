@@ -84,7 +84,7 @@ function whereToWork(
   if (best) {
     const { x, z, level } = best;
     const base = { x, z, level, name: callSpot(world, best) };
-    return { base, doubt: risk(world, s, best) };
+    return { base, doubt: risk(world, s, r, best) };
   }
   const near = sources(s, r)[0];
   return near
@@ -164,7 +164,7 @@ function drivenOff({ player, fled }: Ctx, r: Resource, base: Base): SkillEnd {
   const { world } = player;
   const s = player.now!;
   const who = [...fled.values()].map((w) => `${w.name}, level ${w.level}`).join(' and ');
-  const places = world ? `${elsewhere(world, s, r, base)}${quietWork(world, s)}` : '';
+  const places = world ? quietWork(world, s, r) : '';
   return {
     status: 'interrupted',
     reason: `Ran away from ${who}, who attacks at the ${r.item} near ${base.name} and would do so again. ${condition(s)}${places}`,

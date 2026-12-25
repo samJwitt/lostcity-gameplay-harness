@@ -11,7 +11,7 @@ import type {
   World,
 } from '@harness/protocol';
 import { SCHEMA } from './build.ts';
-import { attackersAt, type Site } from './gathering.ts';
+import type { Site } from './gathering.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
 import type { ShopType } from './shops.ts';
@@ -92,7 +92,6 @@ export class Atlas implements World {
   readonly #shops: ShopType[];
   readonly resources: Resource[];
   readonly #sites: Site[];
-  readonly #hunters: Hunter[];
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file, { readOnly: true });
@@ -107,7 +106,6 @@ export class Atlas implements World {
     this.resources = json<Resource>('resource');
     this.#sites = json<Site>('site');
     const hunters = json<Hunter>('hunter');
-    this.#hunters = hunters;
     this.#router = new Router({
       squares: new Map(squares.map((s) => [s.id, s])),
       doors: all<Door>('SELECT * FROM door'),
@@ -215,10 +213,13 @@ export class Atlas implements World {
 
   workplaces(from: Spot, who: Traveller): Workplace[] {
     const cost = this.#router.measure(from, who);
-    return this.#sites.flatMap((site) => {
+    return this.#sites.flatMap(({ hunters, ...site }) => {
       const way = cost(site, 3);
       if (way === null) return [];
-      return [{ ...site, way, attackers: attackersAt(site, this.#hunters, who.combat) }];
+      const attackers = hunters
+        .filter((h) => h.always || who.combat <= h.level * 2)
+        .map(({ name, level, often }) => ({ name, level, often }));
+      return [{ ...site, way, attackers }];
     });
   }
 

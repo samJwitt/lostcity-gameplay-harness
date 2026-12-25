@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
 import { Atlas, buildKnowledge, isCurrent, openContent, readWorld } from '../src/index.ts';
+import { attackersAt } from '../src/gathering.ts';
 import { files } from './world.ts';
 
 /** A tile of the first island. */
@@ -170,6 +171,19 @@ describe('places', () => {
     expect(rock).toMatchObject({ item: 'Pretty gem', ...at(40, 8), count: 1, attackers: [] });
     expect(rock!.bank).toMatchObject({ name: 'Hometown bank' });
     expect(rock!.way).toBeGreaterThan(30);
+  });
+
+  it('say how often somebody comes near a place', () => {
+    const work = [
+      { ...at(28, 30), item: 'Pretty gem' },
+      { ...at(29, 30), item: 'Pretty gem' },
+    ];
+    const ogre = { ...at(25, 30), name: 'Ogre', fights: 53, range: 3, always: false, wander: 2 };
+    // It is near enough for the first on four of the five columns it walks in, for the other on three.
+    expect(attackersAt(work, [ogre])).toMatchObject([{ name: 'Ogre', level: 53, often: 0.7 }]);
+    expect(attackersAt([{ ...at(31, 30) }], [ogre])).toMatchObject([{ often: 0.2 }]);
+    expect(attackersAt([{ ...at(40, 30) }], [ogre])).toEqual([]);
+    expect(attackersAt([{ ...at(28, 30, 1) }], [ogre])).toEqual([]);
   });
 
   it('say who attacks first', () => {

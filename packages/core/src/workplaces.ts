@@ -1,5 +1,13 @@
 import { aboveGround, isUnderground } from '@harness/protocol';
-import type { FoundPlace, Resource, Snapshot, Spot, Workplace, World } from '@harness/protocol';
+import type {
+  Attacker,
+  FoundPlace,
+  Resource,
+  Snapshot,
+  Spot,
+  Workplace,
+  World,
+} from '@harness/protocol';
 import { comesWith, distance, isFood, nearestPlace, resources } from './facts.ts';
 import { direction, health, isWeak } from './threats.ts';
 import { bankNear, traveller } from './whereabouts.ts';
@@ -14,6 +22,10 @@ const NO_BANK = 1000;
 /** Being attacked by something as strong as the character is as bad as this many steps. */
 const DANGER = 100;
 const MOST_DANGER = 400;
+/** Somebody who is near this much of the time attacks about as often as they can. */
+const ALWAYS = 0.1;
+/** Whoever is near less than this only comes by now and then. */
+const SELDOM = 0.03;
 /** A place is only worth a warning if there is one that is this much better. */
 const MUCH = 200;
 const AT_BANK = 10;
@@ -23,7 +35,7 @@ export const canGather = (s: Snapshot, r: Resource) => level(s, r) >= r.level;
 
 /** What it takes to work somewhere, in steps. */
 function cost(s: Snapshot, w: Omit<Workplace, 'item'>, banks: boolean): number {
-  const strongest = Math.max(0, ...w.attackers.map((a) => a.level));
+  const strongest = Math.max(0, ...w.attackers.map((a) => a.level * Math.min(1, a.often / ALWAYS)));
   // Whoever is hurt has less to set against them.
   const strength = Math.max(1, s.me.combatLevel) * (isWeak(s) ? Math.max(0.1, health(s)) : 1);
   return (
@@ -39,6 +51,9 @@ const ranked = (s: Snapshot, all: Workplace[], banks: boolean) =>
     .map((w) => ({ w, cost: cost(s, w, banks) }))
     .sort((a, b) => a.cost - b.cost)
     .map(({ w }) => w);
+
+/** Who is to be reckoned with at a place, and not only comes by now and then. */
+const regulars = (w: Workplace) => w.attackers.filter((a) => a.often >= SELDOM);
 
 /** All places for a resource that can be got to, the best first. */
 export const workplacesFor = (world: World, s: Snapshot, r: Resource, banks = true): Workplace[] =>
@@ -64,8 +79,11 @@ export function callSpot(world: World, at: Spot): string {
 export function describeWorkplace(world: World, w: Workplace): string {
   const spot = `${w.x},${w.z}${w.level > 0 ? `,${w.level}` : ''}`;
   const bank = w.bank ? `${w.bank.steps} steps from ${w.bank.name}` : 'no bank without a toll';
-  const who = w.attackers.map((a) => `${a.name} lvl${a.level}`).join(', ');
-  return `${spot} (${callSpot(world, w)}; ${w.count} there; ${w.way} steps away; ${bank}${who ? `; ATTACKED BY ${who}` : ''})`;
+  const names = (all: Attacker[]) => all.map((a) => `${a.name} lvl${a.level}`).join(', ');
+  const often = names(regulars(w));
+  const seldom = names(w.attackers.filter((a) => a.often < SELDOM));
+  const who = `${often ? `; ATTACKED BY ${often}` : ''}${seldom ? `; ${seldom} comes by seldom` : ''}`;
+  return `${spot} (${callSpot(world, w)}; ${w.count} there; ${w.way} steps away; ${bank}${who})`;
 }
 
 const list = (world: World, all: Workplace[], most: number) =>
@@ -155,30 +173,50 @@ export function condition(s: Snapshot): string {
   return `${hp?.now} of ${hp?.level} hitpoints left${food}. They come back at about one a minute, also while working.`;
 }
 
-/** Other work, where nobody attacks: the best place for each of a few things. */
-export function quietWork(world: World, s: Snapshot): string {
-  const all = world.workplaces(s.me, traveller(s)).filter((w) => w.attackers.length === 0);
-  const best = new Map<string, Workplace>();
+/** Another skill than the one that was wanted is not worth a journey. */
+const NEARBY = 400;
+
+/**
+ * Where to go on in safety. More of the same comes first: the same thing, then others of the
+ * same skill, because that is what the model wanted. Other skills are there for a choice.
+ */
+export function quietWork(world: World, s: Snapshot, wanted: Resource): string {
+  const all = world.workplaces(s.me, traveller(s)).filter((w) => regulars(w).length === 0);
+  const best = new Map<Resource, Workplace>();
   for (const w of ranked(s, all, true)) {
     const r = resources.find((q) => q.item === w.item);
-    if (r && canGather(s, r) && !best.has(w.item)) best.set(w.item, w);
+    if (r && canGather(s, r) && !best.has(r)) best.set(r, w);
   }
-  const some = [...best.values()].slice(0, 3);
-  if (some.length === 0) return '';
-  const places = some
-    .map((w) => {
-      const { skill, xp } = resources.find((r) => r.item === w.item)!;
-      return `${w.item} (${skill}, ${xp} xp) at ${describeWorkplace(world, w)}`;
-    })
-    .join(' · ');
-  return ` Nobody attacks at: ${places}.`;
+  const say = ([r, w]: [Resource, Workplace]) =>
+    `${r.item} (${r.xp} xp) at ${describeWorkplace(world, w)}`;
+  const isWanted = ([r]: [Resource, Workplace]) => (r.item === wanted.item ? 0 : 1);
+  const same = [...best]
+    .filter(([r]) => r.skill === wanted.skill)
+    .sort((a, b) => isWanted(a) - isWanted(b))
+    .slice(0, 3);
+  const others = [...best]
+    .filter(([r, w]) => r.skill !== wanted.skill && w.way <= NEARBY)
+    .slice(0, 2);
+  const more = wanted.skill;
+  return [
+    same.length > 0
+      ? ` To go on with ${more} where nobody attacks much: ${same.map(say).join(' · ')}.`
+      : ` No place for ${more} is known where nobody attacks.`,
+    others.length > 0 ? ` Other work in safety: ${others.map(say).join(' · ')}.` : '',
+  ].join('');
 }
 
 /** Why somebody this weak had better not work at a place, or null. */
-export function risk(world: World, s: Snapshot, w: Workplace | undefined): string | null {
-  if (!w || w.attackers.length === 0 || !isWeak(s)) return null;
-  const who = w.attackers.map((a) => `${a.name}, level ${a.level},`).join(' and ');
-  return `${who} will attack at ${w.item} ${w.x},${w.z}, and there are only ${condition(s)}${quietWork(world, s)}`;
+export function risk(
+  world: World,
+  s: Snapshot,
+  r: Resource,
+  w: Workplace | undefined,
+): string | null {
+  const all = w ? regulars(w) : [];
+  if (!w || all.length === 0 || !isWeak(s)) return null;
+  const who = all.map((a) => `${a.name}, level ${a.level},`).join(' and ');
+  return `${who} will attack at ${w.item} ${w.x},${w.z}, and there are only ${condition(s)}${quietWork(world, s, r)}`;
 }
 
 /** Where to work around a place that was asked for, and what the model may not know about it. */
@@ -223,7 +261,7 @@ export function look(
   const use = distance(bank, place) <= AT_BANK ? null : purpose(all, place);
   const odd = use !== null && use.skill !== r.skill && theirs < mine;
   const poor = theirs * 2 < mine && mine - theirs > MUCH;
-  const weak = risk(world, s, site);
+  const weak = risk(world, s, r, site);
   if (!odd && !poor) return { at, doubt: weak };
   const known = odd ? ` ${place.name} is a place for ${use.skill}: ${use.items.join(', ')}.` : '';
   return {

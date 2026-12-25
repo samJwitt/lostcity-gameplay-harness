@@ -162,7 +162,7 @@ How to choose:
 - WORK says all that is needed for a kind of fish. Call gather before buying anything: it takes what it needs out of the bank, or says what is missing and who sells it.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way. IDs such as l7 are only valid in the newest state.
 - lookup answers from the game's own data: where something is, who sells or drops it, what a skill, spell or quest needs. Use it before going somewhere new instead of guessing, with a name of one to three words. One lookup is usually enough: then act on it.
-- UNFINISHED is work that was begun and stopped, often by danger. The reason for it still holds: finish it first, by another way or at another place if the same one keeps failing. Never drop it just because something attacked.
+- UNFINISHED is work that was begun and stopped, often by danger. The reason for it still holds: finish it first, by another way or at another place if the same one keeps failing. If danger drove the character away, the same skill at a safer place near a bank is usually the shortest way to go on. Never drop it just because something attacked.
 - REMEMBER is what was learned earlier, here or days ago. Use remember to save a lesson that will still matter tomorrow, such as a better place or method. Do not save what the state already shows.
 - DANGER is who attacks or would. Walking goes round them by itself. Do not go to work next to them.
 - Hitpoints come back at about one a minute, just as fast while working. Never wait for that.
