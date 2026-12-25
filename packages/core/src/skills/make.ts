@@ -219,15 +219,23 @@ async function begin(ctx: Ctx, r: Recipe, work: Work, wanted: number): Promise<b
 }
 const isMake = (option: string) => /^make( \d+)?$/i.test(option);
 
-/** Wait until so many are done or nothing comes any more. */
-async function finish(ctx: Ctx, work: Work, goal: number, goesOn: boolean): Promise<void> {
+/**
+ * Wait until so many are done or nothing comes any more. What does not go on by itself is over
+ * after one, which can be there already: `before` is how many there were before it began.
+ */
+async function finish(
+  ctx: Ctx,
+  work: Work,
+  before: number,
+  goal: number,
+  goesOn: boolean,
+): Promise<void> {
   const { player } = ctx;
   let [last, still] = [work.times(), 0];
-  const first = last;
   for (let tick = 0; tick < LONGEST && still < PATIENCE; tick++) {
-    if (work.times() >= goal || (!goesOn && work.times() > first)) return;
     const { dialogue, me } = player.now!;
     if (dialogue?.canContinue) await readBox(ctx, work);
+    else if (work.times() >= goal || (!goesOn && work.times() > before)) return;
     else {
       const news = await player.next();
       work.heard.push(...words(news.filter((e) => e.type === 'message')));
@@ -429,7 +437,7 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
         ? (await atAltar(ctx, r, work), false)
         : await begin(ctx, r, work, goal - before);
       ctx.patient = true;
-      await finish(ctx, work, goal, goesOn);
+      await finish(ctx, work, before, goal, goesOn);
     } finally {
       ctx.patient = false;
       ctx.ownDialogue = ownDialogue;

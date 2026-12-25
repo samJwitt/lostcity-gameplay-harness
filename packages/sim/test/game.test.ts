@@ -277,6 +277,16 @@ describe('the simulated game', () => {
       expect(game.has('Raw shrimps') + (game.bank.get('Raw shrimps') ?? 0)).toBe(0);
     });
 
+    it('puts the next one on as soon as the last one is done', async () => {
+      const items = ['Raw shrimps', 'Raw shrimps', 'Raw shrimps', 'Raw shrimps', 'Raw shrimps'];
+      const { game, run } = play({ start: at(3248, 3248), items, random });
+      await run('make', make('Shrimps', 1));
+      const before = game.tick;
+      const report = await run('make', make('Shrimps', 4));
+      expect(report).toMatchObject({ status: 'done', items: { Shrimps: 4 } });
+      expect((game.tick - before) / 4).toBeLessThanOrEqual(4);
+    });
+
     it('cooks as many as it was told to, and knows them by what they are made of', async () => {
       const { game, run } = play({ start: at(3248, 3248), random });
       game.bank.set('Raw shrimps', 40);
