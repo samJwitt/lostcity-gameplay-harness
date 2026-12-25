@@ -182,6 +182,8 @@ export interface InterfaceType {
   iop: Strings | null;
   text: string | null;
   text2: string | null;
+  /** Red, green and blue in one number. */
+  colour: number;
   buttonText: string | null;
   targetVerb: string | null;
   targetBase: string | null;

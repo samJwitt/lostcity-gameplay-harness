@@ -12,7 +12,7 @@ import {
 import { distance } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
-import { blocked, closeWindow, done, type Ctx, type SkillEnd } from './skill.ts';
+import { blocked, closeWindow, done, warnOnce, type Ctx, type SkillEnd } from './skill.ts';
 import { isHeldUp, stride } from './stride.ts';
 
 /** How far ahead to walk at once. The game only knows its way in the area around. */
@@ -68,6 +68,9 @@ export async function followRoute(
       const missing = world.missing(me, goal, who);
       return missing ? blocked(`The way to ${goal.name} takes ${missing}.`) : null;
     }
+    const note = route.steps.find((step) => step.by?.note)?.by?.note;
+    const doubt = warnOnce(player, `way ${note}`, note ?? null);
+    if (doubt) return doubt;
     if (route.cost < least - NEARER) [least, vain] = [route.cost, 0];
     first ??= Math.max(1, route.steps.length);
     const total = first;
@@ -255,6 +258,8 @@ async function use(
         const answer = by.answers.map(plain).find((a) => choices.includes(a));
         if (!answer) return `${by.name} asks: ${s.dialogue.choices.join(' / ')}`;
         await player.do({ do: 'choose', option: choices.indexOf(answer) + 1 });
+      } else if (by.press && s.window?.buttons.some((b) => b.component === by.press)) {
+        await player.do({ do: 'press', component: by.press }, (n) => (over(n) ? 'Through.' : null));
       } else if (s.dialogue?.canContinue) {
         await player.do({ do: 'continue' });
       } else if (over(s)) {

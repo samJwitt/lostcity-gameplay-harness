@@ -92,6 +92,7 @@ export class Atlas implements World {
   readonly #db: DatabaseSync;
   readonly #router: Router;
   readonly #links: Link[];
+  readonly #arms: ReadonlySet<string>;
   readonly #places: PlaceRow[];
   readonly #shops: ShopType[];
   readonly resources: Resource[];
@@ -124,11 +125,15 @@ export class Atlas implements World {
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),
     );
     const hunters = json<Hunter>('hunter');
+    this.#arms = new Set(
+      all<{ name: string }>('SELECT name FROM item WHERE arms = 1').map((i) => i.name),
+    );
     this.#router = new Router({
       squares: new Map(squares.map((s) => [s.id, s])),
       doors: all<Door>('SELECT * FROM door'),
       links: this.#links,
       hunters,
+      arms: this.#arms,
     });
     this.#places = all<PlaceRow>('SELECT * FROM place').map((p) => ({ ...p }));
     const known: World['hunters'] = {};
@@ -158,9 +163,14 @@ export class Atlas implements World {
       for (const skill of Object.keys(link.levels)) levels[skill] = 99;
       for (const item of Object.keys(link.items)) items[item] = 100_000;
     }
-    const route = this.#router.route(from, to, { ...who, levels, items });
+    const quests = this.#links.flatMap((l) => l.quests ?? []);
+    // What can be bought or trained is easier to get than a quest is done.
+    const route =
+      this.#router.route(from, to, { ...who, levels, items }) ??
+      this.#router.route(from, to, { ...who, levels, items, quests });
     if (!route) return null;
     const needs = new Map<string, number>();
+    const lay = new Set<string>();
     let before = from;
     for (const step of route.steps) {
       const link = step.by?.moves
@@ -171,6 +181,12 @@ export class Atlas implements World {
       for (const [skill, level] of Object.entries(link?.levels ?? {})) {
         if ((who.levels[skill] ?? 1) < level) needs.set(`${skill} level ${level}`, 0);
       }
+      for (const quest of link?.quests ?? []) {
+        if (!who.quests?.includes(quest)) needs.set(`the quest "${quest}" done`, 0);
+      }
+      if (link?.unarmed) {
+        for (const item of Object.keys(who.items)) if (this.#arms.has(item)) lay.add(item);
+      }
       for (const [item, count] of Object.entries(link?.items ?? {})) {
         needs.set(item, (needs.get(item) ?? 0) + count);
       }
@@ -179,20 +195,29 @@ export class Atlas implements World {
     const text = [...needs]
       .filter(([item, count]) => count === 0 || (who.items[item] ?? 0) < count)
       .map(([what, count]) => (count > 0 ? `${count} ${what}` : what));
+    if (lay.size > 0) {
+      text.push(`no weapons or armour, so ${[...lay].join(', ')} would have to stay in the bank`);
+    }
     return text.length > 0 ? text.join(' and ') : null;
   }
 
   shops(from: Spot, who: Traveller): Shop[] {
     const cost = this.#router.measure(from, who);
     return this.#shops
-      .flatMap(({ name, keepers, spots, sells, general, pays }) => {
+      .filter(({ quests }) => quests.every((q) => who.quests?.includes(q)))
+      .flatMap(({ name, keepers, option, answers, spots, sells, general, pays }) => {
         const ways = spots.flatMap((at) => {
           const c = cost(at, 2);
           return c === null ? [] : [{ at, c }];
         });
         const [best] = ways.sort((a, b) => a.c - b.c);
         return best
-          ? [{ c: best.c, shop: { name, ...best.at, keepers, sells, general, pays } }]
+          ? [
+              {
+                c: best.c,
+                shop: { name, ...best.at, keepers, option, answers, sells, general, pays },
+              },
+            ]
           : [];
       })
       .sort((a, b) => a.c - b.c)

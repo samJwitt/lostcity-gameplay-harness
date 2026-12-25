@@ -8,6 +8,16 @@ import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
 const running = () => new AbortController().signal;
 
 describe('eventsBetween', () => {
+  it('tells of a quest that changes, but not of the list that fills in', () => {
+    const at = (started: string[], done: string[]) => snapshot({ quests: { started, done } });
+    expect(eventsBetween(at(['A'], []), at(['B'], ['A']))).toEqual([
+      { type: 'quest_started', quest: 'B' },
+      { type: 'quest_done', quest: 'A' },
+    ]);
+    expect(eventsBetween(at([], []), at(['A', 'B'], ['C']))).toEqual([]);
+    expect(eventsBetween(snapshot(), at([], ['C']))).toEqual([]);
+  });
+
   it('reports experience, levels, items and damage', () => {
     const before = snapshot({ inventory: [item('i0', 'Tin ore')] });
     const after = snapshot({

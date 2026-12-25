@@ -1,4 +1,5 @@
 import type { Content } from './content.ts';
+import { questVariables, type QuestVariable } from './quests.ts';
 
 /** A position as scripts have it. */
 export interface Coord {
@@ -73,7 +74,19 @@ export interface Outcome {
   levels: Record<string, number>;
   /** How many of an item have to be carried. */
   items: Record<string, number>;
+  /** The quests that have to be done. */
+  quests: string[];
 }
+
+/** A shop that a script opens. The shares are thousandths of what an item is worth. */
+export interface OpenedShop {
+  /** Its stock, title and shares, unless they are those of the character. */
+  own: { stock: string; title: string; pays: string; asks: string; delta: string } | null;
+  /** The quests that have to be done before it opens. */
+  quests: string[];
+}
+
+const OPENS = /~openshop\((\w+), *(\d+), *(\d+), *(\d+), *"([^"]*)"\)|~openshop_activenpc/;
 
 interface Script {
   params: string[];
@@ -97,8 +110,10 @@ const SHAPES: Record<number, string> = {
 export class Scripts {
   readonly #scripts = new Map<string, Script>();
   readonly #constants = new Map<string, string>();
+  readonly #quests: Map<string, QuestVariable>;
 
   constructor(content: Pick<Content, 'files'>) {
+    this.#quests = questVariables(content);
     for (const { text } of content.files('rs2')) this.add(text);
     for (const { text } of content.files('constant')) {
       for (const [, name, value] of text.matchAll(/^\^(\w+)\s*=\s*(.+?)\s*$/gm)) {
@@ -115,6 +130,24 @@ export class Scripts {
       const body = text.slice(head.index + head[0].length, heads[i + 1]?.index);
       this.#scripts.set(`${head[1]},${head[2]}`, { params, body });
     }
+  }
+
+  /** The shop that an option of a character leads to, at once or after a talk. */
+  shop(option: number, key: string): OpenedShop | null {
+    let body = this.#scripts.get(`opnpc${option},${key}`)?.body ?? '';
+    for (const [, sign, name] of body.matchAll(/([~@])(\w+)/g)) {
+      if (OPENS.test(body)) break;
+      body += this.#scripts.get(`${sign === '~' ? 'proc' : 'label'},${name}`)?.body ?? '';
+    }
+    const found = OPENS.exec(body);
+    if (!found) return null;
+    const [, stock, pays = '', asks = '', delta = '', title = ''] = found;
+    const before = body.slice(0, found.index);
+    const quests = [...before.matchAll(/%(\w+) < \^(\w+)/g)].flatMap(([, variable, value]) => {
+      const quest = this.#quests.get(variable!);
+      return quest?.complete === value ? [quest!.name] : [];
+    });
+    return { own: stock ? { stock, title, pays, asks, delta } : null, quests };
   }
 
   /** The script for an option of a thing: its own, or that of its category. */
@@ -140,7 +173,7 @@ export class Scripts {
 
   /** What a script does, as far as it can be told without a running game. */
   outcome(name: string, use: Use): Outcome {
-    const run = new Run(this.#scripts, this.#constants, use);
+    const run = new Run(this.#scripts, this.#constants, this.#quests, use);
     try {
       run.call(name, []);
     } catch (error) {
@@ -154,6 +187,7 @@ export class Scripts {
 class Run {
   readonly #scripts: Map<string, Script>;
   readonly #constants: Map<string, string>;
+  readonly #quests: Map<string, QuestVariable>;
   readonly #use: Use;
   readonly outcome: Outcome = {
     to: null,
@@ -162,12 +196,19 @@ class Run {
     becomes: null,
     levels: {},
     items: {},
+    quests: [],
   };
   #steps = 0;
 
-  constructor(scripts: Map<string, Script>, constants: Map<string, string>, use: Use) {
+  constructor(
+    scripts: Map<string, Script>,
+    constants: Map<string, string>,
+    quests: Map<string, QuestVariable>,
+    use: Use,
+  ) {
     this.#scripts = scripts;
     this.#constants = constants;
+    this.#quests = quests;
     this.#use = use;
   }
 
@@ -194,6 +235,29 @@ class Run {
     if (text === undefined) throw new Unknown(name);
     if (/^-?\d+$/.test(text)) return Number(text);
     return /^\d+_\d+_\d+_\d+_\d+$/.test(text) ? parseCoord(text) : text;
+  }
+
+  /** A variable that is known only if it says how far a quest is. */
+  variable(name: string): Value {
+    const quest = this.#quests.get(name.slice(1));
+    const complete = quest && this.constant(quest.complete);
+    if (typeof complete !== 'number') return new Missing(name) as unknown as Value;
+    return new Progress(quest!.name, complete) as unknown as Value;
+  }
+
+  /** Whether a comparison holds for a character that has done the quest. */
+  done({ quest, complete }: Progress, sign: string, orSame: boolean, than: number): boolean {
+    const holds = (at: number) =>
+      sign === '='
+        ? at === than
+        : sign === '!'
+          ? at !== than
+          : (sign === '<' ? at < than : at > than) || (orSame && at === than);
+    // If it is the same before the quest, it need not be done.
+    if (holds(0) !== holds(complete) && !this.outcome.quests.includes(quest)) {
+      this.outcome.quests.push(quest);
+    }
+    return holds(complete);
   }
 
   /** Whether a comparison holds for a character that has what it takes. */
@@ -283,6 +347,15 @@ class Missing {
     this.name = name;
   }
 }
+/** How far a quest is: done, it is assumed. */
+class Progress {
+  readonly quest: string;
+  readonly complete: number;
+  constructor(quest: string, complete: number) {
+    this.quest = quest;
+    this.complete = complete;
+  }
+}
 /** How high a level is, or how many of an item are carried: enough, it is assumed. */
 class Need {
   readonly what: 'levels' | 'items';
@@ -294,6 +367,7 @@ class Need {
 }
 
 const known = (v: Value): Value => {
+  if (v instanceof Progress) throw new Unknown((v as Progress).quest);
   if (v instanceof Missing || v instanceof Need) throw new Unknown((v as Missing).name);
   return v;
 };
@@ -476,6 +550,9 @@ class Block {
     // Sounds and the like: whatever is asked for is there.
     if (left instanceof Missing && word(left) === 'loc_param' && right === null)
       return sign === '!';
+    if (left instanceof Progress) {
+      return this.#run.done(left as Progress, sign, orSame, Number(right));
+    }
     if (left instanceof Need) return this.#run.assume(left as Need, sign, orSame, Number(right));
     if (sign === '=') return same(known(left), right);
     if (sign === '!') return !same(known(left), right);
@@ -525,7 +602,7 @@ class Block {
     if (text === 'null') return null;
     if (text.startsWith('$')) return this.#env.get(text) ?? null;
     if (text.startsWith('^')) return this.#run.constant(text.slice(1));
-    if (text.startsWith('%')) return new Missing(text) as unknown as Value;
+    if (text.startsWith('%')) return this.#run.variable(text);
     if (text.startsWith('~')) return this.#run.call(`proc,${text.slice(1)}`, this.#args());
     if (text.startsWith('@')) {
       this.#run.call(`label,${text.slice(1)}`, this.#args());

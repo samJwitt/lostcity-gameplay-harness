@@ -65,6 +65,8 @@ export interface GameOptions {
   start: Spot;
   items?: string[];
   coins?: number;
+  /** The names of the quests that are done. */
+  quests?: string[];
   /** Creatures attack. True by default. */
   danger?: boolean;
   /** Random events. They come far more often than in the real game. */
@@ -124,7 +126,7 @@ interface Being extends Spot {
   hunts: { range: number; always: boolean } | null;
   wander: number;
   home: Spot;
-  crew: Link | undefined;
+  crew: Link[];
   angry: boolean;
   /** It is away until this tick. */
   back: number;
@@ -145,13 +147,14 @@ interface Making {
 }
 /** The windows and boxes that ask what to make. */
 const ANVIL_WINDOW = 994;
+const MAP_WINDOW = 802;
 const MAKE_TICKS = 4;
 
 interface Talk {
   text: string;
   choices: string[];
-  /** The way that the conversation is about, and how many answers have been given. */
-  link?: Link;
+  /** The ways that the conversation may be about, and how many answers have been given. */
+  links?: Link[];
   given?: number;
   /** What can be chosen, by pictures with buttons or by the name of it. */
   makes?: { recipes: Recipe[]; at: string | null };
@@ -211,7 +214,7 @@ export class Game implements GameBridge {
   #path: Tile[] = [];
   #job: Job | null = null;
   #talk: Talk | null = null;
-  #window: 'bank' | 'ship' | 'box' | 'shop' | 'anvil' | null = null;
+  #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | null = null;
   #making: Making | null = null;
   /** What the anvil shows. */
   #smithy: Recipe[] = [];
@@ -227,6 +230,8 @@ export class Game implements GameBridge {
   /** Rocks that hiss, until when, and how often they have been mined. */
   readonly #gas = new Map<number, { until: number; rolls: number }>();
   #asks: string | { makes: Recipe; at: string | null } | null = null;
+  /** Where the map of the gliders can take the character. */
+  #flights: Link[] = [];
   #sails: { link: Link; at: number } | null = null;
   #tab: Tab = 'inventory';
   #running = false;
@@ -241,7 +246,7 @@ export class Game implements GameBridge {
   constructor(land: Land, options: GameOptions) {
     this.#land = land;
     this.#o = {
-      ...{ items: [], coins: 0, danger: true, mishaps: false, openDoors: 0.3 },
+      ...{ items: [], coins: 0, quests: [], danger: true, mishaps: false, openDoors: 0.3 },
       ...{ xpRate: 1, tickMs: 0, random: Math.random },
       ...options,
     };
@@ -262,7 +267,7 @@ export class Game implements GameBridge {
   #being(b: Partial<Being> & Spot & { name: string; options: string[]; hp: number }): Being {
     return {
       ...{ hit: Math.ceil((b.fights ?? 0) / 9) },
-      ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: undefined },
+      ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: [] },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
       ...{ kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
       home: { x: b.x, z: b.z, level: b.level },
@@ -896,7 +901,7 @@ export class Game implements GameBridge {
       }
       return;
     }
-    if (option === 'Trade') {
+    if (/^(Trade|Buy)$/.test(option)) {
       this.#job = null;
       const at = (s: Spot) => spotKey(s) === spotKey(b.home);
       this.#shop = this.#land.shops.find((p) => p.spots.some(at)) ?? null;
@@ -911,8 +916,18 @@ export class Game implements GameBridge {
       this.give('Lamp');
       this.#count('solved', 'Genie');
     }
-    const text = b.crew ? 'Do you want to go on a trip?' : 'Good day to you.';
-    this.#talk = { text, choices: [], ...(b.crew && { link: b.crew, given: 0 }) };
+    const links = b.crew.filter((l) => this.#mayUse(l));
+    const text = links.length > 0 ? 'Do you want to go on a trip?' : 'Good day to you.';
+    this.#talk = { text, choices: [], ...(links.length > 0 && { links, given: 0 }) };
+  }
+
+  /** Whether the quests are done for it, and no arms are carried where that is forbidden. */
+  #mayUse({ quests, unarmed }: Link): boolean {
+    const has = [...this.bag.map((b) => b.name), ...this.worn];
+    return (
+      (quests?.every((q) => this.#o.quests.includes(q)) ?? true) &&
+      !(unarmed && has.some((name) => this.#land.arms.has(name)))
+    );
   }
 
   /** What a click gives. A net brings up any fish that the level allows. */
@@ -950,9 +965,10 @@ export class Game implements GameBridge {
       };
       return;
     }
-    const link = this.#land.link(t, option, this.me);
+    const links = this.#land.links(t, option, this.me).filter((l) => this.#mayUse(l));
+    const [link] = links;
     if (link && link.answers.length > 0) {
-      this.#talk = { text: 'Can I come through this gate?', choices: [], link, given: 0 };
+      this.#talk = { text: 'Can I come through this gate?', choices: [], links, given: 0 };
     } else if (link) {
       this.counts.links++;
       this.#jump(link.to);
@@ -1129,6 +1145,7 @@ export class Game implements GameBridge {
         energy: Math.floor(this.#energy),
       },
       stats: Object.fromEntries(stats),
+      quests: { started: [], done: this.#o.quests },
       npcs: this.#npcs(),
       players: [],
       scenery: this.#scenery(),
@@ -1155,14 +1172,20 @@ export class Game implements GameBridge {
                     options: ['Value', 'Buy 1', 'Buy 5', 'Buy 10'],
                   })),
                 })
-              : this.#window === 'anvil'
-                ? window(ANVIL_WINDOW, {
-                    items: this.#smithy.map(({ product: name, makes: count }, i) => ({
-                      ...{ id: `b${i}`, name, count },
-                      options: ['Make', 'Make 5', 'Make 10'],
+              : this.#window === 'map'
+                ? window(MAP_WINDOW, {
+                    buttons: this.#flights.map(({ press }) => ({
+                      ...{ component: press!, kind: 'press' as const, text: '', sets: null },
                     })),
                   })
-                : this.#window && window(3281),
+                : this.#window === 'anvil'
+                  ? window(ANVIL_WINDOW, {
+                      items: this.#smithy.map(({ product: name, makes: count }, i) => ({
+                        ...{ id: `b${i}`, name, count },
+                        options: ['Make', 'Make 5', 'Make 10'],
+                      })),
+                    })
+                  : this.#window && window(3281),
       side:
         this.#window === 'bank' || this.#window === 'shop'
           ? window(5063, { items: this.#slots('s') })
@@ -1194,7 +1217,10 @@ export class Game implements GameBridge {
         else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
         } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
-        else if (this.#talk?.makes) this.#pick(this.#talk.makes, a.component);
+        else if (this.#window === 'map') {
+          const link = this.#flights.find((l) => l.press === a.component);
+          if (link) return this.#goBy(link);
+        } else if (this.#talk?.makes) this.#pick(this.#talk.makes, a.component);
         return ok;
       case 'amount':
         if (this.#asks === null) return refuse('not_open', 'Nothing asks for an amount.');
@@ -1251,25 +1277,37 @@ export class Game implements GameBridge {
   }
 
   #continue(): ActResult {
-    const { link, given = 0 } = this.#talk ?? {};
-    const answer = link?.answers[given];
-    this.#talk = answer
-      ? { text: 'Well?', choices: ['No, thank you.', answer], link: link!, given }
-      : null;
+    const { links = [], given = 0 } = this.#talk ?? {};
+    const answers = [...new Set(links.flatMap((l) => l.answers[given] ?? []))];
+    this.#talk =
+      answers.length > 0
+        ? { text: 'Well?', choices: ['No, thank you.', ...answers], links, given }
+        : null;
     return ok;
   }
 
   #choose(option: number): ActResult {
-    const { link, given = 0, choices = [], makes } = this.#talk ?? {};
+    const { links = [], given = 0, choices = [], makes } = this.#talk ?? {};
     this.#talk = null;
     if (choices === MIMED) this.#mimic(option);
     const made = makes?.recipes.find((r) => r.how.choice === choices[option - 1]);
     if (made) this.#start(made, makes!.at, 1);
-    if (!link || choices[option - 1] !== link.answers[given]) return ok;
+    const left = links.filter((l) => l.answers[given] === choices[option - 1]);
+    const [link] = left;
+    if (!link) return ok;
     if (given + 1 < link.answers.length) {
-      this.#talk = { text: 'And?', choices: [], link, given: given + 1 };
+      this.#talk = { text: 'And?', choices: [], links: left, given: given + 1 };
       return ok;
     }
+    if (link.press !== undefined) {
+      this.#window = 'map';
+      this.#flights = left;
+      return ok;
+    }
+    return this.#goBy(link);
+  }
+
+  #goBy(link: Link): ActResult {
     const price = Object.entries(link.items);
     if (price.some(([name, n]) => this.has(name) < n)) {
       this.#say('You cannot afford that.');

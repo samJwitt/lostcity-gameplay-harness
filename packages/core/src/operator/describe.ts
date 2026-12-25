@@ -127,6 +127,11 @@ export function describe(
   if (dangers.length > 0) lines.push(`DANGER ${dangers.join(' · ')}`);
   const trained = Object.entries(s.stats).filter(([, stat]) => stat.level > 1);
   lines.push(`LEVELS ${trained.map(([n, stat]) => `${n} ${stat.level}`).join(', ')}; others 1`);
+  const { started = [], done = [] } = s.quests ?? {};
+  if (started.length + done.length > 0) {
+    const begun = started.length > 0 ? `begun ${started.join(', ')}; ` : '';
+    lines.push(`QUESTS ${begun}${done.length} done`);
+  }
   const possible = resources.filter((r) => (s.stats[r.skill]?.level ?? 1) >= r.level);
   lines.push(`CAN GATHER ${possible.map((r) => r.item).join(', ')}`);
 

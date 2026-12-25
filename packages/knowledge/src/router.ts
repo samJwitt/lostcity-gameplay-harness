@@ -27,6 +27,8 @@ export interface RouterData {
   doors: Door[];
   links: Link[];
   hunters: Hunter[];
+  /** The names of weapons and armour. */
+  arms: ReadonlySet<string>;
 }
 
 const DOOR = 4;
@@ -40,7 +42,13 @@ const RING = 1024;
 /** How far beside a goal that nobody can stand on a way may end. */
 const BESIDE = 3;
 
-export const canUse = ({ levels, items }: Link, who: Traveller) =>
+export const canUse = (
+  { levels, items, quests, unarmed }: Pick<Link, 'levels' | 'items' | 'quests' | 'unarmed'>,
+  who: Traveller,
+  arms: ReadonlySet<string>,
+) =>
+  (quests?.every((q) => who.quests?.includes(q)) ?? true) &&
+  (!unarmed || !Object.keys(who.items).some((name) => arms.has(name))) &&
   Object.entries(levels).every(([skill, level]) => (who.levels[skill] ?? 1) >= level) &&
   Object.entries(items).every(([item, count]) => (who.items[item] ?? 0) >= count);
 
@@ -53,6 +61,7 @@ export class Router {
   readonly #links = new Map<number, Link[]>();
   readonly #doors = new Map<number, Door[]>();
   readonly #hunters: Hunter[];
+  readonly #arms: ReadonlySet<string>;
   /** The slots to the west, east, south and north of each. */
   readonly #beside: Int32Array;
   readonly #cost: Int32Array;
@@ -62,7 +71,8 @@ export class Router {
   readonly #danger: Uint8Array;
   #dangerFor = -1;
 
-  constructor({ squares, doors, links, hunters }: RouterData) {
+  constructor({ squares, doors, links, hunters, arms }: RouterData) {
+    this.#arms = arms;
     this.#hunters = hunters;
     const size = squares.size * TILES;
     this.#closed = new Uint8Array(size);
@@ -210,7 +220,7 @@ export class Router {
           reach(next, now + 1 + this.#danger[next]! + (door ? DOOR : 0), node);
         }
         for (const link of this.#links.get(node) ?? []) {
-          if (!canUse(link, who) || isShut(link.use)) continue;
+          if (!canUse(link, who, this.#arms) || isShut(link.use)) continue;
           const next = this.#node(link.to);
           if (!allowed(next)) continue;
           const coins = link.items['Coins'] ?? 0;
@@ -283,9 +293,14 @@ export class Router {
     }
     const link = this.#links
       .get(a)!
-      .filter((l) => this.#node(l.to) === b && canUse(l, who))
+      .filter((l) => this.#node(l.to) === b && canUse(l, who, this.#arms))
       .sort((p, q) => p.cost - q.cost)[0]!;
-    return { ...link.use, answers: link.answers, moves: true, items: link.items };
+    const { use, answers, items, press, note } = link;
+    return {
+      ...{ ...use, answers, moves: true, items },
+      ...(press !== undefined && { press }),
+      ...(note && { note }),
+    };
   }
 
   /** Measure the ways to everywhere. What it returns is only good until the next question. */

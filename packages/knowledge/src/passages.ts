@@ -3,32 +3,37 @@ import { get, param, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
 import type { Link } from './links.ts';
 import type { Scenery } from './scenery.ts';
+import { questNames } from './quests.ts';
 import { parseCoord, type Coord } from './script.ts';
 
 /**
  * Ways that the game's scripts put behind a conversation, reviewed by hand against the pinned
- * content. Left out for now: Entrana (no weapons or armour allowed), the desert behind the
- * Shantay Pass (needs a pass and water), and gliders, carts and spirit trees (need quests).
+ * content. Quests go by their keys in the game's list.
  */
 interface Crew {
-  /** The names of the characters in the content. */
-  npcs: string[];
+  /** The names of the characters or trees in the content. */
+  keys: string[];
   /** Which of them, if the same one does something else elsewhere. */
   where?: (at: Coord) => boolean;
   answers: string[];
-  to: Coord;
+  /** A place, or the name that the content has for it. */
+  to: Coord | string;
   coins: number;
   cost: number;
+  quest?: string;
+  unarmed?: true;
+  /** The button in the window that opens, by its name in the content. */
+  press?: string;
 }
 
 const YES = 'Yes please.';
 const officer = ['Can I journey on this ship?', 'Search away, I have nothing to hide.', 'Ok.'];
 const SAIL = 60;
 
-const crews: Crew[] = [
+const ships: Crew[] = [
   {
     // Port Sarim to Karamja.
-    npcs: ['captain_tobias', 'seaman_lorris', 'seaman_thresnor'],
+    keys: ['captain_tobias', 'seaman_lorris', 'seaman_thresnor'],
     answers: [YES],
     to: { level: 1, x: 2956, z: 3143 },
     coins: 30,
@@ -36,7 +41,7 @@ const crews: Crew[] = [
   },
   {
     // Karamja to Port Sarim.
-    npcs: ['customs_officer'],
+    keys: ['customs_officer'],
     where: (at) => at.x >= 2815,
     answers: officer,
     to: { level: 1, x: 3032, z: 3217 },
@@ -45,7 +50,7 @@ const crews: Crew[] = [
   },
   {
     // Brimhaven to Ardougne.
-    npcs: ['customs_officer'],
+    keys: ['customs_officer'],
     where: (at) => at.x < 2815,
     answers: officer,
     to: { level: 1, x: 2683, z: 3268 },
@@ -54,37 +59,306 @@ const crews: Crew[] = [
   },
   {
     // Ardougne to Brimhaven.
-    npcs: ['captain_barnaby'],
+    keys: ['captain_barnaby'],
     answers: [YES],
     to: { level: 1, x: 2775, z: 3234 },
     coins: 30,
     cost: SAIL,
   },
+  {
+    // Port Sarim to Entrana, where nobody may be armed.
+    keys: ['shipmonk'],
+    answers: ["Yes, okay, I'm ready to go."],
+    to: parseCoord('1_44_52_18_3'),
+    coins: 0,
+    cost: SAIL,
+    unarmed: true,
+  },
+  {
+    // Entrana to Port Sarim.
+    keys: ['shipmonk2'],
+    answers: ["Yes, I'm ready to go."],
+    to: parseCoord('1_47_50_40_31'),
+    coins: 0,
+    cost: SAIL,
+  },
+  {
+    // Miscellania to Rellekka.
+    keys: ['misc_sailor'],
+    answers: ["Let's go!"],
+    to: '^from_miscellania_tele_coord',
+    coins: 0,
+    cost: SAIL,
+    quest: 'viking',
+  },
+  // From the ship near Shilo Village. The price of the ticket changes.
+  ...(['Port Sarim please.', 'Khazard Port please.'] as const).map((answer): Crew => ({
+    keys: ['captain_shanks'],
+    answers: ["Yes, I'll buy a ticket for the ship.", answer],
+    to: parseCoord(answer.startsWith('Port') ? '0_47_50_39_35' : '0_41_49_56_14'),
+    coins: 45,
+    cost: SAIL,
+    quest: 'zombiequeen',
+  })),
 ];
+
+/** The carts between Brimhaven and Shilo Village take a share of all coins, at least ten. */
+const carts: Crew[] = [
+  {
+    keys: ['brimhavencartdriver'],
+    answers: ["Yes please, I'd like to go to Shilo Village."],
+    to: parseCoord('0_44_46_18_7'),
+    coins: 10,
+    cost: SAIL,
+    quest: 'zombiequeen',
+  },
+  {
+    keys: ['shilocartdriver'],
+    answers: ["Yes please, I'd like to go to Brimhaven."],
+    to: parseCoord('0_43_50_24_14'),
+    coins: 10,
+    cost: SAIL,
+    quest: 'zombiequeen',
+  },
+];
+
+/** Elkoy leads friends of the gnomes through their maze. */
+const guides: Crew[] = (['elkoy', 'elkoy_village'] as const).map((key) => ({
+  keys: [key],
+  answers: [YES],
+  to: key === 'elkoy' ? '^elkoy_maze_coord' : '^elkoy_entrance_coord',
+  coins: 0,
+  cost: 30,
+  quest: 'tree',
+}));
+
+const talk = 'Where can I go?';
+const grown: [key: string, quest: string, ways: Record<string, string>][] = [
+  [
+    'ent',
+    'grandtree',
+    {
+      'Tree Gnome Village.': '^village_tree',
+      'Forest north of Varrock.': '^varrock_tree',
+      'Battlefield of Khazard.': '^khazard_tree',
+    },
+  ],
+  [
+    'stronghold_ent',
+    'tree',
+    {
+      'Battlefield of Khazard.': '^khazard_tree',
+      'Forest north of Varrock.': '^varrock_tree',
+      'Gnome stronghold.': '^stronghold_tree',
+    },
+  ],
+];
+const trees: Crew[] = [
+  ...grown.flatMap(([key, quest, ways]) =>
+    Object.entries(ways).map(([answer, to]): Crew => ({
+      ...{ keys: [key], answers: [talk, answer], to, quest },
+      ...{ coins: 0, cost: 30 },
+    })),
+  ),
+  // The young ones only know the way home.
+  {
+    ...{ keys: ['loc_1317'], answers: [YES], to: '^village_tree', quest: 'tree' },
+    ...{ coins: 0, cost: 30 },
+  },
+];
+
+/** The gliders all fly to and from the Grand Tree. The one near Varrock is broken. */
+const HUB = '^ta_quir_priw';
+const fields: Record<string, string> = {
+  '^gandius': 'com_21',
+  [HUB]: 'com_22',
+  '^sindarpos': 'com_23',
+  '^lemanto_andra': 'com_24',
+  '^kar_hewo': 'com_25',
+};
 
 /** How far from where a character appears to look for a free tile. */
 const NEAR = 2;
+const around = ({ level, x, z }: Coord, walls: Collision): Coord[] => {
+  const all: Coord[] = [];
+  for (let dx = -NEAR; dx <= NEAR; dx++) {
+    for (let dz = -NEAR; dz <= NEAR; dz++) {
+      const at = { level, x: x + dx, z: z + dz };
+      if (walls.canStand(level, at.x, at.z)) all.push(at);
+    }
+  }
+  return all.sort(
+    (a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || a.x - b.x,
+  );
+};
 
+/** Everyone who takes the character somewhere: crews, cart drivers, trees and pilots. */
 export function* crewLinks(
+  content: Content,
   spawns: (Coord & { creature: Creature })[],
+  scenery: Scenery[],
   walls: Collision,
 ): Generator<Link> {
+  const constants = new Map(
+    content
+      .files('constant')
+      .flatMap(({ text }) => [...text.matchAll(/^(\^\w+)\s*=\s*([\d_]+)\s*$/gm)])
+      .map(([, name, value]) => [name!, value!]),
+  );
+  const place = (to: Coord | string): Coord | undefined => {
+    if (typeof to !== 'string') return to;
+    const value = constants.get(to);
+    return value === undefined ? undefined : around(parseCoord(value), walls)[0];
+  };
+  const quests = questNames(content);
+  const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
+  const flights = Object.keys(fields).flatMap((from): Crew[] => {
+    const home = place(from);
+    if (!home || from === '^lemanto_andra') return [];
+    return Object.entries(fields)
+      .filter(([to]) => to !== from && (from === HUB || to === HUB))
+      .map(([to, button]) => ({
+        keys: ['gnomepilot'],
+        where: (at) => Math.max(Math.abs(at.x - home.x), Math.abs(at.z - home.z)) <= 8,
+        answers: ['Can you take me on the glider?'],
+        ...{ to, coins: 0, cost: 30, quest: 'grandtree', press: `glidermap:${button}` },
+      }));
+  });
+  const crews = [...ships, ...carts, ...guides, ...flights];
+
+  function* links(crew: Crew, use: Link['use'], from: Coord[]): Generator<Link> {
+    const to = place(crew.to);
+    const quest = crew.quest && quests.get(crew.quest);
+    const press = crew.press ? components.get(crew.press) : undefined;
+    // Better no way than one that nobody checks for what it takes.
+    if (!to || (crew.quest && !quest) || (crew.press && press === undefined)) return;
+    const { answers, cost, coins } = crew;
+    for (const at of from) {
+      yield {
+        from: at,
+        ...{ to, use, answers, cost, levels: {}, items: coins > 0 ? { coins } : {} },
+        ...(quest && { quests: [quest] }),
+        ...(crew.unarmed && { unarmed: true }),
+        ...(press !== undefined && { press }),
+      };
+    }
+  }
   for (const { creature, ...at } of spawns) {
-    const crew = crews.find((c) => c.npcs.includes(creature.key) && (c.where?.(at) ?? true));
-    if (!crew) continue;
-    for (let x = at.x - NEAR; x <= at.x + NEAR; x++) {
-      for (let z = at.z - NEAR; z <= at.z + NEAR; z++) {
-        if (!walls.canStand(at.level, x, z)) continue;
-        yield {
-          from: { level: at.level, x, z },
-          to: crew.to,
-          use: { ...at, name: creature.name, option: 'Talk-to', npc: true },
-          answers: crew.answers,
-          cost: crew.cost,
-          levels: {},
-          items: { coins: crew.coins },
-        };
-      }
+    for (const crew of crews) {
+      if (!crew.keys.includes(creature.key) || !(crew.where?.(at) ?? true)) continue;
+      const use = { ...at, name: creature.name, option: 'Talk-to', npc: true };
+      yield* links(crew, use, around(at, walls));
+    }
+  }
+  for (const it of scenery) {
+    for (const crew of trees) {
+      if (!crew.keys.includes(it.type.key)) continue;
+      const { level, x, z, type } = it;
+      const use = { level, x, z, name: type.name ?? '', option: 'Talk-to', npc: false };
+      const beside = [...walls.around(it)].map((at) => ({ level, ...at }));
+      yield* links(crew, use, beside);
+    }
+  }
+}
+
+/**
+ * Shortcuts whose scripts depend on more than where the character stands: from where, how far
+ * east and north they lead, and the agility level. Reviewed by hand.
+ */
+const shortcuts: Record<string, [from: string, east: number, north: number, level: number][]> = {
+  // The log to the coal trucks, from both sides.
+  mine_log_balance1: [
+    ['0_40_54_38_21', 5, 0, 20],
+    ['0_40_54_43_21', -5, 0, 20],
+  ],
+  // In the dungeon of Brimhaven.
+  karam_dungeon_bamboo_logbalance1: [['0_41_148_58_34', 5, 0, 30]],
+  karam_dungeon_bamboo_logbalance3: [['0_41_148_63_34', -5, 0, 1]],
+  karam_dungeon_pipe: [
+    ['0_42_148_10_20', 0, 8, 1],
+    ['0_42_148_10_28', 0, -8, 34],
+  ],
+  karam_dungeon_pipe2: [
+    ['0_41_149_31_30', 0, 7, 22],
+    ['0_41_149_31_37', 0, -7, 1],
+  ],
+  // In the dungeon of Yanille.
+  balancing_ledge3: [
+    ['0_40_148_20_40', 0, 8, 40],
+    ['0_40_148_20_48', 0, -8, 40],
+  ],
+  // The ropes to and from Moss Giant Island, and to the ogres' island.
+  tree_ropeswing1: [['0_42_50_21_9', -5, 0, 10]],
+  tree_ropeswing2: [['0_42_50_17_5', 4, 0, 1]],
+  tree_ropeswing3: [['0_39_48_15_19', 0, 5, 10]],
+  // The bars in the dungeons of Edgeville and Yanille. The level is only asked for on one side.
+  loc_2320: [
+    ['0_48_155_48_44', 0, 5, 15],
+    ['0_48_155_49_49', 0, -5, 1],
+  ],
+  monkeybars_end2: [
+    ['0_40_148_38_17', 0, 5, 1],
+    ['0_40_148_39_22', 0, -5, 57],
+  ],
+};
+/** Ropes and bars are used from this near. */
+const AT_HAND = 5;
+
+export function* agilityShortcuts(all: Scenery[], walls: Collision): Generator<Link> {
+  for (const [key, ways] of Object.entries(shortcuts)) {
+    for (const [start, east, north, agility] of ways) {
+      const from = parseCoord(start);
+      const off = (it: Scenery) => Math.max(Math.abs(it.x - from.x), Math.abs(it.z - from.z));
+      const [it] = all
+        .filter((s) => s.type.key === key && s.level === from.level && off(s) <= AT_HAND)
+        .sort((a, b) => off(a) - off(b));
+      const to = { ...from, x: from.x + east, z: from.z + north };
+      if (!it || !walls.canStand(to.level, to.x, to.z)) continue;
+      const { level, x, z, type } = it;
+      yield {
+        ...{ from, to, answers: [], cost: 12, items: {} },
+        use: { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false },
+        levels: agility > 1 ? { agility } : {},
+      };
+    }
+  }
+}
+
+/**
+ * The gate of the gnomes' stronghold, which has everyone walk to its middle. The first time, Femi
+ * asks for help with some boxes, and then the gate has to be opened again.
+ */
+export function* gnomeGate(all: Scenery[]): Generator<Link> {
+  for (const { type, level, x, z } of all) {
+    if (type.key !== 'gnome_areagate') continue;
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    const [south, north] = [-1, 2].map((dz) => ({ level, x: x + 2, z: z + dz }));
+    const both = { use, answers: ['OK then.'], cost: 8, levels: {}, items: {} };
+    yield { ...both, from: south!, to: north! };
+    yield { ...both, from: north!, to: south! };
+  }
+}
+
+const HOT =
+  'It leads into the desert. Without a full waterskin the heat takes hitpoints every one or two minutes, more so in armour. Shantay sells waterskins, which are filled at a fountain or sink.';
+
+/** The gate to the desert: out of it for anyone, into it with a pass, which is used up. */
+export function* shantayPass(all: Scenery[], walls: Collision): Generator<Link> {
+  for (const it of all) {
+    if (it.type.key !== 'shantay_pass_henge_doorway') continue;
+    const { level, x, z, type } = it;
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    for (const at of walls.around(it)) {
+      const from = { level, ...at };
+      const isInside = at.z <= z;
+      const to = isInside ? { level, x: at.x, z: at.z + 3 } : { level, x: 3304, z: 3115 };
+      if (!walls.canStand(level, to.x, to.z)) continue;
+      yield {
+        ...{ from, to, use, cost: 12, levels: {} },
+        answers: isInside ? [] : ["Yeah, that poster doesn't scare me!"],
+        items: isInside ? {} : { shantay_pass: 1 },
+        ...(!isInside && { note: HOT }),
+      };
     }
   }
 }

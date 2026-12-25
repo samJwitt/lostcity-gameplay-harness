@@ -18,6 +18,7 @@ export const com = (id: number, change: Partial<InterfaceType> = {}): InterfaceT
   iop: null,
   text: null,
   text2: null,
+  colour: 0,
   buttonText: null,
   targetVerb: null,
   targetBase: null,

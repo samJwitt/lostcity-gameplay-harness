@@ -123,6 +123,8 @@ export interface Snapshot {
     weight: number;
   };
   stats: Record<string, Stat>;
+  /** The quests that are begun and those that are done, by the colours in the game's list. */
+  quests?: { started: string[]; done: string[] };
   npcs: NpcSeen[];
   /** Other players: names and places only. There are no actions on players. */
   players: (Tile & { name: string; level: number })[];
@@ -185,6 +187,7 @@ export type GameEvent =
   | { type: 'level_up'; skill: string; level: number }
   | { type: 'item_gained' | 'item_lost'; item: string; count: number }
   | { type: 'hp'; from: number; to: number }
+  | { type: 'quest_started' | 'quest_done'; quest: string }
   | { type: 'dialogue_opened' | 'window_opened'; text: string }
   | { type: 'tutorial'; title: string }
   | { type: 'message'; text: string }

@@ -32,6 +32,10 @@ const TOO_CHEAP = 0.5;
 const STRAYS = 15;
 /** How often to open the shop again if something closes it. */
 const VISITS = 3;
+/** Some open it only after a talk, or say why they do not. */
+const MOST_PAGES = 20;
+/** So many ticks may pass between two things that somebody says. */
+const PAUSE = 3;
 
 interface Item {
   item: string;
@@ -121,7 +125,7 @@ async function open(ctx: Ctx, shop: Shop): Promise<SkillEnd | null> {
       .now!.npcs.filter(
         (n) =>
           shop.keepers.includes(n.name) &&
-          n.options.includes('Trade') &&
+          n.options.includes(shop.option) &&
           distance(n, shop) <= STRAYS,
       )
       .sort((a, b) => (a.steps ?? 999) - (b.steps ?? 999))[0];
@@ -137,7 +141,21 @@ async function open(ctx: Ctx, shop: Shop): Promise<SkillEnd | null> {
     }
     const door = who.steps === null ? doorTowards(player.now!, who) : null;
     if (door) await player.do(door.act);
-    else await player.do({ do: 'interact', target: who.id, option: 'Trade' });
+    else await player.do({ do: 'interact', target: who.id, option: shop.option });
+    let quiet = shop.answers.length > 0 ? 0 : PAUSE;
+    for (let page = 0; page < MOST_PAGES && !isOpen(player.now!); page++) {
+      const { dialogue } = player.now!;
+      if (!dialogue) {
+        if (quiet++ >= PAUSE) break;
+        await player.next();
+        continue;
+      }
+      const choices = dialogue.choices.map((c) => c.toLowerCase().trim());
+      const answer = choices.findIndex((c) => shop.answers.some((a) => a.toLowerCase() === c));
+      if (choices.length === 0) await player.do({ do: 'continue' });
+      else if (answer >= 0) await player.do({ do: 'choose', option: answer + 1 });
+      else return blocked(`${who.name} asks: ${dialogue.choices.join(' / ')}`);
+    }
     // What it has arrives just after the window.
     if (player.now!.window) await player.next();
     if (isOpen(player.now!)) return null;

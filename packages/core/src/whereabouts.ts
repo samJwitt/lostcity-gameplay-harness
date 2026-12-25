@@ -8,6 +8,7 @@ export const traveller = (s: Snapshot): Traveller => ({
   combat: s.me.combatLevel,
   levels: Object.fromEntries(Object.entries(s.stats).map(([name, stat]) => [name, stat.now])),
   items: carried(s),
+  ...(s.quests && { quests: s.quests.done }),
 });
 
 const isCoordinates = (text: string) => /^[(\s]*\d/.test(text);

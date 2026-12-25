@@ -45,11 +45,16 @@ const first = [
   // A range and an anvil, not far from the bank.
   '0 52 40: 16 10 0',
   '0 56 40: 17 10 0',
+  // A ladder that only a quest opens.
+  '0 45 56: 18 10 0',
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
   '0 10 30: 3',
   '0 15 45: 4',
+  '0 10 55: 5',
+  '0 20 55: 6',
+  '0 5 50: 7',
   '==== OBJ ====',
   '0 5 5: 1 1',
 ];
@@ -77,16 +82,37 @@ export const files = filesFrom(
       'maps/m50_50.jm2': first.join('\n'),
       'maps/m50_150.jm2': cellar.join('\n'),
       'maps/m46_49.jm2': second.join('\n'),
+      'maps/m44_52.jm2': second.join('\n'),
       'maps/m45_71.jm2': maze.join('\n'),
       'maps/labels.txt':
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n3634=shrine',
-      'pack/npc.pack': '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n3634=shrine',
+      'pack/npc.pack':
+        '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk',
       'pack/obj.pack':
         '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox',
       'pack/interface.pack':
-        '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b',
+        '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25',
+      'scripts/questlist.if': `
+[title]
+type=text
+text=Quests
+[tale]
+type=text
+buttontype=normal
+text=A Short Tale
+[grandtree]
+type=text
+buttontype=normal
+text=The Grand Tree
+`,
+      'scripts/all.constant': `
+^tale_complete = 5
+^grandtree_complete = 9
+^ta_quir_priw = 0_50_50_10_52
+^kar_hewo = 0_46_49_30_30
+`,
       'scripts/all.loc': `
 [wall]
 name=Wall
@@ -121,6 +147,9 @@ name=Rocks
 op1=Mine
 [crate]
 name=Crate
+[quest_ladder]
+name=Ladder
+op1=Climb-up
 [broken_fence]
 name=Broken fence
 op1=Climb-over
@@ -182,6 +211,15 @@ param=shop_sell_multiplier,1300
 param=shop_buy_multiplier,400
 param=shop_delta,30
 param=shop_title,Hometown General Store
+[gnomepilot]
+name=Gnome pilot
+op1=Talk-to
+[regicidegeneralshopkeeper]
+name=Quartermaster
+op1=Talk-to
+[shipmonk]
+name=Monk
+op1=Talk-to
 `,
       'scripts/all.hunt': `
 [angry]
@@ -254,6 +292,7 @@ name=Bronze bar
 name=Hammer
 [bronze_dagger]
 name=Bronze dagger
+category=weapon_stab
 [knife]
 name=Knife
 [shortbow_u]
@@ -274,6 +313,9 @@ stock1=pickaxe,5,100
 [general]
 allstock=yes
 stock1=statue,2,100
+[camp]
+allstock=no
+stock1=knife,5,100
 `,
       'scripts/all.rs2': `
 [oploc1,_door_closed]
@@ -288,6 +330,28 @@ if (%some_quest < 5) {
   return;
 }
 loc_del(100);
+
+[proc,update_questlist]
+~send_quest_progress_colour(questlist:tale, %tale, ^tale_complete);
+~send_quest_progress_colour(questlist:grandtree, %grandtree, ^grandtree_complete);
+
+[oploc1,quest_ladder]
+if (%tale < ^tale_complete) {
+  mes("Not yet.");
+  return;
+}
+p_telejump(movecoord(coord, 0, 2, 0));
+
+[proc,has_entrana_restricted_items]()(boolean)
+if (inv_totalcat(inv, weapon_stab) > 0) return (true);
+return (false);
+
+[opnpc1,regicidegeneralshopkeeper]
+if (%tale < ^tale_complete) {
+  ~chatnpc("Go away.");
+  return;
+}
+~openshop(camp, 400, 1300, 30, "Camp Stores.");
 
 [oploc1,ladder] p_telejump(movecoord(coord, 0, 1, 0));
 [oploc1,ladder_top] p_telejump(movecoord(coord, 0, -1, 0));

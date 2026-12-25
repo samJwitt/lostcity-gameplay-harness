@@ -5,6 +5,7 @@ import { locate } from '../whereabouts.ts';
 import { followRoute } from './route.ts';
 import { blocked, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { isHeldUp, stride } from './stride.ts';
+import { teleportBy, teleportTowards } from './teleport.ts';
 
 /** Each door is tried this often on one journey. */
 const DOOR_TRIES = 2;
@@ -126,12 +127,25 @@ async function walkTo(
   return null;
 }
 
-export const travel: Skill<{ place: string }> = {
+/** How long so many ticks take. */
+const minutes = (ticks: number) => `about ${Math.max(1, Math.round((ticks * 0.6) / 60))} min`;
+
+export const travel: Skill<{ place: string; teleport?: boolean }> = {
   check: (s, { place }, world) => (locate(world, s, place) ? null : `Unknown place "${place}".`),
-  run: async (ctx, { place }) => {
+  run: async (ctx, { place, teleport }) => {
     const { player } = ctx;
     const goal = locate(player.world, await player.state(), place)!;
+    const spot = { x: goal.x, z: goal.z, level: goal.level ?? 0 };
+    const quicker = player.world && teleportTowards(player.world, player.now!, spot);
+    let told = '';
+    if (quicker && teleport) {
+      const worked = await teleportBy(player, quicker.spell);
+      told = worked ? ` Used ${quicker.spell}.` : ` ${quicker.spell} did not work.`;
+    } else if (quicker) {
+      told = ` ${quicker.spell} would have saved ${minutes(quicker.saves)}; there are runes for it.`;
+    }
     // A known way ends where someone can stand, so go all the way.
-    return travelTo(ctx, goal, player.world ? 1 : 4);
+    const end = await travelTo(ctx, goal, player.world ? 1 : 4);
+    return { ...end, reason: `${end.reason}${told}` };
   },
 };

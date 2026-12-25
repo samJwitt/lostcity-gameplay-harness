@@ -13,7 +13,7 @@ import {
   type World,
 } from '@harness/protocol';
 import { Journeys, Player, runSkill } from '../src/index.ts';
-import { fakeBridge, npc, snapshot, thing } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 type Game = ReturnType<typeof fakeBridge>;
 const at = (x: number, level = 0, z = 3218): Spot => ({ x, z, level });
@@ -183,6 +183,37 @@ describe('travel with a known world', () => {
     );
     expect(await go(t, world)).toMatchObject({ status: 'done' });
     expect(t.game.now).toMatchObject({ dialogue: null, me: { level: 1 } });
+  });
+
+  it('teleports only when told to, and says what it would have saved', async () => {
+    const magic = { magic: { level: 30, now: 30, xp: 14000 } };
+    const runes = [
+      item('i0', 'Law rune', [], 2),
+      item('i1', 'Air rune', [], 9),
+      item('i2', 'Fire rune', [], 3),
+    ];
+    const start = snapshot({
+      ...me(snapshot(), at(3000)),
+      ...{ inventory: runes, openTabs: ['inventory', 'magic'] },
+      stats: { ...snapshot().stats, ...magic },
+    });
+    const goal = at(3220, 0, 3424);
+    const run = async (teleport: boolean) => {
+      const { world } = atlas(goal, (from) => line(from.x, 3220).map((s) => ({ ...s, z: 3424 })));
+      const t = fakeBridge(start, (a, s) =>
+        a.do === 'walk' ? walk(a, s) : a.do === 'cast' ? me(s, { x: 3213, z: 3424, level: 0 }) : {},
+      );
+      const p = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+      const { reason } = await runSkill(p, 'travel', { place: 'Goal', teleport });
+      return { reason, casts: t.actions.filter((a) => a.do === 'cast').length };
+    };
+    expect(await run(true)).toEqual({
+      reason: 'Arrived at Goal. Used Varrock teleport.',
+      casts: 1,
+    });
+    const walked = await run(false);
+    expect(walked.casts).toBe(0);
+    expect(walked.reason).toMatch(/Varrock teleport would have saved about \d min/);
   });
 
   it('takes another way when a door does not open, and remembers it', async () => {

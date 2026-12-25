@@ -54,9 +54,12 @@ function tool<S extends z.ZodRawShape>(name: string, description: string, shape:
 export const operatorTools = [
   tool(
     'travel',
-    'Go to a place, shop, character or thing by name, or to coordinates. Uses doors, stairs and boats.',
+    'Go to a place, shop, character or thing by name, or to coordinates. Uses doors, stairs, shortcuts, boats, carts, gliders and spirit trees.',
     {
       place: z.string().describe('Name, or "x,z,level"'),
+      teleport: z
+        .boolean()
+        .describe('true = cast a teleport if the bag has the runes and it saves a long walk'),
     },
   ),
   tool('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {

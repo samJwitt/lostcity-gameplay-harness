@@ -1,8 +1,9 @@
 /** What the owner wants to hear about when the window is closed. */
-export type NoticeKind = 'died' | 'no_progress' | 'model_away' | 'needs_owner';
+export type NoticeKind = 'died' | 'quest_done' | 'no_progress' | 'model_away' | 'needs_owner';
 
 const titles: Record<NoticeKind, string> = {
   died: 'The character died',
+  quest_done: 'A quest is done',
   no_progress: 'No progress',
   model_away: 'The model is away',
   needs_owner: 'The harness needs you',

@@ -24,7 +24,9 @@ import {
   openContent,
   readWorld,
 } from './src/index.ts';
+import { teleports } from '../core/src/skills/teleport.ts';
 import { get } from './src/content.ts';
+import { parseCoord } from './src/script.ts';
 import { mixes } from './src/recipes.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -80,12 +82,52 @@ for (const name of wanted) {
   if (!place) problems.push(`${name} was not found`);
   else if (!there || !back) problems.push(`There is no way to ${name} and back`);
 }
+/** The longer ways, and what each of them takes. */
+const gated: [string, Omit<Traveller, 'combat' | 'levels'>, RegExp][] = [
+  ['Tree Gnome Stronghold', { items: {} }, /^$/],
+  ['Entrana', { items: {} }, /^$/],
+  ['Entrana', { items: { 'Bronze axe': 1 } }, /no weapons or armour/],
+  ['Shilo Village', { items: { Coins: 200 } }, /Shilo Village/],
+  ['Bedabin Camp', { items: {} }, /Shantay pass/],
+];
+for (const [name, has, lacks] of gated) {
+  const who = { combat: 3, levels: {}, ...has };
+  const place = atlas.find(name, lumbridge, who);
+  const said =
+    place && !atlas.route(lumbridge, place, who) ? atlas.missing(lumbridge, place, who) : '';
+  if (!place) problems.push(`${name} was not found`);
+  else if (!lacks.test(said ?? 'nothing known'))
+    problems.push(`To ${name}: ${said || 'the way is open'}`);
+}
+/** How far from the Grand Tree the other ends of the trees and gliders are, in ticks. */
+const all = { ...beginner, quests: ['The Grand Tree', 'Tree Gnome Village', 'Shilo Village'] };
+for (const what of ['Spirit tree', 'Gnome pilot', 'Hajedy', 'Vigroy', 'Monk of Entrana']) {
+  if (!data.links.some((l) => l.use.name === what)) problems.push(`Nothing leads on by ${what}`);
+}
+for (const at of [
+  '2598,3477,0', // to the coal trucks
+  '2709,3209,0', // from Moss Giant Island
+  '3120,9964,0', // the bars under Edgeville
+]) {
+  const link = data.links.find((l) => spotKey(l.from) === at && l.levels['agility']);
+  if (!link) problems.push(`No shortcut from ${at} is known`);
+}
+const top = { x: 2465, z: 3501, level: 3 };
+for (const name of ['Al Kharid', 'Tree Gnome Village']) {
+  const place = atlas.find(name, top, all);
+  const route = place && atlas.route(top, place, all);
+  if (!route?.steps.some((s) => s.by?.answers.length)) problems.push(`Nobody flies to ${name}`);
+}
 const shops = atlas.shops(lumbridge, beginner);
 for (const item of ['Bronze pickaxe', 'Bronze axe', 'Small fishing net']) {
   if (!shops.some((p) => p.sells.some((g) => g.item === item && g.count > 0))) {
     problems.push(`No shop that can be got to sells a ${item}`);
   }
 }
+if (!shops.some((p) => p.keepers.includes('Zaff'))) problems.push('Zaff sells nothing');
+// Those in Rellekka do not sell to strangers.
+const strange = atlas.shops({ x: 2643, z: 3676, level: 0 }, beginner).map((p) => p.keepers);
+if (strange.flat().includes('Skulgrimen')) problems.push('Skulgrimen sells to anyone');
 if (!shops.some((p) => p.general)) problems.push('There is no way to a general store');
 /** Everything that the game lets players gather, by how many kinds there have to be at least. */
 const skills = { mining: 10, woodcutting: 6, fishing: 12 };
@@ -143,6 +185,26 @@ for (const [shape, ids] of Object.entries(cubeParts)) {
     const name = content.pack('obj').get(ids[i]!);
     const right = `macro_cube_${colour}${shape.toLowerCase()}`;
     if (name !== right) problems.push(`Item ${ids[i]} is ${name}, not ${right}`);
+  }
+}
+/** The teleports are written down by hand, for the rare times when there is no pack. */
+const table = content.configs('dbrow');
+for (const { spell, level, runes, to } of teleports) {
+  const key = `magic_spell_teleport_${spell.split(' ')[0]!.toLowerCase()}`;
+  const row = table.get(key)?.lines.filter(([k]) => k === 'data') ?? [];
+  const values = (name: string) =>
+    row
+      .map(([, v]) => v.split(','))
+      .find(([k]) => k === name)
+      ?.slice(1) ?? [];
+  const at = parseCoord(values('tele_coord')[0] ?? '0_0_0_0_0');
+  const needs = values('runesrequired');
+  const right = Object.entries(runes).every(([rune, n]) => {
+    const i = needs.indexOf(rune.toLowerCase().replace(' ', ''));
+    return i >= 0 && needs[i + 1] === String(n);
+  });
+  if (values('levelrequired')[0] !== String(level) || spotKey(at) !== spotKey(to) || !right) {
+    problems.push(`${spell} is not as written down`);
   }
 }
 /** What players make. */

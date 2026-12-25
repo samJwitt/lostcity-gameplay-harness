@@ -382,7 +382,7 @@ Rules for every action:
 
 - Poll cheaply every 100 ms and emit a snapshot once per game tick.
 - A snapshot is settled when the client's incoming packets have paused for 60 ms and interface text is the same in two successive reads. Cap the wait at 600 ms and mark it `unsettled` if reached.
-- Emit events for changes: `xp`, `level_up`, `item_gained`, `item_lost`, `hp`, `dialogue_opened`, `interface_opened`, `message`, `npc_targeting_me`, `died`, `quest_colour_changed`, `disconnected`.
+- Emit events for changes: `xp`, `level_up`, `item_gained`, `item_lost`, `hp`, `dialogue_opened`, `interface_opened`, `message`, `npc_targeting_me`, `died`, `quest_started`, `quest_done`, `disconnected`. If more than two quests change at once, the list was only being filled in after the login, and no event is sent.
 - Give each entity an ID that lasts while it is visible: `n12` for NPCs, `l7` for scenery, `g3` for ground items, `i5` for inventory slots.
 
 ### 5.5 Screenshots
@@ -416,7 +416,7 @@ Shared behaviour, written once in the runner:
 
 | Skill | Main parameters | Notes |
 | --- | --- | --- |
-| `travel` | place or coordinates | Uses the world router (section 7) |
+| `travel` | place or coordinates, teleport or not | Uses the world router (section 7) |
 | `talk` | NPC, purpose | Clicks through, stops at a choice unless a guide gives the answer |
 | `choose` | option number | |
 | `interact` | target, option | One-off action on anything visible |
@@ -446,7 +446,7 @@ Shared behaviour, written once in the runner:
 
 `fight` finds the creature by itself: the pack knows where each kind lives (`World.lairs`), with its hitpoints and hardest hit. The model is told whom it could train on (`FIGHT`), and what there is to eat (`FOOD`) while the goal needs fighting or the character is hurt. If it names a food, that is fetched from the bank before the fight and whenever it is eaten up; without one, the skill ends when the character has to run away. If there is food in the bank and none was named, it says so once. It picks up what the model lists, or else coins, runes, arrows and gems.
 
-`shop` knows the shops whose keeper has a "Trade" option (`packages/knowledge/src/shops.ts`). Those that only open in a conversation are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
+`shop` knows the shops whose keeper has a "Trade" or "Buy" option, and from a reviewed list those that open in a conversation (`packages/knowledge/src/shops.ts`). It leaves out those that open after a quest until it is done. The two stores of Razmire in Mort'ton are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
 
 ### Reflexes
 
@@ -504,7 +504,7 @@ The client can only path inside the 104×104 tiles it has loaded, so long trips 
 
 Doors change while playing, so always trust the live collision data over the precomputed map.
 
-Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What depends on a quest is left closed. A place with a name counts as reached only from inside: where no way in is known, as at Melzar's Maze, the character stops outside, is told so, and the journey test leaves the place out. A place is where the game's own map writes its name, which can be some way off: "Toll Gate" is written 10 tiles inside Al Kharid, so a character without 10 coins walks all the way round to it. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships between Port Sarim and Karamja and between Brimhaven and Ardougne, and the toll gate to Al Kharid. Not covered yet: Entrana (no weapons or armour), the desert behind the Shantay Pass, and gliders, carts, spirit trees, teleports and whatever quests open.
+Where doors, ladders and trapdoors lead is not written down by hand: a small interpreter runs the game's own `.rs2` scripts just far enough to see it. What only opens after a quest is a link that asks for that quest; what depends on anything else that the client is not told is left closed. A place with a name counts as reached only from inside: where no way in is known, as at Melzar's Maze, the character stops outside, is told so, and the journey test leaves the place out. A place is where the game's own map writes its name, which can be some way off: "Toll Gate" is written 10 tiles inside Al Kharid, so a character without 10 coins walks all the way round to it. Ways behind a conversation are in a reviewed table (`packages/knowledge/src/passages.ts`): the ships of Port Sarim, Karamja, Brimhaven, Ardougne, Entrana, Miscellania and Shilo Village, the carts between Brimhaven and Shilo Village, the gnomes' gliders, the spirit trees, Elkoy's maze, the toll gate to Al Kharid, the Shantay Pass, the gate of the gnomes' stronghold, and the agility shortcuts that the interpreter cannot follow. Links ask for levels, items and quests, and for Entrana that no weapon or armour is carried. When a way is closed, `travel` says what it takes. Before the desert it says once what the heat does. `travel` casts a teleport only when the model asks for it (`teleport: true`), if the runes are in the bag and it saves at least a minute; otherwise it says afterwards what the teleport would have saved. Not covered yet: the stepping stones and the log near Shilo Village, where a slip costs hitpoints.
 
 ### 7.2 Quest guides
 
@@ -690,7 +690,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 ## 10. The app
 
-**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Steer, Progress and Model tabs, the overlay, and notifications for quests and steps that wait for the owner are not built yet.
+**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, a quest completed, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Steer, Progress and Model tabs, the overlay, and notifications for steps that wait for the owner are not built yet.
 
 **Main window**
 

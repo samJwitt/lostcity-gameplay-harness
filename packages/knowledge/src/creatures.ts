@@ -1,4 +1,4 @@
-import type { Scripts } from './script.ts';
+import type { OpenedShop, Scripts } from './script.ts';
 import { get, param, type Config, type Content } from './content.ts';
 
 export interface Creature {
@@ -9,6 +9,8 @@ export interface Creature {
   level: number;
   hitpoints: number;
   options: string[];
+  /** What to choose to have it open its shop, and what has to be done before. */
+  opens: (OpenedShop & { option: string; answers: string[] }) | null;
   category: string | null;
   /** Attacks first, from how many tiles away. */
   hunts: { range: number; always: boolean } | null;
@@ -25,6 +27,25 @@ function hardest(config: Config, level: number, ownWay: boolean): number {
   const bonus = Number(param(config, 'strengthbonus') ?? 0) + 64;
   const blow = Math.floor((strength * bonus + 320) / 640);
   return ownWay ? Math.max(blow, 2 + Math.ceil(level / 3)) : blow;
+}
+
+/** Whoever opens a shop only in a conversation, and what to answer. Reviewed by hand. */
+const talkers: Record<string, string[]> = {
+  regicidegeneralshopkeeper: ['Yes please. What are you selling?'],
+};
+
+function opening(config: Config, key: string, scripts: Scripts): Creature['opens'] {
+  const answers = talkers[key] ?? [];
+  const wanted = answers.length > 0 ? /^talk-to$/i : /^(trade|buy)$/i;
+  for (const n of [1, 2, 3, 4, 5]) {
+    const option = get(config, `op${n}`);
+    if (!option || !wanted.test(option)) continue;
+    const shop = scripts.shop(n, key);
+    if (shop) return { ...shop, option, answers };
+    // The script of all shop keepers.
+    if (param(config, 'owned_shop')) return { own: null, quests: [], option, answers };
+  }
+  return null;
 }
 
 export function creatures(content: Content, scripts: Scripts): Map<number, Creature> {
@@ -53,6 +74,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       level,
       hitpoints: Number(get(config, 'hitpoints') ?? 1),
       options,
+      opens: opening(config, key, scripts),
       category,
       hit: hardest(config, level, scripts.fightsOwnWay(key, category)),
       hunts:

@@ -15,6 +15,14 @@ export interface Link {
   levels: Record<string, number>;
   /** Items used up or needed. */
   items: Record<string, number>;
+  /** Quests that have to be done. */
+  quests?: string[];
+  /** No weapons or armour may be carried. */
+  unarmed?: true;
+  /** The button to press in the window that opens at the end. */
+  press?: number;
+  /** What to know before going there. */
+  note?: string;
 }
 
 /** A door that opens for anyone. */
@@ -41,7 +49,7 @@ export function findDoors(all: Scenery[], scripts: Scripts): Map<Scenery, Door> 
       // An open one would only be closed.
       if (!trigger || /^close/i.test(option)) continue;
       const loc = { level, x, z };
-      const { opens, to, levels, items } = scripts.outcome(trigger, {
+      const { opens, to, levels, items, quests } = scripts.outcome(trigger, {
         name: type.key,
         next: type.next,
         at: { ...loc, x: x + 9 },
@@ -51,7 +59,9 @@ export function findDoors(all: Scenery[], scripts: Scripts): Map<Scenery, Door> 
       });
       // Half of a gate looks for the other half, which is next to it, and opens that.
       const half = /~open_outer_gate|= gate_main_closed/.test(scripts.text(trigger));
-      if (!(opens || half) || to || Object.keys({ ...levels, ...items }).length > 0) continue;
+      if (!(opens || half) || to || Object.keys({ ...levels, ...items, ...quests }).length > 0) {
+        continue;
+      }
       doors.set(it, { ...loc, id: type.id, name: type.name ?? '', option });
       break;
     }
@@ -67,7 +77,10 @@ function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome
     const outcome = scripts.outcome(trigger, { ...use, name: type.key, next: type.next });
     if (outcome.to) return [option, outcome];
   }
-  return ['', { to: null, complete: true, opens: false, becomes: null, levels: {}, items: {} }];
+  return [
+    '',
+    { to: null, complete: true, opens: false, becomes: null, levels: {}, items: {}, quests: [] },
+  ];
 }
 
 /** A broken fence is climbed on to its own tile, which can only be walked off. */
@@ -97,7 +110,7 @@ export function* findLinks(
         const first: Outcome = scripts.outcome(trigger, use);
         const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
         const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
-        const { to, levels, items } = through;
+        const { to, levels, items, quests } = through;
         if (!to || !canLand(walls, it, through)) continue;
         if (to.level === level && to.x === from.x && to.z === from.z) continue;
         yield {
@@ -108,6 +121,7 @@ export function* findLinks(
           cost: CLIMB,
           levels,
           items,
+          ...(quests.length > 0 && { quests }),
         };
       }
     }

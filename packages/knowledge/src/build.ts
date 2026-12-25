@@ -5,10 +5,19 @@ import { Collision, TILES, STEPS } from './collision.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shownAs } from './facts.ts';
+import { readArms } from './arms.ts';
 import { findSites, findSources, readResources, type Source } from './gathering.ts';
 import { findDoors, findLinks, type Link } from './links.ts';
 import { parseMap } from './map-square.ts';
-import { altarPortals, crewLinks, mazeWalls, tollGate } from './passages.ts';
+import {
+  altarPortals,
+  crewLinks,
+  mazeWalls,
+  agilityShortcuts,
+  gnomeGate,
+  shantayPass,
+  tollGate,
+} from './passages.ts';
 import { readFoods, readRecipes, readStations } from './recipes.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
 import { sceneryTypes, type Scenery } from './scenery.ts';
@@ -16,7 +25,9 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 9;
+export const SCHEMA = 10;
+
+const ISLANDS = /^(Entrana|Crandor)$/;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -33,9 +44,9 @@ const TABLES = `
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
-CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
+  CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
-  CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL) STRICT;
+  CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
   CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
   CREATE INDEX spawn_subject ON spawn (subject);
@@ -44,11 +55,13 @@ CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
 
 /** Somewhere every character can go. */
 const LUMBRIDGE: Spot = { x: 3222, z: 3222, level: 0 };
-const RICH: Traveller = {
-  combat: 126,
-  levels: {},
-  items: { Coins: 1000 },
-};
+const RICH = { combat: 126, items: { Coins: 1000, 'Shantay pass': 1 } };
+/** Everything that a way can ask for, so that places are known before they can be got to. */
+const able = (links: Link[]): Traveller => ({
+  ...RICH,
+  levels: Object.fromEntries(links.flatMap((l) => Object.keys(l.levels)).map((s) => [s, 99])),
+  quests: links.flatMap((l) => l.quests ?? []),
+});
 /** A bank belongs to a town rather than to a building that is this much nearer. */
 const TOWN = 45;
 /** Banks this near each other are one. */
@@ -111,7 +124,10 @@ export function readWorld(content: Content) {
   const itemName = (key: string) => objs.get(key)?.lines.find(([k]) => k === 'name')?.[1] ?? key;
   const links: Link[] = [
     ...findLinks(scenery, scripts, closed, doors, byKey),
-    ...crewLinks(spawns, closed),
+    ...crewLinks(content, spawns, scenery, closed),
+    ...shantayPass(scenery, closed),
+    ...gnomeGate(scenery),
+    ...agilityShortcuts(scenery, closed),
     ...tollGate(),
     ...altarPortals(content, scenery, closed),
     ...mazeWalls(scenery, closed),
@@ -134,7 +150,13 @@ export function readWorld(content: Content) {
   const stationKinds = readStations(content, byKey, npcs);
   const kinds = new Set(stationKinds.map((k) => k.kind));
   return {
-    data: { squares: ways(closed, open), doors: [...doors.values()], links, hunters },
+    data: {
+      squares: ways(closed, open),
+      doors: [...doors.values()],
+      links,
+      hunters,
+      arms: readArms(content),
+    },
     scenery,
     spawns,
     shops: readShops(content, spawns),
@@ -233,7 +255,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
   for (const shop of shops) put('shop', JSON.stringify(shop));
 
-  const places = findPlaces(content, scenery, closed, router);
+  const places = findPlaces(content, scenery, closed, router, able(data.links));
   for (const p of places)
     put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0, p.outside ? 1 : 0);
 
@@ -296,7 +318,9 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     if (name) values.set(name, Math.min(values.get(name) ?? Infinity, Number(read('cost') ?? 1)));
     if (name && read('stackable') === 'yes') stacks.add(name);
   }
-  for (const [name, value] of values) put('item', name, value, stacks.has(name) ? 1 : 0);
+  for (const [name, value] of values) {
+    put('item', name, value, stacks.has(name) ? 1 : 0, data.arms.has(name) ? 1 : 0);
+  }
 
   const subjects = notes.subjects();
   const search = db.prepare('INSERT INTO search (rowid, name, words, text) VALUES (?, ?, ?, ?)');
@@ -376,6 +400,7 @@ function findPlaces(
   scenery: Scenery[],
   walls: Collision,
   router: Router,
+  who: Traveller,
 ): NamedPlace[] {
   const labels = content
     .mapFile('labels.txt')
@@ -389,10 +414,10 @@ function findPlaces(
       size: +size!,
     }));
   const places: NamedPlace[] = [];
-  router.measure(LUMBRIDGE, RICH);
+  router.measure(LUMBRIDGE, who);
   for (const label of labels) {
-    // The largest are whole kingdoms.
-    if (label.size > 1) continue;
+    // The largest are whole kingdoms, but for two islands.
+    if (label.size > 1 && !ISLANDS.test(label.name)) continue;
     const at = router.nearReached(label, NEAR_LABEL);
     if (!at) continue;
     // A town is more than the building that its name is written on.

@@ -12,6 +12,7 @@ import { detour, distances, nearestTile, SIZE } from './paths.ts';
 import { createWindows, itemMenu, plain, type MenuEntry } from './windows.ts';
 import { createWorld, type Target } from './world.ts';
 
+const QUESTS = 2;
 const INVENTORY = 3;
 const WORN = 4;
 const MAGIC = 6;
@@ -169,6 +170,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
         weight: client.runweight,
       },
       stats: readStats(parts),
+      ...quests(),
       npcs: npcs.map((n) => n.entity),
       players: Array.from({ length: client.playerCount }, (_, i) => client.playerIds[i]!).flatMap(
         (i) => {
@@ -197,6 +199,19 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
       asksAmount: client.dialogInputOpen,
       messages: [...messages],
     };
+  }
+
+  /** Red is not begun, yellow is begun and green is done. The headings are no buttons. */
+  function quests(): Pick<Snapshot, 'quests'> {
+    const list = windows.parts(client.sideIcon[QUESTS] ?? -1);
+    if (list.length === 0) return {};
+    const found = { started: [] as string[], done: [] as string[] };
+    for (const com of list) {
+      if (com.type !== 4 || com.buttonType !== 1 || !com.text) continue;
+      const [red, green] = [(com.colour >> 16) & 0xff, (com.colour >> 8) & 0xff];
+      if (green > 0xc0) found[red > 0xc0 ? 'started' : 'done'].push(plain(com.text));
+    }
+    return { quests: found };
   }
 
   function hint(): Snapshot['hint'] {

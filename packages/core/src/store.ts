@@ -86,6 +86,8 @@ export interface PastRun {
 const titles = {
   level_up: 'Level up',
   died: 'Death',
+  quest_started: 'Quest begun',
+  quest_done: 'Quest done',
   no_progress: 'No progress',
   model_away: 'Model away',
   random_event: 'Random event',
@@ -266,15 +268,17 @@ export class Store {
     }));
   }
 
-  /** Keep the events that tell the story: levels and deaths. */
+  /** Keep the events that tell the story: levels, quests and deaths. */
   addEvents(events: GameEvent[]): void {
     for (const e of events) {
       const detail =
         e.type === 'level_up'
           ? `${e.skill} ${e.level}`
-          : e.type === 'died'
-            ? 'The character died'
-            : '';
+          : e.type === 'quest_started' || e.type === 'quest_done'
+            ? e.quest
+            : e.type === 'died'
+              ? 'The character died'
+              : '';
       if (detail) this.addEvent(e.type as StoryKind, detail);
     }
   }
@@ -298,7 +302,7 @@ export class Store {
            UNION ALL
            SELECT 'o' || id, started_at, 'objective', 'objective', '', text, status, reason
            FROM objectives
-         ) ORDER BY at DESC, id DESC LIMIT ?`,
+         ) ORDER BY at DESC, kind = 'objective', id DESC LIMIT ?`,
       )
       .all(most) as Row[];
     return rows.map((row) => ({

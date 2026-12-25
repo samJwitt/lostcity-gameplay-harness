@@ -1,4 +1,4 @@
-import type { Recipe, Spot } from '@harness/protocol';
+import { spotKey, type Recipe, type Spot } from '@harness/protocol';
 import {
   Collision,
   openContent,
@@ -37,13 +37,15 @@ export class Land {
   readonly spawns: readonly (Spot & { creature: Creature })[];
   readonly shops: readonly ShopType[];
   readonly recipes: readonly Recipe[];
+  /** The names of weapons and armour. */
+  readonly arms: ReadonlySet<string>;
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
   readonly #stations = new Map<number, string>();
   readonly #open: Collision;
   readonly #zones = new Map<number, Thing[]>();
   readonly #links = new Map<string, Link[]>();
-  readonly #crews = new Map<string, Link>();
+  readonly #crews = new Map<string, Link[]>();
   readonly #items = new Map<string, ItemType>();
 
   constructor(files: Files) {
@@ -53,6 +55,7 @@ export class Land {
     this.spawns = spawns;
     this.shops = shops;
     this.recipes = made.recipes;
+    this.arms = data.arms;
     this.foods = readFoods(content);
     for (const { kind, npc, ids } of made.stationKinds) {
       if (!npc) for (const id of ids) this.#stations.set(id, kind);
@@ -65,8 +68,8 @@ export class Land {
     }
     for (const link of data.links) {
       const key = linkKey(link.use, link.use.option);
-      if (link.use.npc) this.#crews.set(key, link);
-      else this.#links.set(key, [...(this.#links.get(key) ?? []), link]);
+      const all = link.use.npc ? this.#crews : this.#links;
+      all.set(key, [...(all.get(key) ?? []), link]);
     }
     for (const { lines } of content.configs('obj').values()) {
       const get = (key: string) => lines.find(([k]) => k === key)?.[1];
@@ -101,16 +104,18 @@ export class Land {
     return found;
   }
 
-  /** Where using something leads from this tile. */
-  link(use: Spot, option: string, from: Spot): Link | undefined {
-    return this.#links
-      .get(linkKey(use, option))
-      ?.find((l) => l.from.x === from.x && l.from.z === from.z && l.from.level === from.level);
+  /** Where using something leads from this tile. A tree may know several ways. */
+  links(use: Spot, option: string, from: Spot): Link[] {
+    const all = this.#links.get(linkKey(use, option)) ?? [];
+    return all.filter(
+      (l) => l.from.x === from.x && l.from.z === from.z && l.from.level === from.level,
+    );
   }
 
-  /** Where a character takes those who ask, if it does. */
-  crew(home: Spot): Link | undefined {
-    return this.#crews.get(linkKey(home, 'Talk-to'));
+  /** Where a character takes those who ask, once for every place. */
+  crew(home: Spot): Link[] {
+    const all = this.#crews.get(linkKey(home, 'Talk-to')) ?? [];
+    return [...new Map(all.map((l) => [spotKey(l.to), l])).values()];
   }
 
   /** What stops walking in the loaded area, with these doors open. */

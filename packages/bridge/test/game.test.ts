@@ -140,6 +140,25 @@ describe('act', () => {
     return t;
   };
 
+  it('reads from the colours how far the quests are', async () => {
+    const t = setup();
+    expect((await t.look()).quests).toBeUndefined();
+    t.client.sideIcon[2] = 10;
+    const quest = (id: number, text: string, colour: number) =>
+      com(id, { buttonType: 1, text, colour });
+    t.show(
+      layer(10, 11, 12, 13, 14),
+      com(11, { text: 'Free quests', colour: 0x00ff00 }),
+      quest(12, "Cook's Assistant", 0xff0000),
+      quest(13, 'Sheep Shearer', 0xf8f800),
+      quest(14, "Doric's Quest", 0x00f800),
+    );
+    expect((await t.look()).quests).toEqual({
+      started: ['Sheep Shearer'],
+      done: ["Doric's Quest"],
+    });
+  });
+
   it('uses the menu entry a player would click', async () => {
     const t = setup();
     const typecode = t.scenery(52, 50, 3);

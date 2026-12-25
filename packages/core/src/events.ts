@@ -7,6 +7,9 @@ function totals(items: ItemSlot[]): Map<string, number> {
   return all;
 }
 
+/** One quest may end and begin another. */
+const MOST_QUESTS = 2;
+
 /** What happened between two snapshots. */
 export function eventsBetween(before: Snapshot, after: Snapshot): GameEvent[] {
   const events: GameEvent[] = [];
@@ -30,6 +33,14 @@ export function eventsBetween(before: Snapshot, after: Snapshot): GameEvent[] {
   const from = before.stats['hitpoints']?.now ?? 0;
   const to = after.stats['hitpoints']?.now ?? 0;
   if (from !== to) events.push({ type: 'hp', from, to });
+
+  const news = (['started', 'done'] as const).flatMap((at) =>
+    (after.quests?.[at] ?? [])
+      .filter((quest) => before.quests && !before.quests[at].includes(quest))
+      .map((quest) => ({ type: `quest_${at}` as const, quest })),
+  );
+  // More at once is the list being filled in after the login.
+  if (news.length <= MOST_QUESTS) events.push(...news);
 
   if (after.dialogue && !before.dialogue) {
     events.push({ type: 'dialogue_opened', text: after.dialogue.text.join(' ') });

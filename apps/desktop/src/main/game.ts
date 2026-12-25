@@ -163,6 +163,9 @@ export class Game {
       record: (entry) => {
         recorder.add(entry);
         if (entry.events) this.store.addEvents(entry.events);
+        for (const e of entry.events ?? []) {
+          if (e.type === 'quest_done') this.#notices.send('quest_done', e.quest);
+        }
         if (entry.events?.some((e) => e.type === 'died')) {
           this.#notices.send(
             'died',

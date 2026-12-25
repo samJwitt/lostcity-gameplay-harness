@@ -18,6 +18,10 @@ export interface Passage extends Spot {
   moves: boolean;
   /** Items this takes, such as coins. */
   items: Record<string, number>;
+  /** The button to press in the window that opens at the end. */
+  press?: number;
+  /** What to know before going there. */
+  note?: string;
 }
 
 export interface RouteStep extends Spot {
@@ -39,6 +43,8 @@ export interface Traveller {
   combat: number;
   levels: Record<string, number>;
   items: Record<string, number>;
+  /** The names of the quests that are done. */
+  quests?: readonly string[];
 }
 
 export interface FoundPlace extends Spot {
@@ -59,6 +65,9 @@ export interface Goods {
 export interface Shop extends FoundPlace {
   /** The names of the characters to trade with. */
   keepers: string[];
+  /** What to choose to have them open it, and what to answer if they ask. */
+  option: string;
+  answers: string[];
   sells: Goods[];
   /** It buys anything. Other shops only buy what they sell. */
   general: boolean;

@@ -39,8 +39,10 @@ describe('the content', () => {
     expect([...kinds].sort()).toEqual([
       'Broken fence Climb-over',
       'Gate Open', // the toll gate, which is always there
+      'Gnome pilot Talk-to',
       'Ladder Climb-down',
       'Ladder Climb-up',
+      'Monk Talk-to',
       'Seaman Lorris Talk-to',
       'Trapdoor Climb-down',
       'Wall Open', // of the maze
@@ -133,6 +135,30 @@ describe('routes', () => {
     });
     expect(atlas.route(at(40, 40), island, who)).toBeNull();
     expect(atlas.missing(at(40, 40), island, who)).toBe('30 Coins');
+  });
+
+  it('use what a quest opens, once it is done', () => {
+    const top = at(46, 57, 2);
+    expect(atlas.route(at(40, 58), top, who)).toBeNull();
+    expect(atlas.missing(at(40, 58), top, who)).toBe('the quest "A Short Tale" done');
+    const done = { ...who, quests: ['A Short Tale'] };
+    expect(used(atlas.route(at(40, 58), top, done))).toEqual(['Ladder Climb-up']);
+  });
+
+  it('fly with the gnomes by the button of the place', () => {
+    const field = { x: 46 * 64 + 30, z: 49 * 64 + 30, level: 0 };
+    const done = { ...who, quests: ['The Grand Tree'] };
+    expect(atlas.route(at(5, 5), field, who)).toBeNull();
+    const route = atlas.route(at(5, 5), field, done);
+    expect(route!.steps.find((s) => s.by)!.by).toMatchObject({ npc: true, press: 827 });
+  });
+
+  it('take nobody to Entrana with arms', () => {
+    const island = { x: 44 * 64 + 18, z: 52 * 64 + 3, level: 1 };
+    const armed = { ...who, items: { 'Bronze dagger': 1, Knife: 1 } };
+    expect(used(atlas.route(at(5, 40), island, who))).toEqual(['Monk Talk-to']);
+    expect(atlas.route(at(5, 40), island, armed)).toBeNull();
+    expect(atlas.missing(at(5, 40), island, armed)).toMatch(/so Bronze dagger would have to stay/);
   });
 });
 

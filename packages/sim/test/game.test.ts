@@ -76,6 +76,14 @@ describe('the simulated game', () => {
     expect(poor.game.has('Coins')).toBe(10);
   });
 
+  it('flies with the gnomes, for those whom they trust', async () => {
+    const field = { place: '2974,3166,0' };
+    const friend = play({ quests: ['The Grand Tree'] });
+    expect(await friend.run('travel', field)).toMatchObject({ status: 'done' });
+    const stranger = await play().run('travel', field);
+    expect(stranger.reason).toMatch(/takes the quest "The Grand Tree" done/);
+  });
+
   it('kills, and leaves on the ground what is lost', async () => {
     const { game } = play({
       start: at(3225, 3231),
