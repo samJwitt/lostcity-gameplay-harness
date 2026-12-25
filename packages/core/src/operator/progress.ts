@@ -1,12 +1,15 @@
 import type { Snapshot } from '@harness/protocol';
 import { carried } from '../player.ts';
 import { inEvent } from '../random-events.ts';
+import { isPest } from '../threats.ts';
 
 /** A look that comes later than this after the one before says nothing about the time between. */
 const LONGEST_STEP_MS = 5_000;
 const MOST_TALK = 2_000;
 /** What a random event gives comes a moment after it. */
 const AFTER_EVENT_TICKS = 15;
+/** The character may still be running from whoever chased it for this long. */
+const AFTER_CHASE_TICKS = 50;
 
 /**
  * Tells how long nothing has come of anything. What counts is experience, more of an item than
@@ -21,6 +24,7 @@ export class Progress {
   #most: Record<string, number> = {};
   #knowsBank = false;
   #eventAt = -Infinity;
+  #chasedAt = -Infinity;
   readonly #places = new Set<string>();
   readonly #heard = new Set<string>();
 
@@ -54,7 +58,9 @@ export class Progress {
 
   #isNew(s: Snapshot, bank: Record<string, number> | null): boolean {
     if (inEvent(s)) this.#eventAt = s.tick;
-    const counts = s.tick - this.#eventAt > AFTER_EVENT_TICKS || s.tick < this.#eventAt;
+    if (s.npcs.some(isPest)) this.#chasedAt = s.tick;
+    const isPast = (at: number, ticks: number) => s.tick - at > ticks || s.tick < at;
+    const counts = isPast(this.#eventAt, AFTER_EVENT_TICKS);
     let is = false;
     const xp = Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
     if (xp > this.#xp) [is, this.#xp] = [true, xp];
@@ -76,7 +82,7 @@ export class Progress {
     const place = `${s.me.x >> 6},${s.me.z >> 6},${s.me.level}`;
     if (!this.#places.has(place)) {
       this.#places.add(place);
-      is ||= counts;
+      is ||= counts && isPast(this.#chasedAt, AFTER_CHASE_TICKS);
     }
     const talk = s.dialogue?.text.join(' ');
     if (talk && !this.#heard.has(talk) && this.#heard.size < MOST_TALK) {

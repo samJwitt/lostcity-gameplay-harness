@@ -195,6 +195,16 @@ describe('Progress', () => {
     expect(steps(p, ore, null)).toBe(1000);
   });
 
+  it('is not a new place that somebody chased the character to', () => {
+    const p = new Progress();
+    const s = snapshot();
+    const swarm = npc('n1', 'Swarm', ['Attack'], { level: 0, target: 'me' });
+    steps(p, { ...s, tick: 100, npcs: [swarm] }, null);
+    // It ran on for a while after the swarm was gone.
+    expect(steps(p, { ...s, tick: 130, me: { ...s.me, x: 3300 } }, null)).toBe(1000);
+    expect(steps(p, { ...s, tick: 200, me: { ...s.me, x: 3400 } }, null)).toBe(0);
+  });
+
   it('is not moving things between the bag and the bank', () => {
     const p = new Progress();
     const ore = snapshot({ inventory: [item('i1', 'Copper ore')] });
