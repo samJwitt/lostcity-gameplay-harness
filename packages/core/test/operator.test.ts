@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
 import type { Snapshot, World } from '@harness/protocol';
 import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
+import { Memory } from '../src/operator/memory.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 type Reply = [tool: string, args: object] | string | Error | ((r: ChatRequest) => Reply);
@@ -293,6 +294,14 @@ describe('Operator', () => {
     o.operator.setGoal('get 5 woodcutting');
     await o.playUntil(() => o.requests.length === 2);
     expect(last(o.requests[1]!)).toContain('REMEMBER Trees by the bank are best.');
+  });
+
+  it('shows the model everything in the bank, however much it is', () => {
+    const store = new Store(':memory:');
+    const names = Array.from({ length: 200 }, (_, i) => `Thing ${i}`);
+    store.saveBank(Object.fromEntries(names.map((name) => [name, 2])));
+    const [bank] = new Memory(store, () => 0).lines(snapshot(), '');
+    expect(bank).toBe(`BANK ${names.map((name) => `${name}×2`).join(', ')}`);
   });
 
   it('answers questions about the world, but not for ever', async () => {

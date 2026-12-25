@@ -25,7 +25,6 @@ const LASTING = new Set(['bank', 'gather', 'make', 'fight', 'travel']);
 const PURPOSES = new Set(['bank', 'gather', 'make', 'fight']);
 const MOST_UNFINISHED = 3;
 const MOST_FACTS = 10;
-const MOST_BANKED = 30;
 const NEARBY = 120;
 const DAY_MS = 24 * 3_600_000;
 const FACT_DAYS = 30;
@@ -168,7 +167,7 @@ export class Memory {
     );
     return [
       this.bank
-        ? `BANK ${bank.slice(0, MOST_BANKED).join(', ') || 'empty'}`
+        ? `BANK ${bank.join(', ') || 'empty'}`
         : 'BANK not opened yet, so what it holds is not known',
       ...open.map(
         (u) =>
