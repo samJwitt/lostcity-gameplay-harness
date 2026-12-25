@@ -167,7 +167,9 @@ export class Memory {
       n > 1 ? `${name}×${n}` : name,
     );
     return [
-      ...(this.bank ? [`BANK ${bank.slice(0, MOST_BANKED).join(', ') || 'empty'}`] : []),
+      this.bank
+        ? `BANK ${bank.slice(0, MOST_BANKED).join(', ') || 'empty'}`
+        : 'BANK not opened yet, so what it holds is not known',
       ...open.map(
         (u) =>
           `UNFINISHED ${callText(u.tool, u.args)} ("${u.why}") · stopped: ${u.stopped} · tried ${u.tries === 1 ? 'once' : `${u.tries} times`}`,

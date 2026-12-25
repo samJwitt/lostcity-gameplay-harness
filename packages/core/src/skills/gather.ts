@@ -72,15 +72,15 @@ function whereToWork(
   player: Player,
   r: Resource,
   { area, when_full }: GatherArgs,
-): { base: Base; doubt: string | null } | null {
+): { base: Base; site?: Spot; doubt: string | null } | null {
   const { world } = player;
   const s = player.now!;
   const banks = when_full === 'bank';
   if (area) {
     const place = locate(world, s, area)!;
     if (!world) return { base: place, doubt: null };
-    const { at, doubt } = look(world, s, r, place, banks);
-    return { base: { x: at.x, z: at.z, level: at.level, name: place.name }, doubt };
+    const { at, ...found } = look(world, s, r, place, banks);
+    return { base: { x: at.x, z: at.z, level: at.level, name: place.name }, ...found };
   }
   const best = world && workplacesFor(world, s, r, banks)[0];
   if (best) {
@@ -193,7 +193,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const work = whereToWork(player, r, args);
   if (!work) return blocked(`No place is known for ${r.item}. Name an area.`);
   const how = isWeak(start.s) ? ' while weak' : '';
-  const doubt = warnOnce(player, `gather ${r.item} at ${args.area}${how}`, work.doubt);
+  // The same place may be asked for again by another name.
+  const { x, z } = work.site ?? work.base;
+  const doubt = warnOnce(player, `gather ${r.item} at ${x},${z}${how}`, work.doubt);
   if (doubt) return doubt;
   let { base } = work;
   let total = 0;

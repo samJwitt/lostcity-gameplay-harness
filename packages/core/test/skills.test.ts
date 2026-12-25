@@ -342,8 +342,11 @@ describe('gather', () => {
       const p = map(here, sites)(mine(start));
       const args = { resource, area, when_full: 'bank', until };
       const { reason } = await runSkill(p, 'gather', args);
-      // It is only said once.
-      expect((await runSkill(p, 'gather', args)).reason).not.toContain('NOT STARTED YET');
+      // It is only said once, also if the place has another name the next time.
+      for (const again of [area, ...sites.slice(0, 1).map((w) => `${w.x},${w.z}`)]) {
+        const next = await runSkill(p, 'gather', { ...args, area: again });
+        if (again === area || here > 0) expect(next.reason).not.toContain('NOT STARTED YET');
+      }
       return reason;
     };
     const good = place('Oak logs', 3161, 3416);

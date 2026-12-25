@@ -342,7 +342,7 @@ export function look(
   r: Resource,
   place: FoundPlace,
   banks: boolean,
-): { at: Spot; doubt: string | null } {
+): { at: Spot; site: Spot; doubt: string | null } {
   const all = world.workplaces(s.me, traveller(s));
   const isHere = (w: Spot) => w.level === place.level && distance(w, place) <= AREA;
   const places = ranked(
@@ -356,7 +356,7 @@ export function look(
   const instead = nameOthers(world, r, others);
   if (!found || found.here === 0) {
     const doubt = `No ${r.item} can be had within ${AREA} tiles of ${place.name}.${instead}`;
-    return { at: place, doubt };
+    return { at: place, site: place, doubt };
   }
 
   const site = places.find(isHere);
@@ -378,10 +378,11 @@ export function look(
   const odd = use !== null && use.skill !== r.skill && theirs < mine;
   const poor = theirs * 2 < mine && mine - theirs > MUCH;
   const weak = risk(world, s, r, site);
-  if (!odd && !poor) return { at, doubt: weak };
+  if (!odd && !poor) return { at, site: here, doubt: weak };
   const known = odd ? ` ${place.name} is a place for ${use.skill}: ${use.items.join(', ')}.` : '';
   return {
     at,
+    site: here,
     doubt: `${r.item} at ${place.name}: ${describeWorkplace(world, here)}.${known}${instead}${weak ? ` ${weak}` : ''}`,
   };
 }
