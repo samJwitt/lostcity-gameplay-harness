@@ -3,6 +3,9 @@ import type { Entity, NpcSeen, Scenery, Snapshot, Spot } from '@harness/protocol
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+/** A strange plant bears fruit after so many ticks, and attacks after as many again. */
+export const PLANT_TICKS = 45;
+
 /**
  * The game's numbers for what belongs to random events, for the pinned revision. Most of it
  * looks like something ordinary. `pnpm knowledge` compares the numbers with the pinned content,

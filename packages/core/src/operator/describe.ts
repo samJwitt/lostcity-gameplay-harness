@@ -7,7 +7,7 @@ import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
 import { bankNear, placeAt, traveller } from '../whereabouts.ts';
 import { safeWork } from '../workplaces.ts';
-import { missing, parts, type ParsedGoal } from './goal.ts';
+import { missing, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
 const MOST_THINGS = 12;
@@ -76,7 +76,11 @@ function whileHealing(s: Snapshot, goal: ParsedGoal, world: World | null): strin
 /** The state as compact text (PLAN.md, section 8.5). No player names. */
 export function describe(
   s: Snapshot,
-  goal: { text: string; parsed: ParsedGoal } | null,
+  goal: {
+    text: string;
+    parsed: ParsedGoal;
+    amounts?: (AmountGoal & { now: number })[];
+  } | null,
   memory: string[] = [],
   world: World | null = null,
 ): string {
@@ -86,7 +90,12 @@ export function describe(
     const levels = parts(s, goal.parsed).map(
       (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal)}`,
     );
-    lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join('; ')})` : ''}`);
+    const amounts = (goal.amounts ?? []).map((a) => {
+      const left = a.count - a.now;
+      return `${a.now}/${a.count} ${a.item} gathered since it was given${left > 0 ? `: ${left} to go` : ''}`;
+    });
+    const all = [...levels, ...amounts];
+    lines.push(`OBJECTIVE ${goal.text}${all.length > 0 ? ` (now ${all.join('; ')})` : ''}`);
   }
   lines.push(...memory);
   const meanwhile = goal && whileHealing(s, goal.parsed, world);
@@ -168,6 +177,7 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 How to choose:
 - Work towards OBJECTIVE. If it names several things, do them one after another. If one has to wait, as fighting does with few hitpoints, do another part of OBJECTIVE meanwhile, not something else, then go back to it.
 - For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one. Set minutes only for work that fills the time until an earlier part of OBJECTIVE can go on.
+- For an amount, set until.count to how many are to go, not to a part of it.
 - gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept. A small last load stays in the bag until the next bank trip, and is put away by code once OBJECTIVE is reached, so do not bank it. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
 - gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds. If there is no tool at all, gather says who sells one: whether to buy it, which one, and what to sell if coins are short is your choice.
 - The harness only carries out what you decide and tells you the facts. If it says NOT STARTED YET, it tells you something you may not have known: ask for something better, or for the same again if you still want it.
@@ -186,5 +196,5 @@ How to choose:
 - Putting on better gear, eating, running from danger, closing message boxes and opening doors happen by themselves.
 - If something was refused or blocked, read the reason and do something different. Do not repeat it.
 - "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.
-- Call finish_objective only when all of the objective is done.
+- Call finish_objective only when all of the objective is done, amounts too. Being on the way there is not done.
 - why is for the owner: one short, plain sentence.`;

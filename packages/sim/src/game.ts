@@ -25,6 +25,7 @@ import {
   inMaze,
   kinds,
   mimicry,
+  PLANT_TICKS,
   resources,
   serves,
   xpForLevel,
@@ -80,7 +81,6 @@ const TRAP_TICKS = 60;
 /** So many goes at a trap end badly. */
 const TRAP_ROLLS = 5;
 const BOX_TICKS = 150;
-const RIPE_TICKS = 90;
 const MIME = { x: 31 * 64 + 24, z: 74 * 64 + 26, level: 0 };
 const MAZE_STARTS = [
   [11, 53],
@@ -644,7 +644,7 @@ export class Game implements GameBridge {
   #events(): void {
     for (const b of this.#beings) {
       if (this.tick > b.until) b.back = Infinity;
-      if (b.kind !== kinds.plant.ids[0] || this.tick - b.since < 2 * RIPE_TICKS) continue;
+      if (b.kind !== kinds.plant.ids[0] || this.tick - b.since < 2 * PLANT_TICKS) continue;
       Object.assign(b, { kind: b.kind + 1, options: ['Attack'], angry: true, wander: 3 });
       this.#count('harmed', 'Strange plant');
     }
@@ -778,7 +778,7 @@ export class Game implements GameBridge {
     }
     if (option === 'Pick') {
       this.#job = null;
-      if (this.tick - b.since < RIPE_TICKS) {
+      if (this.tick - b.since < PLANT_TICKS) {
         this.#say("The fruit isn't ready to be picked yet...");
       } else if (this.give('Strange fruit')) {
         b.back = Infinity;

@@ -978,7 +978,7 @@ describe('reflexes', () => {
 
 describe('describe', () => {
   it('says how much is left to a level', () => {
-    const goal = { levels: [{ skill: 'mining', level: 15 }], complete: true };
+    const goal = { levels: [{ skill: 'mining', level: 15 }], amounts: [], complete: true };
     const mining = { level: 14, now: 14, xp: 2187 };
     const s = snapshot({ stats: { ...snapshot().stats, mining } });
     expect(describeState(s, { text: 'get 15 mining', parsed: goal })).toMatch(

@@ -2,6 +2,7 @@ import { ModelError, type ModelProvider } from '@harness/model';
 import {
   operatorToolSchemas,
   parseOperatorCall,
+  type GameEvent,
   type OperatorToolName,
   type PlayState,
   type Snapshot,
@@ -19,7 +20,7 @@ import { callText, type StoryKind, type Objective, type Store } from '../store.t
 import { Conversation } from './conversation.ts';
 import { describe, describeReport, duration } from './describe.ts';
 import { Memory } from './memory.ts';
-import { missing, parseGoal, parts, type ParsedGoal } from './goal.ts';
+import { missing, parseGoal, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 import { Progress } from './progress.ts';
 import { appraise, weigh } from './worth.ts';
 
@@ -65,6 +66,7 @@ const REST_MS = 24 * 60 * MINUTE;
 /** What the model works on while the owner's objective rests. It chooses what to train. */
 const MEANWHILE = 'Train something safe';
 const ASIDE = 'aside';
+const GATHERED = 'gathered';
 /** The same random event seen again after so long is another one. */
 const SAME_EVENT_TICKS = 500;
 const CHECK_MODEL_MS = MINUTE;
@@ -97,7 +99,6 @@ export class Operator {
   readonly #now: () => number;
   readonly #tools = operatorToolSchemas(offered);
   #objective: Objective | null;
-  #goal: ParsedGoal = { levels: [], complete: false };
   #talk: Conversation | null = null;
   #doing: string | null = null;
   #share: number | null = null;
@@ -119,6 +120,8 @@ export class Operator {
   #lookups = 0;
   /** The character died while the model was thinking, so its answer is out of date. */
   #died = false;
+  /** What was gathered since the owner gave the goal, over restarts, deaths and rests. */
+  #gathered: Record<string, number> = {};
   readonly #progress = new Progress();
   /** The step of the ladder that has been taken. */
   #step = 0;
@@ -144,7 +147,7 @@ export class Operator {
     this.#now = options.now ?? Date.now;
     this.#objective = options.store.objective();
     this.#memory = new Memory(options.store, this.#now);
-    if (this.#objective) this.#begin(this.#objective);
+    this.#gathered = JSON.parse(options.store.recall(GATHERED) ?? '{}') as Record<string, number>;
     this.#aside = JSON.parse(options.store.recall(ASIDE) ?? 'null') as PlayState['resting'];
   }
 
@@ -187,13 +190,42 @@ export class Operator {
   setGoal(text: string | null): void {
     if (this.#objective) this.#end('dropped', 'The owner changed the goal.');
     this.#layAside(null);
-    if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
+    this.#gathered = {};
+    this.#o.store.keep(GATHERED, '{}');
+    if (text) this.#objective = this.#o.store.startObjective(text, 'owner');
   }
 
-  #begin(objective: Objective): void {
-    this.#objective = objective;
+  /**
+   * What code understands of the objective. Read anew each time, because the names of what can be
+   * gathered come with the knowledge pack, which may be later.
+   */
+  get #goal(): ParsedGoal {
+    const { source, text } = this.#objective ?? {};
     // Only for the model and the owner are the words a goal.
-    if (objective.source !== 'code') this.#goal = parseGoal(objective.text);
+    return parseGoal(source === 'code' ? '' : (text ?? ''));
+  }
+
+  /** The amounts that the objective asks for, with how many there are. */
+  #amounts(): (AmountGoal & { now: number })[] {
+    return this.#goal.amounts.map((a) => ({ ...a, now: this.#gathered[a.item] ?? 0 }));
+  }
+
+  #measure(s: Snapshot): PlayState['parts'] {
+    const amounts = this.#amounts().map((a) => ({ label: a.item, now: a.now, goal: a.count }));
+    return [...parts(s, this.#goal), ...amounts];
+  }
+
+  /** Whatever comes with experience in its own skill was gathered, not bought or fetched. */
+  #count(news: GameEvent[]): void {
+    let isNew = false;
+    for (const e of news) {
+      if (e.type !== 'item_gained') continue;
+      const skill = resources.find((r) => r.item === e.item)?.skill;
+      if (!skill || !news.some((o) => o.type === 'xp' && o.skill === skill)) continue;
+      this.#gathered[e.item] = (this.#gathered[e.item] ?? 0) + e.count;
+      isNew = true;
+    }
+    if (isNew) this.#o.store.keep(GATHERED, JSON.stringify(this.#gathered));
   }
 
   #layAside(what: PlayState['resting']): void {
@@ -205,7 +237,6 @@ export class Operator {
     this.#o.store.endObjective(this.#objective!.id, status, reason);
     this.#memory.forgetWork();
     this.#objective = null;
-    this.#goal = { levels: [], complete: false };
     this.#talk = null;
     this.#parts = [];
     this.#why = this.#next = null;
@@ -230,7 +261,10 @@ export class Operator {
     try {
       player.bank = this.#memory.bank;
       player.told = this.#told;
-      player.watch = (s) => this.#look(s, player.bank);
+      player.watch = (s, news) => {
+        this.#count(news);
+        this.#look(s, player.bank);
+      };
       await player.next();
       // The welcome window, or whatever the owner left open.
       await closeWindow(player);
@@ -247,7 +281,7 @@ export class Operator {
           stored = false;
         }
         const s = player.now!;
-        this.#parts = parts(s, this.#goal);
+        this.#parts = this.#measure(s);
         player.mayEnterWilderness = WILDERNESS.test(objective?.text ?? '');
         if (!objective || (this.#away && !player.death)) {
           // Without a goal there is nothing to fetch things for.
@@ -380,7 +414,7 @@ export class Operator {
               this.#furthest = share;
               this.#advancedAt = this.#now();
             }
-            this.#parts = parts(player.now!, this.#goal);
+            this.#parts = this.#measure(player.now!);
             if (share === null || share < DECIDE_AHEAD_AT || share >= 1 || ahead.next) return;
             if (this.#objective !== running || this.#modelAwaySince !== null) return;
             if (call.tool === 'wait' || this.#completes(call, player)) return;
@@ -480,7 +514,7 @@ export class Operator {
     this.#note('no_progress', why);
     this.#end('blocked', 'No progress for 30 minutes.');
     this.#layAside({ text, until: this.#now() + REST_MS });
-    this.#begin(this.#o.store.startObjective(MEANWHILE, 'code'));
+    this.#objective = this.#o.store.startObjective(MEANWHILE, 'code');
   }
 
   #note(kind: StoryKind, text: string): void {
@@ -498,7 +532,7 @@ export class Operator {
     const text = this.#aside?.text;
     this.#end('done', 'The time for it is over.');
     this.#layAside(null);
-    if (text) this.#begin(this.#o.store.startObjective(text, 'owner'));
+    if (text) this.#objective = this.#o.store.startObjective(text, 'owner');
   }
 
   /** What the model has tried led nowhere, so it thinks again without all that. */
@@ -545,7 +579,7 @@ export class Operator {
     const lost = this.#describeLost(player);
     const state = describe(
       player.now!,
-      objective && { text, parsed: this.#goal },
+      objective && { text, parsed: this.#goal, amounts: this.#amounts() },
       [...(lost ? [lost] : []), ...this.#memory.lines(player.now!, objective?.text ?? '')],
       player.world,
     );
@@ -738,14 +772,18 @@ export class Operator {
       return this.#answer(call, 'refused', `${text}\n${this.#describe(player)}`);
     }
     const short = missing(player.now!, this.#goal);
-    if (short.length === 0) {
+    const few = this.#amounts().filter((a) => a.now < a.count);
+    if (short.length === 0 && few.length === 0) {
       this.#o.store.endDecision(call.id, 'done', 'Accepted.');
-      const checked = this.#goal.levels.length > 0 ? '' : ' Not checked by code.';
+      const checked = this.#measure(player.now!).length > 0 ? '' : ' Not checked by code.';
       this.#end('done', `${String(call.args['evidence'])}${checked}`);
       return;
     }
-    const levels = short.map((l) => `${l.skill} is not ${l.level} yet`).join(', ');
-    this.#answer(call, 'refused', `NOT FINISHED: ${levels}.\n${this.#describe(player)}`);
+    const left = [
+      ...short.map((l) => `${l.skill} is not ${l.level} yet`),
+      ...few.map((a) => `${a.now} of ${a.count} ${a.item} are gathered, ${a.count - a.now} to go`),
+    ];
+    this.#answer(call, 'refused', `NOT FINISHED: ${left.join(', ')}.\n${this.#describe(player)}`);
   }
 
   async #failure(player: Player): Promise<void> {

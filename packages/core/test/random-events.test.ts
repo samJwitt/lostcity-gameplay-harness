@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { cubeAnswer } from '../src/index.ts';
+import { cubeAnswer, PLANT_TICKS, Player, runSkill } from '../src/index.ts';
+import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
+
+describe('the strange plant', () => {
+  it('is picked when it is ripe, before it attacks', async () => {
+    let picked: number | null = null;
+    const plant = npc('n1', 'Strange plant', ['Pick'], { kind: 407, steps: 1 });
+    const t = fakeBridge(snapshot({ npcs: [plant] }), (a, s) => {
+      if (a.do !== 'interact' || a.option !== 'Pick') return {};
+      picked = s.tick;
+      return { npcs: [], inventory: [item('i0', 'Strange fruit')] };
+    });
+    const player = new Player(t.bridge, new AbortController().signal);
+    const interrupt = () => (picked !== null || player.now!.tick > 200 ? 'Enough.' : null);
+    await runSkill(player, 'wait', { condition: '', limit_seconds: 600 }, { interrupt });
+    expect(picked).toBeGreaterThanOrEqual(PLANT_TICKS);
+    expect(picked).toBeLessThan(PLANT_TICKS + 10);
+  });
+});
 
 describe('the strange box', () => {
   // A blue star in the middle, a red circle at the side, a yellow halfmoon on top.

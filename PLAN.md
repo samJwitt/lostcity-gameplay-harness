@@ -637,7 +637,7 @@ Its tools are the skills in section 6, plus the following. `look`, `request_repl
 | `lookup` | Search the knowledge pack |
 | `look` | Ask a question about a screenshot |
 | `remember` | Save a fact or lesson |
-| `finish_objective` | Claim completion; code verifies it against the game state |
+| `finish_objective` | Claim completion; code verifies the levels and the amounts to gather, counted since the goal was given |
 | `request_replan` | Send the problem to the strategist |
 | `ask_owner` | Ask a question and carry on with something else |
 

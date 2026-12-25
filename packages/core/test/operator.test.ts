@@ -73,6 +73,7 @@ function world() {
   };
   return fakeBridge(
     snapshot({
+      stats: { ...snapshot().stats, woodcutting: { level: 1, now: 1, xp: 0 } },
       scenery: things(),
       inventory: [item('i0', 'Bronze axe'), item('i1', 'Bronze pickaxe')],
     }),
@@ -382,6 +383,33 @@ describe('Operator', () => {
       'refused',
     ]);
     expect(last(o.requests[4]!)).toMatch(/^REFUSED/);
+  });
+
+  it('does not believe that an amount is gathered when it is not', async () => {
+    const done: Reply = ['finish_objective', { evidence: 'Well under way.' }];
+    const o = setup(done, gather('logs', { count: 2 }), done, gather('logs', { count: 1 }), done);
+    o.operator.setGoal('cut 3 logs for the house');
+    await o.playUntil(() => o.requests.length >= 4);
+    expect(last(o.requests[1]!)).toMatch(/^NOT FINISHED: 0 of 3 Logs are gathered, 3 to go/);
+    expect(last(o.requests[3]!)).toMatch(/^NOT FINISHED: 2 of 3 Logs are gathered, 1 to go/);
+    expect(last(o.requests[3]!)).toMatch(/OBJECTIVE .*now 2\/3 Logs gathered since it was given/);
+    // The count is still there for whoever goes on after a restart.
+    const after = new Operator({ model: () => null, store: o.store });
+    expect(JSON.parse(o.store.recall('gathered')!)).toEqual({ Logs: 2 });
+    after.setGoal('cut 3 logs for the house');
+    expect(o.store.recall('gathered')).toBe('{}');
+  });
+
+  it('accepts an amount that was gathered, whatever became of it', async () => {
+    const done: Reply = ['finish_objective', { evidence: 'All cut.' }];
+    // They are dropped as they come.
+    const o = setup(gather('logs', { count: 3 }), done);
+    o.operator.setGoal('cut 3 logs for the house');
+    await o.playUntil(() => o.operator.state.objective === null);
+    expect(o.store.timeline().find((e) => e.kind === 'objective')).toMatchObject({
+      status: 'done',
+      result: 'All cut.',
+    });
   });
 
   it('does not believe that a level is reached when it is not', async () => {

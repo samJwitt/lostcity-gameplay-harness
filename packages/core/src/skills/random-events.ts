@@ -9,6 +9,7 @@ import {
   isStrangeBox,
   MAZE_END,
   mimicry,
+  PLANT_TICKS,
   trapHere,
 } from '../random-events.ts';
 import { isAttacker } from '../threats.ts';
@@ -20,8 +21,8 @@ const MIME_TICKS = 900;
 /** The boxes multiply when they are ignored or answered wrongly, but not without end. */
 const MOST_BOXES = 40;
 const MAZE_TRIES = 4;
-/** A plant bears fruit after a minute, and gets angry after two. */
-const RIPE_TICKS = 92;
+/** One to spare. If it is still too early, the plant is asked again. */
+const RIPE_TICKS = PLANT_TICKS + 1;
 const ASK_AGAIN_TICKS = 10;
 const PLANT_NEAR = 8;
 /** What a fish throws away lands at most this far off. */

@@ -6,7 +6,14 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { spotKey, type Traveller } from '@harness/protocol';
 import { places } from '../core/src/facts.ts';
-import { cubeParts, kinds, MAZE_END, mimicry, mimicryKeys } from '../core/src/random-events.ts';
+import {
+  cubeParts,
+  kinds,
+  MAZE_END,
+  mimicry,
+  mimicryKeys,
+  PLANT_TICKS,
+} from '../core/src/random-events.ts';
 import {
   Atlas,
   buildKnowledge,
@@ -17,6 +24,7 @@ import {
   openContent,
   readWorld,
 } from './src/index.ts';
+import { get } from './src/content.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
 const pins = JSON.parse(readFileSync(`${root}game-version.json`, 'utf8')) as {
@@ -122,6 +130,9 @@ for (const [what, { pack, key, ids }] of Object.entries(kinds)) {
   const all = [...names.values()].filter((name) => key.test(name)).length;
   if (all !== ids.length) problems.push(`${what}: ${ids.length} known, but there are ${all}`);
 }
+const seed = content.configs('npc').get('macro_triffidseed');
+const growing = seed && get(seed, 'timer');
+if (growing !== String(PLANT_TICKS)) problems.push(`A strange plant grows for ${growing} ticks`);
 for (const [i, id] of mimicry.entries()) {
   const name = content.pack('seq').get(id);
   if (name !== mimicryKeys[i]) problems.push(`Movement ${id} is ${name}, not ${mimicryKeys[i]}`);

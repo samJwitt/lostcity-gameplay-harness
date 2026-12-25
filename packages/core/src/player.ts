@@ -73,7 +73,7 @@ export class Player {
   now: Snapshot | null = null;
   guard: Guard | null = null;
   /** Told of every new state, whatever goes on. */
-  watch: ((s: Snapshot) => void) | null = null;
+  watch: ((s: Snapshot, news: GameEvent[]) => void) | null = null;
   /** Set by the guard when it has done something that ends what the character was doing. */
   disturbed = false;
   /** Set when the character dies, until someone has dealt with it. */
@@ -151,8 +151,8 @@ export class Player {
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     if (!after) throw new NotPlaying('The world is not loaded.');
     this.now = after;
-    this.watch?.(after);
     const events = before ? eventsBetween(before, after) : [];
+    this.watch?.(after, events);
     if (events.length > 0) this.#record({ events });
     const attackers = after.npcs.filter(isAttacker);
     const worst = attackers.sort((a, b) => b.level - a.level)[0];
