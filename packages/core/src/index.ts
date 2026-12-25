@@ -26,6 +26,7 @@ export * from './recorder.ts';
 export * from './screenshots.ts';
 export * from './server-address.ts';
 export * from './skills/runner.ts';
+export { teleports } from './skills/teleport.ts';
 export { toNextLevel, xpForLevel } from './skills/until.ts';
 export * from './store.ts';
 export * from './supervisor.ts';

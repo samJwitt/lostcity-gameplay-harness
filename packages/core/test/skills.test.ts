@@ -659,6 +659,18 @@ describe('reflexes', () => {
     expect(t.actions).toEqual([{ do: 'interact', target: 'i3', option: 'Eat' }]);
   });
 
+  it('runs from a fight that the next blow could end', async () => {
+    learnHits({ 'Hard hitter': { 5: 4 } });
+    const hitter = npc('n1', 'Hard hitter', ['Attack'], { level: 5, target: 'me', steps: 1 });
+    const first = async (hp: number) => {
+      const t = fakeBridge(snapshot({ npcs: [hitter], ...hurt(hp), inventory: [] }), () => ({}));
+      await runSkill(player(t), 'wait', wait);
+      return t.actions[0]?.do;
+    };
+    expect(await first(5)).toBe('interact');
+    expect(await first(4)).toBe('walk');
+  });
+
   it('fights back against something small, then goes on', async () => {
     const spider = npc('n1', 'Giant spider', ['Attack'], { level: 2, target: 'me', steps: 1 });
     const tree = (n: number) => thing(`l${n}`, 'Tree', ['Chop down'], { steps: 1 });

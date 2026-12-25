@@ -16,6 +16,8 @@ export interface Creature {
   hunts: { range: number; always: boolean } | null;
   /** The most that one attack takes, in hitpoints. A guess if it fights in a way of its own. */
   hit: number;
+  /** How badly its attacks poison. */
+  poison: number;
   config: Config;
 }
 
@@ -77,6 +79,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       opens: opening(config, key, scripts),
       category,
       hit: hardest(config, level, scripts.fightsOwnWay(key, category)),
+      poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && options.includes('Attack')
           ? { range, always: get(mode, 'check_nottoostrong') === undefined }

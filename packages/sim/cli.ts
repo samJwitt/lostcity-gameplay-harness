@@ -170,7 +170,8 @@ async function journeys(count: number, seed: number): Promise<void> {
 const jobs = [
   { resource: 'copper_ore', area: 'Varrock east mine', at: { x: 3285, z: 3362, level: 0 } },
   { resource: 'logs', area: 'Lumbridge', at: { x: 3233, z: 3221, level: 0 } },
-  { resource: 'raw_shrimps', area: 'Draynor fishing', at: { x: 3087, z: 3229, level: 0 } },
+  // Not at Draynor, where dark wizards would kill the character without any random event.
+  { resource: 'raw_shrimps', area: '2836,3431', at: { x: 2837, z: 3432, level: 0 } },
 ];
 
 /** Let each random event happen during a job, and see whether the job goes on after it. */

@@ -47,7 +47,9 @@ export const health = (s: Snapshot) => {
 };
 /** Too weak to work next to something that attacks. Food would be eaten by now. */
 export const isWeak = (s: Snapshot) => health(s) < 0.5;
-export const nearlyDead = (s: Snapshot) => (s.stats['hitpoints']?.now ?? 10) <= FEW;
+/** The next blows could be the end. */
+export const nearlyDead = (s: Snapshot) =>
+  (s.stats['hitpoints']?.now ?? 10) <= Math.max(FEW, nextBlows(s));
 
 /** Attacks this character right now. Some have no level to show, but visitors cannot be fought. */
 export const isAttacker = (n: NpcSeen) =>

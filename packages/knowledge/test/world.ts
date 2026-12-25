@@ -91,7 +91,7 @@ export const files = filesFrom(
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk',
       'pack/obj.pack':
-        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox',
+        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2',
       'pack/interface.pack':
         '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25',
       'scripts/questlist.if': `
@@ -258,6 +258,12 @@ table=fletch_bow_table
 data=log,logs
 data=shortbow,shortbow_u,1,165
 data=longbow,longbow_u,25,250
+[magic_spell_teleport_lumbridge]
+table=magic_spell_table
+data=levelrequired,31
+data=runesrequired,earthrune,1,airrune,3,lawrune,1
+data=experience,410
+data=tele_coord,0_50_50_21_18
 `,
       'scripts/all.obj': `
 [gem]
@@ -301,6 +307,18 @@ name=Oak shortbow
 name=Oak longbow
 [tinderbox]
 name=Tinderbox
+[lawrune]
+name=Law rune
+stackable=yes
+[airrune]
+name=Air rune
+stackable=yes
+[earthrune]
+name=Earth rune
+stackable=yes
+[antipoison2]
+name=Antipoison(2)
+iop1=Drink
 `,
       'scripts/all.struct': `
 [smithing_bronze_bar]

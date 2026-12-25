@@ -29,6 +29,7 @@ import {
   PLANT_TICKS,
   resources,
   serves,
+  teleports,
   xpForLevel,
 } from '@harness/core';
 import { shopPrice, STEPS, type Collision, type Link, type ShopType } from '@harness/knowledge';
@@ -121,6 +122,8 @@ interface Being extends Spot {
   fights: number;
   /** The most that one attack takes. */
   hit: number;
+  /** How badly it poisons. */
+  poison: number;
   most: number;
   hp: number;
   hunts: { range: number; always: boolean } | null;
@@ -149,6 +152,14 @@ interface Making {
 const ANVIL_WINDOW = 994;
 const MAP_WINDOW = 802;
 const MAKE_TICKS = 4;
+const POISON_TICKS = 30;
+const TELEPORT_TICKS = 3;
+/** For how many times 30 ticks each of them keeps poison away. */
+const CURES: [RegExp, number][] = [
+  [/^Antipoison\b/, 5],
+  [/^Superantipoison\b/, 20],
+  [/^Strange fruit$/, 1],
+];
 
 interface Talk {
   text: string;
@@ -174,8 +185,8 @@ const refuse = (
 /**
  * A stand-in for the game, client and server, on the real map. It knows walking, doors, ladders,
  * ships, tolls, banks, shops, mining, woodcutting, net fishing, making things, creatures that
- * attack, and dying. The
- * numbers for fights and luck are rough guesses, not the game's own.
+ * attack and poison, teleports, and dying. The numbers for fights and luck are rough guesses, not
+ * the game's own.
  */
 export class Game implements GameBridge {
   tick = 0;
@@ -199,7 +210,7 @@ export class Game implements GameBridge {
   readonly #xp: Record<string, number> = {
     ...{ attack: 0, strength: 0, defence: 0, hitpoints: 1154 },
     ...{ mining: 0, woodcutting: 0, fishing: 0, cooking: 0, smithing: 0, crafting: 0 },
-    ...{ fletching: 0, herblore: 0, firemaking: 0 },
+    ...{ fletching: 0, herblore: 0, firemaking: 0, magic: 0 },
   };
   readonly #opened = new Set<number>();
   /** Trees and rocks that are used up, until this tick. */
@@ -239,6 +250,10 @@ export class Game implements GameBridge {
   #energy = 100;
   #busy = false;
   #hitUntil = 0;
+  /** How bad the poison is. Below nothing it cannot take hold, for so long. */
+  #poison = 0;
+  #poisonAt = 0;
+  #teleport: { to: Spot; at: number } | null = null;
   #mishapAt = 0;
   #messages: { seq: number; text: string }[] = [];
   #heard = 0;
@@ -258,6 +273,7 @@ export class Game implements GameBridge {
       this.#being({
         ...{ x, z, level, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
+        poison: c.poison,
         crew: land.crew({ x, z, level }),
       }),
     );
@@ -269,7 +285,7 @@ export class Game implements GameBridge {
       ...{ hit: Math.ceil((b.fights ?? 0) / 9) },
       ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: [] },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
-      ...{ kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
+      ...{ poison: 0, kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
       home: { x: b.x, z: b.z, level: b.level },
       ...b,
     };
@@ -341,6 +357,7 @@ export class Game implements GameBridge {
     for (const it of all.slice(3)) this.drop(it.name, it.count);
     this.bag = all.slice(0, 3);
     this.worn = [];
+    this.#poison = 0;
     this.hp = this.level('hitpoints');
     this.#energy = 100;
     this.#jump(LUMBRIDGE);
@@ -456,6 +473,11 @@ export class Game implements GameBridge {
     this.#fight();
     if (this.#o.mishaps) this.#mishap();
     this.#events();
+    this.#ail();
+    if (this.#teleport && this.tick >= this.#teleport.at) {
+      this.#jump(this.#teleport.to);
+      this.#teleport = null;
+    }
     if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
     if (this.#sails) {
       if (this.tick < this.#sails.at) return;
@@ -607,6 +629,30 @@ export class Game implements GameBridge {
     Object.assign(b, to);
   }
 
+  /** Poison hurts every 30 ticks, less and less, as in the game's own script. */
+  poison(severity: number): void {
+    if (severity === 0 || this.#poison < 0) return;
+    if (this.#poison === 0) {
+      this.#say('You have been poisoned!');
+      this.#poisonAt = this.tick + POISON_TICKS;
+    }
+    this.#poison = Math.max(this.#poison, severity);
+  }
+
+  #ail(): void {
+    if (this.#poison === 0 || this.tick < this.#poisonAt) return;
+    this.#poisonAt = this.tick + POISON_TICKS;
+    if (this.#poison < 0) {
+      this.#poison++;
+      return;
+    }
+    const hit = Math.floor((this.#poison + 4) / 5);
+    this.#poison--;
+    this.hp -= hit;
+    this.damage['Poison'] = (this.damage['Poison'] ?? 0) + hit;
+    if (this.hp <= 0) this.#die();
+  }
+
   /** True if it was the end. */
   #hurt(b: Being): boolean {
     const hit = 1 + Math.floor(this.#o.random() * b.hit);
@@ -616,6 +662,7 @@ export class Game implements GameBridge {
       this.#die();
       return true;
     }
+    this.poison(b.poison);
     // The character turns on whoever hits it, and drops what it was doing.
     if (this.#path.length > 0 || !this.#job || !('being' in this.#job)) {
       this.#path = [];
@@ -672,7 +719,7 @@ export class Game implements GameBridge {
       }
       case 'Strange plant': {
         const [kind] = kinds.plant.ids;
-        add({ name: mishap, options: ['Pick'], kind, angry: false, wander: 0 });
+        add({ name: mishap, options: ['Pick'], kind, poison: 10, angry: false, wander: 0 });
         return true;
       }
       case 'Strange box':
@@ -1194,7 +1241,11 @@ export class Game implements GameBridge {
             : this.#tab === 'combat'
               ? window(5855, { buttons: styleButtons })
               : null,
-      ...{ tab: this.#tab, openTabs: ['inventory', 'controls', 'combat'], flashingTab: null },
+      ...{
+        tab: this.#tab,
+        openTabs: ['inventory', 'controls', 'combat', 'magic'],
+        flashingTab: null,
+      },
       ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null },
       messages: this.#messages,
     } satisfies Snapshot);
@@ -1239,8 +1290,39 @@ export class Game implements GameBridge {
       case 'interact':
         return this.#interact(a.target, a.option);
       case 'cast':
-        return refuse('no_option', 'The simulated game has no spells.');
+        return this.#cast(a.spell);
     }
+  }
+
+  /** Only teleports. */
+  #cast(name: string): ActResult {
+    const wanted = name.toLowerCase();
+    const spell = this.#land.teleports.find((t) => t.spell.toLowerCase() === wanted);
+    if (!spell) return refuse('no_option', 'The simulated game has only teleports.');
+    this.#tab = 'magic';
+    this.#leave();
+    if (this.level('magic') < spell.level) {
+      this.#say('Your Magic level is not high enough for this spell.');
+      return ok;
+    }
+    const quest = teleports.find((t) => t.spell.toLowerCase() === wanted)?.quest;
+    if (quest && !this.#o.quests.includes(quest)) {
+      this.#say(`You must have completed ${quest} to use this spell.`);
+      return ok;
+    }
+    // A staff gives any number of its own runes.
+    const staff = (rune: string) =>
+      this.worn.some((w) => w.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
+    const runes = Object.entries(spell.runes).filter(([rune]) => !staff(rune));
+    if (runes.some(([rune, n]) => this.has(rune) < n)) {
+      this.#say('You do not have enough runes to cast this spell.');
+      return ok;
+    }
+    for (const [rune, n] of runes) this.#take(rune, n);
+    this.gain('magic', spell.xp);
+    this.#path = [];
+    this.#teleport = { to: spell.to, at: this.tick + TELEPORT_TICKS };
+    return ok;
   }
 
   /** Whatever was open closes when the character does something else. */
@@ -1427,11 +1509,18 @@ export class Game implements GameBridge {
   #handle(index: number, option: string): ActResult {
     const it = this.bag[index];
     if (!it?.count) return refuse('stale', 'It is gone.');
+    const cure = /^(Eat|Drink)$/.test(option) && CURES.find(([name]) => name.test(it.name));
+    if (cure) this.#poison = Math.min(this.#poison, -cure[1]);
     if (option === 'Drop') this.drop(it.name, it.count);
     else if (option === 'Eat')
       this.hp = Math.min(this.level('hitpoints'), this.hp + (this.#land.foods[it.name] ?? 3));
     else if (option === 'Open' && it.name === 'Strange box') {
       this.#ask();
+      return ok;
+    } else if (option === 'Drink') {
+      const doses = Number(/\((\d)\)$/.exec(it.name)?.[1] ?? 1);
+      // The same slot holds what is left.
+      it.name = doses > 1 ? it.name.replace(/\d\)$/, `${doses - 1})`) : 'Vial';
       return ok;
     } else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
     else return ok;

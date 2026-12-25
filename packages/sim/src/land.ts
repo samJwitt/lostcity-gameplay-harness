@@ -3,6 +3,7 @@ import {
   Collision,
   openContent,
   readFoods,
+  readTeleports,
   readWorld,
   squareOf,
   type Creature,
@@ -11,6 +12,7 @@ import {
   type Placed,
   type SceneryType,
   type ShopType,
+  type Teleport,
 } from '@harness/knowledge';
 import { SIZE } from '@harness/bridge/paths';
 
@@ -41,6 +43,7 @@ export class Land {
   readonly arms: ReadonlySet<string>;
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
+  readonly teleports: readonly Teleport[];
   readonly #stations = new Map<number, string>();
   readonly #open: Collision;
   readonly #zones = new Map<number, Thing[]>();
@@ -57,6 +60,7 @@ export class Land {
     this.recipes = made.recipes;
     this.arms = data.arms;
     this.foods = readFoods(content);
+    this.teleports = readTeleports(content);
     for (const { kind, npc, ids } of made.stationKinds) {
       if (!npc) for (const id of ids) this.#stations.set(id, kind);
     }

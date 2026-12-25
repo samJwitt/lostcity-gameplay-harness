@@ -320,6 +320,58 @@ describe('the simulated game', () => {
     });
   });
 
+  describe('spells', () => {
+    const lost = (magic: number, items: string[] = []) => {
+      const all = play({ start: at(2970, 3160), items });
+      all.game.gain('magic', magic);
+      return all;
+    };
+    const runes = ['Law rune', 'Air rune', 'Air rune', 'Air rune', 'Earth rune'];
+
+    it('take the character over the sea, for the level and the runes', async () => {
+      const { game, run } = lost(20_000, runes);
+      const { status } = await run('travel', { place: '3225,3215,0', teleport: true });
+      expect(status).toBe('done');
+      expect(game.counts.ships).toBe(0);
+      expect(game.bag).toEqual([]);
+      expect(game.level('magic')).toBeGreaterThan(31);
+    });
+
+    it('do nothing without them', async () => {
+      const cast = { do: 'cast', spell: 'Lumbridge teleport', target: null } as const;
+      for (const { game } of [lost(20_000), lost(0, runes)]) {
+        await game.act(cast);
+        for (let i = 0; i < 5; i++) game.step();
+        expect(game.me.x).toBe(2970);
+      }
+    });
+  });
+
+  describe('poison', () => {
+    it('hurts every 30 ticks, less and less', () => {
+      const { game } = play();
+      game.gain('hitpoints', 100_000);
+      const full = (game.hp = game.level('hitpoints'));
+      game.poison(6);
+      for (let i = 0; i < 90; i++) game.step();
+      expect(game.damage['Poison']).toBe(2 + 1 + 1);
+      expect(game.hp).toBe(full - 4);
+    });
+
+    it('is cured with what is in the bag, and stays away for a while', async () => {
+      const { game, run } = play({ items: ['Antipoison(2)'] });
+      const step = game.step.bind(game);
+      game.step = () => {
+        step();
+        if (game.tick === 5 || game.tick === 40) game.poison(20);
+      };
+      await run('travel', { place: '3225,3225,0' });
+      expect(game.bag[0]!.name).toBe('Antipoison(1)');
+      while (game.tick < 100) game.step();
+      expect(game.damage['Poison']).toBeUndefined();
+    });
+  });
+
   it('takes the character into a maze, and lets it out again', async () => {
     const { game, run } = play({ start: at(3205, 3205) });
     game.me = at(2891, 4555);

@@ -8,4 +8,5 @@ export type { Link } from './links.ts';
 export { readFoods } from './recipes.ts';
 export * from './router.ts';
 export { shopPrice, type ShopType } from './shops.ts';
+export { readTeleports, type Teleport } from './spells.ts';
 export type { Scenery as Placed, SceneryType } from './scenery.ts';
