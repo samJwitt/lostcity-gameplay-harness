@@ -23,7 +23,7 @@ import { callText, type Objective, type Question, type Store, type StoryKind } f
 import { Ahead, marksNear, type Call } from './ahead.ts';
 import { parseCondition, unmet } from './conditions.ts';
 import { Conversation } from './conversation.ts';
-import { describe, describeReport, duration, fighting } from './describe.ts';
+import { closing, describe, describeReport, duration, fighting } from './describe.ts';
 import { Memory } from './memory.ts';
 import { missing, parseGoal, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 import { Progress } from './progress.ts';
@@ -58,7 +58,8 @@ const LOOK_TOKENS = 200;
 /** The owner should not come back to a long list. */
 const MOST_QUESTIONS = 3;
 
-const offered = [
+/** The tools that the model can choose from. */
+export const offered = [
   ...Object.keys(skills),
   'reclaim',
   'lookup',
@@ -1044,6 +1045,10 @@ export class Operator {
     if (!this.#talk) this.#talk = this.#open(player, ahead);
     else if (ahead) this.#tell(withState ? `${ahead}\n${this.#describe(player)}` : ahead);
     const talk = this.#talk;
+    // An open question of the game comes first, and it is still there if the model was away.
+    const line = closing(ahead !== null);
+    const isAsked = !ahead && (player.now!.dialogue?.choices.length ?? 0) > 0;
+    if (!isAsked && !talk.news.endsWith(line)) talk.tell(line);
 
     for (let attempt = 1; ; attempt++) {
       let reply;

@@ -1,16 +1,21 @@
 import type { Action, GameBridge, Overlay, Snapshot, World } from '@harness/protocol';
-import type { Journeys } from './journeys.ts';
 import type { Operator } from './operator/operator.ts';
 import { NotPlaying, Player, type PlayerRecord } from './player.ts';
 import { retreat } from './skills/retreat.ts';
 import { doorTowards, tutorialStep, type Step } from './tutorial.ts';
+
+/** Something to play before the operator does. */
+export interface Trial {
+  readonly activity: string | null;
+  play(player: Player, sleep: (ms: number) => Promise<void>): Promise<void>;
+}
 
 export interface PilotOptions {
   bridge: GameBridge;
   /** Plays on after Tutorial Island. Without one, the character then stands still. */
   operator?: Operator;
   /** A test to do before the operator plays. */
-  journeys?: Journeys;
+  trial?: Trial;
   record?: (entry: PlayerRecord) => void;
   /** What is known about the world, once it is. */
   world?: () => World | null;
@@ -58,7 +63,7 @@ export class Pilot {
 
   /** What it is doing, in plain words. */
   get activity(): string | null {
-    return this.#activity ?? this.#o.journeys?.activity ?? null;
+    return this.#activity ?? this.#o.trial?.activity ?? null;
   }
 
   /** The way and the target, or null while nobody plays. */
@@ -118,9 +123,9 @@ export class Pilot {
       const player = new Player(this.#o.bridge, signal, this.#o.record, this.#o.world);
       this.#player = player;
       await this.#tutorial(player);
-      const { journeys, operator } = this.#o;
-      if (journeys || operator) this.#activity = null;
-      if (journeys) await journeys.play(player, (ms) => this.#sleep(ms));
+      const { trial, operator } = this.#o;
+      if (trial || operator) this.#activity = null;
+      if (trial) await trial.play(player, (ms) => this.#sleep(ms));
       if (operator) {
         await operator.play(player, signal);
       }

@@ -55,6 +55,7 @@ const first = [
   '0 10 55: 5',
   '0 20 55: 6',
   '0 5 50: 7',
+  '0 52 51: 8',
   '==== OBJ ====',
   '0 5 5: 1 1',
 ];
@@ -89,7 +90,7 @@ export const files = filesFrom(
       'pack/loc.pack':
         '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n3634=shrine',
       'pack/npc.pack':
-        '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk',
+        '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker',
       'pack/obj.pack':
         '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2',
       'pack/interface.pack':
@@ -219,6 +220,9 @@ name=Quartermaster
 op1=Talk-to
 [shipmonk]
 name=Monk
+op1=Talk-to
+[banker]
+name=Banker
 op1=Talk-to
 `,
       'scripts/all.hunt': `

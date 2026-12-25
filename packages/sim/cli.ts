@@ -6,19 +6,23 @@
  *   pnpm sim events                  every random event, at work and on the way
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
  *   pnpm sim play "<goal>"           the real model plays towards a goal
+ *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  closing,
   learnHits,
   learnHunters,
   learnRecipes,
   learnResources,
+  offered,
   Operator,
   Player,
   runSkill,
   Store,
+  SYSTEM_PROMPT,
 } from '@harness/core';
 import {
   Atlas,
@@ -29,6 +33,8 @@ import {
   type Files,
 } from '@harness/knowledge';
 import { GufoProvider } from '@harness/model';
+import { askEach, summarise, type Decision } from '@harness/model/bench';
+import { operatorToolSchemas } from '@harness/protocol';
 import type { FoundPlace, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
 import { Game, Land, mishaps, soak, STARTER, type GameOptions, type Mishap } from './src/index.ts';
@@ -205,10 +211,38 @@ async function events(seed: number): Promise<void> {
   process.exitCode = bad === 0 ? 0 : 1;
 }
 
-async function play(goal: string, seed: number): Promise<void> {
+function realModel(): GufoProvider {
   const url = process.env['MODEL_BASE_URL'];
   if (!url) throw new Error('Set MODEL_BASE_URL in .env.');
-  const model = new GufoProvider({ baseUrl: url });
+  return new GufoProvider({ baseUrl: url });
+}
+
+/** What the model says to situations from real play, with the prompt and the tools of today. */
+async function decide(only: string): Promise<void> {
+  const decisions = ['recorded', 'operator'].flatMap((name) => {
+    const file = new URL(`../../fixtures/decisions/${name}.json`, import.meta.url);
+    return (JSON.parse(readFileSync(file, 'utf8')) as { decisions: Decision[] }).decisions;
+  });
+  const prompt = { system: SYSTEM_PROMPT, tools: operatorToolSchemas(offered) };
+  const chosen = decisions
+    .filter((d) => d.id.includes(only))
+    .map((d) => {
+      const isAhead = d.state.some((line) => line.startsWith('RUNNING'));
+      return { ...d, state: [...d.state, closing(isAhead)] };
+    });
+  const turns = await askEach(realModel(), prompt, chosen, (t) => {
+    const mark = t.acceptable ? 'yes' : t.valid ? 'odd' : 'NO ';
+    console.log(`${mark} ${(t.ms / 1000).toFixed(1)}s ${t.id}: ${t.outcome.slice(0, 260)}`);
+  });
+  const { medianMs, validShare, acceptableShare } = summarise(turns);
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  console.log(
+    `${turns.length} situations: ${percent(acceptableShare)} sensible, ${percent(validShare)} valid, median ${(medianMs / 1000).toFixed(1)} s.`,
+  );
+}
+
+async function play(goal: string, seed: number): Promise<void> {
+  const model = realModel();
   const store = new Store(':memory:');
   const operator = new Operator({ model: () => model, store });
   operator.setGoal(goal);
@@ -278,9 +312,10 @@ else if (command === 'travel' && args.length === 2) {
 } else if (command === 'events') await events(seed);
 else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
 else if (command === 'play' && args[0]) await play(args[0], seed);
+else if (command === 'decide') await decide(args[0] ?? '');
 else {
   console.log(
-    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | play "<goal>"',
+    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | play "<goal>" | decide [text]',
   );
   process.exitCode = 1;
 }

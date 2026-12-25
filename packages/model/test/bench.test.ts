@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { operatorTools } from '@harness/protocol';
 import {
+  askEach,
   failedTargets,
   isAcceptable,
   percentile,
@@ -11,9 +12,12 @@ import {
 } from '../src/bench/run.ts';
 import type { ChatReply, Message, ModelProvider } from '../src/index.ts';
 
-const set = JSON.parse(
-  readFileSync(new URL('../../../fixtures/decisions/operator.json', import.meta.url), 'utf8'),
-) as DecisionSet;
+const read = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../../../fixtures/decisions/${name}.json`, import.meta.url), 'utf8'),
+  ) as DecisionSet;
+const set = read('operator');
+const recorded = read('recorded');
 
 const fast = { name: 'fast', request: { effort: 'none' as const } };
 
@@ -49,14 +53,44 @@ function fakeModel(name = 'choose', args = '{"why":"x","option":1}') {
 }
 
 describe('decision set', () => {
-  it('has 20 decisions with unique IDs that accept existing tools', () => {
+  it('has 50 decisions with unique IDs that accept existing tools', () => {
+    const all = [...set.decisions, ...recorded.decisions];
     expect(set.decisions).toHaveLength(20);
-    expect(new Set(set.decisions.map((d) => d.id)).size).toBe(20);
+    expect(new Set(all.map((d) => d.id)).size).toBe(50);
     const names = new Set<string>(operatorTools.map((t) => t.name));
-    for (const d of set.decisions) {
+    for (const d of all) {
       expect(d.accept.length, d.id).toBeGreaterThan(0);
       for (const a of d.accept) expect(names, d.id).toContain(a.tool);
     }
+  });
+});
+
+describe('askEach', () => {
+  it('asks each situation by itself', async () => {
+    const { provider, sent } = fakeModel('lookup', '{"why":"x","query":"y"}');
+    const turns = await askEach(provider, { system: 's', tools: [] }, recorded.decisions);
+    expect(turns).toHaveLength(30);
+    expect(turns.every((t) => t.valid)).toBe(true);
+    for (const [i, messages] of sent.entries()) {
+      const content = recorded.decisions[i]!.state.join('\n');
+      expect(messages).toEqual([
+        { role: 'system', content: 's' },
+        { role: 'user', content },
+      ]);
+    }
+  });
+});
+
+describe('isAcceptable', () => {
+  const accept = [{ tool: 'shop', args: { buy: [{ item: 'Lobster pot' }] } }];
+
+  it('knows a name however it is written, and lets more be there', () => {
+    const bait = { item: 'Fishing bait', amount: 5 };
+    const buy = [bait, { item: 'lobster_pot', amount: 1 }];
+    expect(isAcceptable(accept, 'shop', { buy, sell: [] })).toBe(true);
+    expect(isAcceptable(accept, 'shop', { buy: [bait], sell: [] })).toBe(false);
+    expect(isAcceptable(accept, 'shop', {})).toBe(false);
+    expect(isAcceptable(accept, 'gather', { buy })).toBe(false);
   });
 });
 

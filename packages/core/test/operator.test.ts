@@ -386,7 +386,11 @@ describe('Operator', () => {
     expect(most).toBe(`${tree}, then ${tree}, then ${rock}`);
     expect(last(o.requests[2]!)).toMatch(/^QUEUED interact l1 Chop down.\nRUNNING gather logs/);
     expect(last(o.requests[2]!)).toContain(`After it: ${tree}. Once all`);
-    expect(last(o.requests[2]!)).not.toContain('OBJECTIVE');
+    expect(last(o.requests[2]!)).not.toMatch(/^OBJECTIVE/m);
+    expect(last(o.requests[2]!)).toMatch(
+      /\n\nNOW choose the job that comes after the running one[^\n]+$/,
+    );
+    expect(last(o.requests[0]!)).toMatch(/\n\nNOW choose what gets on with OBJECTIVE[^\n]+$/);
     expect(last(o.requests[4]!)).toMatch(
       /only to be done if Logs >= 5000, and now there is \d+\.\nNOT RUN: interact l2 Mine\. The job/,
     );

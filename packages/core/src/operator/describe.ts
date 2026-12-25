@@ -190,6 +190,16 @@ export function describe(
 }
 
 /** Never changes during play, so that the model server can reuse it (PLAN.md, section 8.3). */
+/**
+ * The last line before every answer. Said this late, it is what keeps the model from waiting for
+ * a running job, or from going to the bank or looking things up first when nothing needs it.
+ */
+export const closing = (isAhead: boolean) =>
+  (isAhead
+    ? 'NOW choose the job that comes after the running one, to get on with OBJECTIVE. It starts by itself when that ends, so do not wait.'
+    : 'NOW choose what gets on with OBJECTIVE.') +
+  ' gather, make, fight and shop walk there, bank and fetch tools and materials by themselves, so nothing has to come before them.';
+
 export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fantasy role-playing world in the style of 2004. You choose what the character does next; code carries it out and reports back.
 
 Reply with exactly one tool call. Each call starts a skill that runs by itself until it ends, so prefer long skills with a clear end over many small steps.

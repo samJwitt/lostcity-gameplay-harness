@@ -17,6 +17,7 @@
     "bench:image": "node --env-file-if-exists=.env packages/model/src/bench/image.ts",
     "app": "pnpm --filter @harness/desktop start",
     "journeys": "pnpm --filter @harness/desktop start --journeys=50",
+    "live-check": "pnpm --filter @harness/desktop start --live-check",
     "knowledge": "node packages/knowledge/check.ts",
     "sim": "node --env-file-if-exists=.env packages/sim/cli.ts",
     "build": "pnpm --filter @harness/desktop build",

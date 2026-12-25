@@ -53,10 +53,7 @@
           "tool": "bank"
         },
         {
-          "tool": "gather",
-          "args": {
-            "when_full": "drop"
-          }
+          "tool": "gather"
         },
         {
           "tool": "interact"

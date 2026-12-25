@@ -7,6 +7,7 @@ import {
   learnHunters,
   learnRecipes,
   learnResources,
+  LiveCheck,
   Player,
   runSkill,
 } from '@harness/core';
@@ -43,7 +44,7 @@ function play(options: Partial<GameOptions> = {}) {
   const game = new Game(land, { start: HOME, danger: false, openDoors: 0, random, ...options });
   const player = new Player(game, new AbortController().signal, undefined, () => atlas);
   const run = (skill: string, args: object) => runSkill(player, skill, args);
-  return { game, run };
+  return { game, player, run };
 }
 
 describe('the simulated game', () => {
@@ -370,6 +371,24 @@ describe('the simulated game', () => {
       while (game.tick < 100) game.step();
       expect(game.damage['Poison']).toBeUndefined();
     });
+  });
+
+  it('is good enough for the live check', async () => {
+    const { game, player } = play({ start: at(3245, 3245) });
+    const check = new LiveCheck();
+    await check.play(player, async () => {});
+    expect(check.results.map((r) => [r.step, r.ok])).toEqual([
+      ['log in', true],
+      ['walk', true],
+      ['bank', true],
+      ['talk', true],
+    ]);
+    expect(game.counts.steps).toBeGreaterThan(15);
+    const state = { ingame: true, detail: '' };
+    expect(check.tick(state)).toBe('log out');
+    expect(check.ok).toBe(false);
+    expect(check.tick({ ...state, ingame: false })).toBe('over');
+    expect(check.ok).toBe(true);
   });
 
   it('takes the character into a maze, and lets it out again', async () => {

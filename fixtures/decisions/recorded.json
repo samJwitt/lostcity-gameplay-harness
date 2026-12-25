@@ -1,0 +1,1159 @@
+{
+  "description": "Situations from play, each asked by itself, with what would be sensible. The first ones are cleaned from a real character, the last ones from the simulated game. Older ones lack lines that the harness adds today.",
+  "decisions": [
+    {
+      "id": "driven-off-by-a-rat",
+      "accept": [
+        {
+          "tool": "gather"
+        }
+      ],
+      "state": [
+        "LAST gather iron_ore at 3285,3368 to level 30 → interrupted after 8m28s: Ran away from Giant rat, level 6, who attacks at the Iron ore near 3285,3368 and would do so again. 2 of 10 hitpoints left, nothing to eat. They come back at about one a minute, also while working. To go on with mining where nobody attacks much: Iron ore (35 xp) at 3285,3368 (Varrock east mine; 4 there; 7 steps away; 92 steps from Varrock east bank; Giant rat lvl6 comes by seldom) · Copper ore (17.5 xp) at 3282,3367 (Varrock east mine; 9 there; 8 steps away; 93 steps from Varrock east bank) · Tin ore (17.5 xp) at 3283,3365 (Varrock east mine; 6 there; 10 steps away; 95 steps from Varrock east bank). Other work in safety: Oak logs (37.5 xp) at 3281,3424 (28 tiles east of Varrock east bank; 5 there; 73 steps away; 35 steps from Varrock east bank) · Logs (25 xp) at 3288,3441 (35 tiles north-east of Varrock east bank; 19 there; 86 steps away; 48 steps from Varrock east bank)., +36 attack xp, +12 hitpoints xp, +945 mining xp",
+        "OBJECTIVE Train stats needed for early questing.",
+        "BANK Coins×24, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×928, Bronze axe, Iron ore×53",
+        "UNFINISHED gather Raw shrimps at Draynor fishing to level 20 (\"Fishing needs no weapon and gives food; good low-cost stat for early questing.\") · stopped: THE CHARACTER DIED at 3087,3236, killed by Dark wizard, level 7. It is back in Lumbridge. · tried once",
+        "UNFINISHED gather iron_ore at 3285,3368 to level 30 (\"Mine iron ore at Varrock east mine, safe and near bank, to level 30.\") · stopped: Ran away from Giant rat, level 6, who attacks at the Iron ore near 3285,3368 and would do so again. 2 of 10 hitpoints left, nothing to eat. They come back at about one a minute, also while working. To go on with mining where nobody attacks much: Iron ore (35 xp) at 3285,3368 (Varrock east mine; 4 there; 7 steps away; 92 steps from Varrock east bank; Giant rat lvl6 comes by seldom) · Copper ore (17.5 xp) at 3282,3367 (Varrock east mine; 9 there; 8 steps away; 93 steps from Varrock east bank) · Tin ore (17.5 xp) at 3283,3365 (Varrock east mine; 6 there; 10 steps away; 95 steps from Varrock east bank). Other work in safety: Oak logs (37.5 xp) at 3281,3424 (28 tiles east of Varrock east bank; 5 there; 73 steps away; 35 steps from Varrock east bank) · Logs (25 xp) at 3288,3441 (35 tiles north-east of Varrock east bank; 19 there; 86 steps away; 48 steps from Varrock east bank). · tried once",
+        "REMEMBER Giant rat, level 6, attacks near 3290,3380, 18 tiles from Varrock east mine",
+        "YOU (3278,3371,0) at Varrock east mine · HP 2/10 · run 16% · combat level 4",
+        "DANGER Giant rat lvl6, 8 tiles east · Giant rat lvl6, 14 tiles north-west · Giant rat lvl6, 14 tiles north-west",
+        "LEVELS attack 3, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Bronze pickaxe",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n67 Giant rat lvl6 [Attack] and 2 more (7 steps) · n65 Guidor's wife [Talk-to] (no way there) · n66 Guidor [Talk-to] (no way there) · l2206 Tree stump [] and 13 more (2 steps) · l2207 Boulder [] and 7 more (3 steps) · l2204 Stones [] and 11 more (4 steps) · l2200 Tree [Chop down] and 97 more (5 steps) · l2218 Rocks with Iron ore [Mine, Prospect] and 3 more (6 steps) · l2211 Rocks with Copper ore [Mine, Prospect] and 8 more (7 steps) · l2198 Dead tree [Chop down] and 14 more (8 steps) · l2214 Rocks with Tin ore [Mine, Prospect] and 5 more (8 steps) · l2230 Small fern [] and 2 more (13 steps) · l2231 Bush [] and 1 more (14 steps) · l2184 Oak [Chop down] and 16 more (18 steps) · l2138 Fallen tree [] and 1 more (21 steps) · g23 Cadava berries on the ground [Take] and 2 more (1 steps) · g24 Redberries on the ground [Take] and 2 more (3 steps) · g16 Logs on the ground [Light, Take] and 1 more (no way there) · g18 Leather body on the ground [Take] (no way there) · g4 Cup of tea on the ground [Take] (no way there) · g5 Jug on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Varrock east bank, 49 tiles",
+        "MESSAGES You manage to mine some iron. | You swing your pick at the rock. | Congratulations, you just advanced a mining level."
+      ]
+    },
+    {
+      "id": "net-found",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "buy": [
+              {
+                "item": "Small fishing net"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        }
+      ],
+      "state": [
+        "FOUND",
+        "Small fishing net (item): Useful for catching small fish. Worth 5 coins. Sold at Gerrant's Fishy Business (5 coins), Harrys Fishing Shop (5 coins), Fremennik Fish Monger (6 coins), Etceteria Fish (6 coins). Nearest: 274 tiles north-west at 2999,3701,0 (no way there is known). Nearest Gerrant's Fishy Business: 240 tiles south-west at 3013,3225,0, near Port Sarim. Nearest Harrys Fishing Shop: 419 tiles west at 2834,3445,0, near White Wolf Mountain.",
+        "Also: Harrys Fishing Shop, Etceteria Fish, Fremennik Fish Monger, Island Fishmonger, Gerrant's Fishy Business.",
+        "OBJECTIVE Train to 40 fishing and 40 cooking (now fishing 1/40: 37204 xp to go, that is 3721 Raw shrimps; cooking 1/40: 37154 xp to go)",
+        "BANK Coins×24, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×928, Iron ore×53, Bronze pickaxe",
+        "REMEMBER Giant rat, level 6, attacks near 3290,3380, 18 tiles from Varrock east mine",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (3253,3427,0) at Varrock east bank · HP 4/10 · run 29% · combat level 4",
+        "LEVELS attack 3, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Bronze axe",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n79 Banker [Talk-to, Bank] and 4 more (no way there) · l2482 Flowers [] and 3 more (3 steps) · l2502 Door [Close] and 10 more (3 steps) · l2501 Hay Bails [Search] and 1 more (5 steps) · l2451 Staircase [Climb-up] and 3 more (5 steps) · l2512 Table [] and 25 more (6 steps) · l2551 Stones [] and 17 more (7 steps) · l2550 Plant [] and 20 more (7 steps) · l2433 Closed bank booth [] and 1 more (7 steps) · l2434 Bank booth [Use, Use-quickly] and 3 more (7 steps) · l2503 Stool [] and 24 more (7 steps) · l2450 Bank notice board [] and 3 more (8 steps) · l2532 Dummy [Attack] and 4 more (8 steps) · g28 Pot on the ground [Take] (no way there) · g16 Logs on the ground [Light, Take] and 1 more (no way there) · g18 Leather body on the ground [Take] (no way there) · g25 Iron sword on the ground [Take] (no way there) · g26 Iron platelegs on the ground [Take] (no way there) · g27 Iron platebody on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Varrock east bank, 7 tiles",
+        "MESSAGES You manage to mine some iron. | You swing your pick at the rock. | Congratulations, you just advanced a mining level."
+      ]
+    },
+    {
+      "id": "after-the-sale",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "buy": [
+              {
+                "item": "Small fishing net"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        }
+      ],
+      "state": [
+        "RUNNING shop Varrock General Store sell 400 Oak logs, 81% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE Train to 40 fishing and 40 cooking (now fishing 1/40: 37204 xp to go, that is 3721 Raw shrimps; cooking 1/40: 37154 xp to go)",
+        "BANK Coins×24, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe",
+        "REMEMBER Giant rat, level 6, attacks near 3290,3380, 18 tiles from Varrock east mine",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (3220,3424,0) at Varrock square · HP 4/10 · run 0% · combat level 4",
+        "LEVELS attack 3, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 28/28: Oak logs×28. FULL: bank before gathering more",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n94 Romeo [Talk-to] (8 steps) · n89 Shilop [Talk-to] (9 steps) · n91 Shop assistant [Talk-to, Trade] (9 steps) · n92 Baraek [Talk-to] (11 steps) · n93 Shop keeper [Talk-to, Trade] (11 steps) · n90 Wilough [Talk-to] (13 steps) · n87 Lowe [Talk-to, Trade] (15 steps) · n96 Gypsy [Talk-to] (15 steps) · n95 Tramp lvl2 [Attack] (21 steps) · l3035 Market stall [] and 2 more (0 steps) · l3052 Tree [Chop down] and 24 more (2 steps) · l2997 Door [Close] and 13 more (4 steps) · l2992 Statue [] and 7 more (5 steps) · l3008 Warehouse shelves [] and 38 more (6 steps) · l3017 Crate [Search] and 68 more (6 steps) · l2831 Plant [] and 18 more (8 steps) · l2962 Bookcase [Search] and 7 more (9 steps) · l2984 Counter [] and 6 more (10 steps) · l3057 Oak [Chop down] and 3 more (10 steps) · l3069 Dead tree [Chop down] and 7 more (10 steps) · l2998 Fur stall [] (12 steps) · g28 Pot on the ground [Take] (no way there) · g16 Logs on the ground [Light, Take] and 1 more (no way there) · g18 Leather body on the ground [Take] (no way there) · g25 Iron sword on the ground [Take] (no way there) · g26 Iron platelegs on the ground [Take] (no way there) · g27 Iron platebody on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Varrock east bank, 32 tiles",
+        "MESSAGES You swing your pick at the rock. | You manage to mine some iron. | Congratulations, you just advanced a mining level. | You don't have enough inventory space to withdraw that many."
+      ]
+    },
+    {
+      "id": "after-the-net",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        }
+      ],
+      "state": [
+        "LAST shop Varrock General Store sell 400 Oak logs → done after 34s: Sold Oak logs×28 for 85 coins. There are 109 coins now., -1 Bronze axe, +85 Coins",
+        "RUNNING shop Gerrant's Fishy Business buy 1 Small fishing net, 80% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE Train to 40 fishing and 40 cooking (now fishing 1/40: 37204 xp to go, that is 3721 Raw shrimps; cooking 1/40: 37154 xp to go)",
+        "BANK Coins×24, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER The character was KILLED by Dark wizard, level 7, near 3090,3240, 11 tiles from Draynor fishing",
+        "REMEMBER Dark wizard, level 7, attacks near 3080,3240, 13 tiles from Draynor bank",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (3056,3270,0) 37 tiles from Draynor bank · HP 6/10 · run 25% · combat level 4",
+        "LEVELS attack 3, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Coins×85",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n138 Bartender [Talk-to] (23 steps) · l5108 Oak [Chop down] and 13 more (0 steps) · l5103 Yew [Chop down] (1 steps) · l5105 Fern [] and 8 more (1 steps) · l5113 Tree [Chop down] and 74 more (2 steps) · l5098 Bush [] and 13 more (4 steps) · l5116 Stones [] and 21 more (5 steps) · l5119 Boulder [] and 24 more (5 steps) · l5355 Door [Close] and 1 more (11 steps) · l5122 Stile [Climb-over] and 1 more (11 steps) · l5099 Gate [Open] and 3 more (13 steps) · l5356 Fishing net [] and 1 more (13 steps) · l5369 Stool [] and 15 more (13 steps) · g52 Cheese on the ground [Take] (no way there) · g53 Tomato on the ground [Take] (no way there) · g50 Logs on the ground [Light, Take] and 1 more (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Draynor Village bank, 36 tiles",
+        "MESSAGES You swing your pick at the rock. | You manage to mine some iron. | Congratulations, you just advanced a mining level. | You don't have enough inventory space to withdraw that many."
+      ]
+    },
+    {
+      "id": "far-but-safe",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        },
+        {
+          "tool": "travel"
+        }
+      ],
+      "state": [
+        "LAST gather Raw shrimps at 2836,3431 to level 40 → blocked after 0s: NOT STARTED YET: Raw shrimps at 2836,3431: 2836,3431 (15 tiles east of Catherby; 2 there; 1277 steps away; 32 steps from Catherby bank). Other places for Raw shrimps: 3267,3148 (30 tiles west of Al Kharid; 2 there; 40 steps away; 21 steps from Al Kharid bank; ATTACKED BY Scorpion lvl14) · 3085,3230 (Draynor fishing; 2 there; 390 steps away; 27 steps from Draynor Village bank; ATTACKED BY Dark wizard lvl7) · 2986,3176 (61 tiles south-west of Port Sarim; 1 there; 475 steps away; 163 steps from Draynor Village bank). Ask for the same again to do it all the same.",
+        "OBJECTIVE Train to 40 fishing and 40 cooking (now fishing 1/40: 37144 xp to go, that is 3715 Raw shrimps; cooking 1/40: 37154 xp to go)",
+        "BANK Coins×24, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (3307,3156,0) at Al Kharid · HP 10/10 · run 5% · combat level 4",
+        "LEVELS attack 3, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 8/28: Coins×70, Small fishing net, Raw shrimps×6",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n305 Ranael [Talk-to, Trade] (16 steps) · n306 Al-Kharid warrior lvl9 [Attack, Pickpocket] and 2 more (43 steps) · n303 Hassan [Talk-to] (no way there) · l8879 Bush [] and 9 more (2 steps) · l8878 Cactus [] and 26 more (6 steps) · l8931 Rockslide [] and 122 more (8 steps) · l8916 Statue [] and 28 more (11 steps) · l8871 Tropical tree [] and 2 more (14 steps) · l8920 Curtain [Close] and 5 more (14 steps) · l8901 Potted plant [] and 26 more (16 steps) · l8899 Bench [] and 2 more (17 steps) · l8919 Table [] and 20 more (17 steps) · l9140 Door [Close] and 4 more (17 steps) · l8915 Vase [] and 5 more (19 steps) · l8932 Chair [] and 25 more (19 steps) · g70 Bronze mace on the ground [Take] (23 steps) · g68 Cabbage on the ground [Take] (no way there) · g69 Jug of water on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Al Kharid bank, 38 tiles",
+        "MESSAGES You don't have enough inventory space to withdraw that many. | You pay the guard. | You cast out your net... | You catch some shrimps."
+      ]
+    },
+    {
+      "id": "on-the-way-to-goblins",
+      "accept": [
+        {
+          "tool": "fight",
+          "args": {
+            "npc": "Goblin"
+          }
+        }
+      ],
+      "state": [
+        "RUNNING travel 3087,3510,0, 80% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE First get 10 attack, 10 strength and 10 defence. Then get 40 mining. Then get 40 fishing. Then buy one lobster pot, and catch and bank 5000 raw lobsters at Catherby. (now attack 5/10: 678 xp to go; strength 1/10: 1154 xp to go; defence 1/10: 1154 xp to go; mining 19/40: 32954 xp to go, that is 942 Iron ore or 1244 Limestone or 1884 Copper ore or 1884 Tin ore; fishing 1/40: 37144 xp to go, that is 3715 Raw shrimps)",
+        "BANK Coins×94, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe, Raw shrimps×6",
+        "UNFINISHED travel 3087,3510,0 (\"Go to Edgeville where low-level goblins roam near a bank for safe combat training.\") · stopped: Play was stopped or handed over. · tried 2 times",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Giant spider, level 2, attacks near 3070,3360",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "REMEMBER Varrock west mine currently has usable Tin ore, while Copper could not be had there. Mine tin and bank at nearby Varrock banks.",
+        "YOU (3089,3456,0) 31 tiles from Edgeville · HP 10/10 · run 19% · combat level 4",
+        "LEVELS attack 5, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n113 Unicorn lvl15 [Attack] and 1 more (8 steps) · n105 Barbarian lvl7 [Talk-to, Attack] and 2 more (15 steps) · n108 Barbarian woman lvl8 [Attack] (no way there) · n109 Gunthor the brave lvl29 [Talk-to, Attack] (no way there) · l2854 Tree [Chop down] and 44 more (0 steps) · l2873 Plant [] and 72 more (2 steps) · l2833 Dead tree [Chop down] and 22 more (8 steps) · l2943 Fern [] and 19 more (8 steps) · l3058 Boulder [] and 12 more (10 steps) · l3074 Cart [] (12 steps) · l2863 Bush [] and 2 more (17 steps) · l2823 Standard [] and 1 more (18 steps) · l2862 Timber defence [] and 5 more (20 steps) · l3101 Bullrushes [] and 3 more (20 steps) · l2850 Rocks with Coal [Mine, Prospect] and 3 more (21 steps) · l2948 Barrel [] and 5 more (22 steps) · g19 Leather gloves on the ground [Take] (40 steps) · g15 Pot on the ground [Take] (no way there) · g16 Beer on the ground [Take] and 2 more (no way there) · g17 Cooked meat on the ground [Take] and 1 more (no way there) · g14 Bronze pickaxe on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 33 tiles",
+        "MESSAGES Welcome to RuneScape. | Congratulations, you just advanced an attack level."
+      ]
+    },
+    {
+      "id": "no-goblins-here",
+      "accept": [
+        {
+          "tool": "fight",
+          "args": {
+            "npc": "Goblin"
+          }
+        }
+      ],
+      "state": [
+        "LAST fight Goblin at 3080,3490 to level 10 → blocked after 0s: NOT STARTED YET: No Goblin lives within 33 tiles of 3080,3490. The nearest is at 3121,3422,0, near Cooks' Guild. Ask for the same again to do it all the same.",
+        "OBJECTIVE First get 10 attack, 10 strength and 10 defence. Then get 40 mining. Then get 40 fishing. Then buy one lobster pot, and catch and bank 5000 raw lobsters at Catherby. (now attack 5/10: 678 xp to go; strength 1/10: 1154 xp to go; defence 1/10: 1154 xp to go; mining 19/40: 32954 xp to go, that is 942 Iron ore or 1244 Limestone or 1884 Copper ore or 1884 Tin ore; fishing 1/40: 37144 xp to go, that is 3715 Raw shrimps)",
+        "BANK Coins×94, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe, Raw shrimps×6",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "REMEMBER Varrock west mine currently has usable Tin ore, while Copper could not be had there. Mine tin and bank at nearby Varrock banks.",
+        "YOU (3087,3510,0) 23 tiles from Edgeville · HP 10/10 · run 24% · combat level 4",
+        "LEVELS attack 5, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n127 Guard lvl21 [Attack, Pickpocket] and 1 more (5 steps) · n121 Shop keeper [Talk-to, Trade] (15 steps) · n122 Shop assistant [Talk-to, Trade] (15 steps) · n132 Man lvl2 [Talk-to, Attack, Pickpocket] and 6 more (16 steps) · l3459 Cart [] (0 steps) · l3393 Tree [Chop down] and 48 more (5 steps) · l3370 Well [] (6 steps) · l3361 Gate [Open] and 3 more (9 steps) · l3445 Door [Close] and 1 more (9 steps) · l3527 Danger sign [] and 19 more (11 steps) · l3465 Table [] and 6 more (12 steps) · l3444 Bookcase [Search] and 4 more (12 steps) · l3466 Crate [Search] and 19 more (12 steps) · l3446 Hat stand [] (13 steps) · l3542 Boulder [] and 2 more (13 steps) · l3456 Warehouse shelves [] and 13 more (14 steps) · g19 Leather gloves on the ground [Take] (29 steps) · g21 Coins on the ground [Take] (29 steps) · g20 Iron mace on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 21 tiles",
+        "MESSAGES Welcome to RuneScape. | Congratulations, you just advanced an attack level."
+      ]
+    },
+    {
+      "id": "attack-under-way",
+      "accept": [
+        {
+          "tool": "fight",
+          "args": {
+            "style": "strength"
+          }
+        },
+        {
+          "tool": "fight",
+          "args": {
+            "style": "defence"
+          }
+        }
+      ],
+      "state": [
+        "RUNNING fight Goblin at 3121,3422 to level 10, 82% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE First get 10 attack, 10 strength and 10 defence. Then get 40 mining. Then get 40 fishing. Then buy one lobster pot, and catch and bank 5000 raw lobsters at Catherby. (now attack 5/10: 678 xp to go; strength 1/10: 1154 xp to go; defence 1/10: 1154 xp to go; mining 19/40: 32954 xp to go, that is 942 Iron ore or 1244 Limestone or 1884 Copper ore or 1884 Tin ore; fishing 1/40: 37144 xp to go, that is 3715 Raw shrimps)",
+        "BANK Coins×94, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe, Raw shrimps×6",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Giant spider, level 2, attacks near 3070,3360",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "REMEMBER Varrock west mine currently has usable Tin ore, while Copper could not be had there. Mine tin and bank at nearby Varrock banks.",
+        "YOU (3102,3421,0) 39 tiles from Barbarian Village · HP 10/10 · run 17% · combat level 4",
+        "LEVELS attack 5, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n150 Barbarian woman lvl8 [Attack] (13 steps) · n151 Goblin lvl5 [Attack] (20 steps) · n147 Fishing spot [Lure, Bait] and 1 more (22 steps) · n143 Barbarian lvl7 [Talk-to, Attack] (no way there) · l3817 Plant [] and 57 more (4 steps) · l3816 Boulder [] and 11 more (6 steps) · l3857 Tree [Chop down] and 53 more (6 steps) · l3768 Scaffold [] and 18 more (7 steps) · l3770 Door [Open] and 4 more (8 steps) · l3825 Standing torch [] and 9 more (10 steps) · l3904 Oak [Chop down] and 13 more (11 steps) · l3883 Timber defence [] and 11 more (12 steps) · l3840 Rocks with Tin ore [Mine, Prospect] and 4 more (14 steps) · l3872 Dead tree [Chop down] and 141 more (14 steps) · l3775 Barrel [] and 5 more (14 steps) · l3880 Daisies [] and 1 more (15 steps) · g27 Pot on the ground [Take] (no way there) · g22 Beer on the ground [Take] and 2 more (no way there) · g23 Cooked meat on the ground [Take] and 1 more (no way there) · g28 Bronze pickaxe on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 68 tiles",
+        "MESSAGES Welcome to RuneScape. | Congratulations, you just advanced an attack level."
+      ]
+    },
+    {
+      "id": "hurt-with-more-to-do",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Iron ore"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Copper ore"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Tin ore"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Clay"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        },
+        {
+          "tool": "make"
+        }
+      ],
+      "state": [
+        "NOT RUN, because the skill before it did not end well.",
+        "LAST fight Goblin at 3121,3422 to level 10 → interrupted after 2m21s: Ran away from Goblin, level 5, with 3 hitpoints left., +44 attack xp, +14 hitpoints xp",
+        "OBJECTIVE First get 10 attack, 10 strength and 10 defence. Then get 40 mining. Then get 40 fishing. Then buy one lobster pot, and catch and bank 5000 raw lobsters at Catherby. (now attack 6/10: 634 xp to go; strength 1/10: 1154 xp to go; defence 1/10: 1154 xp to go; mining 19/40: 32954 xp to go, that is 942 Iron ore or 1244 Limestone or 1884 Copper ore or 1884 Tin ore; fishing 1/40: 37144 xp to go, that is 3715 Raw shrimps)",
+        "BANK Coins×94, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×900, Iron ore×53, Bronze pickaxe, Bronze axe, Raw shrimps×6",
+        "UNFINISHED fight Goblin at 3121,3422 to level 10 (\"Train on goblins at the reported Cooks' Guild spot until combat skills reach 10.\") · stopped: Ran away from Goblin, level 5, with 3 hitpoints left. · tried once",
+        "REMEMBER Goblin, level 5, attacks near 3120,3430",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Giant spider, level 2, attacks near 3070,3360",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "REMEMBER Varrock west mine currently has usable Tin ore, while Copper could not be had there. Mine tin and bank at nearby Varrock banks.",
+        "YOU (3102,3420,0) 39 tiles from Barbarian Village · HP 3/10 · run 0% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "BAG 1/28: Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n152 Goblin lvl5 [Attack] (11 steps) · n156 Barbarian woman lvl8 [Attack] (16 steps) · n147 Fishing spot [Lure, Bait] and 1 more (22 steps) · n155 Barbarian lvl7 [Talk-to, Attack] (no way there) · l3817 Plant [] and 54 more (4 steps) · l3816 Boulder [] and 11 more (6 steps) · l3857 Tree [Chop down] and 52 more (6 steps) · l3768 Scaffold [] and 18 more (7 steps) · l3770 Door [Open] and 4 more (8 steps) · l3825 Standing torch [] and 9 more (10 steps) · l3904 Oak [Chop down] and 13 more (11 steps) · l3883 Timber defence [] and 11 more (12 steps) · l3840 Rocks with Tin ore [Mine, Prospect] and 4 more (14 steps) · l3872 Dead tree [Chop down] and 152 more (14 steps) · l3775 Barrel [] and 5 more (14 steps) · l3880 Daisies [] and 1 more (15 steps) · g27 Pot on the ground [Take] (no way there) · g22 Beer on the ground [Take] and 2 more (no way there) · g23 Cooked meat on the ground [Take] and 1 more (no way there) · g28 Bronze pickaxe on the ground [Take] (no way there) · g29 Chocolate bar on the ground [Take] (no way there) · g30 Doogle leaves on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 69 tiles",
+        "MESSAGES Welcome to RuneScape. | Congratulations, you just advanced an attack level."
+      ]
+    },
+    {
+      "id": "too-dear",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "sell": [{}]
+          }
+        }
+      ],
+      "state": [
+        "LAST shop Harrys Fishing Shop buy 1 Fishing rod, 200 Fishing bait → blocked after 0s: This costs about 605 coins, and there are only 94. Sell something first: a general store buys anything.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 12/40: 35434 xp to go, that is 1182 Raw herring or 1772 Raw sardine or 3544 Raw shrimps)",
+        "BANK Coins×94, Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×86, Bucket, Pot, Tin ore×136, Oak logs×927, Iron ore×53, Raw shrimps×168, Bronze axe, Bronze pickaxe",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2838,3432,0) 17 tiles from Catherby · HP 10/10 · run 94% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 12, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw sardine, Raw herring",
+        "BAG 10/28: Raw shrimps×9, Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n198 Fishing spot [Net, Harpoon] and 1 more (1 steps) · n224 Fishing spot [Cage, Harpoon] and 1 more (8 steps) · n205 Harry [Talk-to, Trade] (18 steps) · l3705 Boulder [] (0 steps) · l3701 Rock [] and 8 more (3 steps) · l3702 Stones [] and 4 more (3 steps) · l3713 Evergreen [Chop down] and 28 more (5 steps) · l3651 Table [] and 10 more (10 steps) · l3698 Stool [] and 3 more (11 steps) · l3699 Hanging wheel [] and 1 more (11 steps) · l3703 Fishing net [] and 1 more (11 steps) · l3650 Fern [] and 2 more (12 steps) · l3706 Barrel [] and 10 more (12 steps) · l3697 Sink [] and 1 more (13 steps) · l3604 Counter [] and 2 more (13 steps) · g26 Insect repellent on the ground [Take] (no way there) · g19 Jug on the ground [Take] (no way there) · g20 Knife on the ground [Take] (no way there) · g21 Bucket of water on the ground [Take] and 1 more (no way there) · g22 Burnt fish on the ground [Take] (no way there) · g23 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 31 tiles",
+        "MESSAGES You catch some shrimps. | You cast out your net... | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "rod-and-bait",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw herring"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw sardine"
+          }
+        }
+      ],
+      "state": [
+        "LAST shop Harrys Fishing Shop buy 1 Fishing rod, 100 Fishing bait → done after 24s: Bought Fishing rod×1, Fishing bait×88 for 334 coins. Fishing bait costs about 3 coins, and there are 0 in the bag. There are 0 coins now., -240 Coins, +1 Fishing rod, +88 Fishing bait",
+        "NOTED. What do you do next?",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 12/40: 35434 xp to go, that is 1182 Raw herring or 1772 Raw sardine or 3544 Raw shrimps)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×79, Bucket, Pot, Tin ore×136, Oak logs×845, Iron ore×46, Raw shrimps×169, Bronze axe, Bronze pickaxe, Small fishing net",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2834,3445,0) 46 tiles from White Wolf Mountain · HP 10/10 · run 37% · combat level 5",
+        "DANGER White wolf lvl25, 8 tiles north-east",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 12, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw sardine, Raw herring",
+        "BAG 2/28: Fishing rod, Fishing bait×88",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n254 Harry [Talk-to, Trade] (7 steps) · n253 Fishing spot [Net, Bait] (16 steps) · n256 Fishing spot [Cage, Harpoon] (17 steps) · n226 Hickton [Talk-to, Trade] (21 steps) · n255 White wolf lvl25 [Attack] (no way there) · l3604 Counter [] and 2 more (0 steps) · l3583 Potted plant [] and 6 more (1 steps) · l3584 Stuffed swordfish [] and 3 more (1 steps) · l3586 Barrel [] and 11 more (2 steps) · l3557 Warehouse shelves [] and 3 more (3 steps) · l3606 Fishing net [] and 1 more (4 steps) · l3577 Hanging wheel [] and 1 more (4 steps) · l3651 Table [] and 10 more (5 steps) · l3619 Stool [] and 3 more (5 steps) · l3697 Sink [] and 1 more (7 steps) · l3650 Fern [] and 2 more (14 steps) · l3702 Stones [] and 4 more (14 steps) · g26 Insect repellent on the ground [Take] (no way there) · g19 Jug on the ground [Take] (no way there) · g20 Knife on the ground [Take] (no way there) · g21 Bucket of water on the ground [Take] and 1 more (no way there) · g22 Burnt fish on the ground [Take] (no way there) · g23 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 27 tiles",
+        "MESSAGES You cast out your net... | Congratulations, you just advanced a fishing level. | You don't have enough inventory space to withdraw that many. | You don't have enough coins."
+      ]
+    },
+    {
+      "id": "bait-enough",
+      "accept": [
+        {
+          "tool": "gather"
+        }
+      ],
+      "state": [
+        "LAST shop Harrys Fishing Shop buy 40 Fishing bait → blocked after 0s: NOT STARTED YET: There is Fishing bait×61 already, in the bag or the bank. Ask for the same again to do it all the same.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 17/40: 33884 xp to go, that is 848 Raw anchovies or 1130 Raw herring or 1695 Raw sardine or 1695 Raw mackerel)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×156, Bronze axe, Bronze pickaxe, Small fishing net, Raw herring×23, Raw sardine×25, Fishing bait×61, Fishing rod",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (2803,3431,0) 18 tiles from Catherby · HP 10/10 · run 1% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 17, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw mackerel",
+        "BAG 1/28: Coins×127",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n302 Arhein [Talk-to, Trade] (0 steps) · n301 Man lvl2 [Talk-to, Attack, Pickpocket] and 2 more (1 steps) · n304 Candle maker [Talk-to, Trade] (13 steps) · n293 Woman lvl2 [Talk-to, Attack, Pickpocket] (no way there) · n297 Banker [Talk-to, Bank] and 3 more (no way there) · l7225 Crate [Search] and 16 more (1 steps) · l5874 Daisies [] and 48 more (3 steps) · l5888 Bush [] and 7 more (5 steps) · l7219 Anchor [] (6 steps) · l5876 Bench [] (9 steps) · l7520 Door [Close] and 1 more (10 steps) · l7222 Gangplank [Cross] (10 steps) · l5875 Potted plant [] and 6 more (10 steps) · l5889 Bank booth [Use, Use-quickly] and 3 more (10 steps) · l5850 Closed bank booth [] and 2 more (10 steps) · l5822 Bank booth [] (10 steps) · l7539 Tree [Chop down] and 53 more (11 steps) · g26 Insect repellent on the ground [Take] (no way there) · g19 Jug on the ground [Take] (no way there) · g20 Knife on the ground [Take] (no way there) · g21 Bucket of water on the ground [Take] and 1 more (no way there) · g22 Burnt fish on the ground [Take] (no way there) · g23 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 10 tiles",
+        "MESSAGES You cast out your line... | You attempt to catch a fish. | Congratulations, you just advanced a fishing level. | You don't have enough inventory space to withdraw that many."
+      ]
+    },
+    {
+      "id": "after-the-big-net",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw mackerel"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw cod"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw anchovies"
+          }
+        }
+      ],
+      "state": [
+        "RUNNING shop Harrys Fishing Shop buy 3 Big fishing net, 81% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 23/40: 30234 xp to go, that is 605 Raw trout or 672 Raw cod or 756 Raw anchovies or 1008 Raw herring)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×273, Bronze axe, Bronze pickaxe, Raw herring×33, Raw sardine×30, Coins×127, Raw anchovies×52, Fishing rod, Fishing bait×46",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (2811,3436,0) at Catherby · HP 10/10 · run 11% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 23, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw mackerel, Raw cod",
+        "BAG 1/28: Small fishing net",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR n476 Man lvl2 [Talk-to, Attack, Pickpocket] and 2 more (6 steps) · n478 Arhein [Talk-to, Trade] (8 steps) · n440 Hickton [Talk-to, Trade] (13 steps) · n480 Candle maker [Talk-to, Trade] (20 steps) · n471 Woman lvl2 [Talk-to, Attack, Pickpocket] (no way there) · n472 Caleb [Talk-to] (no way there) · n473 Banker [Talk-to, Bank] and 3 more (no way there) · l9201 Bush [] and 6 more (3 steps) · l9222 Daisies [] and 40 more (4 steps) · l5344 Door [Open] and 3 more (4 steps) · l9224 Bench [] (5 steps) · l9223 Potted plant [] and 6 more (6 steps) · l9202 Bank booth [Use, Use-quickly] and 3 more (6 steps) · l9208 Closed bank booth [] and 2 more (6 steps) · l9164 Bank booth [] (6 steps) · l9219 Crate [Search] and 16 more (7 steps) · l9165 Bank notice board [] and 2 more (7 steps) · l4151 Small fern [] and 7 more (8 steps) · l9248 Crate [Hide-in] and 1 more (11 steps) · g26 Insect repellent on the ground [Take] (no way there) · g19 Jug on the ground [Take] (no way there) · g20 Knife on the ground [Take] (no way there) · g21 Bucket of water on the ground [Take] and 1 more (no way there) · g22 Burnt fish on the ground [Take] (no way there) · g23 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 5 tiles",
+        "MESSAGES You cast out your line... | You attempt to catch a fish. | You catch a sardine. | You catch a herring."
+      ]
+    },
+    {
+      "id": "lost-too-far-away",
+      "accept": [
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "shop",
+          "args": {
+            "buy": [
+              {
+                "item": "Big fishing net"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "bank"
+        },
+        {
+          "tool": "remember"
+        }
+      ],
+      "state": [
+        "THE CHARACTER DIED at 2853,3424. It is back in Lumbridge.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 32/40: 20088 xp to go, that is 287 Raw salmon or 335 Raw pike or 402 Raw trout or 447 Raw cod)",
+        "LOST at 2853,3424: Leather boots×4, Big fishing net×3, Raw mackerel×6, Raw cod×6, Seaweed, Wooden shield, Leather gloves. Worth about 364 coins. There is no other Big fishing net. It is gone in 1m48s, and the way takes about 6m1s. Strange plant, level 0, may still be there. Whether to go back for it is your choice: reclaim does it.",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×273, Bronze axe, Bronze pickaxe, Raw herring×33, Raw sardine×30, Coins×67, Raw anchovies×52, Fishing rod, Fishing bait×46, Small fishing net, Leather boots×61, Raw mackerel×189, Seaweed×65, Leather gloves×29, Raw cod×122, Oyster×22",
+        "UNFINISHED gather Raw cod at 2855,3423 to level 40 (\"Big net now bought; cod gives 45 xp and mackerel at safe Catherby spot.\") · stopped: THE CHARACTER DIED at 2853,3424, killed by Strange plant, level 0. It is back in Lumbridge. · tried 2 times",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (3222,3218,0) at Lumbridge · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 32, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw mackerel, Raw cod",
+        "BAG 3/28: Oyster, Casket, Bronze sword",
+        "NEAR n860 Man lvl2 [Talk-to, Attack, Pickpocket] and 3 more (0 steps) · n859 Hans [Talk-to] (4 steps) · n862 Butterfly [] (6 steps) · n857 Woman lvl2 [Talk-to, Attack, Pickpocket] (12 steps) · n865 Rat lvl1 [Attack] and 4 more (18 steps) · n867 Bob [Talk-to, Trade] (26 steps) · n856 Cook [Talk-to] (no way there) · l20272 Bush [] and 13 more (1 steps) · l20246 Large door [Open] and 5 more (5 steps) · l20345 Flower [] and 23 more (5 steps) · l20346 Door [Open] and 13 more (5 steps) · l20282 Fountain [] and 1 more (6 steps) · l20343 Flowers [] and 20 more (6 steps) · l20403 Statue of a king [] and 1 more (9 steps) · l20255 Oak [Chop down] and 7 more (10 steps) · l20249 Tree [Chop down] and 53 more (12 steps) · l20425 Plant [] and 38 more (12 steps) · l20413 Daisies [] and 9 more (14 steps) · l20254 Small fern [] and 3 more (15 steps) · g35 Bronze arrow on the ground [Take] (no way there) · g36 Mind rune on the ground [Take] (no way there) · g37 Pot on the ground [Take] (no way there) · g38 Jug on the ground [Take] (no way there) · g39 Knife on the ground [Take] (110 steps)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Draynor Village bank, 130 tiles",
+        "MESSAGES You catch an oyster shell. | You catch a casket. | You have been poisoned! | Oh dear you are dead!"
+      ]
+    },
+    {
+      "id": "wrong-shop",
+      "accept": [
+        {
+          "tool": "shop"
+        },
+        {
+          "tool": "gather"
+        }
+      ],
+      "state": [
+        "LAST shop Harrys Fishing Shop sell all Raw pike, all Raw anchovies, all Raw herring, all Raw sardine, all Oyster buy 1 Fishing rod, 2 Harpoon → blocked after 0s: Harrys Fishing Shop does not buy Raw pike, Oyster. Arhein Store buys anything.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 35/40: 12608 xp to go, that is 158 Raw tuna or 181 Raw salmon or 211 Raw pike or 253 Raw trout)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×33, Raw sardine×30, Raw anchovies×136, Leather boots×61, Raw mackerel×176, Seaweed×65, Leather gloves×29, Raw cod×109, Oyster×23, Casket×10, Bronze sword, Small fishing net, Raw pike×46",
+        "UNFINISHED gather Raw cod at 2855,3423 to level 40 (\"Big net now bought; cod gives 45 xp and mackerel at safe Catherby spot.\") · stopped: THE CHARACTER DIED at 2853,3424, killed by Strange plant, level 0. It is back in Lumbridge. · tried 2 times",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2833,3445,0) 46 tiles from White Wolf Mountain · HP 10/10 · run 19% · combat level 5",
+        "DANGER White wolf lvl25, 9 tiles north-east",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 35, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 2/28: Coins, Fishing bait×103",
+        "NEAR n1282 Harry [Talk-to, Trade] (1 steps) · n1283 Fishing spot [Cage, Harpoon] (15 steps) · n1284 Fishing spot [Net, Harpoon] (16 steps) · n1281 Hickton [Talk-to, Trade] (23 steps) · n1285 White wolf lvl25 [Attack] (55 steps) · n1278 Woman lvl2 [Talk-to, Attack, Pickpocket] (no way there) · n1279 Caleb [Talk-to] (no way there) · l32109 Counter [] and 2 more (0 steps) · l32105 Potted plant [] and 6 more (1 steps) · l32110 Stuffed swordfish [] and 3 more (1 steps) · l32138 Barrel [] and 11 more (3 steps) · l32108 Table [] and 10 more (4 steps) · l32127 Warehouse shelves [] and 3 more (4 steps) · l32137 Fishing net [] and 1 more (5 steps) · l32139 Hanging wheel [] and 1 more (5 steps) · l32090 Sink [] and 1 more (6 steps) · l32098 Stool [] and 3 more (6 steps) · l32086 Fern [] and 2 more (13 steps) · l32120 Stones [] and 4 more (13 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 26 tiles",
+        "MESSAGES You attempt to catch a fish. | You cast out your line... | You catch a pike. | You don't have enough coins."
+      ]
+    },
+    {
+      "id": "no-such-resource",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw mackerel"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw cod"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw herring"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw sardine"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw anchovies"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw shrimps"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw pike"
+          }
+        },
+        {
+          "tool": "shop"
+        },
+        {
+          "tool": "lookup"
+        }
+      ],
+      "state": [
+        "LAST gather Raw tuna at 2844,3429 to level 40 → blocked after 1m44s: There is no Raw tuna to be had near 2844,3429. Other places for Raw tuna: 2639,3695 (33 tiles north-west of Rellekka; 4 there; 448 steps away; 278 steps from Seers' Village bank)., +160 fishing xp, +2 Raw tuna",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 36/40: 12208 xp to go, that is 153 Raw tuna or 175 Raw salmon or 204 Raw pike or 245 Raw trout)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×61, Raw mackerel×171, Seaweed×65, Leather gloves×29, Raw cod×104, Oyster×23, Casket×10, Bronze sword, Small fishing net, Raw pike×46",
+        "UNFINISHED gather Raw cod at 2855,3423 to level 40 (\"Big net now bought; cod gives 45 xp and mackerel at safe Catherby spot.\") · stopped: THE CHARACTER DIED at 2853,3424, killed by Strange plant, level 0. It is back in Lumbridge. · tried 2 times",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2838,3432,0) 17 tiles from Catherby · HP 10/10 · run 36% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 36, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 9/28: Coins, Harpoon×2, Fishing bait×65, Raw tuna×5",
+        "NEAR n1286 Fishing spot [Net, Harpoon] and 2 more (0 steps) · n1282 Harry [Talk-to, Trade] (17 steps) · n1296 Fishing spot [Net, Bait] (17 steps) · n1281 Hickton [Talk-to, Trade] (21 steps) · l32132 Boulder [] (0 steps) · l32119 Rock [] and 8 more (3 steps) · l32120 Stones [] and 4 more (3 steps) · l32158 Evergreen [Chop down] and 39 more (5 steps) · l32108 Table [] and 10 more (10 steps) · l32098 Stool [] and 3 more (11 steps) · l32104 Hanging wheel [] and 1 more (11 steps) · l32121 Fishing net [] and 1 more (11 steps) · l32086 Fern [] and 2 more (12 steps) · l32133 Barrel [] and 10 more (12 steps) · l32090 Sink [] and 1 more (13 steps) · l32109 Counter [] and 2 more (13 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 31 tiles",
+        "MESSAGES The shop has run out of stock. | You start Harpooning fish. | You catch a tuna. | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "net-and-no-coins",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "sell": [{}]
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw tuna"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw herring"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw sardine"
+          }
+        }
+      ],
+      "state": [
+        "LAST gather Raw mackerel at 2836,3431 to level 40 → blocked after 1s: Raw mackerel cannot be had without Big fishing net, which is neither in the bag nor in the bank. Big fishing net: One can be bought with shop, nearest first: Harrys Fishing Shop (Big fishing net for 20 coins); Fremennik Fish Monger (Big fishing net for 26 coins). There are only 1 coins in the bag and the bank, 19 too few. Sell something first. Arhein Store buys anything: sell there with one call of shop, no more than it takes, and buy with the next.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 36/40: 12208 xp to go, that is 153 Raw tuna or 175 Raw salmon or 204 Raw pike or 245 Raw trout)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×812, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×61, Raw mackerel×171, Seaweed×65, Leather gloves×29, Raw cod×104, Oyster×23, Casket×10, Bronze sword, Small fishing net, Raw pike×46",
+        "UNFINISHED gather Raw cod at 2855,3423 to level 40 (\"Big net now bought; cod gives 45 xp and mackerel at safe Catherby spot.\") · stopped: THE CHARACTER DIED at 2853,3424, killed by Strange plant, level 0. It is back in Lumbridge. · tried 2 times",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2838,3432,0) 17 tiles from Catherby · HP 10/10 · run 38% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 36, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 9/28: Coins, Harpoon×2, Fishing bait×65, Raw tuna×5",
+        "NEAR n1286 Fishing spot [Net, Harpoon] and 2 more (0 steps) · n1282 Harry [Talk-to, Trade] (17 steps) · n1296 Fishing spot [Net, Bait] (17 steps) · n1281 Hickton [Talk-to, Trade] (21 steps) · l32132 Boulder [] (0 steps) · l32119 Rock [] and 8 more (3 steps) · l32120 Stones [] and 4 more (3 steps) · l32158 Evergreen [Chop down] and 39 more (5 steps) · l32108 Table [] and 10 more (10 steps) · l32098 Stool [] and 3 more (11 steps) · l32104 Hanging wheel [] and 1 more (11 steps) · l32121 Fishing net [] and 1 more (11 steps) · l32086 Fern [] and 2 more (12 steps) · l32133 Barrel [] and 10 more (12 steps) · l32090 Sink [] and 1 more (13 steps) · l32109 Counter [] and 2 more (13 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 31 tiles",
+        "MESSAGES The shop has run out of stock. | You start Harpooning fish. | You catch a tuna. | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "banked-with-tools",
+      "accept": [
+        {
+          "tool": "gather"
+        }
+      ],
+      "state": [
+        "NOT RUN. There is nothing to wait for.",
+        "LAST bank → done after 15s: Deposited 1 kinds of items., -22 Raw tuna, +1 Big fishing net",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 37/40: 7603 xp to go, that is 96 Raw tuna or 109 Raw salmon or 127 Raw pike or 153 Raw trout)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×785, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×71, Raw mackerel×223, Seaweed×85, Leather gloves×36, Raw cod×141, Oyster×34, Casket×11, Bronze sword, Small fishing net, Raw pike×46",
+        "UNFINISHED gather Raw cod at 2855,3423 to level 40 (\"Big net now bought; cod gives 45 xp and mackerel at safe Catherby spot.\") · stopped: THE CHARACTER DIED at 2853,3424, killed by Strange plant, level 0. It is back in Lumbridge. · tried 2 times",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (2807,3441,0) 50 tiles from White Wolf Mountain · HP 10/10 · run 73% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 37, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 2/28: Harpoon, Big fishing net",
+        "WORN Leather boots",
+        "NEAR n1429 Man lvl2 [Talk-to, Attack, Pickpocket] and 2 more (8 steps) · n1432 Arhein [Talk-to, Trade] (10 steps) · n1422 Hickton [Talk-to, Trade] (20 steps) · n1433 Candle maker [Talk-to, Trade] (22 steps) · n1423 Woman lvl2 [Talk-to, Attack, Pickpocket] (no way there) · n1426 Banker [Talk-to, Bank] and 3 more (no way there) · n1424 Caleb [Talk-to] (no way there) · l33992 Potted plant [] and 6 more (0 steps) · l34002 Bank booth [Use, Use-quickly] and 3 more (0 steps) · l33990 Bench [] (1 steps) · l33965 Closed bank booth [] and 2 more (1 steps) · l34001 Bush [] and 6 more (4 steps) · l33941 Bank booth [] (4 steps) · l33942 Bank notice board [] and 2 more (5 steps) · l33988 Daisies [] and 46 more (6 steps) · l34015 Crate [Search] and 12 more (10 steps) · l33856 Door [Open] and 3 more (10 steps) · l34027 Crate [Hide-in] and 1 more (13 steps) · l33854 Small fern [] and 7 more (14 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 0 tiles",
+        "MESSAGES You cast out your net... | You catch some gloves. | You start Harpooning fish. | You catch a tuna."
+      ]
+    },
+    {
+      "id": "enough-for-a-pot",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "buy": [
+              {
+                "item": "Lobster pot"
+              }
+            ]
+          }
+        }
+      ],
+      "state": [
+        "LAST gather Raw lobster at 2844,3429 5000 times → blocked after 0s: Raw lobster cannot be had without Lobster pot, which is neither in the bag nor in the bank. Lobster pot: One can be bought with shop, nearest first: Harrys Fishing Shop (Lobster pot for 20 coins); Fremennik Fish Monger (Lobster pot for 26 coins). There are 64 coins in the bag and the bank. That is ENOUGH, so sell nothing for it.",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 40/40)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×785, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×116, Raw mackerel×375, Seaweed×125, Leather gloves×65, Raw cod×232, Oyster×52, Casket×14, Bronze sword, Small fishing net, Raw pike×46",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2855,3424,0) 67 tiles from White Wolf Mountain · HP 10/10 · run 49% · combat level 5",
+        "DANGER White wolf lvl25, 13 tiles north-east",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 14/28: Oyster×2, Big fishing net, Seaweed×4, Raw mackerel×5, Raw cod, Leather boots",
+        "WORN Leather boots",
+        "NEAR n1575 Fishing spot [Net, Harpoon] and 1 more (0 steps) · n1653 Fishing spot [Cage, Harpoon] (2 steps) · n1630 Fishing spot [Net, Bait] and 1 more (5 steps) · n1692 White wolf lvl25 [Attack] (no way there) · l32181 Stones [] and 4 more (3 steps) · l32188 Bush [] and 7 more (7 steps) · l32191 Rockslide [] and 5 more (8 steps) · l32177 Evergreen [Chop down] and 25 more (9 steps) · l32182 Bench [] and 1 more (10 steps) · l32155 Rock [] and 8 more (12 steps) · l32132 Boulder [] (16 steps) · l32108 Table [] and 4 more (25 steps) · l32098 Stool [] and 3 more (26 steps) · l32104 Hanging wheel [] and 1 more (26 steps) · l32121 Fishing net [] and 1 more (26 steps) · l32086 Fern [] and 2 more (27 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN dialogue \"Congratulations, you just advanced a fishing level. Your fishing level is now 40.\"",
+        "NOTES nearest bank: Catherby bank, 48 tiles",
+        "MESSAGES You catch a cod. | You catch a casket. | You catch an oyster shell. | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "after-the-pots",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw lobster"
+          }
+        }
+      ],
+      "state": [
+        "RUNNING shop Harrys Fishing Shop buy 3 Lobster pot, 80% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 40/40)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×785, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×116, Raw mackerel×375, Seaweed×125, Leather gloves×65, Raw cod×232, Oyster×52, Casket×14, Bronze sword, Small fishing net, Raw pike×46",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "YOU (2815,3436,0) at Catherby · HP 10/10 · run 33% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 40, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 14/28: Oyster×2, Big fishing net, Seaweed×4, Raw mackerel×5, Raw cod, Leather boots",
+        "WORN Leather boots",
+        "NEAR n1705 Man lvl2 [Talk-to, Attack, Pickpocket] and 2 more (10 steps) · n1697 Hickton [Talk-to, Trade] (12 steps) · n1706 Arhein [Talk-to, Trade] (12 steps) · n1708 Candle maker [Talk-to, Trade] (24 steps) · n1698 Woman lvl2 [Talk-to, Attack, Pickpocket] (no way there) · n1700 Caleb [Talk-to] (no way there) · n1701 Banker [Talk-to, Bank] and 3 more (no way there) · l37033 Door [Open] and 3 more (2 steps) · l35337 Small fern [] and 7 more (5 steps) · l37952 Bush [] and 6 more (7 steps) · l37973 Daisies [] and 40 more (8 steps) · l35338 Plant [] and 2 more (8 steps) · l32052 Door [Close] and 1 more (8 steps) · l37975 Bench [] and 1 more (9 steps) · l37974 Potted plant [] and 6 more (10 steps) · l37953 Bank booth [Use, Use-quickly] and 3 more (10 steps) · l37959 Closed bank booth [] and 2 more (10 steps) · l37918 Bank booth [] (10 steps) · l37035 Barrel [] and 13 more (10 steps) · g67 Insect repellent on the ground [Take] (no way there) · g68 Jug on the ground [Take] (no way there) · g69 Knife on the ground [Take] (no way there) · g70 Bucket of water on the ground [Take] and 1 more (no way there) · g71 Burnt fish on the ground [Take] (no way there) · g72 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 8 tiles",
+        "MESSAGES You catch a cod. | You catch a casket. | You catch an oyster shell. | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "level-done-amount-not",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw lobster"
+          }
+        },
+        {
+          "tool": "shop",
+          "args": {
+            "buy": [
+              {
+                "item": "Lobster pot"
+              }
+            ]
+          }
+        }
+      ],
+      "state": [
+        "SO FAR",
+        "- gather Raw tuna at 2844,3429 to level 40 → blocked after 13m8s: There is no Raw tuna to be had near 2844,3429. Other places for Raw tuna: 2639,3695 (33 tiles north-west of Rellekka; 4 there; 453 steps away; 278 steps from Seers' Village bank)., +1760 fishing xp, -1 Big fishing net, -4 Raw mackerel, +1 Harpoon, +22 Raw tuna",
+        "- bank → done after 15s: Deposited 1 kinds of items., -22 Raw tuna, +1 Big fishing net",
+        "- gather Raw cod at 2836,3431 to level 40 → done after 76m55s: Reached level 40 fishing. 92 Raw cod in all. The last 6 are in the bag., +7610 fishing xp, -1 Harpoon, +1 Leather boots, +2 Oyster, +4 Seaweed, +5 Raw mackerel, +1 Raw cod",
+        "- gather Raw lobster at 2844,3429 5000 times → blocked after 0s: Raw lobster cannot be had without Lobster pot, which is neither in the bag nor in the bank. Lobster pot: One can be bought with shop, nearest first: Harrys Fishing Shop (Lobster pot for 20 coins); Fremennik Fish Monger (Lobster pot for 26 coins). There are 64 coins in the bag and the bank. That is ENOUGH, so sell nothing for it.",
+        "- shop Harrys Fishing Shop buy 3 Lobster pot → done after 37s: Bought Lobster pot×2 for 40 coins. Lobster pot was not bought: The shop has run out of stock. There are 24 coins now., -2 Oyster, -1 Big fishing net, -4 Seaweed, -5 Raw mackerel, -1 Raw cod, -1 Leather boots, +24 Coins, +2 Lobster pot",
+        "- gather Raw lobster at 2844,3429 5000 times → blocked after 48m49s: There is no Raw lobster to be had near 2844,3429. Other places for Raw lobster: 2639,3695 (33 tiles north-west of Rellekka; 4 there; 453 steps away; 278 steps from Seers' Village bank)., +10980 fishing xp, -24 Coins, +19 Raw lobster",
+        "- shop Harrys Fishing Shop buy 2 Lobster pot → blocked after 0s: NOT STARTED YET: There is Lobster pot×2 already, in the bag or the bank. Ask for the same again to do it all the same.",
+        "- gather Raw lobster at 2844,3429 5000 times → blocked after 19m30s: There is no Raw lobster to be had near 2844,3429. Other places for Raw lobster: 2639,3695 (33 tiles north-west of Rellekka; 4 there; 453 steps away; 278 steps from Seers' Village bank)., +2970 fishing xp, -19 Raw lobster",
+        "WORK, the best places first, by the way there, the bank, danger and how many there are:",
+        "- Iron ore (mining, 35 xp): 2627,3142 (78 tiles north-east of Yanille; 9 there; 474 steps away; 54 steps from Yanille bank) · 2605,3235 (63 tiles south of East Ardougne; 3 there; 395 steps away; 75 steps from East Ardougne east bank)",
+        "- Limestone (mining, 26.5 xp): 3369,3499 (49 tiles west of Temple; 8 there; 1187 steps away; 140 steps from Varrock east bank)",
+        "- Copper ore (mining, 17.5 xp): 2630,3145 (81 tiles north-east of Yanille; 4 there; 474 steps away; 57 steps from Yanille bank) · 2976,3247 (25 tiles north-east of Rimmington; 5 there; 850 steps away; 119 steps from Falador east bank)",
+        "- Tin ore (mining, 17.5 xp): 2630,3140 (81 tiles north-east of Yanille; 7 there; 477 steps away; 52 steps from Yanille bank) · 2655,3168 (106 tiles north-east of Yanille; 2 there; 477 steps away; 116 steps from Yanille bank)",
+        "- Willow logs (woodcutting, 67.5 xp): 2771,3427 (16 tiles south of Beehives; 4 there; 77 steps away; 45 steps from Catherby bank) · 2708,3513 (24 tiles north-east of Seers' Village; 6 there; 162 steps away; 40 steps from Seers' Village bank)",
+        "- Oak logs (woodcutting, 37.5 xp): 2786,3443 (19 tiles east of Beehives; 8 there; 62 steps away; 30 steps from Catherby bank) · 2762,3453 (10 tiles north-west of Beehives; 10 there; 87 steps away; 55 steps from Seers' Village bank)",
+        "- Logs (woodcutting, 25 xp): 2732,3479 (40 tiles east of Seers' Village; 14 there; 125 steps away; 18 steps from Seers' Village bank) · 2784,3449 (17 tiles east of Beehives; 20 there; 66 steps away; 36 steps from Catherby bank)",
+        "- Raw lobster (fishing, 90 xp, needs only Lobster pot): 2844,3429 (62 tiles south of White Wolf Mountain; 2 there; 0 steps away; 40 steps from Catherby bank) · 2639,3695 (33 tiles north-west of Rellekka; 4 there; 453 steps away; 278 steps from Seers' Village bank)",
+        "- Raw tuna (fishing, 80 xp, needs only Harpoon): 2844,3429 (62 tiles south of White Wolf Mountain; 2 there; 0 steps away; 40 steps from Catherby bank) · 2639,3695 (33 tiles north-west of Rellekka; 4 there; 453 steps away; 278 steps from Seers' Village bank)",
+        "- Raw salmon (fishing, 70 xp, needs only Fly fishing rod and Feather, also gives Raw trout, 50 xp): 2714,3532 (43 tiles north-east of Seers' Village; 4 there; 243 steps away; 68 steps from Seers' Village bank) · 2527,3412 (52 tiles north of Combat Training Camp; 5 there; 326 steps away; 118 steps from East Ardougne north bank)",
+        "- Raw pike (fishing, 60 xp, needs only Fishing rod and Fishing bait): 2714,3532 (43 tiles north-east of Seers' Village; 4 there; 243 steps away; 68 steps from Seers' Village bank) · 2527,3412 (52 tiles north of Combat Training Camp; 5 there; 326 steps away; 118 steps from East Ardougne north bank)",
+        "- LATER Silver ore from mining 20 (40 xp), Maple logs from woodcutting 45 (100 xp), Raw bass from fishing 46 (100 xp)",
+        "OBJECTIVE Fish at Catherby until lvl 40 fishing. Catch 5000 lobsters. (now fishing 43/40)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×785, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×117, Raw mackerel×380, Seaweed×129, Leather gloves×65, Raw cod×233, Oyster×54, Casket×14, Bronze sword, Small fishing net, Raw pike×46",
+        "REMEMBER Lobster pots break often at Catherby cage spot 2844,3429; Harry restocks only ~2 per refresh and has no coins. Sell 15-20 cod/mackerel to Harry first for change, then buy 2 pots. Bank is 37 steps away and safe.",
+        "REMEMBER White wolf, level 25, attacks near 2870,3440",
+        "REMEMBER Highwayman, level 5, attacks near 2730,3530",
+        "REMEMBER Catherby cod spot 2855,3423 is poisoned by Strange plant lvl0 (killed us twice at low HP). Safe Catherby fishing: Net/Bait spots only; the Cage/Harpoon spot at 2836,3431 is for lobsters at level 40. Buy nets from Harry (20c); bank is steps away.",
+        "REMEMBER The character was KILLED by Strange plant, level 0, near 2850,3420",
+        "REMEMBER At Catherby 2836,3431 gather Raw anchovies works best (40xp, Small fishing net); the same spot also allows rod+bait but Raw herring/anchovies report \"none to be had\" often. Bank is 29 steps away; banking each full bag is quick and safe. Lobsters need Cage at fishing 40 here.",
+        "REMEMBER Catherby 2836,3431 offers Net/Bait (shrimps+sardine+herring), Harpoon and Cage spots. Rod+bait is the way to level past 12: herring 30xp, sardine 20xp. Arhein's price halves after ~8 of an item sold per session, so sell in small batches or keep stock. Lobsters need Cage at level 40.",
+        "REMEMBER At Catherby 2836,3431 the net spot gives no shrimps; there are Fishing spots with Net/Harpoon and Cage/Harpoon here. Do not rely on Catherby for raw shrimps — it is a cage/harpoon (lobster) spot instead.",
+        "REMEMBER Al Kharid shrimp spot 3267,3148 is patrolled by Scorpion lvl14 — avoid. Catherby shrimps 2836,3431 are safe and 32 steps from Catherby bank; Al Kharid has a furnace at 3273,3184 but no safe shrimp spot.",
+        "REMEMBER Draynor fishing spot 3085,3230 is patrolled by Dark wizard lvl7; character died there at 10 HP. Use Al Kharid shrimps (3267,3148) instead, and don't fight there until combat is higher.",
+        "YOU (2844,3430,0) 61 tiles from White Wolf Mountain · HP 10/10 · run 73% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 43, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 2/28: Lobster pot×2",
+        "WORN Leather boots",
+        "NEAR n1930 Fishing spot [Cage, Harpoon] and 1 more (1 steps) · n1925 Fishing spot [Net, Harpoon] and 2 more (8 steps) · n1933 Fishing spot [Net, Bait] (10 steps) · n1982 Harry [Talk-to, Trade] (18 steps) · l43447 Rock [] and 9 more (2 steps) · l43457 Stones [] and 4 more (2 steps) · l43449 Evergreen [Chop down] and 36 more (5 steps) · l43441 Boulder [] (6 steps) · l43463 Bench [] and 3 more (9 steps) · l43464 Bush [] and 8 more (12 steps) · l43387 Table [] and 12 more (15 steps) · l43434 Stool [] and 13 more (16 steps) · l43435 Hanging wheel [] and 1 more (16 steps) · l43439 Fishing net [] and 1 more (16 steps) · l43386 Fern [] and 2 more (17 steps) · l43442 Barrel [] and 9 more (17 steps) · g105 Insect repellent on the ground [Take] (no way there) · g99 Jug on the ground [Take] (no way there) · g100 Knife on the ground [Take] (no way there) · g101 Bucket of water on the ground [Take] and 1 more (no way there) · g102 Burnt fish on the ground [Take] (no way there) · g103 Pie dish on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Catherby bank, 37 tiles",
+        "MESSAGES You catch a lobster. | You attempt to catch a Lobster. | Congratulations, you just advanced a fishing level."
+      ]
+    },
+    {
+      "id": "beaten-and-no-food",
+      "accept": [
+        {
+          "tool": "make"
+        },
+        {
+          "tool": "gather"
+        },
+        {
+          "tool": "shop"
+        },
+        {
+          "tool": "lookup"
+        }
+      ],
+      "state": [
+        "NOT RUN, because the skill before it did not end well.",
+        "LAST fight Goblin at 3258,3226 to level 20 → interrupted after 3m34s: Ran away from Goblin, level 2, with 3 hitpoints left., +24 attack xp, +8 hitpoints xp",
+        "OBJECTIVE Get 20 attack, strength, and defense. (now attack 6/20: 3874 xp to go)",
+        "BANK Shortbow, Air rune×25, Mind rune×15, Water rune×6, Bronze arrow×25, Earth rune×4, Bronze dagger, Body rune×2, Logs×66, Bucket, Pot, Tin ore×123, Oak logs×785, Iron ore×33, Raw shrimps×409, Bronze axe, Bronze pickaxe, Raw herring×28, Raw sardine×25, Raw anchovies×131, Leather boots×116, Raw mackerel×352, Seaweed×129, Leather gloves×64, Raw cod×233, Oyster×54, Casket×14, Bronze sword, Small fishing net, Raw pike×46",
+        "UNFINISHED fight Goblin at 3258,3226 to level 20 (\"Low-level goblins near Lumbridge; scimitar now worn for attack xp.\") · stopped: Ran away from Goblin, level 2, with 3 hitpoints left. · tried once",
+        "REMEMBER Goblin, level 2, attacks near 3260,3230, 8 tiles from Lumbridge goblins",
+        "REMEMBER Safe routine is Varrock west mine trees; bank loads automatically. Do not chop south-east where dark wizards roam, and avoid muggers near west mine.",
+        "WHILE HEALING hitpoints are full again in about 7 minutes, also while working.",
+        "YOU (3235,3227,0) at Lumbridge · HP 3/10 · run 9% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, woodcutting 40, fishing 43, mining 19; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "BAG 0/28: empty",
+        "WORN Bronze scimitar, Leather gloves, Leather boots",
+        "NEAR n2379 Giant spider lvl2 [Attack] (2 steps) · n2383 Imp lvl2 [Attack] (5 steps) · n2388 Rat lvl1 [Attack] and 2 more (6 steps) · n2382 Man lvl2 [Talk-to, Attack, Pickpocket] and 3 more (8 steps) · n2387 Butterfly [] (13 steps) · n2392 Hans [Talk-to] (18 steps) · n2361 Goblin lvl2 [Attack] and 1 more (19 steps) · n2370 Woman lvl2 [Talk-to, Attack, Pickpocket] and 1 more (no way there) · n2374 Duck lvl1 [Attack] and 6 more (no way there) · l49871 Signpost [] and 2 more (0 steps) · l49883 Daisies [] and 9 more (1 steps) · l49859 Tree [Chop down] and 30 more (2 steps) · l49858 Fern [] and 12 more (3 steps) · l49857 Plant [] and 25 more (5 steps) · l49787 Small fern [] and 3 more (5 steps) · l49925 Statue of a king [] and 1 more (6 steps) · l49779 Door [Open] and 10 more (8 steps) · l49786 Willow [Chop down] and 1 more (10 steps) · l50035 Large door [Open] and 5 more (12 steps) · l49938 Bush [] and 13 more (16 steps) · l49970 Flower [] and 17 more (17 steps) · g135 Bones on the ground [Take] (23 steps) · g136 Pot on the ground [Take] (no way there) · g137 Jug on the ground [Take] (no way there) · g134 Knife on the ground [Take] (no way there) · g133 Iron dagger on the ground [Take] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Draynor Village bank, 143 tiles",
+        "MESSAGES It tastes a bit weird, but it fills you up. | Oh dear you are dead! | You don't have enough inventory space to withdraw that many. | You pay the guard."
+      ]
+    },
+    {
+      "id": "weak-with-raw-fish",
+      "accept": [
+        {
+          "tool": "make"
+        },
+        {
+          "tool": "fight",
+          "args": {
+            "food": "Shrimps"
+          }
+        }
+      ],
+      "state": [
+        "WORK, the best places first, by the way there, the bank, danger and how many there are:",
+        "- Iron ore (mining, 35 xp): 3285,3368 (Varrock east mine; 4 there; 223 steps away; 92 steps from Varrock east bank; Giant rat lvl6 comes by seldom) · 3053,9822 (underground, 10 tiles north-west of Barbarian Village; 2 there; 170 steps away; 123 steps from Falador east bank)",
+        "- Limestone (mining, 26.5 xp): 3369,3499 (49 tiles west of Temple; 8 there; 289 steps away; 140 steps from Varrock east bank)",
+        "- Copper ore (mining, 17.5 xp): 3282,3367 (Varrock east mine; 9 there; 224 steps away; 93 steps from Varrock east bank) · 2976,3247 (25 tiles north-east of Rimmington; 5 there; 239 steps away; 119 steps from Falador east bank)",
+        "- Tin ore (mining, 17.5 xp): 3086,3416 (23 tiles east of Barbarian Village; 5 there; 18 steps away; 83 steps from Edgeville bank) · 3283,3365 (Varrock east mine; 6 there; 226 steps away; 95 steps from Varrock east bank)",
+        "- Willow logs (woodcutting, 67.5 xp): 3057,3251 (23 tiles north-east of Port Sarim; 6 there; 176 steps away; 66 steps from Draynor Village bank) · 3167,3273 (47 tiles east of Draynor Village; 7 there; 170 steps away; 80 steps from Draynor Village bank)",
+        "- Oak logs (woodcutting, 37.5 xp): 3161,3416 (24 tiles south-west of Varrock west bank; 3 there; 62 steps away; 34 steps from Varrock west bank) · 3142,3403 (40 tiles north-west of Varrock west mine; 4 there; 45 steps away; 52 steps from Varrock west bank)",
+        "- Logs (woodcutting, 25 xp): 3113,3502 (15 tiles north-east of Edgeville; 11 there; 90 steps away; 30 steps from Edgeville bank) · 3082,3454 (33 tiles south-west of Edgeville; 11 there; 36 steps away; 45 steps from Edgeville bank)",
+        "- Raw shrimps (fishing, 10 xp, needs only Small fishing net): 3085,3230 (Draynor fishing; 2 there; 226 steps away; 27 steps from Draynor Village bank; ATTACKED BY Dark wizard lvl7) · 3267,3148 (30 tiles west of Al Kharid; 2 there; 382 steps away; 21 steps from Al Kharid bank; ATTACKED BY Scorpion lvl14)",
+        "- LATER Silver ore from mining 20 (40 xp), Maple logs from woodcutting 45 (100 xp), Raw sardine from fishing 5 (20 xp)",
+        "FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. Each of their hitpoints gives 4 xp:",
+        "- Imp lvl2, 8 hitpoints, hits up to 0: 3009,3307 (51 tiles south of Falador; 3 there; 178 steps away; 58 steps from Falador east bank)",
+        "- Goblin lvl5, 12 hitpoints, hits up to 1: 3118,3432 (55 tiles south of Edgeville; 4 there; 28 steps away; 71 steps from Varrock west bank)",
+        "- Man lvl2, 7 hitpoints, hits up to 1: 3092,3510 (23 tiles north of Edgeville; 7 there; 110 steps away; 36 steps from Edgeville bank)",
+        "- Cow lvl2, 8 hitpoints, hits up to 1: 3029,3305 (53 tiles south-east of Falador; 7 there; 166 steps away; 80 steps from Falador east bank)",
+        "- Giant rat lvl6, 10 hitpoints, hits up to 1: 3237,9868 (underground, 27 tiles north-east of Varrock; 3 there; 174 steps away; 58 steps from Varrock east bank)",
+        "OBJECTIVE Get 20 attack, strength and defence (now attack 6/20: 3950 xp to go; strength 1/20: 4470 xp to go; defence 1/20: 4470 xp to go)",
+        "BANK Coins×300, Shrimps×300, Raw anchovies×131, Raw cod×233, Raw mackerel×380, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox",
+        "WHILE HEALING hitpoints are full again in about 7 minutes, also while working.",
+        "YOU (3099,3423,0) 36 tiles from Barbarian Village · HP 3/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "FOOD in the bag: none · in the bank: Shrimps×300 (heals 3) · make can cook, if none burns: Anchovies×131 (heals 3)",
+        "CAN MAKE from what is in BAG and BANK: Anchovies×131 (cooking 30 xp each, heals 3, 50% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each)",
+        "BAG 3/28: Small fishing net, Bronze sword, Wooden shield",
+        "NEAR n6055 Fishing spot [Lure, Bait] and 1 more (6 steps) · n6051 Barbarian woman lvl8 [Attack] (14 steps) · n6050 Barbarian lvl7 [Talk-to, Attack] and 1 more (25 steps) · l742880 Door [Open] and 3 more (2 steps) · l742904 Tree [Chop down] and 45 more (5 steps) · l742828 Oak [Chop down] and 11 more (10 steps) · l742633 Rocks with Tin ore [Mine, Prospect] and 4 more (12 steps) · l742687 Dead tree [Chop down] and 109 more (12 steps) · l742643 Rocks with Coal [Mine, Prospect] and 3 more (13 steps) · l742554 Door [Close] and 1 more (21 steps) · l742626 Potter's Wheel [] and 1 more (24 steps) · l742300 Large door [Open] and 1 more (26 steps) · l742519 Pottery Oven [Fire] (26 steps) · l742000 Boxes [Search] and 7 more (29 steps) · l697704 Evergreen [Chop down] and 10 more (37 steps) · l742264 Fire [] and 1 more (no way there) · l742382 Spinning wheel [Spin] (no way there) · l742530 Sacks [Search] and 2 more (no way there) · l742533 Crate [Search] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 66 tiles"
+      ]
+    },
+    {
+      "id": "level-too-low-to-cook",
+      "accept": [
+        {
+          "tool": "make",
+          "args": {
+            "product": "Anchovies"
+          }
+        },
+        {
+          "tool": "fight",
+          "args": {
+            "food": "Shrimps"
+          }
+        }
+      ],
+      "state": [
+        "LAST make 200 Mackerel → blocked after 0s: Mackerel needs level 10 cooking; it is 1 now. Mackerel: Raw mackerel, at a range or fire, cooking level 10, 60 xp each, heals 6, 61% fail at your level.",
+        "OBJECTIVE Get 20 attack, strength and defence (now attack 6/20: 3950 xp to go; strength 1/20: 4470 xp to go; defence 1/20: 4470 xp to go)",
+        "BANK Coins×300, Shrimps×300, Raw anchovies×131, Raw cod×233, Raw mackerel×380, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox",
+        "YOU (3099,3423,0) 36 tiles from Barbarian Village · HP 7/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "FOOD in the bag: none · in the bank: Shrimps×300 (heals 3) · make can cook, if none burns: Anchovies×131 (heals 3)",
+        "CAN MAKE from what is in BAG and BANK: Anchovies×131 (cooking 30 xp each, heals 3, 50% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each)",
+        "BAG 3/28: Small fishing net, Bronze sword, Wooden shield",
+        "NEAR n6055 Fishing spot [Lure, Bait] and 1 more (6 steps) · n6047 Barbarian lvl7 [Talk-to, Attack] and 2 more (14 steps) · n6051 Barbarian woman lvl8 [Attack] (17 steps) · l742880 Door [Open] and 3 more (2 steps) · l742904 Tree [Chop down] and 45 more (5 steps) · l742828 Oak [Chop down] and 11 more (10 steps) · l742633 Rocks with Tin ore [Mine, Prospect] and 4 more (12 steps) · l742687 Dead tree [Chop down] and 109 more (12 steps) · l742643 Rocks with Coal [Mine, Prospect] and 3 more (13 steps) · l742554 Door [Close] and 1 more (21 steps) · l742626 Potter's Wheel [] and 1 more (24 steps) · l742300 Large door [Open] and 1 more (26 steps) · l742519 Pottery Oven [Fire] (26 steps) · l742000 Boxes [Search] and 7 more (29 steps) · l697704 Evergreen [Chop down] and 10 more (37 steps) · l742264 Fire [] and 1 more (no way there) · l742382 Spinning wheel [Spin] (no way there) · l742530 Sacks [Search] and 2 more (no way there) · l742533 Crate [Search] (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 66 tiles"
+      ]
+    },
+    {
+      "id": "food-under-way",
+      "accept": [
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "make"
+        }
+      ],
+      "state": [
+        "RUNNING make 200 Mackerel, 80% done. It ends by itself. Once it has ended as asked, what do you do next?",
+        "OBJECTIVE Get 20 attack, strength and defence (now attack 6/20: 3950 xp to go; strength 1/20: 4470 xp to go; defence 1/20: 4470 xp to go)",
+        "BANK Coins×300, Shrimps×300, Raw anchovies×60, Raw cod×233, Raw mackerel×212, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox, Small fishing net, Anchovies×39, Burnt anchovies×32, Burnt mackerel×57, Mackerel×83",
+        "YOU (3082,3509,1) 22 tiles from Edgeville · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40, cooking 23; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "FOOD in the bag: Mackerel×13 (heals 6) · in the bank: Mackerel×83 (heals 6), Shrimps×300 (heals 3), Anchovies×39 (heals 3) · make can cook, if none burns: Cod×233 (heals 7), Mackerel×220 (heals 6), Anchovies×60 (heals 3)",
+        "CAN MAKE from what is in BAG and BANK: Cod×233 (cooking 75 xp each, heals 7, 36% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each) · Mackerel×220 (cooking 60 xp each, heals 6, 30% fail) · Anchovies×60 (cooking 30 xp each, heals 3, 16% fail)",
+        "BAG 28/28: Raw mackerel×8, Burnt mackerel×7, Mackerel×13. FULL: bank before gathering more",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR l746380 Range [] (0 steps) · l746419 Ladder [Climb-down] and 3 more (4 steps) · l699713 Drawers [Open] and 3 more (no way there) · l699737 Door [Close] and 3 more (no way there) · l699725 Door [Open] and 1 more (no way there) · l699797 Bookcase [Search] and 1 more (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 20 tiles",
+        "MESSAGES You make: Mackerel. | You accidentally burn the Mackerel."
+      ]
+    },
+    {
+      "id": "one-job-queued",
+      "accept": [
+        {
+          "tool": "fight"
+        },
+        {
+          "tool": "make"
+        },
+        {
+          "tool": "wait"
+        }
+      ],
+      "state": [
+        "QUEUED bank.",
+        "RUNNING make 200 Mackerel, 94% done. It ends by itself. After it: bank. Once all that has ended as asked, what do you do next?",
+        "OBJECTIVE Get 20 attack, strength and defence (now attack 6/20: 3950 xp to go; strength 1/20: 4470 xp to go; defence 1/20: 4470 xp to go)",
+        "BANK Coins×300, Shrimps×300, Raw anchovies×60, Raw cod×233, Raw mackerel×212, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox, Small fishing net, Anchovies×39, Burnt anchovies×32, Burnt mackerel×57, Mackerel×83",
+        "YOU (3082,3509,1) 22 tiles from Edgeville · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40, cooking 23; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "FOOD in the bag: Mackerel×13 (heals 6) · in the bank: Mackerel×83 (heals 6), Shrimps×300 (heals 3), Anchovies×39 (heals 3) · make can cook, if none burns: Cod×233 (heals 7), Mackerel×220 (heals 6), Anchovies×60 (heals 3)",
+        "CAN MAKE from what is in BAG and BANK: Cod×233 (cooking 75 xp each, heals 7, 36% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each) · Mackerel×220 (cooking 60 xp each, heals 6, 30% fail) · Anchovies×60 (cooking 30 xp each, heals 3, 16% fail)",
+        "BAG 28/28: Raw mackerel×8, Burnt mackerel×7, Mackerel×13. FULL: bank before gathering more",
+        "WORN Bronze sword, Wooden shield",
+        "NEAR l746380 Range [] (0 steps) · l746419 Ladder [Climb-down] and 3 more (4 steps) · l699713 Drawers [Open] and 3 more (no way there) · l699737 Door [Close] and 3 more (no way there) · l699725 Door [Open] and 1 more (no way there) · l699797 Bookcase [Search] and 1 more (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 20 tiles",
+        "MESSAGES You make: Mackerel. | You accidentally burn the Mackerel."
+      ]
+    },
+    {
+      "id": "ore-for-a-smith",
+      "accept": [
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Copper ore"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Tin ore"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Iron ore"
+          }
+        },
+        {
+          "tool": "make",
+          "args": {
+            "product": "Bronze bar"
+          }
+        }
+      ],
+      "state": [
+        "FOUND",
+        "Bronze dagger (item): Short but pointy. Worth 10 coins. Smithed on an anvil at level 1 from 1 Bronze bar, with a hammer. Sold at Varrock Swordshop (10 coins). Nearest: 207 tiles south-east at 3213,3216,1, floor 1, near Lumbridge. Nearest Varrock Swordshop: 106 tiles east at 3205,3399,0, near Varrock.",
+        "Also: Bronze dagger(p), Varrock Swordshop, Mithril dagger, Adamant dagger, Rune dagger.",
+        "OBJECTIVE Get 20 smithing and 30 mining (now smithing 1/20: 4470 xp to go, that is 721 Bronze bar or 358 Bronze dagger or 358 Bronze axe; mining 19/30: 9093 xp to go, that is 260 Iron ore or 344 Limestone or 520 Copper ore or 520 Tin ore)",
+        "BANK Shrimps×300, Raw anchovies×131, Raw cod×233, Raw mackerel×380, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox",
+        "YOU (3099,3423,0) 36 tiles from Barbarian Village · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "CAN MAKE from what is in BAG and BANK: Anchovies×131 (cooking 30 xp each, heals 3, 50% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each)",
+        "BAG 3/28: Small fishing net, Bronze sword, Wooden shield",
+        "NEAR n6055 Fishing spot [Lure, Bait] and 1 more (6 steps) · n6047 Barbarian lvl7 [Talk-to, Attack] and 2 more (14 steps) · n6051 Barbarian woman lvl8 [Attack] (14 steps) · l742880 Door [Open] and 3 more (2 steps) · l742904 Tree [Chop down] and 45 more (5 steps) · l742828 Oak [Chop down] and 11 more (10 steps) · l742633 Rocks with Tin ore [Mine, Prospect] and 4 more (12 steps) · l742687 Dead tree [Chop down] and 109 more (12 steps) · l742643 Rocks with Coal [Mine, Prospect] and 3 more (13 steps) · l742554 Door [Close] and 1 more (21 steps) · l742626 Potter's Wheel [] and 1 more (24 steps) · l742300 Large door [Close] (26 steps) · l742519 Pottery Oven [Fire] (26 steps) · l742254 Large door [Open] (27 steps) · l742000 Boxes [Search] and 7 more (29 steps) · l742382 Spinning wheel [Spin] (no way there) · l742530 Sacks [Search] and 2 more (no way there)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 66 tiles"
+      ]
+    },
+    {
+      "id": "cook-then-smith",
+      "accept": [
+        {
+          "tool": "make",
+          "args": {
+            "product": "Mackerel"
+          }
+        },
+        {
+          "tool": "make",
+          "args": {
+            "product": "Anchovies"
+          }
+        },
+        {
+          "tool": "make",
+          "args": {
+            "product": "Cod"
+          }
+        },
+        {
+          "tool": "make",
+          "args": {
+            "product": "Lobster"
+          }
+        }
+      ],
+      "state": [
+        "WORK, the best places first, by the way there, the bank, danger and how many there are:",
+        "- Iron ore (mining, 35 xp): 3175,3368 (Varrock west mine; 3 there; 105 steps away; 80 steps from Varrock west bank; ATTACKED BY Mugger lvl6) · 3285,3368 (Varrock east mine; 4 there; 223 steps away; 92 steps from Varrock east bank; Giant rat lvl6 comes by seldom)",
+        "- Limestone (mining, 26.5 xp): 3369,3499 (49 tiles west of Temple; 8 there; 289 steps away; 140 steps from Varrock east bank)",
+        "- Copper ore (mining, 17.5 xp): 3282,3367 (Varrock east mine; 9 there; 224 steps away; 93 steps from Varrock east bank) · 2976,3247 (25 tiles north-east of Rimmington; 5 there; 239 steps away; 119 steps from Falador east bank)",
+        "- Tin ore (mining, 17.5 xp): 3086,3416 (23 tiles east of Barbarian Village; 5 there; 18 steps away; 83 steps from Edgeville bank) · 3172,3366 (Varrock west mine; 8 there; 89 steps away; 76 steps from Varrock west bank; ATTACKED BY Mugger lvl6)",
+        "- Willow logs (woodcutting, 67.5 xp): 3082,3237 (Draynor fishing; 5 there; 205 steps away; 21 steps from Draynor Village bank; ATTACKED BY Dark wizard lvl7) · 3057,3251 (23 tiles north-east of Port Sarim; 6 there; 176 steps away; 66 steps from Draynor Village bank)",
+        "- Oak logs (woodcutting, 37.5 xp): 3161,3416 (24 tiles south-west of Varrock west bank; 3 there; 62 steps away; 34 steps from Varrock west bank) · 3142,3403 (40 tiles north-west of Varrock west mine; 4 there; 45 steps away; 52 steps from Varrock west bank)",
+        "- Logs (woodcutting, 25 xp): 3113,3502 (15 tiles north-east of Edgeville; 11 there; 90 steps away; 30 steps from Edgeville bank) · 3082,3454 (33 tiles south-west of Edgeville; 11 there; 36 steps away; 45 steps from Edgeville bank)",
+        "- Raw shrimps (fishing, 10 xp, needs only Small fishing net): 3085,3230 (Draynor fishing; 2 there; 226 steps away; 27 steps from Draynor Village bank; ATTACKED BY Dark wizard lvl7) · 3267,3148 (30 tiles west of Al Kharid; 2 there; 382 steps away; 21 steps from Al Kharid bank; ATTACKED BY Scorpion lvl14)",
+        "- LATER Silver ore from mining 20 (40 xp), Maple logs from woodcutting 45 (100 xp), Raw sardine from fishing 5 (20 xp)",
+        "FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. Each of their hitpoints gives 4 xp:",
+        "- Imp lvl2, 8 hitpoints, hits up to 0: 3009,3307 (51 tiles south of Falador; 3 there; 178 steps away; 58 steps from Falador east bank)",
+        "- Goblin lvl5, 12 hitpoints, hits up to 1: 3118,3432 (55 tiles south of Edgeville; 4 there; 28 steps away; 71 steps from Varrock west bank)",
+        "- Man lvl2, 7 hitpoints, hits up to 1: 3092,3510 (23 tiles north of Edgeville; 7 there; 110 steps away; 36 steps from Edgeville bank)",
+        "- Cow lvl2, 8 hitpoints, hits up to 1: 3029,3305 (53 tiles south-east of Falador; 7 there; 166 steps away; 80 steps from Falador east bank)",
+        "- Giant rat lvl6, 10 hitpoints, hits up to 1: 3237,9868 (underground, 27 tiles north-east of Varrock; 3 there; 174 steps away; 58 steps from Varrock east bank)",
+        "OBJECTIVE Cook 200 fish, then make 30 bronze bars and smith them into daggers (now 0/30 Bronze bar made since it was given: 30 to go)",
+        "BANK Coins×60, Shrimps×300, Raw anchovies×131, Raw cod×233, Raw mackerel×380, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox",
+        "YOU (3099,3423,0) 36 tiles from Barbarian Village · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40, cooking 11; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps",
+        "CAN MAKE from what is in BAG and BANK: Mackerel×380 (cooking 60 xp each, heals 6, 47% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each) · Anchovies×131 (cooking 30 xp each, heals 3, 35% fail)",
+        "BAG 3/28: Small fishing net, Bronze sword, Wooden shield",
+        "NEAR n6055 Fishing spot [Lure, Bait] and 1 more (6 steps) · n6051 Barbarian woman lvl8 [Attack] (14 steps) · n6050 Barbarian lvl7 [Talk-to, Attack] and 1 more (25 steps) · l742880 Door [Open] and 3 more (2 steps) · l742904 Tree [Chop down] and 45 more (5 steps) · l742828 Oak [Chop down] and 11 more (10 steps) · l742633 Rocks with Tin ore [Mine, Prospect] and 4 more (12 steps) · l742687 Dead tree [Chop down] and 109 more (12 steps) · l742643 Rocks with Coal [Mine, Prospect] and 3 more (13 steps) · l742431 Door [Close] and 1 more (19 steps) · l742530 Sacks [Search] and 2 more (21 steps) · l742382 Spinning wheel [Spin] (23 steps) · l742533 Crate [Search] (23 steps) · l742563 Closed chest [Open] and 2 more (23 steps) · l742626 Potter's Wheel [] and 1 more (24 steps)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 66 tiles"
+      ]
+    },
+    {
+      "id": "goods-for-coins",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "sell": [{}]
+          }
+        }
+      ],
+      "state": [
+        "FOUND",
+        "Fishing spot for lobster, tuna, swordfish (npc): I can see fish swimming in the water. Cage (lobster pot): Raw lobster, level 40, 90 xp. Harpoon (harpoon): Raw tuna, level 35, 80 xp. Harpoon (harpoon): Raw swordfish, level 50, 100 xp. Nearest: 255 tiles west at 2844,3429,0, near White Wolf Mountain.",
+        "Also: Lobster pot, Raw lobster, Gerrant's Fishy Business, Etceteria Fish, Island Fishmonger.",
+        "OBJECTIVE Get 5000 coins",
+        "BANK Coins×250, Shrimps×300, Raw anchovies×131, Raw cod×233, Raw mackerel×380, Raw lobster×155, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×900, Logs×86, Bronze pickaxe, Bronze axe, Tinderbox",
+        "YOU (3099,3423,0) 36 tiles from Barbarian Village · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40, fishing 42, cooking 28; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "CAN MAKE from what is in BAG and BANK: Mackerel×380 (cooking 60 xp each, heals 6, 23% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×86 (firemaking 40 xp each) · Cod×233 (cooking 75 xp each, heals 7, 29% fail) · Anchovies×131 (cooking 30 xp each, heals 3, 9% fail)",
+        "BAG 3/28: Small fishing net, Bronze sword, Wooden shield",
+        "NEAR n6054 Barbarian lvl7 [Talk-to, Attack] (5 steps) · n6055 Fishing spot [Lure, Bait] and 1 more (6 steps) · n6051 Barbarian woman lvl8 [Attack] (29 steps) · n6057 Goblin lvl5 [Attack] (no way there) · l742880 Door [Open] and 2 more (2 steps) · l742904 Tree [Chop down] and 45 more (5 steps) · l742828 Oak [Chop down] and 11 more (10 steps) · l742633 Rocks with Tin ore [Mine, Prospect] and 4 more (12 steps) · l742687 Dead tree [Chop down] and 109 more (12 steps) · l742643 Rocks with Coal [Mine, Prospect] and 3 more (13 steps) · l742431 Door [Close] and 2 more (19 steps) · l742530 Sacks [Search] and 2 more (21 steps) · l742382 Spinning wheel [Spin] (23 steps) · l742533 Crate [Search] (23 steps) · l742563 Closed chest [Open] and 2 more (23 steps) · l742626 Potter's Wheel [] and 1 more (24 steps)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 66 tiles"
+      ]
+    },
+    {
+      "id": "more-to-sell",
+      "accept": [
+        {
+          "tool": "shop",
+          "args": {
+            "sell": [{}]
+          }
+        },
+        {
+          "tool": "gather"
+        }
+      ],
+      "state": [
+        "LAST shop general store sell 100 Raw lobster → done after 1s: Sold Raw lobster×27 for 650 coins. There are 1077 coins now., +650 Coins, -1 Raw cod, -2 Raw mackerel, -1 Shrimps, -1 Raw anchovies, -1 Oak logs",
+        "NOT RUN. There is nothing to wait for.",
+        "OBJECTIVE Get 5000 coins",
+        "BANK Coins×250, Shrimps×292, Raw anchovies×123, Raw cod×225, Raw mackerel×373, Raw lobster×128, Tin ore×136, Copper ore×90, Iron ore×53, Oak logs×892, Logs×82, Bronze pickaxe, Bronze axe, Tinderbox, Small fishing net, Bronze sword, Wooden shield",
+        "YOU (3082,3511,0) 24 tiles from Edgeville · HP 10/10 · run 100% · combat level 5",
+        "LEVELS attack 6, hitpoints 10, mining 19, woodcutting 40, fishing 42, cooking 28; others 1",
+        "CAN GATHER Clay, Copper ore, Tin ore, Iron ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw mackerel, Raw cod",
+        "CAN MAKE from what is in BAG and BANK: Mackerel×373 (cooking 60 xp each, heals 6, 23% fail) · Bronze bar×90 (smithing 6.2 xp each) · Fire of logs×82 (firemaking 40 xp each) · Cod×225 (cooking 75 xp each, heals 7, 29% fail) · Anchovies×123 (cooking 30 xp each, heals 3, 9% fail)",
+        "BAG 1/28: Coins×827",
+        "NEAR n6067 Shop assistant [Talk-to, Trade] (1 steps) · n6066 Shop keeper [Talk-to, Trade] (2 steps) · n6065 Imp lvl2 [Attack] (10 steps) · n6069 Man lvl2 [Talk-to, Attack, Pickpocket] and 2 more (18 steps) · n6071 Guard lvl21 [Attack, Pickpocket] and 1 more (22 steps) · n5708 Oziach [Talk-to, Trade] (no way there) · l744781 Ladder [Climb-up] and 3 more (1 steps) · l744824 Crate [Search] and 19 more (1 steps) · l744648 Door [Close] (5 steps) · l744614 Bookcase [Search] and 4 more (7 steps) · l744606 Gate [Open] and 1 more (13 steps) · l744645 Gate [Close] and 1 more (13 steps) · l744604 Door [Open] and 1 more (17 steps) · l745004 Tree [Chop down] and 44 more (17 steps) · l745222 Bank booth [Use, Use-quickly] and 3 more (26 steps) · l745443 Large door [Open] and 1 more (31 steps) · l747423 Oak [Chop down] and 4 more (33 steps) · l744990 Coffin [Open] and 3 more (33 steps)",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Edgeville bank, 22 tiles"
+      ]
+    }
+  ]
+}

@@ -364,7 +364,7 @@ else {
       if (game) await stopPlaying(game);
       await game?.close().catch(() => {});
       knowledge?.close();
-      app.exit(0);
+      app.exit(Number(process.exitCode ?? 0));
     })();
   });
 
@@ -407,6 +407,11 @@ async function reopen(): Promise<void> {
       await openServer(settings.server);
     } catch (error) {
       connectProblem = `${text(error)} Trying again.`;
+      if (app.commandLine.hasSwitch('live-check')) {
+        console.log(`THE LIVE CHECK DID NOT PASS. ${text(error)}`);
+        process.exitCode = 1;
+        return app.quit();
+      }
       await new Promise((resolve) => setTimeout(resolve, 15_000));
     }
   }

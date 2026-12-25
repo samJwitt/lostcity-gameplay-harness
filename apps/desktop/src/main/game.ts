@@ -6,6 +6,7 @@ import {
   GameServer,
   Heartbeat,
   Journeys,
+  LiveCheck,
   Notices,
   Operator,
   Pilot,
@@ -66,6 +67,8 @@ export class Game {
   #locked = false;
   #newNames = 0;
   #recording = false;
+  readonly #check: LiveCheck | null;
+  #checked = false;
   #model: { url: string; provider: Meter } | null = null;
   readonly #settings: Settings;
   #hasOverlay = false;
@@ -176,11 +179,16 @@ export class Game {
     });
     // Started with --journeys=50, the app first travels between so many random places.
     const journeys = Number(app.commandLine.getSwitchValue('journeys')) || 0;
+    // Started with --live-check, it only tries the basics, and then the app quits.
+    this.#check = app.commandLine.hasSwitch('live-check') ? new LiveCheck() : null;
+    const trial =
+      this.#check ??
+      (journeys > 0 ? new Journeys(path.join(dir, 'journeys.jsonl'), journeys) : null);
     this.pilot = new Pilot({
       bridge: this.view,
-      operator: this.operator,
+      ...(!this.#check && { operator: this.operator }),
       world: () => knowledge.atlas,
-      ...(journeys > 0 && { journeys: new Journeys(path.join(dir, 'journeys.jsonl'), journeys) }),
+      ...(trial && { trial }),
       record: (entry) => {
         recorder.add(entry);
         if (entry.events) this.store.addEvents(entry.events);
@@ -222,6 +230,17 @@ export class Game {
     this.view.setOverlay(overlay).catch(() => {}); // the page is loading
   }
 
+  #doCheck(check: LiveCheck): void {
+    const { status, detail, mode } = this.supervisor;
+    const next = check.tick({ ingame: status?.ingame ?? false, detail });
+    if (next === 'log out' && mode === 'run') void this.supervisor.setMode('stop');
+    if (next !== 'over' || this.#checked) return;
+    this.#checked = true;
+    console.log(check.ok ? 'The live check passed.' : 'THE LIVE CHECK DID NOT PASS.');
+    process.exitCode = check.ok ? 0 : 1;
+    app.quit();
+  }
+
   async #second(windowHidden: boolean): Promise<void> {
     void this.operator.tick();
     this.#showOverlay(windowHidden);
@@ -235,6 +254,7 @@ export class Game {
       leaving,
     );
     this.#notices.watch(needsOwner, detail);
+    if (this.#check) this.#doCheck(this.#check);
     if (this.#recording) return;
     this.#recording = true;
     try {

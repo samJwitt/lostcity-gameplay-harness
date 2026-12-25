@@ -1,4 +1,4 @@
-import { parseOperatorCall, operatorToolSchemas } from '@harness/protocol';
+import { parseOperatorCall, operatorToolSchemas, type FunctionTool } from '@harness/protocol';
 import {
   ModelError,
   type ChatRequest,
@@ -12,9 +12,16 @@ export interface Accept {
   args?: Record<string, unknown>;
 }
 
+export interface Decision {
+  id: string;
+  state: string[];
+  /** What would be sensible. */
+  accept: Accept[];
+}
+
 export interface DecisionSet {
   system: string[];
-  decisions: { id: string; state: string[]; accept: Accept[] }[];
+  decisions: Decision[];
 }
 
 export interface Mode {
@@ -56,13 +63,84 @@ export function checkReply(reply: ChatReply) {
 }
 
 export function isAcceptable(accept: Accept[], name: string, args: Record<string, unknown>) {
-  return accept.some(
-    (a) =>
-      a.tool === name &&
-      Object.entries(a.args ?? {}).every(
-        ([key, value]) => JSON.stringify(args[key]) === JSON.stringify(value),
-      ),
-  );
+  return accept.some((a) => a.tool === name && fits(a.args ?? {}, args));
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/_/g, ' ');
+
+/** Whether all that is wanted is there. More may be there, and names are written in several ways. */
+function fits(wanted: unknown, got: unknown): boolean {
+  if (typeof wanted === 'string') return typeof got === 'string' && plain(got) === plain(wanted);
+  if (Array.isArray(wanted)) {
+    return Array.isArray(got) && wanted.every((w) => got.some((g) => fits(w, g)));
+  }
+  if (typeof wanted === 'object' && wanted !== null) {
+    const has = (typeof got === 'object' && got !== null ? got : {}) as Record<string, unknown>;
+    return Object.entries(wanted).every(([key, value]) => fits(value, has[key]));
+  }
+  return wanted === got;
+}
+
+/** One decision, and how long it took. A model that does not answer has failed at it. */
+async function ask(
+  provider: ModelProvider,
+  request: ChatRequest,
+  { id, accept }: Decision,
+): Promise<{ turn: Turn; reply: ChatReply | null }> {
+  const started = performance.now();
+  try {
+    const reply = await provider.chat(request, { timeoutMs: TIMEOUT_MS });
+    const checked = checkReply(reply);
+    const { usage } = reply;
+    const turn = {
+      id,
+      ms: reply.totalMs,
+      firstTokenMs: reply.firstTokenMs,
+      promptTokens: usage.promptTokens,
+      cachedTokens: usage.cachedTokens,
+      outputTokens: usage.completionTokens,
+      thinkingTokens: usage.thinkingTokens,
+      queueMs: usage.queueMs,
+      promptMs: usage.promptMs,
+      generateMs: usage.generateMs,
+      outcome: checked.ok ? `${checked.name} ${JSON.stringify(checked.args)}` : checked.reason,
+      valid: checked.ok,
+      acceptable: checked.ok && isAcceptable(accept, checked.name, checked.args),
+    };
+    return { turn, reply };
+  } catch (error) {
+    // A refused request or an unreachable server says nothing about the model.
+    if (!(error instanceof ModelError)) throw error;
+    if (error.kind === 'rejected' || error.kind === 'unreachable') throw error;
+    const nothing = { promptTokens: 0, cachedTokens: 0, outputTokens: 0, thinkingTokens: 0 };
+    const turn = {
+      ...{ id, ms: performance.now() - started, firstTokenMs: null, ...nothing },
+      ...{ queueMs: null, promptMs: null, generateMs: null },
+      ...{ outcome: `${error.kind}: ${error.message}`, valid: false, acceptable: false },
+    };
+    return { turn, reply: null };
+  }
+}
+
+/** Ask each decision by itself, as the first of a conversation, with thinking off. */
+export async function askEach(
+  provider: ModelProvider,
+  { system, tools }: { system: string; tools: FunctionTool[] },
+  decisions: Decision[],
+  onTurn: (turn: Turn, index: number) => void = () => {},
+): Promise<Turn[]> {
+  const turns: Turn[] = [];
+  for (const [index, decision] of decisions.entries()) {
+    const messages: Message[] = [
+      { role: 'system', content: system },
+      { role: 'user', content: decision.state.join('\n') },
+    ];
+    const request = { messages, tools, effort: 'none' as const, maxTokens: 1000 };
+    const { turn } = await ask(provider, request, decision);
+    turns.push(turn);
+    onTurn(turn, index);
+  }
+  return turns;
 }
 
 /**
@@ -97,57 +175,15 @@ export async function runMode(
     pendingCallId = null;
     if (mode.clock) messages[0] = { role: 'system', content: system(index) };
 
-    const started = performance.now();
-    let turn: Turn;
-    try {
-      const reply = await provider.chat(
-        { messages, tools, ...mode.request },
-        { timeoutMs: TIMEOUT_MS },
-      );
-      const checked = checkReply(reply);
-      turn = {
-        id: decision.id,
-        ms: reply.totalMs,
-        firstTokenMs: reply.firstTokenMs,
-        promptTokens: reply.usage.promptTokens,
-        cachedTokens: reply.usage.cachedTokens,
-        outputTokens: reply.usage.completionTokens,
-        thinkingTokens: reply.usage.thinkingTokens,
-        queueMs: reply.usage.queueMs,
-        promptMs: reply.usage.promptMs,
-        generateMs: reply.usage.generateMs,
-        outcome: checked.ok ? `${checked.name} ${JSON.stringify(checked.args)}` : checked.reason,
-        valid: checked.ok,
-        acceptable: checked.ok && isAcceptable(decision.accept, checked.name, checked.args),
-      };
-      const call = reply.toolCalls[0];
-      if (checked.ok && call) {
-        messages.push({ role: 'assistant', content: null, tool_calls: [call] });
-        pendingCallId = call.id;
-      } else {
-        messages.push({ role: 'assistant', content: reply.content || '(no valid call)' });
-      }
-    } catch (error) {
-      // A refused request or an unreachable server says nothing about the model.
-      if (!(error instanceof ModelError)) throw error;
-      if (error.kind === 'rejected' || error.kind === 'unreachable') throw error;
-      // The attempt counts as a failure, with the time it took.
-      turn = {
-        id: decision.id,
-        ms: performance.now() - started,
-        firstTokenMs: null,
-        promptTokens: 0,
-        cachedTokens: 0,
-        outputTokens: 0,
-        thinkingTokens: 0,
-        queueMs: null,
-        promptMs: null,
-        generateMs: null,
-        outcome: `${error.kind}: ${error.message}`,
-        valid: false,
-        acceptable: false,
-      };
-      messages.push({ role: 'assistant', content: '(no reply)' });
+    const request = { messages, tools, ...mode.request };
+    const { turn, reply } = await ask(provider, request, decision);
+    const call = reply?.toolCalls[0];
+    if (turn.valid && call) {
+      messages.push({ role: 'assistant', content: null, tool_calls: [call] });
+      pendingCallId = call.id;
+    } else {
+      const said = reply ? reply.content || '(no valid call)' : '(no reply)';
+      messages.push({ role: 'assistant', content: said });
     }
     turns.push(turn);
     onTurn(turn, index);
