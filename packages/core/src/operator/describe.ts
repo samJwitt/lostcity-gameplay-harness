@@ -1,12 +1,13 @@
 import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Entity, Snapshot, World } from '@harness/protocol';
-import { distance, oreIn, resources } from '../facts.ts';
+import { distance, isFood, oreIn, resources } from '../facts.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
-import { describeThreats, isAttacker } from '../threats.ts';
+import { describeThreats, isAttacker, isWeak } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
 import { bankNear, placeAt, traveller } from '../whereabouts.ts';
-import { parts, type ParsedGoal } from './goal.ts';
+import { safeWork } from '../workplaces.ts';
+import { missing, parts, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
 const MOST_THINGS = 12;
@@ -59,6 +60,19 @@ function toGo(s: Snapshot, skill: string, goal: number): string {
   return `: ${left} xp to go${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
 }
 
+const fighting = new Set(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints']);
+
+/** What else the goal asks for that can go on while the character is too weak to fight. */
+function whileHealing(s: Snapshot, goal: ParsedGoal, world: World | null): string | null {
+  const hp = s.stats['hitpoints'];
+  if (!world || !hp || !isWeak(s) || s.inventory.some(isFood)) return null;
+  const left = missing(s, goal).map((l) => l.skill);
+  if (!left.some((skill) => fighting.has(skill))) return null;
+  const work = safeWork(world, s, left);
+  const rest = `WHILE HEALING hitpoints are full again in about ${hp.level - hp.now} minutes, also while working.`;
+  return work ? `${rest} OBJECTIVE also asks for this, which needs no fight: ${work}` : rest;
+}
+
 /** The state as compact text (PLAN.md, section 8.5). No player names. */
 export function describe(
   s: Snapshot,
@@ -75,6 +89,8 @@ export function describe(
     lines.push(`OBJECTIVE ${goal.text}${levels.length > 0 ? ` (now ${levels.join('; ')})` : ''}`);
   }
   lines.push(...memory);
+  const meanwhile = goal && whileHealing(s, goal.parsed, world);
+  if (meanwhile) lines.push(meanwhile);
   const place = placeAt(world, me);
   const under = isUnderground(me) ? 'underground, ' : '';
   const tiles = place ? distance(place, aboveGround(me)) : 0;
@@ -150,8 +166,8 @@ export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fan
 Reply with exactly one tool call. Each call starts a skill that runs by itself until it ends, so prefer long skills with a clear end over many small steps.
 
 How to choose:
-- Work towards OBJECTIVE. If it names several things, do them one after another.
-- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one.
+- Work towards OBJECTIVE. If it names several things, do them one after another. If one has to wait, as fighting does with few hitpoints, do another part of OBJECTIVE meanwhile, not something else, then go back to it.
+- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one. Set minutes only for work that fills the time until an earlier part of OBJECTIVE can go on.
 - gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept. A small last load stays in the bag until the next bank trip, and is put away by code once OBJECTIVE is reached, so do not bank it. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
 - gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds. If there is no tool at all, gather says who sells one: whether to buy it, which one, and what to sell if coins are short is your choice.
 - The harness only carries out what you decide and tells you the facts. If it says NOT STARTED YET, it tells you something you may not have known: ask for something better, or for the same again if you still want it.

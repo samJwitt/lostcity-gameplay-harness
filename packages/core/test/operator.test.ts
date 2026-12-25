@@ -149,6 +149,31 @@ function setup(...replies: Reply[]) {
 const last = (r: ChatRequest) => String(r.messages.at(-1)!.content);
 
 describe('Operator', () => {
+  it('says once that a skill is not in the goal', async () => {
+    const o = setup(
+      gather('logs', { count: 1 }),
+      gather('logs', { count: 1 }),
+      gather('copper_ore', { count: 1 }),
+      wait,
+    );
+    o.operator.setGoal('get 5 attack, then 9 mining');
+    await o.playUntil(() => o.requests.length >= 4);
+    const ends = o.decisions().map((d) => d.status);
+    expect(ends.slice(0, 3)).toEqual(['refused', 'done', 'done']);
+    expect(last(o.requests[1]!)).toMatch(
+      /NOT STARTED YET: woodcutting is not in OBJECTIVE, which still asks for attack 5, mining 9\./,
+    );
+  });
+
+  it('says nothing if the goal names the thing, or no levels', async () => {
+    for (const goal of ['cut 50 logs, then 9 mining', 'get rich']) {
+      const o = setup(gather('logs', { count: 1 }), wait);
+      o.operator.setGoal(goal);
+      await o.playUntil(() => o.requests.length >= 2);
+      expect(o.decisions()[0]!.status).toBe('done');
+    }
+  });
+
   it('reaches levels in two skills and ends the goal by itself', async () => {
     const o = setup(gather('copper_ore', { level: 5 }), gather('logs', { level: 5 }));
     o.operator.setGoal('get 5 Mining and 5 Woodcutting');

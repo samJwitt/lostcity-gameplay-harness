@@ -14,7 +14,7 @@ import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
-import { canGather, describeWork, whereToGather } from '../workplaces.ts';
+import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
 import { callText, type StoryKind, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
 import { describe, describeReport, duration } from './describe.ts';
@@ -347,6 +347,11 @@ export class Operator {
           const { x, z, level } = death;
           call.args = { ...call.args, x, z, level, items: Object.keys(items) };
         }
+        const astray = this.#astray(call, player);
+        if (astray) {
+          this.#answer(call, 'refused', `${astray}\n${this.#describe(player)}`);
+          continue;
+        }
         const key = JSON.stringify([call.tool, { ...call.args, why: '' }]);
         if ((this.#failed.get(key) ?? 0) >= SAME_FAILURES) {
           this.#answer(
@@ -545,6 +550,40 @@ export class Operator {
       player.world,
     );
     return this.#describeWork(player) + state;
+  }
+
+  /**
+   * Says once that a skill is not what the goal still asks for. There may be a good reason to
+   * train it, so asking again is enough.
+   */
+  #astray({ tool, args }: Call, { now, world }: Player): string | null {
+    const text = this.#objective?.text.toLowerCase() ?? '';
+    const left = missing(now!, this.#goal);
+    const thing = tool === 'gather' ? findResource(String(args['resource'])) : null;
+    const skill = thing?.skill ?? (tool === 'fight' ? String(args['style']) : null);
+    if (!skill || left.length === 0) return null;
+    if (left.some((l) => l.skill === skill || (tool === 'fight' && l.skill === 'hitpoints'))) {
+      return null;
+    }
+    const isReached = this.#goal.levels.some((l) => l.skill === skill);
+    const word = thing?.item.toLowerCase().replace(/^raw /, '').split(' ')[0]!.replace(/s$/, '');
+    const isNamed = word !== undefined && new RegExp(`\\b${word}`).test(text);
+    if (isNamed || (!isReached && text.includes(skill))) return null;
+    const key = `astray ${skill}`;
+    if (this.#told.has(key)) return null;
+    this.#told.add(key);
+    const asks = left.map((l) => `${l.skill} ${l.level}`).join(', ');
+    const what = isReached
+      ? `has reached the level that OBJECTIVE asks for`
+      : `is not in OBJECTIVE`;
+    const work =
+      world &&
+      safeWork(
+        world,
+        now!,
+        left.map((l) => l.skill),
+      );
+    return `NOT STARTED YET: ${skill} ${what}, which still asks for ${asks}.${work ? ` This can go on now, without a fight: ${work}.` : ''} Ask for the same again if it is needed for that.`;
   }
 
   /** How long what was lost at the last death still lies there, in milliseconds. */

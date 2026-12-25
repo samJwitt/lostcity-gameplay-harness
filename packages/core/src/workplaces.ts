@@ -179,6 +179,34 @@ export const HAUNT = 12;
 /** Another skill than the one that was wanted is not worth a journey. */
 const NEARBY = 400;
 
+type Found = [Resource, Workplace];
+
+/** The best place without anyone who attacks for each thing that can be gathered now. */
+function quietest(world: World, s: Snapshot, drivenFrom: { x: number; z: number }[] = []): Found[] {
+  const all = world
+    .workplaces(s.me, traveller(s))
+    .filter((w) => regulars(w).length === 0 && drivenFrom.every((at) => distance(at, w) > HAUNT));
+  const best = new Map<Resource, Workplace>();
+  for (const w of ranked(s, all, true)) {
+    const r = resources.find((q) => q.item === w.item);
+    if (r && canGather(s, r) && !best.has(r)) best.set(r, w);
+  }
+  return [...best];
+}
+
+const say = (world: World, all: Found[]) =>
+  all.map(([r, w]) => `${r.item} (${r.xp} xp) at ${describeWorkplace(world, w)}`).join(' · ');
+
+/** Of some skills, those that can be trained right now without a fight, and where. */
+export function safeWork(world: World, s: Snapshot, skills: string[]): string | null {
+  const all = quietest(world, s);
+  const lines = skills.flatMap((skill) => {
+    const here = all.filter(([r]) => r.skill === skill).slice(0, 2);
+    return here.length > 0 ? `${skill}: ${say(world, here)}` : [];
+  });
+  return lines.length > 0 ? lines.join('. ') : null;
+}
+
 /**
  * Where to go on in safety. More of the same comes first: the same thing, then others of the
  * same skill, because that is what the model wanted. Other skills are there for a choice.
@@ -190,30 +218,19 @@ export function quietWork(
   wanted: Resource,
   drivenFrom: { x: number; z: number }[] = [],
 ): string {
-  const all = world
-    .workplaces(s.me, traveller(s))
-    .filter((w) => regulars(w).length === 0 && drivenFrom.every((at) => distance(at, w) > HAUNT));
-  const best = new Map<Resource, Workplace>();
-  for (const w of ranked(s, all, true)) {
-    const r = resources.find((q) => q.item === w.item);
-    if (r && canGather(s, r) && !best.has(r)) best.set(r, w);
-  }
-  const say = ([r, w]: [Resource, Workplace]) =>
-    `${r.item} (${r.xp} xp) at ${describeWorkplace(world, w)}`;
-  const isWanted = ([r]: [Resource, Workplace]) => (r.item === wanted.item ? 0 : 1);
-  const same = [...best]
+  const best = quietest(world, s, drivenFrom);
+  const isWanted = ([r]: Found) => (r.item === wanted.item ? 0 : 1);
+  const same = best
     .filter(([r]) => r.skill === wanted.skill)
     .sort((a, b) => isWanted(a) - isWanted(b))
     .slice(0, 3);
-  const others = [...best]
-    .filter(([r, w]) => r.skill !== wanted.skill && w.way <= NEARBY)
-    .slice(0, 2);
+  const others = best.filter(([r, w]) => r.skill !== wanted.skill && w.way <= NEARBY).slice(0, 2);
   const more = wanted.skill;
   return [
     same.length > 0
-      ? ` To go on with ${more} where nobody attacks much: ${same.map(say).join(' · ')}.`
+      ? ` To go on with ${more} where nobody attacks much: ${say(world, same)}.`
       : ` No place for ${more} is known where nobody attacks.`,
-    others.length > 0 ? ` Other work in safety: ${others.map(say).join(' · ')}.` : '',
+    others.length > 0 ? ` Other work in safety: ${say(world, others)}.` : '',
   ].join('');
 }
 

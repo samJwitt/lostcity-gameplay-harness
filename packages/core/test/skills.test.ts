@@ -11,6 +11,7 @@ import type {
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
+import { parseGoal } from '../src/operator/goal.ts';
 import { describeWork, quietWork } from '../src/workplaces.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
@@ -389,6 +390,22 @@ describe('gather', () => {
       const healthy = map(5, sites)(mine());
       expect((await runSkill(healthy, 'gather', args)).reason).not.toContain('NOT STARTED YET');
     }
+  });
+
+  it('says what else of the goal can go on while the character is too weak to fight', () => {
+    const sites = [place('Copper ore', 3420, 3300), place('Logs', 3285, 3300)];
+    const { world } = map(5, sites)(mine());
+    const goal = { text: 'x', parsed: parseGoal('5 attack and 9 mining') };
+    const state = (now: number) => {
+      const hitpoints = { level: 10, now, xp: 1154 };
+      const s = snapshot({ stats: { ...snapshot().stats, hitpoints } });
+      return describeState(s, goal, [], world);
+    };
+    expect(state(3)).toMatch(
+      /WHILE HEALING .* in about 7 minutes.*needs no fight: mining: Copper ore .* 3420,3300/,
+    );
+    expect(/WHILE HEALING.*/.exec(state(3))![0]).not.toContain('Logs');
+    expect(state(10)).not.toContain('WHILE HEALING');
   });
 
   it('does not call a place safe that the character was just driven from', () => {

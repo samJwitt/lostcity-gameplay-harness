@@ -735,7 +735,7 @@ A supervisor owns one state machine: `starting → logging_in → playing ⇄ pa
 
 The harness never waits for a person. Asking for help always comes with switching to other work.
 
-**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. Whatever else the harness knows better than the model is said, not enforced: the model gets a fact once, and may still insist. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
+**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. Whatever else the harness knows better than the model is said, not enforced: the model gets a fact once, and may still insist. Training a skill that the goal does not ask for is one of these, and while the character is too weak to fight, the state names the other parts of the goal that can go on. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
 
 ## 12. Steps the owner does by hand
 
