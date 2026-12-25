@@ -138,11 +138,15 @@ type Row = Record<string, string | number | null>;
 export class Store {
   readonly #db: DatabaseSync;
   readonly #now: () => number;
+  /** Full traces are kept for so many days, the rest for ever. */
+  keepTraceDays: number;
+  #prunedAt = 0;
 
   /** Use ":memory:" for a store that is not kept. */
   constructor(file: string, now: () => number = Date.now, keepTraceDays = KEEP_TRACE_DAYS) {
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
     this.#now = now;
+    this.keepTraceDays = keepTraceDays;
     this.#db = new DatabaseSync(file);
     this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
     const version = (this.#db.prepare('PRAGMA user_version').get() as Row)['user_version'];
@@ -150,18 +154,19 @@ export class Store {
     if (Number(version) < 2) this.#db.exec(`BEGIN; ${MEMORY} COMMIT;`);
     if (Number(version) < 3) this.#db.exec(`BEGIN; ${HISTORY} COMMIT;`);
     this.closeDecisions();
-    this.prune(keepTraceDays);
+    this.prune();
   }
 
   close(): void {
     this.#db.close();
   }
 
-  /** Full traces are kept for so many days, the rest for ever. */
-  prune(keepTraceDays: number): void {
+  /** Clear the traces that are too old. */
+  prune(): void {
+    this.#prunedAt = this.#now();
     this.#db
       .prepare("UPDATE decisions SET input = '', result = '' WHERE at < ? AND input != ''")
-      .run(this.#now() - keepTraceDays * DAY_MS);
+      .run(this.#now() - this.keepTraceDays * DAY_MS);
   }
 
   /** What the bank held when it was last open, and when. Null if that is not known. */
@@ -295,6 +300,7 @@ export class Store {
   }
 
   addDecision(d: NewDecision): number {
+    if (this.#now() - this.#prunedAt > DAY_MS) this.prune();
     const { lastInsertRowid } = this.#db
       .prepare(
         `INSERT INTO decisions (objective_id, at, tool, args, why, input, ahead, model_ms,

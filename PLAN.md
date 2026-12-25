@@ -490,6 +490,8 @@ A build script turns the pinned Content repository into one read-only `knowledge
 
 **Check it against the live server.** `GET /crc1` on the server returns checksums of its data files. Compared with a fresh build from the pinned commits, configs, interfaces, textures, media, sounds and the title matched. The version list, which covers models, animations and maps, did not. The maps themselves were compared on December 24, 2026, as the client downloads them: all 534 squares have exactly the walkable tiles and scenery of the Content repository, so the router can rely on it. The difference is elsewhere, or only in the compression.
 
+The expected checksums of the files that matched are in `game-version.json`. The app compares them each time it connects and says on the Now tab which files differ. It plays on, because the difference may not matter.
+
 It is searched by the `lookup` tool with SQLite full-text search. Return short, ranked answers, such as "Iron ore: mined at level 15, 35 XP; nearest rocks 14 tiles north-east".
 
 ### 7.1 World router
@@ -674,7 +676,7 @@ Use a screenshot only when:
 
 ## 9. Memory and progress
 
-One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/Application Support/lostcity-harness/`. Beside it are `heartbeat.jsonl` (one line a minute), `journeys.jsonl`, `recordings/` and `screenshots/`. `progress` and `bank` are not built yet.
+One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/Application Support/lostcity-harness/`. Beside it are `heartbeat.jsonl` (one line a minute), `journeys.jsonl`, `recordings/` and `screenshots/`.
 
 | Table | Contents |
 | --- | --- |
@@ -684,6 +686,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 | `events` | Level-ups, quests, deaths, random events, disconnects |
 | `facts` | Dangers met and lessons saved, with place, how often and last use |
 | `memory` | Unfinished work and what else must survive a restart |
+| `questions` | What Qwen asked the owner, and the answers |
 | `progress` | XP per skill and quest status, every 10 minutes |
 | `bank` | Last seen contents and time |
 
@@ -694,7 +697,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 ## 10. The app
 
-**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, a quest completed, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Steer, Progress and Model tabs, the overlay, and notifications for steps that wait for the owner are not built yet.
+**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, a quest completed, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Model tab shows the delay, the writing speed, the cache hit rate and the errors since the app was started. The Now tab also shows Qwen's questions, with a field for the answer, and the time since the last progress. In Settings the owner sets the steps of the no-progress ladder and for how many days records are kept, and turns on the overlay: the way ahead as dots, and a ring with a name around the target. It is drawn on a canvas of its own over the game, so it is in no screenshot. The Steer and Progress tabs, and notifications for steps that wait for the owner, are not built yet.
 
 **Main window**
 

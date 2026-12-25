@@ -22,7 +22,7 @@ describe('Screenshots', () => {
     const shots = new Screenshots({
       bridge: { screenshot: async () => new Uint8Array([1, 2]) },
       dir,
-      keepDays: 14,
+      keepDays: () => 14,
       now: () => now,
     });
     const run = async (state: 'playing' | 'paused' | 'recovering', ready: boolean) => {
@@ -47,7 +47,7 @@ describe('Screenshots', () => {
     const shots = new Screenshots({
       bridge: { screenshot: async () => new Uint8Array() },
       dir,
-      keepDays: 14,
+      keepDays: () => 14,
       now: () => start,
     });
     await shots.tick('playing', true);

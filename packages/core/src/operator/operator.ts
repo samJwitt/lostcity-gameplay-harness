@@ -1,8 +1,10 @@
 import { ModelError, type ModelProvider } from '@harness/model';
 import {
+  defaultLimits,
   operatorToolSchemas,
   parseOperatorCall,
   type GameEvent,
+  type Limits,
   type OperatorToolName,
   type PlayState,
   type Snapshot,
@@ -72,11 +74,8 @@ const LOST_AFTER_MS = 110_000;
 const MOST_DEATHS = 2;
 
 const MINUTE = 60_000;
-/** After so long without progress: ask again, start all over, give the objective a rest. */
-const LADDER = [5 * MINUTE, 15 * MINUTE, 30 * MINUTE];
 /** A skill that got further within this time is left to go on, at the first step. */
 const ADVANCING_MS = MINUTE;
-const REST_MS = 24 * 60 * MINUTE;
 /** What the model works on while the owner's objective rests. It chooses what to train. */
 const MEANWHILE = 'Train something safe';
 const ASIDE = 'aside';
@@ -84,20 +83,24 @@ const GATHERED = 'gathered';
 /** The same random event seen again after so long is another one. */
 const SAME_EVENT_TICKS = 500;
 const CHECK_MODEL_MS = MINUTE;
+/** How often experience and quests are noted, to see later how it went. */
+const MILESTONE_MS = 10 * MINUTE;
 const WILDERNESS = /\b(wilderness|wildy)\b/i;
 
 const ANSWERED = 'THE OWNER ANSWERS';
 const answered = (q: Question) => `${ANSWERED} "${q.text}": ${q.answer}`;
 
 const advice = [
-  'NO PROGRESS for 5 minutes: no experience, no new items, nowhere new. What you do does not work, so do something different.',
-  'NO PROGRESS for 15 minutes. All that is listed under SO FAR led nowhere, so do not repeat any of it. Think of another way to reach the objective: another place, another resource, or something that has to be done or bought first. Use lookup if you do not know one.',
+  'no experience, no new items, nowhere new. What you do does not work, so do something different.',
+  'All that is listed under SO FAR led nowhere, so do not repeat any of it. Think of another way to reach the objective: another place, another resource, or something that has to be done or bought first. Use lookup if you do not know one.',
 ];
 
 export interface OperatorOptions {
   /** The model to ask, or null if none is set. */
   model: () => ModelProvider | null;
   store: Store;
+  /** Asked every time, because the owner may change them. */
+  limits?: () => Limits;
   /** Told about what the owner may want to know at once. */
   notify?: (kind: StoryKind, text: string) => void;
   now?: () => number;
@@ -152,11 +155,13 @@ export class Operator {
   #away: string | null = null;
   #checking = false;
   #checkedAt = 0;
+  #notedAt: number;
 
   constructor(options: OperatorOptions) {
     this.#o = options;
     this.#now = options.now ?? Date.now;
     this.#objective = options.store.objective();
+    this.#notedAt = options.store.progress(this.#now() - MILESTONE_MS).at(-1)?.at ?? -Infinity;
     this.#memory = new Memory(options.store, this.#now);
     this.#gathered = JSON.parse(options.store.recall(GATHERED) ?? '{}') as Record<string, number>;
     this.#aside = JSON.parse(options.store.recall(ASIDE) ?? 'null') as PlayState['resting'];
@@ -193,6 +198,7 @@ export class Operator {
       why: this.#why,
       next: this.#ahead.text,
       idleShare: all > 0 ? this.#idleMs / all : null,
+      quietMs: this.#objective && !this.#away ? this.#progress.quietMs : null,
       problem: this.#problem,
       questions: this.#o.store
         .questions()
@@ -367,12 +373,13 @@ export class Operator {
         if (step > this.#step) {
           await drop('There was no progress.');
           this.#step = step;
-          if (step === LADDER.length) {
+          if (step === this.#ladder.length) {
             if (objective.source !== 'code') this.#giveRest(objective);
             else this.#startAfresh();
             continue;
           }
-          this.#advice = advice[step - 1]!;
+          const minutes = this.#ladder[step - 1]! / MINUTE;
+          this.#advice = `NO PROGRESS for ${minutes} minutes: ${advice[step - 1]!}`;
           if (step > 1) {
             // What was begun would only lead back to the same.
             this.#memory.forgetWork();
@@ -522,14 +529,29 @@ export class Operator {
       }
       this.#event = { name, tick: s.tick };
     }
+    if (this.#now() - this.#notedAt >= MILESTONE_MS) {
+      this.#notedAt = this.#now();
+      const xp = Object.entries(s.stats).map(([skill, stat]) => [skill, stat.xp] as const);
+      this.#o.store.addProgress(Object.fromEntries(xp), s.quests ?? { started: [], done: [] });
+    }
     // Without the model nothing much can be expected.
     if (!this.#objective || this.#modelAwaySince !== null) return this.#progress.pause();
-    if (this.#progress.look(s, bank, this.#now()) < LADDER[0]!) this.#step = 0;
+    if (this.#progress.look(s, bank, this.#now()) < this.#ladder[0]!) this.#step = 0;
+  }
+
+  get #limits(): Limits {
+    return this.#o.limits?.() ?? defaultLimits;
+  }
+
+  /** After so long without progress: ask again, start all over, give the objective a rest. */
+  get #ladder(): number[] {
+    const { askAgainMinutes, startOverMinutes, restAfterMinutes } = this.#limits;
+    return [askAgainMinutes, startOverMinutes, restAfterMinutes].map((n) => n * MINUTE);
   }
 
   /** Which step of the ladder should have been taken by now. */
   #due(): number {
-    const step = LADDER.filter((ms) => this.#progress.quietMs >= ms).length;
+    const step = this.#ladder.filter((ms) => this.#progress.quietMs >= ms).length;
     // Getting closer to where it is going is progress too, but not for ever.
     const advancing = this.#current !== null && this.#now() - this.#advancedAt < ADVANCING_MS;
     return step === 1 && advancing ? 0 : step;
@@ -544,10 +566,11 @@ export class Operator {
 
   /** Nothing helps, so do something else for a day and then try again. */
   #giveRest({ text }: Objective): void {
-    const why = `"${text}" made no progress for 30 minutes. It rests for a day, and the model trains something else.`;
+    const { restAfterMinutes, restHours } = this.#limits;
+    const why = `"${text}" made no progress for ${restAfterMinutes} minutes. It rests for ${restHours} hours, and the model trains something else.`;
     this.#note('no_progress', why);
-    this.#end('blocked', 'No progress for 30 minutes.');
-    this.#layAside({ text, until: this.#now() + REST_MS });
+    this.#end('blocked', `No progress for ${restAfterMinutes} minutes.`);
+    this.#layAside({ text, until: this.#now() + restHours * 60 * MINUTE });
     this.#objective = this.#o.store.startObjective(MEANWHILE, 'code');
   }
 

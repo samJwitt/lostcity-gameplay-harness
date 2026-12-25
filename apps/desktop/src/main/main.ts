@@ -15,7 +15,16 @@ import {
 } from 'electron';
 import { cleanName, randomName, randomPassword, readConfig, toNextLevel } from '@harness/core';
 import { GufoProvider, suggestName } from '@harness/model';
-import type { AppCommands, AppQueries, AppState, ClientStatus, Mode } from '@harness/protocol';
+import {
+  defaultLimits,
+  limitsProblem,
+  type AppCommands,
+  type AppQueries,
+  type AppState,
+  type ClientStatus,
+  type Limits,
+  type Mode,
+} from '@harness/protocol';
 import { Game } from './game.ts';
 import { Knowledge } from './knowledge.ts';
 import { Settings } from './settings.ts';
@@ -31,6 +40,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const LOGOUT_WAIT_MS = 10_000;
 const MAX_GOAL = 300;
+const MAX_ANSWER = 300;
 const modes: Mode[] = ['run', 'pause', 'owner', 'stop'];
 
 let settings: Settings;
@@ -64,6 +74,9 @@ function appState(): AppState {
     detail: s?.detail ?? connectProblem,
     activity: game?.pilot.activity ?? null,
     play: game?.operator.state ?? null,
+    model: game?.model ?? null,
+    limits: settings.limits,
+    overlay: settings.overlay,
     stats: stats(s?.status?.stats ?? null),
     needsOwner: s?.needsOwner ?? false,
     loggedInSince: s?.loggedInSince ?? null,
@@ -237,6 +250,23 @@ const commands: {
     if (clean.length > MAX_GOAL) throw new Error(`Use at most ${MAX_GOAL} characters.`);
     if (clean && !settings.modelUrl) throw new Error('Set the model server first, under Settings.');
     current().operator.setGoal(clean || null);
+  },
+  async answer(id, answer) {
+    const clean = String(answer).replace(/\s+/g, ' ').trim();
+    if (!clean) throw new Error('Write an answer first.');
+    if (clean.length > MAX_ANSWER) throw new Error(`Use at most ${MAX_ANSWER} characters.`);
+    current().operator.answer(Number(id), clean);
+  },
+  async setLimits(limits) {
+    const names = Object.keys(defaultLimits) as (keyof Limits)[];
+    const clean = Object.fromEntries(names.map((n) => [n, Number(limits[n])])) as Limits;
+    const problem = limitsProblem(clean);
+    if (problem) throw new Error(problem);
+    settings.setLimits(clean);
+    if (game) game.store.keepTraceDays = clean.keepTraceDays;
+  },
+  async setOverlay(on) {
+    settings.set({ overlay: on === true });
   },
 };
 

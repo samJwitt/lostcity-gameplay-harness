@@ -585,7 +585,7 @@ describe('Store', () => {
     const store = new Store(':memory:', () => now);
     const { id } = store.startObjective('a goal', 'owner');
     const usage = { modelMs: 1, promptTokens: 1, cachedTokens: 0, completionTokens: 1 };
-    const d = store.addDecision({
+    const decision = {
       objectiveId: id,
       tool: 'wait',
       args: {},
@@ -593,14 +593,16 @@ describe('Store', () => {
       input: 'All of it.',
       ahead: false,
       ...usage,
-    });
+    };
+    const d = store.addDecision(decision);
     store.endDecision(d, 'done', 'Waited.');
     store.addEvents([{ type: 'level_up', skill: 'mining', level: 2 }, { type: 'died' }]);
     expect(store.trace(`d${d}`)).toMatchObject({ input: 'All of it.', result: 'Waited.' });
     now = 15 * 24 * 3_600_000;
-    store.prune(14);
+    // The next decision clears what is too old.
+    store.addDecision({ ...decision });
     expect(store.trace(`d${d}`)).toMatchObject({ input: '', result: '' });
-    expect(store.timeline()).toHaveLength(4);
+    expect(store.timeline()).toHaveLength(5);
     expect(store.trace('e1')).toBeNull();
   });
 });

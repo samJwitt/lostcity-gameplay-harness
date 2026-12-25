@@ -4,5 +4,13 @@
     "LostCityRS/Client-TS": "55331b2c18ab3769c0130d7f34cc2df5fef12225",
     "LostCityRS/Content": "24911c335772288cc8cf18e1b3d886d72261bf4f",
     "LostCityRS/Engine-TS": "407eacb13a03237e8c07f49f3725e04fe7e00d40"
+  },
+  "checksums": {
+    "title": -564448443,
+    "config": 1613166846,
+    "interface": 123011849,
+    "media": -1710005394,
+    "textures": 915347346,
+    "sounds": -1491954823
   }
 }

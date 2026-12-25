@@ -141,7 +141,11 @@ describe('Recorder', () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'harness-recordings-'));
     await writeFile(path.join(dir, '2026-12-01.jsonl'), '{}\n');
     await writeFile(path.join(dir, 'notes.txt'), 'mine');
-    const recorder = new Recorder(dir, 7, () => Date.UTC(2026, 11, 24, 12));
+    const recorder = new Recorder(
+      dir,
+      () => 7,
+      () => Date.UTC(2026, 11, 24, 12),
+    );
     recorder.add({ action: { do: 'close' } });
     recorder.add({ events: [] });
     await recorder.done();

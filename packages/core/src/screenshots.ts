@@ -8,7 +8,7 @@ const DAY_MS = 24 * 3_600_000;
 export interface ScreenshotOptions {
   bridge: Pick<GameBridge, 'screenshot'>;
   dir: string;
-  keepDays: number;
+  keepDays: () => number;
   now?: () => number;
 }
 
@@ -43,7 +43,7 @@ export class Screenshots {
 
   /** Remove day folders past the limit. Anything not named like one is left alone. */
   async #clean(now: number): Promise<void> {
-    const oldest = localTime(now - this.#o.keepDays * DAY_MS).day;
+    const oldest = localTime(now - this.#o.keepDays() * DAY_MS).day;
     for (const name of await readdir(this.#o.dir)) {
       if (/^\d{4}-\d\d-\d\d$/.test(name) && name < oldest) {
         await rm(path.join(this.#o.dir, name), { recursive: true });

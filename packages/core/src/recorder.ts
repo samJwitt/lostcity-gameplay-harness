@@ -10,12 +10,12 @@ const DAY_MS = 24 * 3_600_000;
  */
 export class Recorder {
   readonly #dir: string;
-  readonly #keepDays: number;
+  readonly #keepDays: () => number;
   readonly #now: () => number;
   #writing: Promise<void> = Promise.resolve();
   #day = '';
 
-  constructor(dir: string, keepDays: number, now: () => number = Date.now) {
+  constructor(dir: string, keepDays: () => number, now: () => number = Date.now) {
     this.#dir = dir;
     this.#keepDays = keepDays;
     this.#now = now;
@@ -38,7 +38,7 @@ export class Recorder {
     const day = new Date(at).toISOString().slice(0, 10);
     if (day !== this.#day) {
       await mkdir(this.#dir, { recursive: true });
-      const oldest = new Date(at - this.#keepDays * DAY_MS).toISOString().slice(0, 10);
+      const oldest = new Date(at - this.#keepDays() * DAY_MS).toISOString().slice(0, 10);
       for (const name of await readdir(this.#dir)) {
         if (/^\d{4}-\d\d-\d\d\.jsonl$/.test(name) && name.slice(0, 10) < oldest) {
           await rm(path.join(this.#dir, name));

@@ -1,4 +1,4 @@
-import type { Action, GameBridge, Snapshot, World } from '@harness/protocol';
+import type { Action, GameBridge, Overlay, Snapshot, World } from '@harness/protocol';
 import type { Journeys } from './journeys.ts';
 import type { Operator } from './operator/operator.ts';
 import { NotPlaying, Player, type PlayerRecord } from './player.ts';
@@ -50,6 +50,7 @@ export class Pilot {
   readonly #o: PilotOptions;
   #abort: AbortController | null = null;
   #playing: Promise<void> = Promise.resolve();
+  #player: Player | null = null;
 
   constructor(options: PilotOptions) {
     this.#o = options;
@@ -58,6 +59,11 @@ export class Pilot {
   /** What it is doing, in plain words. */
   get activity(): string | null {
     return this.#activity ?? this.#o.journeys?.activity ?? null;
+  }
+
+  /** The way and the target, or null while nobody plays. */
+  get overlay(): Overlay | null {
+    return this.#abort && this.#player ? this.#player.overlay : null;
   }
 
   /**
@@ -110,6 +116,7 @@ export class Pilot {
   async #play(signal: AbortSignal): Promise<void> {
     try {
       const player = new Player(this.#o.bridge, signal, this.#o.record, this.#o.world);
+      this.#player = player;
       await this.#tutorial(player);
       const { journeys, operator } = this.#o;
       if (journeys || operator) this.#activity = null;

@@ -125,6 +125,23 @@ button[aria-pressed='true'] {
   outline: 2px solid var(--act);
   outline-offset: 2px;
 }
+label.check {
+  margin: 14px 0;
+}
+label.check input {
+  display: inline;
+  width: auto;
+  margin: 0 6px 0 0;
+}
+label.number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+label.number input {
+  width: 72px;
+  margin: 0;
+}
 form,
 .fixed {
   margin: 14px 0 18px;

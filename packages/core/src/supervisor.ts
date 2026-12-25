@@ -12,6 +12,8 @@ export interface SupervisorOptions {
   /** Called when the server refuses a name. Return true if there is a new one to try. */
   onRefused?(): Promise<boolean>;
   onLogin?(): void;
+  /** The character was thrown out of the game, and not by the harness. */
+  onLost?(why: string): void;
   /** Whether the character can be left alone where it is. Without this it always can. */
   isSafe?(): boolean;
   now?: () => number;
@@ -120,7 +122,7 @@ export class Supervisor {
     if (status?.fault) return this.#reload(status.fault);
     if (!status?.ready) {
       if (now - this.#pageStarted > LOAD_MS) return this.#reload('The game did not load.');
-      if (this.loggedInSince !== null) this.#lost();
+      if (this.loggedInSince !== null) this.#lost('The game page started over.');
       return this.#set(this.#reloads > 0 ? 'recovering' : 'starting', 'Loading the game');
     }
     // The client's loop stands still while it reconnects, so that has its own, longer limit.
@@ -130,7 +132,7 @@ export class Supervisor {
     if (!waiting && now - this.#alive > STALL_MS) return this.#reload('The game stopped running.');
 
     if (status.ingame) return this.#inGame(now);
-    if (this.loggedInSince !== null) this.#lost();
+    if (this.loggedInSince !== null) this.#lost(status.loginMessage || 'The connection was lost.');
     await this.#loggedOut(status, now);
   }
 
@@ -211,9 +213,12 @@ export class Supervisor {
     await this.#o.bridge.login(account.name, account.password);
   }
 
-  #lost(): void {
+  #lost(why: string): void {
     this.loggedInSince = null;
-    if (!this.#left && (this.mode === 'run' || this.mode === 'pause')) this.reconnects++;
+    if (!this.#left && (this.mode === 'run' || this.mode === 'pause')) {
+      this.reconnects++;
+      this.#o.onLost?.(why);
+    }
     this.#left = false;
   }
 
@@ -222,7 +227,7 @@ export class Supervisor {
     // Wait longer after each failure in a row: 0, 10, 20, 40 … 300 seconds.
     const wait = this.#reloads === 0 ? 0 : Math.min(300_000, 5_000 * 2 ** this.#reloads);
     this.#set('recovering', why);
-    if (this.loggedInSince !== null) this.#lost();
+    if (this.loggedInSince !== null) this.#lost(why);
     if (now - this.#pageStarted < wait) return;
     this.#reloads++;
     this.#attempted = false;

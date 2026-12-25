@@ -192,4 +192,4 @@ export type GameEvent =
   | { type: 'tutorial'; title: string }
   | { type: 'message'; text: string }
   | { type: 'npc_targeting_me'; npc: string }
-  | { type: 'died' | 'disconnected' };
+  | { type: 'died' };

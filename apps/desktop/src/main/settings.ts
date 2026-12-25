@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import type { Config } from '@harness/core';
+import { defaultLimits, limitsProblem, type Limits } from '@harness/protocol';
 import { z } from 'zod';
 
 const accountSchema = z.object({
@@ -21,6 +22,9 @@ const schema = z.object({
   accounts: z.record(z.string(), z.record(z.string(), accountSchema)).default({}),
   /** The account in use on each server, unless .env names one. */
   current: z.record(z.string(), z.string()).default({}),
+  /** Only what the owner has changed, so that better values reach the others with an update. */
+  limits: z.record(z.string(), z.number()).default({}),
+  overlay: z.boolean().default(false),
 });
 
 export type StoredAccount = z.infer<typeof accountSchema>;
@@ -52,7 +56,28 @@ export class Settings {
     return this.config.modelUrl ?? this.#data.modelUrl;
   }
 
-  set(change: { server?: string; modelUrl?: string }): void {
+  get limits(): Limits {
+    const known = Object.entries(this.#data.limits).filter(([name]) => name in defaultLimits);
+    const all = { ...defaultLimits, ...Object.fromEntries(known) };
+    return limitsProblem(all) ? defaultLimits : all;
+  }
+
+  setLimits(limits: Limits): void {
+    const names = Object.keys(defaultLimits) as (keyof Limits)[];
+    const changed = names.filter((name) => limits[name] !== defaultLimits[name]);
+    this.set({ limits: Object.fromEntries(changed.map((name) => [name, limits[name]])) });
+  }
+
+  get overlay() {
+    return this.#data.overlay;
+  }
+
+  set(change: {
+    server?: string;
+    modelUrl?: string;
+    limits?: Record<string, number>;
+    overlay?: boolean;
+  }): void {
     this.#data = { ...this.#data, ...change };
     this.#save();
   }

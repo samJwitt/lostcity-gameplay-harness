@@ -15,10 +15,27 @@ export interface PlayState {
   next: string | null;
   /** Part of the playing time with no skill running, from 0 to 1. */
   idleShare: number | null;
+  /** Playing time since the last progress. Null when there is no goal to make progress on. */
+  quietMs: number | null;
   /** The model cannot be reached or does not answer properly. */
   problem: string | null;
   /** What the model has asked the owner, and has no answer to yet. */
   questions: { id: number; text: string }[];
+}
+
+/** How the model server does, over its last few hundred answers. */
+export interface ModelSummary {
+  /** Since the app was started. */
+  requests: number;
+  errors: number;
+  lastError: { at: number; text: string } | null;
+  /** From question to answer: half of them are faster than this. */
+  delayMs: number | null;
+  /** One in twenty takes longer than this. */
+  slowMs: number | null;
+  tokensPerSecond: number | null;
+  /** The part of what is sent that the server still knew, from 0 to 1. */
+  cacheRate: number | null;
 }
 
 export interface TimelineEntry {

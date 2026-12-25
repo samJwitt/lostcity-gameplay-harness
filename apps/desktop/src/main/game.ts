@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { app, powerMonitor } from 'electron';
 import {
+  changedFiles,
   GameServer,
   Heartbeat,
   Journeys,
@@ -19,15 +20,14 @@ import {
   type Proxy,
   type ServerInfo,
 } from '@harness/core';
-import { GufoProvider } from '@harness/model';
-import type { Check } from '@harness/protocol';
+import { GufoProvider, Meter } from '@harness/model';
+import type { Check, ModelSummary } from '@harness/protocol';
+import pins from '../../../../game-version.json' with { type: 'json' };
 import { GameView } from './game-view.ts';
 import type { Knowledge } from './knowledge.ts';
 import type { Settings } from './settings.ts';
 
 const PORT = 28943;
-const KEEP_SCREENSHOT_DAYS = 14;
-const KEEP_RECORDING_DAYS = 7;
 const MAX_NEW_NAMES = 5;
 
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -66,6 +66,9 @@ export class Game {
   #locked = false;
   #newNames = 0;
   #recording = false;
+  #model: { url: string; provider: Meter } | null = null;
+  readonly #settings: Settings;
+  #hasOverlay = false;
 
   /** Check the address and the server. Throws with a plain reason. */
   static async check(input: string): Promise<FoundServer> {
@@ -94,6 +97,11 @@ export class Game {
         detail: `World ${info.nodeId}${info.members ? ', members' : ''}`,
       },
     ];
+    const changed = changedFiles(info.checksums, pins.checksums);
+    if (changed.length > 0) {
+      const detail = `Not the version that the harness knows: ${changed.join(', ')}. Names, routes and guides may be wrong.`;
+      checks.push({ name: 'Game content', ok: false, optional: true, detail });
+    }
     const clientDir = path.join(import.meta.dirname, 'client');
     const proxy = await startProxy({ port: PORT, server, info, clientDir });
     return new Game(origin, checks, proxy, settings, windowHidden, knowledge, notify);
@@ -110,6 +118,7 @@ export class Game {
   ) {
     this.origin = origin;
     this.checks = checks;
+    this.#settings = settings;
     this.#proxy = proxy;
     const key = createHash('sha256').update(origin).digest('hex').slice(0, 12);
     const dir = path.join(app.getPath('userData'), 'servers', key);
@@ -135,22 +144,34 @@ export class Game {
         return true;
       },
       onLogin: () => settings.confirmAccount(origin),
+      onLost: (why) => this.store.addEvent('disconnected', why),
       isSafe: () => this.pilot.safe,
     });
-    const recorder = new Recorder(path.join(dir, 'recordings'), KEEP_RECORDING_DAYS);
-    this.store = new Store(path.join(dir, 'harness.sqlite'));
-    let model: { url: string; provider: GufoProvider } | null = null;
+    const recorder = new Recorder(
+      path.join(dir, 'recordings'),
+      () => settings.limits.keepRecordingDays,
+    );
+    this.store = new Store(
+      path.join(dir, 'harness.sqlite'),
+      Date.now,
+      settings.limits.keepTraceDays,
+    );
     this.#notices = new Notices(notify);
     this.operator = new Operator({
       store: this.store,
       notify: (kind, what) => {
-        if (kind === 'no_progress' || kind === 'model_away') this.#notices.send(kind, what);
+        if (kind === 'no_progress' || kind === 'model_away' || kind === 'question') {
+          this.#notices.send(kind, what);
+        }
       },
+      limits: () => settings.limits,
       model: () => {
         const url = settings.modelUrl;
         if (!url) return null;
-        if (model?.url !== url) model = { url, provider: new GufoProvider({ baseUrl: url }) };
-        return model.provider;
+        if (this.#model?.url !== url) {
+          this.#model = { url, provider: new Meter(new GufoProvider({ baseUrl: url })) };
+        }
+        return this.#model.provider;
       },
     });
     // Started with --journeys=50, the app first travels between so many random places.
@@ -177,7 +198,7 @@ export class Game {
     this.screenshots = new Screenshots({
       bridge: this.view,
       dir: this.screenshotDir,
-      keepDays: KEEP_SCREENSHOT_DAYS,
+      keepDays: () => settings.limits.keepScreenshotDays,
     });
     this.#heartbeat = new Heartbeat(path.join(dir, 'heartbeat.jsonl'));
 
@@ -187,8 +208,23 @@ export class Game {
     this.#timer = setInterval(() => void this.#second(windowHidden()), 1000);
   }
 
+  /** How the model server does, or null before it was asked anything. */
+  get model(): ModelSummary | null {
+    const summary = this.#model?.provider.summary;
+    return summary && summary.requests > 0 ? summary : null;
+  }
+
+  /** Nothing is drawn while nobody can see it. */
+  #showOverlay(windowHidden: boolean): void {
+    const overlay = this.#settings.overlay && !windowHidden ? this.pilot.overlay : null;
+    if (!overlay && !this.#hasOverlay) return;
+    this.#hasOverlay = overlay !== null;
+    this.view.setOverlay(overlay).catch(() => {}); // the page is loading
+  }
+
   async #second(windowHidden: boolean): Promise<void> {
     void this.operator.tick();
+    this.#showOverlay(windowHidden);
     this.supervisor.rest = this.operator.away;
     await this.supervisor.tick();
     const { mode, leaving, needsOwner, detail } = this.supervisor;

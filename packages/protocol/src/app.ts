@@ -1,4 +1,4 @@
-import type { DecisionTrace, PlayState, TimelineEntry } from './play.ts';
+import type { DecisionTrace, ModelSummary, PlayState, TimelineEntry } from './play.ts';
 
 export type SupervisorState =
   'starting' | 'logging_in' | 'playing' | 'paused' | 'owner_control' | 'recovering' | 'logged_out';
@@ -35,6 +35,32 @@ export interface SkillView {
   next: { xp: number; share: number } | null;
 }
 
+/** What the owner can set, with what it is at first. */
+export const defaultLimits = {
+  /** Minutes without progress until the model is asked again. */
+  askAgainMinutes: 5,
+  /** Until it starts all over, without what it has tried. */
+  startOverMinutes: 15,
+  /** Until the goal rests. */
+  restAfterMinutes: 30,
+  restHours: 24,
+  /** Days to keep what the model was told, screenshots and recordings. */
+  keepTraceDays: 14,
+  keepScreenshotDays: 14,
+  keepRecordingDays: 7,
+};
+export type Limits = typeof defaultLimits;
+
+/** Why these do not go together, or null if they do. */
+export function limitsProblem(l: Limits): string | null {
+  if (Object.values(l).some((n) => !Number.isInteger(n) || n < 1 || n > 1000)) {
+    return 'Use whole numbers from 1 to 1000.';
+  }
+  return l.askAgainMinutes < l.startOverMinutes && l.startOverMinutes < l.restAfterMinutes
+    ? null
+    : 'Each step without progress has to come later than the one before.';
+}
+
 /** Everything the window shows. Never contains a password. */
 export interface AppState {
   server: { address: string; checks: Check[] } | null;
@@ -50,6 +76,11 @@ export interface AppState {
   activity: string | null;
   /** The model's play, or null before there is a game. */
   play: PlayState | null;
+  /** How the model server does, or null before it was asked anything. */
+  model: ModelSummary | null;
+  limits: Limits;
+  /** Show the way and the target over the game. */
+  overlay: boolean;
   /** The character's levels, or null outside the game. */
   stats: { combatLevel: number; skills: SkillView[] } | null;
   /** The harness cannot go on until the owner does something. */
@@ -73,6 +104,10 @@ export interface AppCommands {
   openScreenshots(): Promise<string | null>;
   /** Give the AI something to do. An empty text takes the current goal away. */
   setGoal(goal: string): Promise<string | null>;
+  /** Answer something that the AI has asked. */
+  answer(id: number, text: string): Promise<string | null>;
+  setLimits(limits: Limits): Promise<string | null>;
+  setOverlay(on: boolean): Promise<string | null>;
 }
 
 /** What the window may ask to see. */

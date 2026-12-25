@@ -90,6 +90,19 @@ export interface ServerInfo {
   checksums: number[];
 }
 
+/** The data files in the order of their checksums. The first number stands for nothing. */
+const ARCHIVES = [
+  ...['', 'title', 'config', 'interface', 'media'],
+  ...['versionlist', 'textures', 'wordenc', 'sounds'],
+];
+
+/** The data files that are not as they should be, by name. Only those that are expected count. */
+export function changedFiles(checksums: number[], expected: Record<string, number>): string[] {
+  return Object.keys(expected).filter(
+    (name) => checksums[ARCHIVES.indexOf(name)] !== expected[name],
+  );
+}
+
 /** Read what the client needs to know from the server's own game page. */
 export async function readServerInfo(server: GameServer): Promise<ServerInfo> {
   const page = (await server.read('/rs2.cgi')).toString('utf8');

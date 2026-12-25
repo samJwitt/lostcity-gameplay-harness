@@ -11,6 +11,7 @@ import {
   stateNames,
   type AppState,
   type DecisionTrace,
+  type Limits,
   type Mode,
   type PlayState,
   type TimelineEntry,
@@ -28,7 +29,13 @@ const { harness } = window;
 const RULE =
   'For servers you host yourself. Connecting to RuneScape, Old School RuneScape or any public server is prohibited and blocked.';
 
-const tabs = { now: 'Now', stats: 'Stats', timeline: 'Timeline', settings: 'Settings' };
+const tabs = {
+  now: 'Now',
+  stats: 'Stats',
+  timeline: 'Timeline',
+  model: 'Model',
+  settings: 'Settings',
+};
 type Tab = keyof typeof tabs;
 
 export function App() {
@@ -62,6 +69,7 @@ export function App() {
           {tab === 'now' && <Now state={state} />}
           {tab === 'stats' && <Stats stats={state.stats} />}
           {tab === 'timeline' && <Timeline />}
+          {tab === 'model' && <Model model={state.model} />}
           {tab === 'settings' && <SettingsTab state={state} />}
         </aside>
       </main>
@@ -281,6 +289,12 @@ function Play({ play }: { play: PlayState }) {
               <dd>{play.next}</dd>
             </>
           )}
+          {play.quietMs !== null && (
+            <>
+              <dt>Last progress</dt>
+              <dd>{play.quietMs < 1000 ? 'Just now' : `${duration(play.quietMs)} ago`}</dd>
+            </>
+          )}
           {play.idleShare !== null && (
             <>
               <dt>Idle</dt>
@@ -289,6 +303,21 @@ function Play({ play }: { play: PlayState }) {
           )}
         </dl>
       )}
+      {play.questions.map(({ id, text }) => (
+        <CommandForm
+          key={id}
+          title={`Qwen asks: ${text}`}
+          button="Answer"
+          busy="Sending"
+          run={(form) => harness.command('answer', id, form.get('answer') as string)}
+        >
+          <label>
+            Your answer
+            <input name="answer" required maxLength={300} />
+          </label>
+          <p className="quiet">Qwen plays on meanwhile, and reads this before its next choice.</p>
+        </CommandForm>
+      ))}
       <CommandForm
         title={play.objective ? 'Change the goal' : 'Give Qwen a goal'}
         button="Set goal"
@@ -309,6 +338,41 @@ function Play({ play }: { play: PlayState }) {
         <button onClick={() => void harness.command('setGoal', '')}>Remove the goal</button>
       )}
     </>
+  );
+}
+
+function Model({ model }: { model: AppState['model'] }) {
+  if (!model) return <p>How fast the model answers shows here once it has been asked something.</p>;
+  const seconds = (ms: number | null) => (ms === null ? '–' : `${(ms / 1000).toFixed(1)} s`);
+  const { requests, errors, lastError } = model;
+  return (
+    <section>
+      <dl>
+        <dt>Usual delay</dt>
+        <dd>{seconds(model.delayMs)}</dd>
+        <dt>Slowest 5%</dt>
+        <dd>over {seconds(model.slowMs)}</dd>
+        <dt>Writing speed</dt>
+        <dd>
+          {model.tokensPerSecond === null ? '–' : `${Math.round(model.tokensPerSecond)} tokens/s`}
+        </dd>
+        <dt>Read from cache</dt>
+        <dd>{model.cacheRate === null ? '–' : `${Math.round(model.cacheRate * 100)}%`}</dd>
+        <dt>Questions</dt>
+        <dd>{requests.toLocaleString()} since the app started</dd>
+        <dt>Errors</dt>
+        <dd>{errors === 0 ? 'None' : `${errors} (${((errors / requests) * 100).toFixed(1)}%)`}</dd>
+        {lastError && (
+          <>
+            <dt>Last error</dt>
+            <dd>
+              {duration(Date.now() - lastError.at)} ago: {lastError.text}
+            </dd>
+          </>
+        )}
+      </dl>
+      <p className="quiet">Delay, speed and cache are those of the last 300 answers.</p>
+    </section>
   );
 }
 
@@ -387,11 +451,69 @@ function SettingsTab({ state }: { state: AppState }) {
       {state.server && (
         <AccountForm name={state.account?.name ?? ''} fixed={state.fixed.accountName} settings />
       )}
-      <p className="quiet">
-        One screenshot a minute is saved while the account is being played, and kept for 14 days.
-      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={state.overlay}
+          onChange={(event) => void harness.command('setOverlay', event.target.checked)}
+        />
+        Show the way and the target over the game
+      </label>
+      <LimitsForm limits={state.limits} />
     </section>
   );
+}
+
+const limitGroups: { title: string; note: string; fields: [keyof Limits, string][] }[] = [
+  {
+    title: 'Without progress',
+    note: 'Qwen is asked for something different, then starts all over, and then the goal rests while it trains something else.',
+    fields: [
+      ['askAgainMinutes', 'Ask Qwen again after (minutes)'],
+      ['startOverMinutes', 'Start all over after (minutes)'],
+      ['restAfterMinutes', 'Let the goal rest after (minutes)'],
+      ['restHours', 'Try it again after (hours)'],
+    ],
+  },
+  {
+    title: 'Keep records',
+    note: 'One screenshot a minute is saved while the account is being played. The timeline is kept for ever; its details are not.',
+    fields: [
+      ['keepTraceDays', 'Details of decisions (days)'],
+      ['keepScreenshotDays', 'Screenshots (days)'],
+      ['keepRecordingDays', 'Recordings (days)'],
+    ],
+  },
+];
+
+function LimitsForm({ limits }: { limits: Limits }) {
+  return limitGroups.map(({ title, note, fields }) => (
+    <CommandForm
+      key={title}
+      title={title}
+      button="Save"
+      busy="Saving"
+      run={(form) => {
+        const own = fields.map(([name]) => [name, Number(form.get(name))] as const);
+        return harness.command('setLimits', { ...limits, ...Object.fromEntries(own) });
+      }}
+    >
+      <p className="quiet">{note}</p>
+      {fields.map(([name, label]) => (
+        <label key={name} className="number">
+          {label}
+          <input
+            name={name}
+            type="number"
+            required
+            min={1}
+            max={1000}
+            defaultValue={limits[name]}
+          />
+        </label>
+      ))}
+    </CommandForm>
+  ));
 }
 
 function FromConfig({ title, value }: { title: string; value: string }) {
