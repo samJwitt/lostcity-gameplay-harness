@@ -122,7 +122,9 @@ export const operatorTools = [
         .string()
         .nullable()
         .describe('Numbers from FIGHT such as "3252,3233", or a name; null = the best place'),
-      style: z.enum(['attack', 'strength', 'defence', 'ranged', 'magic']),
+      style: z
+        .enum(['attack', 'strength', 'defence', 'ranged', 'magic'])
+        .describe('The one skill that this trains, beside hitpoints. until.level is its level'),
       food: z
         .string()
         .nullable()
