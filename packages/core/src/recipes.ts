@@ -1,0 +1,175 @@
+import { chanceOf, inWilderness } from '@harness/protocol';
+import type { Recipe, Snapshot, Station, World } from '@harness/protocol';
+import { findResource } from './facts.ts';
+import type { Player } from './player.ts';
+import { traveller } from './whereabouts.ts';
+import { danger } from './workplaces.ts';
+
+/** How many of each thing there are, by name. */
+export type Holdings = Record<string, number>;
+
+export const bagOf = (s: Snapshot): Holdings => {
+  const all: Holdings = {};
+  for (const i of s.inventory) all[i.name] = (all[i.name] ?? 0) + i.count;
+  return all;
+};
+export const together = (a: Holdings, b: Holdings | null): Holdings => {
+  const all = { ...a };
+  for (const [name, n] of Object.entries(b ?? {})) all[name] = (all[name] ?? 0) + n;
+  return all;
+};
+
+export const levelFor = (s: Snapshot, r: Recipe) =>
+  r.skill === null ? 99 : (s.stats[r.skill]?.level ?? 1);
+
+/** How often something can be made with what there is. Tools are not looked at. */
+export const timesWith = (r: Recipe, has: Holdings) =>
+  Math.min(...r.materials.map((m) => Math.floor((has[m.item] ?? 0) / m.count + 1e-9)));
+
+export const lackingTools = (r: Recipe, has: Holdings) => r.tools.filter((t) => !has[t]);
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9()]+/g, ' ')
+    .trim();
+const singular = (text: string) => plain(text).replace(/s$/, '');
+
+/** All ways to make something, by its name or by what it is made of: "raw shrimps" are cooked. */
+function waysTo(world: World, text: string): Recipe[] {
+  const wanted = singular(text).replace(/^(cooked|make|a|an|some) /, '');
+  const by = (names: (r: Recipe) => string[]) =>
+    world.recipes.filter((r) => names(r).some((n) => singular(n) === wanted));
+  const direct = by((r) => [r.product, r.product.replace(/\(\d\)$/, '')]);
+  if (direct.length > 0) return direct;
+  if (/^(light )?fires?$/.test(wanted))
+    return world.recipes.filter((r) => r.skill === 'firemaking');
+  const logs = by((r) => (r.skill === 'firemaking' ? r.materials.map((m) => m.item) : []));
+  if (logs.length > 0) return logs;
+  const raw = world.recipes.filter(
+    (r) => r.skill === 'cooking' && r.materials.some((m) => singular(m.item) === wanted),
+  );
+  return raw.length > 0 ? raw : by((r) => [`cooked ${r.product}`]);
+}
+
+/** The way to make something that fits best what there is, or null if nobody can make it. */
+export function findRecipe(world: World, s: Snapshot, bank: Holdings | null, text: string) {
+  const bag = bagOf(s);
+  const all = together(bag, bank);
+  const rate = (r: Recipe) =>
+    (levelFor(s, r) >= r.level ? 8 : 0) +
+    (timesWith(r, bag) > 0 ? 4 : 0) +
+    (timesWith(r, all) > 0 ? 2 : 0) +
+    (lackingTools(r, all).length === 0 ? 1 : 0);
+  const ways = waysTo(world, text);
+  return ways.toSorted((a, b) => rate(b) - rate(a) || a.level - b.level)[0] ?? null;
+}
+
+/** The names of things that are called something like it. */
+export function similar(world: World, text: string): string[] {
+  const words = plain(text).split(' ');
+  const has = (r: Recipe) => words.some((w) => w.length > 2 && plain(r.product).includes(w));
+  return [...new Set(world.recipes.filter(has).map((r) => r.product))].slice(0, 6);
+}
+
+/** Of all trips between the bank and the station, about so many are still to come. */
+const TRIPS = 4;
+const NO_BANK = 500;
+
+/** The places for something, the best first: by the way there, the bank, and who attacks. */
+export function stationsFor(player: Player, r: Recipe, trips = TRIPS): Station[] {
+  const { world, now, mayEnterWilderness } = player;
+  if (!world || !r.stations) return [];
+  const cost = (at: Station) =>
+    at.way + trips * (at.bank?.steps ?? NO_BANK) + danger(now!, at.attackers);
+  return world
+    .stations(now!.me, traveller(now!))
+    .filter((at) => r.stations!.includes(at.kind) && (mayEnterWilderness || !inWilderness(at)))
+    .map((at) => ({ at, cost: cost(at) }))
+    .sort((a, b) => a.cost - b.cost)
+    .map(({ at }) => at);
+}
+
+const list = (r: Recipe) =>
+  r.materials
+    .map((m) => (m.count === 1 ? m.item : m.count < 1 ? `some ${m.item}` : `${m.count} ${m.item}`))
+    .join(' + ');
+
+/** The share that will fail at the best kind of station. */
+export function failures(s: Snapshot, r: Recipe): number {
+  if (!r.chance) return 0;
+  return 1 - Math.max(...Object.keys(r.chance).map((k) => chanceOf(r, k, levelFor(s, r))));
+}
+
+/** One recipe in a few words, for whoever asks about it. */
+export function describeRecipe(world: World, s: Snapshot, r: Recipe): string {
+  const burnt = Math.round(100 * failures(s, r));
+  const heals = world.foods[r.product];
+  return [
+    `${r.product}${r.makes > 1 ? `×${r.makes}` : ''}: ${list(r)}`,
+    r.tools.length > 0 && `with ${r.tools.join(' and ')}`,
+    r.stations && `at a ${r.stations.join(' or ')}`,
+    r.skill && `${r.skill} level ${r.level}`,
+    r.skill && `${r.xp} xp each`,
+    heals !== undefined && `heals ${heals}`,
+    burnt > 0 && `${burnt}% fail at your level`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** What can be told about how to make something, or null if nobody can. */
+export function howToMake(world: World, s: Snapshot, text: string): string | null {
+  const wanted = singular(text);
+  const all = world.recipes.filter((r) => singular(r.product) === wanted).slice(0, 2);
+  if (all.length === 0) return null;
+  return `MADE with make: ${all.map((r) => describeRecipe(world, s, r)).join('; or ')}.`;
+}
+
+/** Where a material comes from, as far as that is another call away. */
+export function originOf(world: World, item: string): string | null {
+  const r = findResource(item);
+  if (r?.item === item) return `gather gives ${item}`;
+  const made = world.recipes.find(
+    (q) => q.product === item && !q.materials.some((m) => m.item === item),
+  );
+  return made ? `make gives ${item}, from ${list(made)}` : null;
+}
+
+const MOST_LISTED = 8;
+/** Fewer than this are not worth a line. */
+const FEW = 1;
+
+/**
+ * What can be made right now out of the bag and the bank, the most experience first for each
+ * skill, so that the model sees what it already has the means for.
+ */
+export function describeMake(world: World, s: Snapshot, bank: Holdings | null): string | null {
+  const has = together(bagOf(s), bank);
+  const possible = world.recipes
+    .filter((r) => r.skill !== null && r.xp > 0 && levelFor(s, r) >= r.level)
+    .map((r) => ({ r, times: timesWith(r, has) }))
+    .filter(({ r, times }) => times >= FEW && lackingTools(r, has).length === 0);
+  const best = new Map<string, { r: Recipe; times: number }>();
+  for (const p of possible) {
+    const before = best.get(p.r.product);
+    if (!before || before.times < p.times) best.set(p.r.product, p);
+  }
+  if (best.size === 0) return null;
+  // Every skill gets its turn before one gets a second.
+  const turns = [...Map.groupBy(best.values(), ({ r }) => r.skill).values()].flatMap((all) =>
+    all.toSorted((a, b) => b.times * b.r.xp - a.times * a.r.xp).map((p, turn) => ({ ...p, turn })),
+  );
+  const shown = turns.toSorted((a, b) => a.turn - b.turn).slice(0, MOST_LISTED);
+  const text = shown.map(({ r, times }) => {
+    const burnt = Math.round(100 * failures(s, r));
+    const heals = world.foods[r.product];
+    const facts = [
+      `${r.skill} ${r.xp} xp each`,
+      heals !== undefined && `heals ${heals}`,
+      burnt > 0 && `${burnt}% fail`,
+    ].filter(Boolean);
+    return `${r.product}×${times * r.makes} (${facts.join(', ')})`;
+  });
+  return `CAN MAKE from what is in BAG and BANK: ${text.join(' · ')}`;
+}

@@ -25,6 +25,7 @@ import {
   readWorld,
 } from './src/index.ts';
 import { get } from './src/content.ts';
+import { mixes } from './src/recipes.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
 const pins = JSON.parse(readFileSync(`${root}game-version.json`, 'utf8')) as {
@@ -144,6 +145,34 @@ for (const [shape, ids] of Object.entries(cubeParts)) {
     if (name !== right) problems.push(`Item ${ids[i]} is ${name}, not ${right}`);
   }
 }
+/** What players make. */
+const crafts = {
+  ...{ cooking: 40, smithing: 100, crafting: 60, fletching: 35, herblore: 15 },
+  ...{ firemaking: 6, runecraft: 8 },
+};
+for (const [skill, least] of Object.entries(crafts)) {
+  const count = atlas.recipes.filter((r) => r.skill === skill).length;
+  if (count < least) problems.push(`Only ${count} recipes for ${skill} are known`);
+}
+const objs = content.configs('obj');
+for (const m of mixes) {
+  for (const key of [m.product, ...m.from, ...(m.tools ?? []), ...(m.leaves ?? [])]) {
+    if (!objs.has(key)) problems.push(`Mixed by hand: there is no ${key}`);
+  }
+}
+const stations = atlas.stations(lumbridge, beginner);
+const known = new Set(atlas.stationKinds.map((k) => k.kind));
+for (const r of atlas.recipes) {
+  const { buttons } = r.how;
+  if (buttons && Object.keys(buttons).length === 0) problems.push(`No buttons for ${r.product}`);
+  for (const kind of r.stations ?? []) {
+    if (!known.has(kind)) problems.push(`${r.product}: nobody knows what a ${kind} looks like`);
+  }
+}
+for (const kind of ['range', 'furnace', 'anvil', 'spinning wheel', "potter's wheel", 'water']) {
+  if (!stations.some((s) => s.kind === kind && s.bank)) problems.push(`No ${kind} is near a bank`);
+}
+if (atlas.foods['Lobster'] !== 12) problems.push('A lobster does not heal 12');
 if (atlas.value('Rune pickaxe') !== 32_000) problems.push('A rune pickaxe is not worth 32,000');
 for (const question of ['iron ore', 'Cook', 'air rune', 'furnace', "Bob's Brilliant Axes"]) {
   if (atlas.lookup(question, lumbridge, beginner).startsWith('Nothing')) {

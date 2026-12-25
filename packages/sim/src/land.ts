@@ -1,7 +1,8 @@
-import type { Spot } from '@harness/protocol';
+import type { Recipe, Spot } from '@harness/protocol';
 import {
   Collision,
   openContent,
+  readFoods,
   readWorld,
   squareOf,
   type Creature,
@@ -35,6 +36,10 @@ const linkKey = ({ x, z, level }: Spot, option: string) => `${x},${z},${level},$
 export class Land {
   readonly spawns: readonly (Spot & { creature: Creature })[];
   readonly shops: readonly ShopType[];
+  readonly recipes: readonly Recipe[];
+  /** Hitpoints that food gives back. */
+  readonly foods: Record<string, number>;
+  readonly #stations = new Map<number, string>();
   readonly #open: Collision;
   readonly #zones = new Map<number, Thing[]>();
   readonly #links = new Map<string, Link[]>();
@@ -43,10 +48,15 @@ export class Land {
 
   constructor(files: Files) {
     const content = openContent(files);
-    const { data, scenery, doors, types, open, spawns, shops } = readWorld(content);
+    const { data, scenery, doors, types, open, spawns, shops, ...made } = readWorld(content);
     this.#open = open;
     this.spawns = spawns;
     this.shops = shops;
+    this.recipes = made.recipes;
+    this.foods = readFoods(content);
+    for (const { kind, npc, ids } of made.stationKinds) {
+      if (!npc) for (const id of ids) this.#stations.set(id, kind);
+    }
     for (const [key, it] of scenery.entries()) {
       const next = it.type.next ? (types.get(it.type.next) ?? null) : null;
       const zone = zoneOf(it.level, it.x, it.z);
@@ -73,6 +83,11 @@ export class Land {
 
   item(name: string): ItemType {
     return this.#items.get(name) ?? { options: ['Drop'], stacks: false, value: 1 };
+  }
+
+  /** What can be made at it, such as at a range. */
+  station(thing: Thing): string | undefined {
+    return this.#stations.get(thing.type.id);
   }
 
   /** Scenery at most about this far away. */

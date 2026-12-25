@@ -33,16 +33,21 @@ const AT_BANK = 10;
 const level = (s: Snapshot, r: Resource) => s.stats[r.skill]?.level ?? 1;
 export const canGather = (s: Snapshot, r: Resource) => level(s, r) >= r.level;
 
-/** What it takes to work somewhere, in steps. */
-function cost(s: Snapshot, w: Omit<Workplace, 'item'>, banks: boolean): number {
-  const strongest = Math.max(0, ...w.attackers.map((a) => a.level * Math.min(1, a.often / ALWAYS)));
+/** How bad it is to be where these attack, in steps. */
+export function danger(s: Snapshot, attackers: Attacker[]): number {
+  const strongest = Math.max(0, ...attackers.map((a) => a.level * Math.min(1, a.often / ALWAYS)));
   // Whoever is hurt has less to set against them.
   const strength = Math.max(1, s.me.combatLevel) * (isWeak(s) ? Math.max(0.1, health(s)) : 1);
+  return Math.min(MOST_DANGER, (DANGER * strongest) / strength);
+}
+
+/** What it takes to work somewhere, in steps. */
+function cost(s: Snapshot, w: Omit<Workplace, 'item'>, banks: boolean): number {
   return (
     w.way +
     (banks ? BANK_TRIPS * (w.bank?.steps ?? NO_BANK) : 0) +
     WAITING / w.count +
-    Math.min(MOST_DANGER, (DANGER * strongest) / strength)
+    danger(s, w.attackers)
   );
 }
 

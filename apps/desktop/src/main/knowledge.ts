@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { learnHunters, learnResources } from '@harness/core';
+import { learnHunters, learnRecipes, learnResources } from '@harness/core';
 import { Atlas, isCurrent } from '@harness/knowledge';
 import type { Check } from '@harness/protocol';
 import pins from '../../../../game-version.json' with { type: 'json' };
@@ -52,6 +52,7 @@ export class Knowledge {
     this.atlas = new Atlas(this.#file);
     learnHunters(this.atlas.hunters);
     learnResources(this.atlas.resources);
+    learnRecipes(this.atlas.recipes);
     return true;
   }
 

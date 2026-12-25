@@ -136,15 +136,16 @@ export function findSources(
 }
 
 export function findSites(
-  resources: Resource[],
+  resources: { item: string; skill?: Resource['skill'] }[],
   sources: Source[],
   banks: (Spot & { name: string })[],
   hunters: Hunter[],
   router: Router,
+  reach = REACH,
 ): Site[] {
   const sites = resources.flatMap(({ item, skill }) => {
     const all = sources.filter((s) => s.item === item);
-    const least = all.length < RARE ? 1 : FEW[skill];
+    const least = all.length < RARE || !skill ? 1 : FEW[skill];
     const good = gatherTogether(all).filter((s) => s.members.length >= least);
     return good.map(({ middle: { x, z, level }, members }): Site => {
       const count = members.length;
@@ -154,7 +155,7 @@ export function findSites(
   for (const bank of banks) {
     const cost = router.measure(bank, WALKER);
     for (const site of sites) {
-      const steps = cost(site, REACH);
+      const steps = cost(site, reach);
       if (steps !== null && steps < (site.bank?.steps ?? Infinity)) {
         site.bank = { name: bank.name, steps };
       }

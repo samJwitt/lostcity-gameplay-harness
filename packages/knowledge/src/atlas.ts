@@ -2,10 +2,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isUnderground } from '@harness/protocol';
 import type {
   FoundPlace,
+  Recipe,
   Resource,
   Route,
   Shop,
   Spot,
+  Station,
+  StationKind,
   Traveller,
   Workplace,
   World,
@@ -91,7 +94,11 @@ export class Atlas implements World {
   readonly #places: PlaceRow[];
   readonly #shops: ShopType[];
   readonly resources: Resource[];
+  readonly recipes: Recipe[];
+  readonly stationKinds: StationKind[];
+  readonly foods: Record<string, number>;
   readonly #sites: Site[];
+  readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file, { readOnly: true });
@@ -105,6 +112,12 @@ export class Atlas implements World {
     this.#shops = json<ShopType>('shop');
     this.resources = json<Resource>('resource');
     this.#sites = json<Site>('site');
+    this.recipes = json<Recipe>('recipe');
+    this.stationKinds = json<StationKind>('station_kind');
+    this.#stations = json('station');
+    this.foods = Object.fromEntries(
+      all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),
+    );
     const hunters = json<Hunter>('hunter');
     this.#router = new Router({
       squares: new Map(squares.map((s) => [s.id, s])),
@@ -213,9 +226,22 @@ export class Atlas implements World {
   }
 
   workplaces(from: Spot, who: Traveller): Workplace[] {
+    return this.#ranked(this.#sites, 3, from, who);
+  }
+
+  stations(from: Spot, who: Traveller): Station[] {
+    return this.#ranked(this.#stations, 1, from, who);
+  }
+
+  #ranked<T extends Spot & Pick<Site, 'hunters'>>(
+    sites: T[],
+    reach: number,
+    from: Spot,
+    who: Traveller,
+  ) {
     const cost = this.#router.measure(from, who);
-    return this.#sites.flatMap(({ hunters, ...site }) => {
-      const way = cost(site, 3);
+    return sites.flatMap(({ hunters, ...site }) => {
+      const way = cost(site, reach);
       if (way === null) return [];
       const attackers = hunters
         .filter((h) => h.always || who.combat <= h.level * 2)
@@ -228,6 +254,12 @@ export class Atlas implements World {
     const row = this.#db.prepare('SELECT value FROM item WHERE name = ?').get(item) as
       { value: number } | undefined;
     return row?.value ?? null;
+  }
+
+  stacks(item: string): boolean {
+    const row = this.#db.prepare('SELECT stacks FROM item WHERE name = ?').get(item) as
+      { stacks: number } | undefined;
+    return row?.stacks === 1;
   }
 
   places(): FoundPlace[] {

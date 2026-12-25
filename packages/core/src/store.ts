@@ -356,6 +356,7 @@ export function callText(tool: string, args: object): string {
     'place',
     'npc',
     'resource',
+    'product',
     'item',
     'target',
     'option',
@@ -364,10 +365,10 @@ export function callText(tool: string, args: object): string {
     'fact',
   ]
     .filter((k) => a[k] !== undefined && a[k] !== null)
-    .map((k) => String(a[k]));
+    .map((k) => (k === 'product' && a['amount'] ? `${a['amount']} ${a[k]}` : String(a[k])));
   const area = a['area'] ? [`at ${String(a['area'])}`] : [];
   const ends = [
-    until['level'] ? `to level ${until['level']}` : '',
+    (until['level'] ?? a['level']) ? `to level ${until['level'] ?? a['level']}` : '',
     until['count'] ? `${until['count']} times` : '',
     until['minutes'] ? `for ${until['minutes']} min` : '',
   ].filter(Boolean);

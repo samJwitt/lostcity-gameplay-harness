@@ -7,9 +7,10 @@ import {
   type PlayState,
   type Snapshot,
 } from '@harness/protocol';
-import { findResource, isGathered, resources } from '../facts.ts';
+import { findResource, isGathered, recipes, resources } from '../facts.ts';
 import { carried, NotPlaying, type Death, type Player } from '../player.ts';
 import { eventNow } from '../random-events.ts';
+import { findRecipe, howToMake } from '../recipes.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
@@ -18,7 +19,7 @@ import { traveller } from '../whereabouts.ts';
 import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
 import { callText, type StoryKind, type Objective, type Store } from '../store.ts';
 import { Conversation } from './conversation.ts';
-import { describe, describeReport, duration } from './describe.ts';
+import { describe, describeReport, duration, fighting } from './describe.ts';
 import { Memory } from './memory.ts';
 import { missing, parseGoal, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 import { Progress } from './progress.ts';
@@ -40,6 +41,7 @@ const LONGEST_RETRY_MS = 60_000;
 /** While the model is away, the last good skill is repeated for at most this long. */
 const FALLBACK_MS = 30 * 60_000;
 const FALLBACK_MINUTES = 5;
+const FALLBACK_AMOUNT = 28;
 const REMEMBERED_RUNS = 8;
 /** Then it is time to do something. */
 const MOST_LOOKUPS = 4;
@@ -215,13 +217,16 @@ export class Operator {
     return [...parts(s, this.#goal), ...amounts];
   }
 
-  /** Whatever comes with experience in its own skill was gathered, not bought or fetched. */
+  /** Whatever comes with experience in its own skill was gathered or made, not bought or fetched. */
   #count(news: GameEvent[]): void {
     let isNew = false;
     for (const e of news) {
       if (e.type !== 'item_gained') continue;
-      const skill = resources.find((r) => r.item === e.item)?.skill;
-      if (!skill || !news.some((o) => o.type === 'xp' && o.skill === skill)) continue;
+      const skills = [
+        ...resources.filter((r) => r.item === e.item),
+        ...recipes.filter((r) => r.product === e.item),
+      ].map((r) => r.skill);
+      if (!news.some((o) => o.type === 'xp' && skills.includes(o.skill))) continue;
       this.#gathered[e.item] = (this.#gathered[e.item] ?? 0) + e.count;
       isNew = true;
     }
@@ -449,7 +454,7 @@ export class Operator {
         if (good) {
           this.#failed.delete(key);
           this.#failures = this.#deaths = 0;
-          if (call.tool === 'gather' || call.tool === 'fight') this.#lastGood = call;
+          if (['gather', 'make', 'fight'].includes(call.tool)) this.#lastGood = call;
         } else {
           this.#failed.set(key, (this.#failed.get(key) ?? 0) + 1);
         }
@@ -582,6 +587,7 @@ export class Operator {
       objective && { text, parsed: this.#goal, amounts: this.#amounts() },
       [...(lost ? [lost] : []), ...this.#memory.lines(player.now!, objective?.text ?? '')],
       player.world,
+      player.bank,
     );
     return this.#describeWork(player) + state;
   }
@@ -590,17 +596,26 @@ export class Operator {
    * Says once that a skill is not what the goal still asks for. There may be a good reason to
    * train it, so asking again is enough.
    */
-  #astray({ tool, args }: Call, { now, world }: Player): string | null {
+  #astray({ tool, args }: Call, { now, world, bank }: Player): string | null {
     const text = this.#objective?.text.toLowerCase() ?? '';
     const left = missing(now!, this.#goal);
     const thing = tool === 'gather' ? findResource(String(args['resource'])) : null;
-    const skill = thing?.skill ?? (tool === 'fight' ? String(args['style']) : null);
+    const made =
+      tool === 'make' && world ? findRecipe(world, now!, bank, String(args['product'])) : null;
+    const skill = thing?.skill ?? made?.skill ?? (tool === 'fight' ? String(args['style']) : null);
     if (!skill || left.length === 0) return null;
+    // To make food is part of fighting.
+    const fights = left.some((l) => fighting.has(l.skill));
+    if (made && fights && world!.foods[made.product] !== undefined) return null;
     if (left.some((l) => l.skill === skill || (tool === 'fight' && l.skill === 'hitpoints'))) {
       return null;
     }
     const isReached = this.#goal.levels.some((l) => l.skill === skill);
-    const word = thing?.item.toLowerCase().replace(/^raw /, '').split(' ')[0]!.replace(/s$/, '');
+    const word = (thing?.item ?? made?.product)
+      ?.toLowerCase()
+      .replace(/^raw /, '')
+      .split(' ')[0]!
+      .replace(/s$/, '');
     const isNamed = word !== undefined && new RegExp(`\\b${word}`).test(text);
     if (isNamed || (!isReached && text.includes(skill))) return null;
     const key = `astray ${skill}`;
@@ -661,7 +676,8 @@ export class Operator {
     const s = player.now!;
     const found = player.world.lookup(query, s.me, traveller(s));
     const r = findResource(query);
-    const work = r ? `${whereToGather(player.world, s, r)}\n` : '';
+    const made = howToMake(player.world, s, query);
+    const work = `${r ? `${whereToGather(player.world, s, r)}\n` : ''}${made ? `${made}\n` : ''}`;
     return { status: 'done', text: `FOUND\n${work}${found}` };
   }
 
@@ -751,9 +767,13 @@ export class Operator {
 
   /** Nothing comes after this call, because the objective is reached when it ends well. */
   #completes({ tool, args }: Call, player: Player): boolean {
-    if (!this.#goal.complete || tool !== 'gather') return false;
-    const { skill } = findResource(String(args['resource'])) ?? {};
-    const { level } = args['until'] as { level: number | null };
+    if (!this.#goal.complete || !['gather', 'make'].includes(tool)) return false;
+    const { world, now, bank } = player;
+    const { skill } =
+      (tool === 'gather'
+        ? findResource(String(args['resource']))
+        : world && findRecipe(world, now!, bank, String(args['product']))) ?? {};
+    const { level } = (tool === 'gather' ? args['until'] : args) as { level: number | null };
     return missing(player.now!, this.#goal).every(
       (l) => l.skill === skill && l.level <= (level ?? 0),
     );
@@ -781,7 +801,10 @@ export class Operator {
     }
     const left = [
       ...short.map((l) => `${l.skill} is not ${l.level} yet`),
-      ...few.map((a) => `${a.now} of ${a.count} ${a.item} are gathered, ${a.count - a.now} to go`),
+      ...few.map(
+        (a) =>
+          `${a.now} of ${a.count} ${a.item} are ${a.made ? 'made' : 'gathered'}, ${a.count - a.now} to go`,
+      ),
     ];
     this.#answer(call, 'refused', `NOT FINISHED: ${left.join(', ')}.\n${this.#describe(player)}`);
   }
@@ -944,7 +967,9 @@ export class Operator {
     const { tool } = this.#lastGood;
     const args = {
       ...this.#lastGood.args,
-      until: { count: null, level: null, minutes: FALLBACK_MINUTES },
+      ...(tool === 'make'
+        ? { amount: FALLBACK_AMOUNT }
+        : { until: { count: null, level: null, minutes: FALLBACK_MINUTES } }),
     };
     return this.#byCode(objective, tool, args, 'The model does not answer, so this goes on.');
   }

@@ -173,6 +173,20 @@ describe('places', () => {
     expect(rock!.way).toBeGreaterThan(30);
   });
 
+  it('say what can be made, and where', () => {
+    const shrimps = atlas.recipes.find((r) => r.product === 'Shrimps');
+    expect(shrimps).toMatchObject({
+      ...{ skill: 'cooking', level: 1, xp: 30, stations: ['range', 'fire'] },
+      materials: [{ item: 'Raw shrimps', count: 1 }],
+    });
+    const bow = atlas.recipes.find((r) => r.product === 'Oak shortbow');
+    expect(bow).toMatchObject({ tools: ['Knife'], how: { buttons: { 1: 8874, x: 8871 } } });
+    const all = atlas.stations(at(5, 5), who);
+    expect(all.map((s) => s.kind).toSorted()).toEqual(['anvil', 'range']);
+    expect(all[0]!.bank?.steps).toBeLessThan(15);
+    expect(atlas.foods).toEqual({ Shrimps: 3 });
+  });
+
   it('say how often somebody comes near a place', () => {
     const work = [
       { ...at(28, 30), item: 'Pretty gem' },

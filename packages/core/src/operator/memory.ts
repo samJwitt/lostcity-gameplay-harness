@@ -21,9 +21,9 @@ const KEY = 'unfinished';
 const BANK = 'bank';
 const RUNNING = 'running';
 /** What is worth coming back to. Single steps only make sense at the time. */
-const LASTING = new Set(['bank', 'gather', 'fight', 'travel']);
+const LASTING = new Set(['bank', 'gather', 'make', 'fight', 'travel']);
 /** Going somewhere is only a means, so doing one of these settles it. */
-const PURPOSES = new Set(['bank', 'gather', 'fight']);
+const PURPOSES = new Set(['bank', 'gather', 'make', 'fight']);
 const MOST_UNFINISHED = 3;
 const MOST_FACTS = 10;
 const MOST_BANKED = 30;
@@ -31,11 +31,14 @@ const NEARBY = 120;
 const DAY_MS = 24 * 3_600_000;
 const FACT_DAYS = 30;
 
-const about = ({ tool, args }: Call) => `${tool} ${String(args['resource'] ?? args['npc'] ?? '')}`;
+const about = ({ tool, args }: Call) =>
+  `${tool} ${String(args['resource'] ?? args['product'] ?? args['npc'] ?? '')}`;
 
 /** The level that a job is to reach, if any. */
 const levelOf = ({ args }: Call) =>
-  (args['until'] as { level?: number | null } | undefined)?.level ?? null;
+  (args['until'] as { level?: number | null } | undefined)?.level ??
+  (args['level'] as number | null | undefined) ??
+  null;
 
 /** What must not be forgotten: unfinished work, dangers and lessons. Outlasts a restart. */
 export class Memory {
@@ -106,7 +109,7 @@ export class Memory {
   resume(): Call | null {
     const call = JSON.parse(this.#store.recall(RUNNING) ?? 'null') as Call | null;
     this.leave(null);
-    if (!call || (call.tool !== 'gather' && call.tool !== 'fight')) return null;
+    if (!call || !['gather', 'make', 'fight'].includes(call.tool)) return null;
     return levelOf(call) === null ? null : call;
   }
 

@@ -30,6 +30,11 @@ const world = (steps = 50): World => ({
   value: (name) => values[name] ?? null,
   lookup: () => '',
   hunters: {},
+  recipes: [],
+  stationKinds: [],
+  stations: () => [],
+  foods: {},
+  stacks: () => false,
   resources: [],
   workplaces: () => [],
 });

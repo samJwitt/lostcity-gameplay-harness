@@ -1,15 +1,17 @@
 import type { Snapshot } from '@harness/protocol';
-import { findResource } from '../facts.ts';
+import { findResource, recipes } from '../facts.ts';
 
 export interface LevelGoal {
   skill: string;
   level: number;
 }
 
-/** So many of something that can be gathered, counted from when the goal was given. */
+/** So many of something that can be gathered or made, counted from when the goal was given. */
 export interface AmountGoal {
   item: string;
   count: number;
+  /** Made, not gathered. */
+  made?: true;
 }
 
 export interface ParsedGoal {
@@ -72,14 +74,21 @@ const FILLER =
 
 const GATHER =
   /^(catch|catching|fish|fishing|mine|mining|cut|cutting|chop|chopping|gather|gathering|collect|collecting|get|bank)$/;
+const MAKE =
+  /^(make|making|cook|cooking|smith|smithing|smelt|smelting|craft|crafting|fletch|fletching|brew|brewing|mix|mixing|bake|baking|spin|spinning|cut|cutting)$/;
 /** May stand between "catch" and the number, or between two numbers. */
 const BETWEEN = /^(and|then|up|down|to|at|least|about|another|more|exactly|a|total|of|,)$/;
 /** What may follow the name of an item. "5 lobster pots" are no lobsters. */
 const AFTER =
   /^(and|then|at|in|from|near|around|by|with|for|to|on|before|after|while|until|using|total|more|,)$/;
 
+const singular = (name: string) => name.toLowerCase().replace(/s$/, '');
+/** The proper name of something that can be made. */
+const findProduct = (name: string): string | null =>
+  recipes.find((r) => r.skill !== null && singular(r.product) === singular(name))?.product ?? null;
+
 /**
- * Find amounts in a goal such as "catch 5000 lobsters". Only what is to be gathered, and only if
+ * Find amounts in a goal such as "catch 5000 lobsters". Only what is to be gathered or made, and only if
  * the words leave no doubt: the goal does not count as reached before.
  */
 function parseAmounts(text: string): { amounts: AmountGoal[]; rest: string } {
@@ -91,27 +100,47 @@ function parseAmounts(text: string): { amounts: AmountGoal[]; rest: string } {
     .split(' ');
   const amounts: AmountGoal[] = [];
   const rest: string[] = [];
-  let gathering = false;
+  const doing = { gathering: false, making: false };
   for (let i = 0; i < words.length; i++) {
     const word = words[i]!;
-    if (gathering && /^\d+$/.test(word) && Number(word) > 0) {
+    if ((doing.gathering || doing.making) && /^\d+$/.test(word) && Number(word) > 0) {
       // The longest name that fits: "oak logs" before "oak".
-      const length = [3, 2, 1].find((n) => {
-        const next = words[i + 1 + n];
-        const isEnd = next === undefined || AFTER.test(next);
-        return isEnd && findResource(words.slice(i + 1, i + 1 + n).join(' ')) !== null;
-      });
-      if (length !== undefined) {
-        const { item } = findResource(words.slice(i + 1, i + 1 + length).join(' '))!;
-        const same = amounts.find((a) => a.item === item);
-        if (same) same.count = Math.max(same.count, Number(word));
-        else amounts.push({ item, count: Number(word) });
+      const [name, found] =
+        [3, 2, 1]
+          .filter((n) => {
+            const next = words[i + 1 + n];
+            return next === undefined || AFTER.test(next);
+          })
+          .map((n): [number, AmountGoal[]] => {
+            const text = words.slice(i + 1, i + 1 + n).join(' ');
+            const item = doing.gathering ? findResource(text)?.item : undefined;
+            const product = doing.making ? findProduct(text) : null;
+            const count = Number(word);
+            return [
+              n,
+              [
+                ...(item ? [{ item, count }] : []),
+                ...(product ? [{ item: product, count, made: true as const }] : []),
+              ],
+            ];
+          })
+          .find(([, all]) => all.length > 0) ?? [];
+      if (name !== undefined && found) {
+        for (const amount of found) {
+          const same = amounts.find((a) => a.item === amount.item);
+          if (same) same.count = Math.max(same.count, amount.count);
+          else amounts.push(amount);
+        }
         rest.push('#');
-        i += length;
+        i += name;
         continue;
       }
     }
-    gathering = GATHER.test(word) || (gathering && BETWEEN.test(word));
+    const goesOn = BETWEEN.test(word);
+    const [gathers, makes] = [GATHER.test(word), MAKE.test(word)];
+    // "Catch and cook 100 trout" is both.
+    doing.gathering = gathers || (doing.gathering && (goesOn || makes));
+    doing.making = makes || (doing.making && (goesOn || gathers));
     rest.push(word);
   }
   return { amounts, rest: rest.join(' ') };

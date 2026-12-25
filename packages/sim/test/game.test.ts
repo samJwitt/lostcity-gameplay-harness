@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { learnResources, Player, runSkill } from '@harness/core';
+import { learnRecipes, learnResources, Player, runSkill } from '@harness/core';
 import { Atlas, buildKnowledge } from '@harness/knowledge';
 import { files } from '../../knowledge/test/world.ts';
 import { Game, Land, type GameOptions } from '../src/index.ts';
@@ -19,6 +19,7 @@ beforeAll(() => {
   buildKnowledge(files, file, 'test');
   atlas = new Atlas(file);
   learnResources(atlas.resources);
+  learnRecipes(atlas.recipes);
   land = new Land(files);
 });
 afterAll(() => {
@@ -186,6 +187,66 @@ describe('the simulated game', () => {
     };
     expect(await text(25)).toMatch(/Bert's Picks \(Bronze pickaxe for 10 coins\).*ENOUGH/);
     expect(await text(4)).toContain('6 too few. Sell something first. Hometown General Store');
+  });
+
+  describe('making things', () => {
+    const make = (product: string, amount: number | null = null) => ({
+      ...{ product, amount, level: null, area: null, why: '' },
+    });
+    const random = () => 0.4;
+
+    it('cooks all that is in the bank, one load after the other', async () => {
+      const { game, run } = play({ start: at(3248, 3248), items: ['Pot'], random });
+      game.bank.set('Raw shrimps', 40);
+      const report = await run('make', make('Shrimps'));
+      expect(report.status).toBe('done');
+      expect(report.xp).toMatchObject({ cooking: 1200 });
+      expect((game.bank.get('Shrimps') ?? 0) + game.has('Shrimps')).toBe(40);
+      expect(game.has('Raw shrimps') + (game.bank.get('Raw shrimps') ?? 0)).toBe(0);
+    });
+
+    it('cooks as many as it was told to, and knows them by what they are made of', async () => {
+      const { game, run } = play({ start: at(3248, 3248), random });
+      game.bank.set('Raw shrimps', 40);
+      const report = await run('make', make('raw shrimps', 5));
+      expect(report).toMatchObject({ status: 'done', items: { Shrimps: 5 } });
+    });
+
+    it('says what burnt', async () => {
+      const luck = [0.9, 0.1];
+      let i = 0;
+      const { game, run } = play({ start: at(3248, 3248), random: () => luck[i++ % 2]! });
+      game.bank.set('Raw shrimps', 10);
+      const report = await run('make', make('Shrimps'));
+      expect(report.reason).toMatch(/Made \d Shrimps, \d failed/);
+    });
+
+    it('smiths in the window of the anvil', async () => {
+      const { game, run } = play({ start: at(3248, 3248), random });
+      for (const item of ['Hammer', 'Bronze bar']) game.bank.set(item, item === 'Hammer' ? 1 : 7);
+      const report = await run('make', make('bronze daggers'));
+      expect(report).toMatchObject({ items: { 'Bronze dagger': 7, Hammer: 1 } });
+      expect(report.xp['smithing']).toBeCloseTo(87, 0);
+    });
+
+    it('chooses among pictures, and asks for the right number', async () => {
+      const items = ['Knife', ...Array<string>(9).fill('Oak logs')];
+      const { run } = play({ items, random });
+      const report = await run('make', make('Oak shortbow', 7));
+      expect(report).toMatchObject({
+        status: 'done',
+        items: { 'Oak shortbow': 7, 'Oak logs': -7 },
+      });
+    });
+
+    it('says what is missing, and what level it takes', async () => {
+      const { run } = play({ start: at(3248, 3248) });
+      const short = await run('make', make('Bronze dagger'));
+      expect(short.status).toBe('blocked');
+      expect(short.reason).toMatch(/Not in the bag or the bank: Hammer, Bronze bar/);
+      expect((await run('make', make('Oak longbow'))).reason).toMatch(/needs level 25 fletching/);
+      expect((await run('make', make('oak table'))).reason).toMatch(/Something like it: Oak/);
+    });
   });
 
   it('takes the character into a maze, and lets it out again', async () => {

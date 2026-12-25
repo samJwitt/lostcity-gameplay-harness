@@ -1,6 +1,7 @@
 import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Entity, Snapshot, World } from '@harness/protocol';
-import { distance, isFood, oreIn, resources } from '../facts.ts';
+import { distance, isFood, oreIn, recipes, resources } from '../facts.ts';
+import { bagOf, describeMake, together, timesWith, type Holdings } from '../recipes.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
@@ -48,19 +49,26 @@ function group<T extends Entity>(all: T[], name: (t: T) => string, most: number)
 const away = (t: Entity) => (t.steps === null ? 'no way there' : `${t.steps} steps`);
 
 /** How much is left to a level. Without this the model guesses, and is far off. */
-function toGo(s: Snapshot, skill: string, goal: number): string {
+function toGo(s: Snapshot, skill: string, goal: number, bank: Holdings | null): string {
   const stat = s.stats[skill];
   const left = xpForLevel(goal) - (stat?.xp ?? 0);
   if (!stat || stat.level >= goal || left <= 0) return '';
-  const ways = resources
-    .filter((r) => r.skill === skill && r.level <= stat.level)
-    .sort((a, b) => b.xp - a.xp)
+  const possible = (r: { skill: string | null; level: number; xp: number }) =>
+    r.skill === skill && r.level <= stat.level && r.xp > 0;
+  const has = together(bagOf(s), bank);
+  // What there is something for comes first.
+  const made = recipes
+    .filter(possible)
+    .map((r) => ({ item: r.product, xp: r.xp / r.makes, ready: timesWith(r, has) > 0 }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready));
+  const gathered = resources.filter(possible).sort((a, b) => b.xp - a.xp);
+  const ways = [...new Map([...gathered, ...made].map((r) => [r.item, r.xp]))]
     .slice(0, MOST_WAYS)
-    .map((r) => `${Math.ceil(left / r.xp)} ${r.item}`);
+    .map(([item, xp]) => `${Math.ceil(left / xp)} ${item}`);
   return `: ${left} xp to go${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
 }
 
-const fighting = new Set(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints']);
+export const fighting = new Set(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints']);
 
 /** What else the goal asks for that can go on while the character is too weak to fight. */
 function whileHealing(s: Snapshot, goal: ParsedGoal, world: World | null): string | null {
@@ -83,16 +91,17 @@ export function describe(
   } | null,
   memory: string[] = [],
   world: World | null = null,
+  bank: Holdings | null = null,
 ): string {
   const lines: string[] = [];
   const { me } = s;
   if (goal) {
     const levels = parts(s, goal.parsed).map(
-      (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal)}`,
+      (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal, bank)}`,
     );
     const amounts = (goal.amounts ?? []).map((a) => {
       const left = a.count - a.now;
-      return `${a.now}/${a.count} ${a.item} gathered since it was given${left > 0 ? `: ${left} to go` : ''}`;
+      return `${a.now}/${a.count} ${a.item} ${a.made ? 'made' : 'gathered'} since it was given${left > 0 ? `: ${left} to go` : ''}`;
     });
     const all = [...levels, ...amounts];
     lines.push(`OBJECTIVE ${goal.text}${all.length > 0 ? ` (now ${all.join('; ')})` : ''}`);
@@ -119,6 +128,9 @@ export function describe(
   lines.push(`LEVELS ${trained.map(([n, stat]) => `${n} ${stat.level}`).join(', ')}; others 1`);
   const possible = resources.filter((r) => (s.stats[r.skill]?.level ?? 1) >= r.level);
   lines.push(`CAN GATHER ${possible.map((r) => r.item).join(', ')}`);
+
+  const makes = world && describeMake(world, s, bank);
+  if (makes) lines.push(makes);
 
   const bag = new Map<string, number>();
   for (const i of s.inventory) bag.set(i.name, (bag.get(i.name) ?? 0) + i.count);
@@ -152,16 +164,16 @@ export function describe(
   if (s.window) screen.push(`window "${s.window.text.slice(0, 6).join(' ')}"`);
   lines.push(`SCREEN ${screen.join(' · ') || 'no dialogue, no window'}`);
 
-  const bank = bankNear(world, s);
+  const nearest = bankNear(world, s);
   // From a cave, only the way out says how far it is.
-  const wayOut = isUnderground(me) !== isUnderground(bank);
-  const steps = wayOut ? world?.route(me, bank, traveller(s))?.steps.length : undefined;
+  const wayOut = isUnderground(me) !== isUnderground(nearest);
+  const steps = wayOut ? world?.route(me, nearest, traveller(s))?.steps.length : undefined;
   const far = !wayOut
-    ? `, ${distance(bank, me)} tiles`
+    ? `, ${distance(nearest, me)} tiles`
     : steps === undefined
       ? ''
       : `, ${steps} steps from here`;
-  lines.push(`NOTES nearest bank: ${bank.name}${far}`);
+  lines.push(`NOTES nearest bank: ${nearest.name}${far}`);
   const said = [...new Set(s.messages.map((m) => m.text))].slice(-MOST_MESSAGES);
   if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
 
@@ -176,13 +188,15 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 
 How to choose:
 - Work towards OBJECTIVE. If it names several things, do them one after another. If one has to wait, as fighting does with few hitpoints, do another part of OBJECTIVE meanwhile, not something else, then go back to it.
-- For levels, call gather or fight with until.level set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one. Set minutes only for work that fills the time until an earlier part of OBJECTIVE can go on.
-- For an amount, set until.count to how many are to go, not to a part of it.
+- For levels, call gather or fight with until.level, or make with level, set to the level wanted. Leave count and minutes null: many short jobs waste time, and low hitpoints are no reason for one. Set minutes only for work that fills the time until an earlier part of OBJECTIVE can go on.
+- For an amount, set until.count, or amount for make, to how many are to go, not to a part of it.
 - gather walks to a place that has the resource and carries on when the bag is full. Set when_full to "bank": the owner wants everything gathered to be kept. A small last load stays in the bag until the next bank trip, and is put away by code once OBJECTIVE is reached, so do not bank it. Use "stop" if something must be done with the items first, and "drop" only if OBJECTIVE asks for it.
 - gather takes its tool out of the bank by itself, and banks everything else but food. So never carry tools for later, and bank with deposit "all" unless the next skill needs something. BANK is what the bank holds. If there is no tool at all, gather says who sells one: whether to buy it, which one, and what to sell if coins are short is your choice.
 - The harness only carries out what you decide and tells you the facts. If it says NOT STARTED YET, it tells you something you may not have known: ask for something better, or for the same again if you still want it.
 - Sell something only if coins are short for what you want to buy, or if the objective is to get coins. Coins in the bank count too.
 - shop sells first and then buys, and takes the items and coins it needs out of the bank by itself. General stores buy anything, for less the more they have of it. lookup says who sells something.
+- make turns materials into something: it cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil by itself, so do not travel or bank for it. CAN MAKE lists what there is material for right now. Food heals: with raw fish or meat in the bank and few hitpoints or fights ahead, cooking it is a way to get food.
+- For how something is made and what it takes, use lookup with its name.
 - WORK lists what the character can gather and the best places for it, from the game's own map. Choose among them by xp, the way to the bank, how many there are and who attacks there. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
 - Gather only what is listed after CAN GATHER. If that has something which is not in WORK, lookup says where it is.
 - WORK says all that is needed for a kind of fish. Call gather before buying anything: it takes what it needs out of the bank, or says what is missing and who sells it.

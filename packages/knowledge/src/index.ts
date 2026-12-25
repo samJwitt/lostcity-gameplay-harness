@@ -5,6 +5,7 @@ export * from './content.ts';
 export type { Creature } from './creatures.ts';
 export * from './fetch.ts';
 export type { Link } from './links.ts';
+export { readFoods } from './recipes.ts';
 export * from './router.ts';
 export { shopPrice, type ShopType } from './shops.ts';
 export type { Scenery as Placed, SceneryType } from './scenery.ts';

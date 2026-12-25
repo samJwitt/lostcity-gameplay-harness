@@ -33,8 +33,11 @@ describe('parseGoal', () => {
     ['get 40 fishing. Then catch and bank 5k raw trout at Catherby', { 'Raw trout': 5000 }],
     ['mine 40 tin ore and 60 copper, then sell 50 logs', { 'Tin ore': 40, 'Copper ore': 60 }],
     ['chop at least 20 oak logs for the house', { 'Oak logs': 20 }],
+    ['cook 100 trout', { Trout: 100 }],
+    ['catch and cook 100 trout', { 'Raw trout': 100, Trout: 100 }],
+    ['catch 50 trout, then cook 40 trout', { 'Raw trout': 50, Trout: 40 }],
     // Not to be gathered, or something else, or a choice.
-    ['cook 100 trout', {}],
+    ['cook 100 cakes', {}],
     ['get 5 trout nets', {}],
     ['catch 100 trout or 200 shrimps', {}],
     ['get 40 fishing', {}],

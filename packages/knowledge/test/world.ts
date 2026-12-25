@@ -42,6 +42,9 @@ const first = [
   ...ring(36, 50, [40, 50]),
   '0 40 50: 12 10 0',
   ...ring(36, 20, []),
+  // A range and an anvil, not far from the bank.
+  '0 52 40: 16 10 0',
+  '0 56 40: 17 10 0',
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
@@ -78,9 +81,12 @@ export const files = filesFrom(
       'maps/labels.txt':
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n3634=shrine',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n3634=shrine',
       'pack/npc.pack': '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper',
-      'pack/obj.pack': '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue',
+      'pack/obj.pack':
+        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox',
+      'pack/interface.pack':
+        '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b',
       'scripts/all.loc': `
 [wall]
 name=Wall
@@ -133,6 +139,12 @@ name=Wall
 op1=Open
 param=approach_direction,0
 category=macro_maze_wall_door
+[range]
+name=Range
+category=cooking_oven
+[anvil]
+name=Anvil
+category=anvil
 [shrine]
 name=Strange shrine
 op1=Touch
@@ -184,6 +196,30 @@ data=rock,gem_rocks
 data=rock_output,gem
 data=rock_level,1
 data=rock_exp,50
+[cook_shrimp]
+table=cooking_generic
+data=uncooked,raw_shrimp
+data=cooked,shrimp
+data=burnt,burnt_shrimp
+data=levelrequired,1
+data=experience,300
+data=successchance,128,512
+[shrimp_heals]
+table=consume_table
+data=consumable,shrimp
+data=stat_heal,hitpoints,3,0
+[smith_dagger]
+table=smithing
+data=product,bronze_dagger
+data=bar,bronze_bar
+data=bar_amount,1
+data=levelrequired,1
+data=product_amount,1
+[oak_bows]
+table=fletch_bow_table
+data=log,logs
+data=shortbow,shortbow_u,1,165
+data=longbow,longbow_u,25,250
 `,
       'scripts/all.obj': `
 [gem]
@@ -205,6 +241,31 @@ cost=20
 [statue]
 name=Statue
 cost=100
+[raw_shrimp]
+name=Raw shrimps
+[shrimp]
+name=Shrimps
+iop1=Eat
+[burnt_shrimp]
+name=Burnt shrimp
+[bronze_bar]
+name=Bronze bar
+[hammer]
+name=Hammer
+[bronze_dagger]
+name=Bronze dagger
+[knife]
+name=Knife
+[shortbow_u]
+name=Oak shortbow
+[longbow_u]
+name=Oak longbow
+[tinderbox]
+name=Tinderbox
+`,
+      'scripts/all.struct': `
+[smithing_bronze_bar]
+param=xpperbar,125
 `,
       'scripts/all.inv': `
 [picks]

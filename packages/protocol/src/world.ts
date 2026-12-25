@@ -1,3 +1,4 @@
+import type { Recipe, Station, StationKind } from './recipes.ts';
 import type { Tile } from './snapshot.ts';
 
 /** A tile on one of the four levels. The ground is level 0. */
@@ -131,8 +132,17 @@ export interface World {
   readonly resources: Resource[];
   /** All places to work that can be got to, in no order. */
   workplaces(from: Spot, who: Traveller): Workplace[];
+  /** Everything that can be made, with what it takes. */
+  readonly recipes: Recipe[];
+  readonly stationKinds: StationKind[];
+  /** All ranges, anvils and the like that can be got to, in no order. */
+  stations(from: Spot, who: Traveller): Station[];
+  /** Hitpoints that eating or drinking something gives back, by item. */
+  readonly foods: Record<string, number>;
   /** What an item is worth in coins, by the game's own list. */
   value(item: string): number | null;
+  /** Whether many of an item take one place in the bag. */
+  stacks(item: string): boolean;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /**

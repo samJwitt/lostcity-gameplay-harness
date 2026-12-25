@@ -85,10 +85,16 @@ export const operatorTools = [
       .describe('bank = keep what is gathered, the usual choice; drop = throw it away'),
     until,
   }),
-  tool('make', 'Cook, smith, smelt, craft, fletch, mix, craft runes or light fires.', {
-    product: z.string(),
-    amount: z.int().min(1).nullable().describe('null = as many as materials allow'),
-  }),
+  tool(
+    'make',
+    'Cook, smelt, smith, craft, fletch, mix, craft runes or light fires. Takes the materials and tools out of the bank, goes to a range, furnace or anvil, and carries on until they are used up, or the amount or level is reached.',
+    {
+      product: z.string().describe('What it gives, as in CAN MAKE: Shrimps, Bronze bar, Bread'),
+      amount: z.int().min(1).nullable().describe('null = as many as the materials allow'),
+      level: z.int().min(2).max(99).nullable().describe('Stop at this level of its skill, or null'),
+      area: z.string().nullable().describe('Where to do it; null = the best place'),
+    },
+  ),
   tool('fight', 'Fight one kind of NPC repeatedly, eating and looting by rule.', {
     npc: z.string(),
     area: z.string().nullable().describe('null = the best place'),

@@ -1,8 +1,9 @@
 import type { Collision } from './collision.ts';
+import { get, param, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
 import type { Link } from './links.ts';
 import type { Scenery } from './scenery.ts';
-import type { Coord } from './script.ts';
+import { parseCoord, type Coord } from './script.ts';
 
 /**
  * Ways that the game's scripts put behind a conversation, reviewed by hand against the pinned
@@ -110,6 +111,34 @@ export function* mazeWalls(all: Scenery[], walls: Collision): Generator<Link> {
     const rest = { use, answers: [], cost: 3, levels: {}, items: {} };
     if (type.opensFrom !== 2) yield { from: own, to: other, ...rest };
     if (type.opensFrom !== 1) yield { from: other, to: own, ...rest };
+  }
+}
+
+/** The ways out of the temples where runes are made. */
+export function* altarPortals(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const rows = [...content.configs('dbrow').values()].filter(
+    (r) => get(r, 'table') === 'runecraft_table',
+  );
+  const data = (row: (typeof rows)[number] | undefined, key: string) =>
+    row?.lines.find(([k, v]) => k === 'data' && v.startsWith(`${key},`))?.[1].split(',')[1];
+  const locs = content.configs('loc');
+  for (const it of all) {
+    if (it.type.category !== 'rc_exit_portal') continue;
+    const kind = param(locs.get(it.type.key)!, 'rune_type');
+    const exit = data(
+      rows.find((r) => data(r, 'type') === kind),
+      'exit_coord',
+    );
+    if (!exit) continue;
+    const { level, x, z, type } = it;
+    for (const at of walls.around(it)) {
+      yield {
+        from: { level, ...at },
+        to: parseCoord(exit),
+        use: { level, x, z, name: type.name ?? '', option: type.options[0] ?? 'Use', npc: false },
+        ...{ answers: [], cost: 6, levels: {}, items: {} },
+      };
+    }
   }
 }
 

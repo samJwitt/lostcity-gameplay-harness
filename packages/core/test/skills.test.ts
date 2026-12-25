@@ -15,6 +15,7 @@ import { parseGoal } from '../src/operator/goal.ts';
 import { describeWork, quietWork } from '../src/workplaces.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
+import { somethingToMake } from './resources.ts';
 
 type Game = ReturnType<typeof fakeBridge>;
 const COPPER = 2090;
@@ -317,6 +318,7 @@ describe('gather', () => {
       nearestBank: () => null,
       near: () => null,
       missing: () => null,
+      ...{ recipes: [], foods: {} },
     };
     const world = {
       ...nobody,
@@ -616,7 +618,7 @@ describe('fight', () => {
 });
 
 describe('reflexes', () => {
-  const wait = { limit_seconds: 1, condition: '' };
+  const wait = { limit_seconds: 0.25, condition: '' };
   const hurt = (now: number) => ({
     stats: { hitpoints: { level: 10, now, xp: 1154 } },
   });
@@ -1009,9 +1011,25 @@ describe('describe', () => {
     expect(text).not.toContain('Iron ore');
   });
 
+  it('says what can be made from what there is', () => {
+    const world = {
+      ...{ recipes: somethingToMake, foods: { Shrimps: 3, Trout: 7 } },
+      ...{ near: () => null, nearestBank: () => null, workplaces: () => [] },
+    } as unknown as World;
+    const stats = { ...snapshot().stats, cooking: { level: 1, now: 1, xp: 0 } };
+    const s = snapshot({ stats, inventory: [item('i0', 'Raw shrimps')] });
+    const goal = { text: 'x', parsed: parseGoal('5 cooking') };
+    const text = describeState(s, goal, [], world, { 'Raw shrimps': 408, 'Raw trout': 9 });
+    expect(text).toContain('CAN MAKE from what is in BAG and BANK: Shrimps×409 (cooking 30 xp');
+    expect(text).toMatch(/xp each, heals 3\)/);
+    expect(text).toMatch(/cooking 1\/5: 388 xp to go, that is 13 Shrimps/);
+    expect(describeState(s, goal, [], world)).toContain('Shrimps×1 ');
+  });
+
   it('does not take the depth of a cave for a distance', () => {
     const bank = { name: 'Some bank', x: 3000, z: 3360, level: 0 };
     const world = {
+      ...{ recipes: [], foods: {} },
       near: () => ({ name: 'Ice Mountain', x: 3010, z: 3478, level: 0 }),
       nearestBank: () => bank,
       route: () => ({ steps: Array(137).fill(bank), cost: 137, short: 0 }),

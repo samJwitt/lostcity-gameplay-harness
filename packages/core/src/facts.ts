@@ -1,4 +1,4 @@
-import type { NpcSeen, Resource, Scenery, Snapshot, Tile } from '@harness/protocol';
+import type { NpcSeen, Recipe, Resource, Scenery, Snapshot, Tile } from '@harness/protocol';
 import { isTrap } from './random-events.ts';
 
 /**
@@ -101,6 +101,12 @@ export function learnResources(known: Resource[]): void {
   resources.splice(0, Infinity, ...known);
   byKind.clear();
   for (const r of known) if (r.skill === 'mining') for (const k of r.kinds) byKind.set(k, r);
+}
+
+/** What can be made. Empty until the knowledge pack is there. */
+export const recipes: Recipe[] = [];
+export function learnRecipes(known: Recipe[]): void {
+  recipes.splice(0, Infinity, ...known);
 }
 
 /** What a rock holds, or null for empty and unknown ones. */
