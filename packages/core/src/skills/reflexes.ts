@@ -1,6 +1,6 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
-import { health, isPest, isStrong, nearlyDead } from '../threats.ts';
+import { health, isPassable, isPest, isStrong, nearlyDead } from '../threats.ts';
 import { flee } from './flee.ts';
 import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
@@ -117,7 +117,8 @@ export function reflexes(ctx: Ctx): Guard {
         n.options.includes('Attack') &&
         (vainly.get(n.id) ?? 0) < FIGHT_BACK_TRIES,
     );
-    if (biter && !ctx.fighting && !ctx.windows && !s.me.moving && !s.dialogue) {
+    const isPassed = biter !== undefined && ctx.hurry && isPassable(s, biter);
+    if (biter && !isPassed && !ctx.fighting && !ctx.windows && !s.me.moving && !s.dialogue) {
       await fightBack(biter.id);
       player.disturbed = true;
     }
@@ -182,6 +183,7 @@ export function reflexes(ctx: Ctx): Guard {
   }
 
   function mustFlee(s: Snapshot, enemy: NpcSeen, food: boolean): boolean {
+    if (ctx.hurry && !ctx.fighting && isPassable(s, enemy)) return false;
     const strong = isStrong(s, enemy);
     // On the way somewhere, running on is as good as running away.
     if (strong && !ctx.fighting && !(ctx.hurry && health(s) >= EAT_BELOW)) return true;

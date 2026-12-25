@@ -206,6 +206,21 @@ export function quietWork(world: World, s: Snapshot, wanted: Resource): string {
   ].join('');
 }
 
+/** Whether somebody is only met by chance at a place for a resource, by all that is known. */
+export function isRare(
+  world: World | null,
+  s: Snapshot,
+  r: Resource,
+  at: { x: number; z: number },
+  name: string,
+) {
+  const here = world
+    ?.workplaces(s.me, traveller(s))
+    .filter((w) => w.item === r.item && distance(w, at) <= AREA)
+    .sort((a, b) => distance(a, at) - distance(b, at))[0];
+  return here !== undefined && !regulars(here).some((a) => a.name === name);
+}
+
 /** Why somebody this weak had better not work at a place, or null. */
 export function risk(
   world: World,

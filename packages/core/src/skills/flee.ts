@@ -67,7 +67,7 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
     }
     const all = ways(s, goal);
     const to = all[failed % all.length]!;
-    await player.do({ do: 'walk', ...to, near: true, avoid: toAvoid(s) }, (now) =>
+    await player.do({ do: 'walk', ...to, near: true, avoid: toAvoid(threats(s)) }, (now) =>
       now.tick - s.tick >= LOOK_TICKS ? 'Look again.' : null,
     );
     const { me } = player.now!;

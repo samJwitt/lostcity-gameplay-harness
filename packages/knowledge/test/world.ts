@@ -145,6 +145,7 @@ name=Ogre
 op2=Attack
 vislevel=53
 hitpoints=60
+strength=45
 huntmode=angry
 huntrange=3
 wanderrange=2

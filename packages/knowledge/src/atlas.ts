@@ -113,12 +113,13 @@ export class Atlas implements World {
       hunters,
     });
     this.#places = all<PlaceRow>('SELECT * FROM place').map((p) => ({ ...p }));
-    const known: Record<string, { range: number; always?: true }> = {};
-    for (const { name, range, always } of hunters) {
+    const known: World['hunters'] = {};
+    for (const { name, range, always, fights, hit } of hunters) {
       const before = known[name];
       known[name] = {
         range: Math.max(range, before?.range ?? 1),
         ...((always || before?.always) && { always: true }),
+        hits: { ...before?.hits, [fights]: Math.max(hit, before?.hits?.[fights] ?? 0) },
       };
     }
     this.hunters = known;

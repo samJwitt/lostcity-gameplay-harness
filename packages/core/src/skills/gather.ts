@@ -21,6 +21,7 @@ import {
   look,
   quietWork,
   risk,
+  isRare,
   workplacesFor,
 } from '../workplaces.ts';
 import { drop, useBank } from './bank.ts';
@@ -153,10 +154,16 @@ function mending({ player }: Ctx, r: Resource): string {
 /** How far from where it attacked somebody will attack again: it walks about and sees far. */
 const HAUNT = 12;
 
-/** Whether the character would have to run again here: it is still weak, or had to run twice. */
-const isHaunted = ({ player, fled }: Ctx, at: Tile) =>
+/**
+ * Whether the character would have to run again here: it had to run twice, or is still weak and
+ * whoever it ran from is there most of the time.
+ */
+const isHaunted = ({ player, fled }: Ctx, r: Resource, at: Tile) =>
   [...fled.values()].some(
-    (who) => (who.hits > 1 || isWeak(player.now!)) && distance(who, at) <= HAUNT,
+    (who) =>
+      distance(who, at) <= HAUNT &&
+      (who.hits > 1 ||
+        (isWeak(player.now!) && !isRare(player.world, player.now!, r, at, who.name))),
   );
 
 /** What to do now is for the model to decide. */
@@ -266,9 +273,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     const usable = sources(s, r).filter(
       (t) => !useless.has(t.id) && distance(t, base) <= AREA && isSafe(s, t),
     );
-    const target = usable.find((t) => !isHaunted(ctx, t));
+    const target = usable.find((t) => !isHaunted(ctx, r, t));
     // Going back to whoever it ran away from would only make it run again.
-    if (!target && (usable.length > 0 || isHaunted(ctx, base))) return drivenOff(ctx, r, base);
+    if (!target && (usable.length > 0 || isHaunted(ctx, r, base))) return drivenOff(ctx, r, base);
     if (!target) {
       if (distance(s.me, base) > 6) {
         const there = await travelTo(ctx, base, 6);

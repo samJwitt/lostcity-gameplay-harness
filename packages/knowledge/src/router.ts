@@ -14,6 +14,8 @@ import type { Door, Link } from './links.ts';
 export interface Hunter extends Spot {
   name: string;
   fights: number;
+  /** The most that one attack takes. */
+  hit: number;
   range: number;
   always: boolean;
   wander: number;
@@ -28,6 +30,8 @@ export interface RouterData {
 }
 
 const DOOR = 4;
+/** Whoever hits no harder than this is walked past, whatever the level. */
+const SCRATCH = 1;
 /** A coin is worth this many steps: a poor character walks round a toll if it is not far. */
 const COIN = 5;
 const FAR = 0x7fffffff;
@@ -133,7 +137,7 @@ export class Router {
     for (const h of this.#hunters) {
       if (!h.always && combat > h.fights * 2) continue;
       const share = h.fights / Math.max(combat, 1);
-      const extra = share > 1.5 ? 12 : share > 0.7 ? 3 : 1;
+      const extra = h.hit <= SCRATCH ? 1 : share > 1.5 ? 12 : share > 0.7 ? 3 : 1;
       const radius = h.range + Math.min(h.wander, 4) + 1;
       for (let x = h.x - radius; x <= h.x + radius; x++) {
         for (let z = h.z - radius; z <= h.z + radius; z++) {

@@ -125,6 +125,15 @@ export class Scripts {
     return category !== null && this.#scripts.has(shared) ? shared : null;
   }
 
+  /** Whether a creature fights in a way of its own, such as with spells, and not just hits. */
+  fightsOwnWay(name: string, category: string | null): boolean {
+    return ['ai_opplayer2', 'ai_applayer2'].some(
+      (on) =>
+        this.#scripts.has(`${on},${name}`) ||
+        (category !== null && this.#scripts.has(`${on},_${category}`)),
+    );
+  }
+
   text(name: string): string {
     return this.#scripts.get(name)?.body ?? '';
   }

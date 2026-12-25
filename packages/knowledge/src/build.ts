@@ -15,7 +15,7 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -64,8 +64,8 @@ export interface Built {
 /** What a folder with the pinned content comes to, before it is written down. */
 export function readWorld(content: Content) {
   const types = sceneryTypes(content);
-  const npcs = creatures(content);
   const scripts = new Scripts(content);
+  const npcs = creatures(content, scripts);
   const closed = new Collision();
   const open = new Collision();
   const scenery: Scenery[] = [];
@@ -120,6 +120,7 @@ export function readWorld(content: Content) {
       level,
       name: creature.name,
       fights: creature.level,
+      hit: creature.hit,
       ...creature.hunts!,
       wander: wander(creature),
     }));

@@ -107,6 +107,8 @@ interface Being extends Spot {
   options: string[];
   /** Combat level. */
   fights: number;
+  /** The most that one attack takes. */
+  hit: number;
   most: number;
   hp: number;
   hunts: { range: number; always: boolean } | null;
@@ -218,7 +220,7 @@ export class Game implements GameBridge {
     this.#all = land.spawns.map(({ creature: c, x, z, level }) =>
       this.#being({
         ...{ x, z, level, kind: c.id, name: c.name, options: c.options },
-        ...{ fights: c.level, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
+        ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
         crew: land.crew({ x, z, level }),
       }),
     );
@@ -227,6 +229,7 @@ export class Game implements GameBridge {
 
   #being(b: Partial<Being> & Spot & { name: string; options: string[]; hp: number }): Being {
     return {
+      ...{ hit: Math.ceil((b.fights ?? 0) / 9) },
       ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: undefined },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
       ...{ kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
@@ -494,7 +497,7 @@ export class Game implements GameBridge {
 
   /** True if it was the end. */
   #hurt(b: Being): boolean {
-    const hit = 1 + Math.floor((this.#o.random() * b.fights) / 9);
+    const hit = 1 + Math.floor(this.#o.random() * b.hit);
     this.hp -= hit;
     this.damage[b.name] = (this.damage[b.name] ?? 0) + hit;
     if (this.hp <= 0) {

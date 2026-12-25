@@ -135,8 +135,11 @@ export interface World {
   value(item: string): number | null;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
-  /** Creatures that attack first, and from how many tiles away. */
-  readonly hunters: Record<string, { range: number; always?: true }>;
+  /**
+   * Creatures that attack first, from how many tiles away, and the most that one attack takes,
+   * by combat level.
+   */
+  readonly hunters: Record<string, { range: number; always?: true; hits?: Record<number, number> }>;
 }
 
 /** Where other rules hold and strong creatures are, with its dungeons. */

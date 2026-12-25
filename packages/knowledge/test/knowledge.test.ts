@@ -178,8 +178,17 @@ describe('places', () => {
       { ...at(28, 30), item: 'Pretty gem' },
       { ...at(29, 30), item: 'Pretty gem' },
     ];
-    const ogre = { ...at(25, 30), name: 'Ogre', fights: 53, range: 3, always: false, wander: 2 };
-    // It is near enough for the first on four of the five columns it walks in, for the other on three.
+    const ogre = {
+      ...at(25, 30),
+      name: 'Ogre',
+      fights: 53,
+      hit: 7,
+      range: 3,
+      always: false,
+      wander: 2,
+    };
+    // It is near enough for the first on four of the five columns it
+    // walks in, for the other on three.
     expect(attackersAt(work, [ogre])).toMatchObject([{ name: 'Ogre', level: 53, often: 0.7 }]);
     expect(attackersAt([{ ...at(31, 30) }], [ogre])).toMatchObject([{ often: 0.2 }]);
     expect(attackersAt([{ ...at(40, 30) }], [ogre])).toEqual([]);
@@ -187,7 +196,7 @@ describe('places', () => {
   });
 
   it('say who attacks first', () => {
-    expect(atlas.hunters).toEqual({ Ogre: { range: 3 } });
+    expect(atlas.hunters).toEqual({ Ogre: { range: 3, hits: { 53: 5 } } });
   });
 });
 

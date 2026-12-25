@@ -1,4 +1,4 @@
-import type { NpcSeen, Snapshot } from '@harness/protocol';
+import type { NpcSeen, Snapshot, World } from '@harness/protocol';
 import { distance } from './facts.ts';
 import { isKind } from './random-events.ts';
 
@@ -7,7 +7,7 @@ import { isKind } from './random-events.ts';
  * the area that the known places cover. Any other leaves the character alone until it is hit.
  * `always`: also attacks characters of more than twice its level.
  */
-const hunters: Record<string, { range: number; always?: true }> = {
+const hunters: World['hunters'] = {
   'Jail guard': { range: 5, always: true },
   Bear: { range: 1 },
   'Dark wizard': { range: 5 },
@@ -19,9 +19,11 @@ const hunters: Record<string, { range: number; always?: true }> = {
   'Giant spider': { range: 1 },
 };
 /** Take over what the knowledge pack knows about the whole world. */
-export function learnHunters(known: typeof hunters): void {
+export function learnHunters(known: World['hunters']): void {
   Object.assign(hunters, known);
 }
+/** Whoever is walked past gets to attack about this often before they are left behind. */
+const PASSING_HITS = 3;
 /** They wander about while the character walks past. */
 const ROOM = 2;
 /** Below this many hitpoints left, even a spider can kill. */
@@ -61,9 +63,20 @@ export const threats = (s: Snapshot): NpcSeen[] =>
     .filter((n) => attacks(s, n) && (isPest(n) || isStrong(s, n) || isWeak(s)))
     .sort((a, b) => distance(a, s.me) - distance(b, s.me));
 
+/**
+ * Whether the character can walk right past, as even the hardest hits on the way would not
+ * matter. Goes by what a creature can do, not by its level. To stay near it is another thing.
+ */
+export const isPassable = (s: Snapshot, n: NpcSeen): boolean => {
+  const hit = hunters[n.name]?.hits?.[n.level];
+  return hit !== undefined && !isPest(n) && (s.stats['hitpoints']?.now ?? 0) > PASSING_HITS * hit;
+};
+
+/** Whom to keep away from on the way somewhere. */
+export const inTheWay = (s: Snapshot) => threats(s).filter((n) => !isPassable(s, n));
+
 /** The places to walk round. */
-export const toAvoid = (s: Snapshot) =>
-  threats(s).map((n) => ({ x: n.x, z: n.z, radius: range(n) }));
+export const toAvoid = (all: NpcSeen[]) => all.map((n) => ({ x: n.x, z: n.z, radius: range(n) }));
 
 export const isSafe = (s: Snapshot, at: { x: number; z: number }) =>
   threats(s).every((n) => distance(n, at) > range(n));

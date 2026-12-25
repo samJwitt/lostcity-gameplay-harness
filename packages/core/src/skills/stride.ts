@@ -1,6 +1,6 @@
 import type { Snapshot, Tile } from '@harness/protocol';
 import type { Outcome } from '../player.ts';
-import { isAttacker, threats, toAvoid } from '../threats.ts';
+import { inTheWay, isAttacker, toAvoid } from '../threats.ts';
 import type { Ctx } from './skill.ts';
 
 export const LOOK = 'Look again.';
@@ -14,14 +14,15 @@ export function stride(
   enough: (s: Snapshot) => boolean,
 ): Promise<Outcome> {
   const s = player.now!;
-  const known = new Set(threats(s).map((n) => n.id));
-  const avoid = toAvoid(s);
+  const before = inTheWay(s);
+  const known = new Set(before.map((n) => n.id));
+  const avoid = toAvoid(before);
   return player.do(
     { do: 'walk', x: goal.x, z: goal.z, near: true, ...(avoid.length > 0 && { avoid }) },
     // Go on before standing still, so that the walk does not pause at every stretch.
     (now) => {
       if (enough(now)) return 'Arrived.';
-      const seen = threats(now);
+      const seen = inTheWay(now);
       if (seen.some((n) => !known.has(n.id))) return LOOK;
       const ticks = now.tick - s.tick;
       if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;

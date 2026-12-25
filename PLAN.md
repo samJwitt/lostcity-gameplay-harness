@@ -451,6 +451,7 @@ These run every tick and can interrupt any skill. They are in `packages/core/src
 | Trigger | Response |
 | --- | --- |
 | Hitpoints below threshold (default 50%, higher when the enemy hits hard) | Eat |
+| On the way somewhere, an attacker who can be walked past: three of its hardest hits (from the knowledge pack) take less than the hitpoints of the moment | Walk on, without a detour, a fight or running away |
 | No food and hitpoints below 40%, or a surprise attacker well above own level | Run, or teleport to a town if hitpoints are below 40%, there is no food, and level and runes allow it |
 | Poisoned | Cure if possible, otherwise raise the food threshold to 70% |
 | "Continue" box, level-up message or quest scroll with nothing pending | Dismiss |
