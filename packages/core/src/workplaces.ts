@@ -173,15 +173,26 @@ export function condition(s: Snapshot): string {
   return `${hp?.now} of ${hp?.level} hitpoints left${food}. They come back at about one a minute, also while working.`;
 }
 
+/** How far from where it attacked somebody will attack again: it walks about and sees far. */
+export const HAUNT = 12;
+
 /** Another skill than the one that was wanted is not worth a journey. */
 const NEARBY = 400;
 
 /**
  * Where to go on in safety. More of the same comes first: the same thing, then others of the
  * same skill, because that is what the model wanted. Other skills are there for a choice.
+ * Where the character has just been driven away is not safe, whatever the map says.
  */
-export function quietWork(world: World, s: Snapshot, wanted: Resource): string {
-  const all = world.workplaces(s.me, traveller(s)).filter((w) => regulars(w).length === 0);
+export function quietWork(
+  world: World,
+  s: Snapshot,
+  wanted: Resource,
+  drivenFrom: { x: number; z: number }[] = [],
+): string {
+  const all = world
+    .workplaces(s.me, traveller(s))
+    .filter((w) => regulars(w).length === 0 && drivenFrom.every((at) => distance(at, w) > HAUNT));
   const best = new Map<Resource, Workplace>();
   for (const w of ranked(s, all, true)) {
     const r = resources.find((q) => q.item === w.item);

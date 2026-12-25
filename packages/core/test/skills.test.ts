@@ -11,7 +11,7 @@ import type {
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
-import { describeWork } from '../src/workplaces.ts';
+import { describeWork, quietWork } from '../src/workplaces.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
@@ -389,6 +389,21 @@ describe('gather', () => {
       const healthy = map(5, sites)(mine());
       expect((await runSkill(healthy, 'gather', args)).reason).not.toContain('NOT STARTED YET');
     }
+  });
+
+  it('does not call a place safe that the character was just driven from', () => {
+    const rat = { attackers: [{ name: 'Giant rat', level: 6, often: 0.01 }] };
+    const sites = [
+      place('Copper ore', 3285, 3362, rat),
+      place('Tin ore', 3290, 3365, rat),
+      place('Copper ore', 3420, 3300, { way: 400 }),
+    ];
+    const { world } = map(5, sites)(mine());
+    const say = (from: Spot[]) => quietWork(world!, snapshot(), findResource('Copper ore')!, from);
+    expect(say([])).toMatch(/Copper ore .* 3285,3362 .*Tin ore/);
+    const after = say([{ x: 3284, z: 3364, level: 0 }]);
+    expect(after).toContain('Copper ore (17.5 xp) at 3420,3300');
+    expect(after).not.toMatch(/3285,3362|3290,3365/);
   });
 
   it('goes to the best place by itself if none is named', async () => {
