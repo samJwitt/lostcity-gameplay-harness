@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isUnderground } from '@harness/protocol';
 import type {
   FoundPlace,
+  Lair,
   Recipe,
   Resource,
   Route,
@@ -99,6 +100,8 @@ export class Atlas implements World {
   readonly foods: Record<string, number>;
   readonly #sites: Site[];
   readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
+  readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
+  readonly hits: World['hits'] = {};
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file, { readOnly: true });
@@ -115,6 +118,8 @@ export class Atlas implements World {
     this.recipes = json<Recipe>('recipe');
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
+    this.#lairs = json('lair');
+    for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
     this.foods = Object.fromEntries(
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),
     );
@@ -231,6 +236,10 @@ export class Atlas implements World {
 
   stations(from: Spot, who: Traveller): Station[] {
     return this.#ranked(this.#stations, 1, from, who);
+  }
+
+  lairs(from: Spot, who: Traveller): Lair[] {
+    return this.#ranked(this.#lairs, 2, from, who);
   }
 
   #ranked<T extends Spot & Pick<Site, 'hunters'>>(

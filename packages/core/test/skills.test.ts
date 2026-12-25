@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  Lair,
   Action,
   ItemSlot,
   Scenery,
@@ -9,7 +10,7 @@ import type {
   World,
 } from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
-import { Player, runSkill } from '../src/index.ts';
+import { learnHits, Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
 import { parseGoal } from '../src/operator/goal.ts';
 import { describeWork, quietWork } from '../src/workplaces.ts';
@@ -318,7 +319,7 @@ describe('gather', () => {
       nearestBank: () => null,
       near: () => null,
       missing: () => null,
-      ...{ recipes: [], foods: {} },
+      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
     };
     const world = {
       ...nobody,
@@ -617,6 +618,20 @@ describe('fight', () => {
   });
 });
 
+it('takes only what it was told to take from a kill', async () => {
+  const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: 1 });
+  const t = fakeBridge(snapshot({ npcs: [goblin], openTabs: ['inventory'] }), (a, s) => {
+    if (a.do !== 'interact') return {};
+    if (a.option === 'Take') return { ground: s.ground.filter((g) => g.id !== a.target) };
+    const ground = ['Coins', 'Bones'].map((name, i) => thing(`g${i}`, name, ['Take']));
+    return { npcs: [], ground: ground.map((g) => ({ ...g, count: 1 })), ...gained(s, 'attack', 9) };
+  });
+  const until = { ...never, count: 1 };
+  const args = { npc: 'goblin', area: null, style: 'attack', food: null, loot: ['bones'], until };
+  await runSkill(player(t), 'fight', args);
+  expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['n1', 'g1']);
+});
+
 describe('reflexes', () => {
   const wait = { limit_seconds: 0.25, condition: '' };
   const hurt = (now: number) => ({
@@ -628,6 +643,18 @@ describe('reflexes', () => {
       snapshot({ ...hurt(4), inventory: [item('i3', 'Bread', ['Eat', 'Drop'])] }),
       () => ({ ...hurt(9), inventory: [] }),
     );
+    await runSkill(player(t), 'wait', wait);
+    expect(t.actions).toEqual([{ do: 'interact', target: 'i3', option: 'Eat' }]);
+  });
+
+  it('eats sooner if whoever attacks hits hard', async () => {
+    const bread = [item('i3', 'Bread', ['Eat', 'Drop'])];
+    const giant = npc('n1', 'Hard hitter', [], { level: 5, target: 'me', steps: 1 });
+    learnHits({ 'Hard hitter': { 5: 4 } });
+    const t = fakeBridge(snapshot({ ...hurt(7), inventory: bread, npcs: [giant] }), () => ({
+      ...hurt(9),
+      inventory: [],
+    }));
     await runSkill(player(t), 'wait', wait);
     expect(t.actions).toEqual([{ do: 'interact', target: 'i3', option: 'Eat' }]);
   });
@@ -1013,7 +1040,7 @@ describe('describe', () => {
 
   it('says what can be made from what there is', () => {
     const world = {
-      ...{ recipes: somethingToMake, foods: { Shrimps: 3, Trout: 7 } },
+      ...{ recipes: somethingToMake, foods: { Shrimps: 3, Trout: 7 }, lairs: () => [] },
       ...{ near: () => null, nearestBank: () => null, workplaces: () => [] },
     } as unknown as World;
     const stats = { ...snapshot().stats, cooking: { level: 1, now: 1, xp: 0 } };
@@ -1029,7 +1056,7 @@ describe('describe', () => {
   it('does not take the depth of a cave for a distance', () => {
     const bank = { name: 'Some bank', x: 3000, z: 3360, level: 0 };
     const world = {
-      ...{ recipes: [], foods: {} },
+      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
       near: () => ({ name: 'Ice Mountain', x: 3010, z: 3478, level: 0 }),
       nearestBank: () => bank,
       route: () => ({ steps: Array(137).fill(bank), cost: 137, short: 0 }),
@@ -1049,6 +1076,10 @@ describe('describe', () => {
       ...{ item, x, z: 3300, level: 0, count: 5, bank: { name: 'Some bank', steps } },
       ...{ way, attackers: [{ name: 'Mugger', level: 6, often: 0.2 }] },
     });
+    const lair = (name: string, hitpoints: number, hit: number, way: number): Lair => ({
+      ...{ name, fights: hitpoints, hitpoints, hit, x: 3200, z: 3300, level: 0, count: 5 },
+      ...{ bank: { name: 'Some bank', steps: 50 }, way, attackers: [] },
+    });
     const world = {
       near: () => null,
       workplaces: () => [
@@ -1058,6 +1089,7 @@ describe('describe', () => {
         site('Iron ore', 3304, 20, 20),
         site('Coal', 3305, 20, 20),
       ],
+      lairs: () => [lair('Goblin', 5, 1, 50), lair('Rat', 2, 0, 20), lair('Bear', 25, 5, 10)],
     } as unknown as World;
     const text = describeWork(world, snapshot());
     expect(text).toMatch(
@@ -1066,5 +1098,7 @@ describe('describe', () => {
     expect(text).not.toContain('3303');
     expect(text).toContain('LATER Iron ore from mining 15 (35 xp)');
     expect(text).not.toContain('Coal');
+    expect(text).toMatch(/FIGHT.*\n- Rat.*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/);
+    expect(text).not.toContain('Bear');
   });
 });

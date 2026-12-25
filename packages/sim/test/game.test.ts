@@ -2,7 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { learnRecipes, learnResources, Player, runSkill } from '@harness/core';
+import {
+  learnHits,
+  learnHunters,
+  learnRecipes,
+  learnResources,
+  Player,
+  runSkill,
+} from '@harness/core';
 import { Atlas, buildKnowledge } from '@harness/knowledge';
 import { files } from '../../knowledge/test/world.ts';
 import { Game, Land, type GameOptions } from '../src/index.ts';
@@ -20,6 +27,8 @@ beforeAll(() => {
   atlas = new Atlas(file);
   learnResources(atlas.resources);
   learnRecipes(atlas.recipes);
+  learnHunters(atlas.hunters);
+  learnHits(atlas.hits);
   land = new Land(files);
 });
 afterAll(() => {
@@ -28,7 +37,10 @@ afterAll(() => {
 });
 
 function play(options: Partial<GameOptions> = {}) {
-  const game = new Game(land, { start: HOME, danger: false, openDoors: 0, ...options });
+  // The same luck each time.
+  let n = 77;
+  const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  const game = new Game(land, { start: HOME, danger: false, openDoors: 0, random, ...options });
   const player = new Player(game, new AbortController().signal, undefined, () => atlas);
   const run = (skill: string, args: object) => runSkill(player, skill, args);
   return { game, run };
@@ -36,7 +48,8 @@ function play(options: Partial<GameOptions> = {}) {
 
 describe('the simulated game', () => {
   it('stops at walls and lets through at doors', async () => {
-    const { game, run } = play();
+    // Nobody else opens a door with this luck.
+    const { game, run } = play({ random: () => 0.5 });
     const report = await run('travel', { place: '3240,3205,0' });
     expect(report.status).toBe('done');
     expect(game.me.x).toBeGreaterThan(3230);
@@ -187,6 +200,56 @@ describe('the simulated game', () => {
     };
     expect(await text(25)).toMatch(/Bert's Picks \(Bronze pickaxe for 10 coins\).*ENOUGH/);
     expect(await text(4)).toContain('6 too few. Sell something first. Hometown General Store');
+  });
+
+  describe('fighting', () => {
+    const until = { count: 2, level: null, minutes: null };
+    const fight = { npc: 'ogre', area: null, style: 'attack', food: null, loot: null, until };
+    /** Strong enough to win, and to be hurt a good deal. */
+    const fighter = (options: Partial<GameOptions> = {}) => {
+      let i = 0;
+      const random = () => [0.1, 0.9, 0.3, 0.6, 0.4][i++ % 5]!;
+      const all = play({ start: at(3248, 3248), danger: true, random, ...options });
+      for (const skill of ['attack', 'strength', 'defence', 'hitpoints']) {
+        all.game.gain(skill, 100_000);
+      }
+      all.game.hp = all.game.level('hitpoints');
+      return all;
+    };
+
+    it('finds the creature, and trains what it was told to', async () => {
+      const { run } = fighter({ random: () => 0.55 });
+      const report = await run('fight', fight);
+      expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+      expect(report.xp['attack']).toBeGreaterThan(300);
+      expect(report.xp['strength']).toBeUndefined();
+    });
+
+    it('gets food out of the bank first, and again when it is eaten up', async () => {
+      const { game, run } = fighter();
+      game.bank.set('Shrimps', 200);
+      const report = await run('fight', {
+        ...fight,
+        food: 'shrimp',
+        until: { ...until, count: 12 },
+      });
+      expect(report).toMatchObject({ status: 'done', reason: 'Got 12. 12 kills.' });
+      expect(game.deaths).toBe(0);
+      expect(game.bank.get('Shrimps')).toBeLessThan(178);
+    });
+
+    it('says once that there is food in the bank, and what there is if it is another', async () => {
+      const { game, run } = fighter();
+      game.bank.set('Shrimps', 4);
+      await run('bank', { deposit: 'all', withdraw: [] });
+      const first = await run('fight', fight);
+      expect(first.reason).toMatch(
+        /food was not set. FOOD in the bag: none · in the bank: Shrimps×4/,
+      );
+      const other = await run('fight', { ...fight, food: 'Lobster' });
+      expect(other).toMatchObject({ status: 'blocked' });
+      expect(other.reason).toMatch(/^There is no Lobster in the bank. FOOD .*Shrimps×4/);
+    });
   });
 
   describe('making things', () => {

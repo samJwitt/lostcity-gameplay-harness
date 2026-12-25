@@ -3,6 +3,7 @@ import { distance, isFood } from '../facts.ts';
 import {
   bagOf,
   describeRecipe,
+  describeStations,
   findRecipe,
   lackingTools,
   levelFor,
@@ -84,7 +85,11 @@ async function toStation(ctx: Ctx, r: Recipe, area: Spot | null): Promise<SkillE
   );
   const what = r.stations.join(' or ');
   if (all.length === 0) {
-    return blocked(`No ${what} that can be got to is known${area ? ' near there' : ''}.`);
+    if (!area) return blocked(`No ${what} that can be got to is known.`);
+    const others = describeStations(player, r);
+    return blocked(
+      `No ${what} that can be got to is known near there.${others ? ` The best places are ${others}. area null takes the first.` : ''}`,
+    );
   }
   let trouble = '';
   for (const at of all.slice(0, 3)) {

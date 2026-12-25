@@ -38,6 +38,15 @@ const UNREACHED = 0x7fffffff;
 const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
 const BAG = 28;
 const RUN = { variable: 173, component: 153 };
+/** The buttons for the ways of fighting, and what each trains. */
+const STYLE = {
+  variable: 43,
+  buttons: [
+    { component: 2423, value: 0, text: 'Punch', trains: 'attack' },
+    { component: 2424, value: 1, text: 'Kick', trains: 'strength' },
+    { component: 2425, value: 2, text: 'Block', trains: 'defence' },
+  ],
+};
 /** Rocks without ore. */
 const EMPTY_ROCK = 450;
 const SAIL_TICKS = 12;
@@ -221,6 +230,7 @@ export class Game implements GameBridge {
   #sails: { link: Link; at: number } | null = null;
   #tab: Tab = 'inventory';
   #running = false;
+  #style = STYLE.buttons[1]!;
   #energy = 100;
   #busy = false;
   #hitUntil = 0;
@@ -864,7 +874,7 @@ export class Game implements GameBridge {
         this.counts.kills++;
         this.drop('Bones', 1, b);
       }
-      this.gain('strength', 4 * hit);
+      this.gain(this.#style.trains, 4 * hit);
       this.gain('hitpoints', 1.33 * hit);
       return;
     }
@@ -1100,6 +1110,10 @@ export class Game implements GameBridge {
       ...{ component: RUN.component, kind: 'select' as const, text: 'Run' },
       sets: { variable: RUN.variable, value: 1 },
     };
+    const styleButtons = STYLE.buttons.map(({ component, value, text }) => {
+      const sets = { variable: STYLE.variable, value };
+      return { component, kind: 'select' as const, text, sets };
+    });
     const target = this.#job && 'being' in this.#job ? `n${this.#job.being.key}` : null;
     const ground: GroundItem[] = this.loot
       .filter((g) => g.until > this.tick && g.level === this.me.level && far(g, this.me) < 20)
@@ -1154,7 +1168,9 @@ export class Game implements GameBridge {
           ? window(5063, { items: this.#slots('s') })
           : this.#tab === 'controls'
             ? window(147, { buttons: [runButton] })
-            : null,
+            : this.#tab === 'combat'
+              ? window(5855, { buttons: styleButtons })
+              : null,
       ...{ tab: this.#tab, openTabs: ['inventory', 'controls', 'combat'], flashingTab: null },
       ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null },
       messages: this.#messages,
@@ -1175,7 +1191,9 @@ export class Game implements GameBridge {
         return ok;
       case 'press':
         if (a.component === RUN.component) this.#running = this.#energy >= 1;
-        else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
+        else if (STYLE.buttons.some((b) => b.component === a.component)) {
+          this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
+        } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
         else if (this.#talk?.makes) this.#pick(this.#talk.makes, a.component);
         return ok;
       case 'amount':

@@ -4,6 +4,7 @@ import type { Player } from '../player.ts';
 import { doorTowards } from '../tutorial.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
+import { describeFood, foodIn } from '../food.ts';
 import { bestTool } from './gear.ts';
 import {
   blocked,
@@ -361,7 +362,8 @@ export const shop: Skill<Deal & { shop: string }> = {
       );
     }
     const cost = buy.reduce(
-      (n, { item, amount }) => n + (priceAt(found, item)?.price ?? 1) * (amount ?? 1),
+      (n, { item, amount }) =>
+        n + (priceAt(found, item)?.price ?? player.world?.value(item) ?? 1) * (amount ?? 1),
       0,
     );
     const left = wealth(player) - cost;
@@ -371,7 +373,18 @@ export const shop: Skill<Deal & { shop: string }> = {
       const n = owned(player, item);
       return n >= (amount ?? 1) ? [`${item}×${n}`] : [];
     });
+    const { world, now, bank } = player;
+    const nowhere = buy.filter(({ item }) => sellers(item).length === 0).map(({ item }) => item);
+    const isFed = buy.some(({ item }) =>
+      Object.keys(world!.foods).some((f) => named(item)({ name: f })),
+    );
     const says = [
+      nowhere.length > 0 &&
+        `No shop that can be got to sells ${nowhere.join(' or ')}. ${found.name} only has what others happened to sell to it.`,
+      isFed &&
+        (foodIn(world, bank).length > 0 ||
+          /make can cook/.test(describeFood(world!, now!, bank))) &&
+        `There is food already or something to cook. ${describeFood(world!, now!, bank)}.`,
       has.length > 0 && `There is ${has.join(', ')} already, in the bag or the bank.`,
       scant && `This would leave ${left} coins, and a ship costs ${FARE}.`,
     ].filter(Boolean);

@@ -102,6 +102,16 @@ export interface Workplace extends Spot {
   attackers: Attacker[];
 }
 
+/** Where creatures of one kind live close together. */
+export interface Lair extends Omit<Workplace, 'item'> {
+  name: string;
+  /** Combat level. */
+  fights: number;
+  hitpoints: number;
+  /** The most that one attack of it takes. */
+  hit: number;
+}
+
 /** What is known about the game's world, from the pinned content. */
 export interface World {
   /** The best way, or null if there is none. `closed` are spots of doors, ladders and tiles. */
@@ -143,6 +153,10 @@ export interface World {
   value(item: string): number | null;
   /** Whether many of an item take one place in the bag. */
   stacks(item: string): boolean;
+  /** Where there is somebody to fight that can be got to. */
+  lairs(from: Spot, who: Traveller): Lair[];
+  /** The most that one attack takes, by the name and level of who attacks. */
+  readonly hits: Record<string, Record<number, number>>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /**

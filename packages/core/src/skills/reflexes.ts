@@ -1,6 +1,6 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
-import { health, isPassable, isPest, isStrong, nearlyDead } from '../threats.ts';
+import { health, isPassable, isPest, isStrong, nearlyDead, nextBlows } from '../threats.ts';
 import { flee } from './flee.ts';
 import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
@@ -12,6 +12,10 @@ const EAT_BELOW = 0.5;
 /** Poison goes on hurting when there is nothing against it. */
 const EAT_BELOW_POISONED = 0.7;
 const FLEE_BELOW = 0.4;
+/** Against those who hit hard, there has to be enough left for this many of their blows. */
+const BLOWS = 2;
+/** But nobody eats or runs with more than this left. */
+const AT_MOST = 0.8;
 /** After running away this often, the skill is not worth it. */
 const MOST_FLIGHTS = 4;
 /** 20 seconds. */
@@ -21,6 +25,12 @@ const CLOSE_EVERY_TICKS = 10;
 const RUN_EVERY_TICKS = 20;
 /** An attacker that this many tries have not hurt is left alone. */
 const FIGHT_BACK_TRIES = 3;
+
+/** Whether there are too few hitpoints left, by the share of them or by who attacks. */
+function isLow(s: Snapshot, share: number): boolean {
+  const now = s.stats['hitpoints']?.now ?? 0;
+  return health(s) < share || (now <= BLOWS * nextBlows(s) && health(s) < AT_MOST);
+}
 
 /** The page has gone. The character may be busy with a long job, so do not wait for that. */
 const turned = (before: Snapshot) => (now: Snapshot) =>
@@ -91,7 +101,9 @@ export function reflexes(ctx: Ctx): Guard {
       await flee(player, ctx.goal);
       const left = `with ${player.now!.stats['hitpoints']?.now} hitpoints left`;
       const from = `${enemy.name}, level ${enemy.level}`;
-      if (ctx.fighting) throw new Interrupted(`Ran away from ${from}, ${left}.`);
+      if (ctx.fighting && !ctx.comesBack) {
+        throw new Interrupted(`Ran away from ${from}, ${left}.`);
+      }
       if (++flights >= MOST_FLIGHTS) {
         throw new Interrupted(`Had to run away ${flights} times, last from ${from}, ${left}.`);
       }
@@ -101,7 +113,7 @@ export function reflexes(ctx: Ctx): Guard {
     }
 
     const eatBelow = player.poisoned === null ? EAT_BELOW : EAT_BELOW_POISONED;
-    if (health(s) < eatBelow && food && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
+    if (food && isLow(s, eatBelow) && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });
     }
@@ -175,8 +187,7 @@ export function reflexes(ctx: Ctx): Guard {
     await player.do({ do: 'interact', target: id, option: 'Attack' }, (now) => {
       const it = now.npcs.find((n) => n.id === id);
       if (!it || it.health === 0) return 'It is dead.';
-      if (health(now) < EAT_BELOW && (nearlyDead(now) || now.inventory.some(isFood)))
-        return 'Hurt.';
+      if (isLow(now, EAT_BELOW) && (nearlyDead(now) || now.inventory.some(isFood))) return 'Hurt.';
       return now.npcs.some((n) => n.target === 'me' && isStrong(now, n)) ? 'Someone came.' : null;
     });
     if (xp() === before) vainly.set(id, (vainly.get(id) ?? 0) + 1);
@@ -187,6 +198,6 @@ export function reflexes(ctx: Ctx): Guard {
     const strong = isStrong(s, enemy);
     // On the way somewhere, running on is as good as running away.
     if (strong && !ctx.fighting && !(ctx.hurry && health(s) >= EAT_BELOW)) return true;
-    return health(s) < FLEE_BELOW && !food && (strong || ctx.fighting || nearlyDead(s));
+    return isLow(s, FLEE_BELOW) && !food && (strong || ctx.fighting || nearlyDead(s));
   }
 }

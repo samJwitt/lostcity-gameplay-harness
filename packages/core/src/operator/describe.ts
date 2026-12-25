@@ -2,6 +2,7 @@ import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Entity, Snapshot, World } from '@harness/protocol';
 import { distance, isFood, oreIn, recipes, resources } from '../facts.ts';
 import { bagOf, describeMake, together, timesWith, type Holdings } from '../recipes.ts';
+import { describeFood } from '../food.ts';
 import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
@@ -129,6 +130,8 @@ export function describe(
   const possible = resources.filter((r) => (s.stats[r.skill]?.level ?? 1) >= r.level);
   lines.push(`CAN GATHER ${possible.map((r) => r.item).join(', ')}`);
 
+  const fights = goal && missing(s, goal.parsed).some((l) => fighting.has(l.skill));
+  if (world && (fights || isWeak(s))) lines.push(describeFood(world, s, bank));
   const makes = world && describeMake(world, s, bank);
   if (makes) lines.push(makes);
 
@@ -197,6 +200,7 @@ How to choose:
 - shop sells first and then buys, and takes the items and coins it needs out of the bank by itself. General stores buy anything, for less the more they have of it. lookup says who sells something.
 - make turns materials into something: it cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil by itself, so do not travel or bank for it. CAN MAKE lists what there is material for right now. Food heals: with raw fish or meat in the bank and few hitpoints or fights ahead, cooking it is a way to get food.
 - For how something is made and what it takes, use lookup with its name.
+- fight walks to the creature, eats when hurt and picks things up. FIGHT lists whom to train on: more hitpoints are more xp, and harder hits need more food. With food set, it gets that food out of the bank before and again when it is eaten up, and goes back. FOOD says what there is. Food that heals 3 is enough against those who hit up to 1 or 2, and against those hardly any is needed. If there is little, cook or gather some, or fight something that hardly hurts. Buying food costs a lot and is seldom needed.
 - WORK lists what the character can gather and the best places for it, from the game's own map. Choose among them by xp, the way to the bank, how many there are and who attacks there. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
 - Gather only what is listed after CAN GATHER. If that has something which is not in WORK, lookup says where it is.
 - WORK says all that is needed for a kind of fish. Call gather before buying anything: it takes what it needs out of the bank, or says what is missing and who sells it.

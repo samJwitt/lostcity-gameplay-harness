@@ -423,7 +423,7 @@ Shared behaviour, written once in the runner:
 | `use_item` | item, target | |
 | `gather` | resource, area, stop condition | Mining, woodcutting, fishing; drop or bank |
 | `make` | product, amount | Cooking, smithing, crafting, fletching, herblore, runecraft, firemaking |
-| `fight` | NPC, area, style, stop condition | Food rules, loot list, retreat point |
+| `fight` | NPC, area, style, food, loot, stop condition | Fetches the food from the bank, and again when it is eaten up. The bank is the retreat point |
 | `cast` | spell, target, amount | Includes alchemy and teleports |
 | `thieve` | target, stop condition | |
 | `agility` | course, laps | |
@@ -436,11 +436,15 @@ Shared behaviour, written once in the runner:
 | `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
-**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. `reclaim` fetches what was lost at a death, when the model asks for it.
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `make`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. `reclaim` fetches what was lost at a death, when the model asks for it.
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
 `gather` works with everything the knowledge pack knows how to mine, cut or catch: the pack reads it from the game's own tables, with the level, the experience and what is needed for it (`Resource`), and finds the places on the map (`World.workplaces`). A place is a group of rocks, trees or fishing spots close together, with how many there are, the nearest bank, who attacks there, and how much of the time they are near enough to (`Attacker.often`), because a rat that passes by is not a mugger that lives there. The only hand-written part left is a few names, such as "Varrock east mine", because the map has none for them. The model is told the best places for what it can gather at the start of a conversation, and again when a level opens something new (`WORK`); `lookup` names more. Without a place, `gather` takes the best one by the way there, the way to the bank, how many there are and danger. With a place, it says once what speaks against it: that there is none, that somewhere else is much better, or that the place is there for something else, such as a mine for trees. It names other places, and works there if it is asked again. `fight` does the same when the creature does not live there. If the character has less than half its hitpoints, `gather` also says once that somebody attacks there. Once it had to run away, it does not go back to where it would only have to run again, which is while it is that weak or after a second time: it works out of reach, or ends and tells the model where it can go on in safety: first the same thing elsewhere, then others of the same skill, then other work nearby. `gather` goes back from the bank to where it worked last. What it needs, such as a pickaxe, or a rod and bait, it takes out of the bank. If that has none, it ends and says which shops sell it, for how much, and how many coins there are. Whether to buy one, which, and what to sell for it is the model's choice.
+
+`make` works with every recipe in the pack (`packages/knowledge/src/recipes.ts`): cooking, smelting, smithing, crafting, fletching, herblore, runecraft and fires. It takes the materials and tools out of the bank, goes to the best range, furnace, anvil or altar, and carries on until the amount or the level is reached or the materials are used up. The state lists what there is material for (`CAN MAKE`).
+
+`fight` finds the creature by itself: the pack knows where each kind lives (`World.lairs`), with its hitpoints and hardest hit. The model is told whom it could train on (`FIGHT`), and what there is to eat (`FOOD`) while the goal needs fighting or the character is hurt. If it names a food, that is fetched from the bank before the fight and whenever it is eaten up; without one, the skill ends when the character has to run away. If there is food in the bank and none was named, it says so once. It picks up what the model lists, or else coins, runes, arrows and gems.
 
 `shop` knows the shops whose keeper has a "Trade" option (`packages/knowledge/src/shops.ts`). Those that only open in a conversation are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
 
@@ -450,7 +454,7 @@ These run every tick and can interrupt any skill. They are in `packages/core/src
 
 | Trigger | Response |
 | --- | --- |
-| Hitpoints below threshold (default 50%, higher when the enemy hits hard) | Eat |
+| Hitpoints below 50%, or not enough left for two of the hardest hits of all who attack (but never above 80%) | Eat |
 | On the way somewhere, an attacker who can be walked past: three of its hardest hits (from the knowledge pack) take less than the hitpoints of the moment | Walk on, without a detour, a fight or running away |
 | No food and hitpoints below 40%, or a surprise attacker well above own level | Run, or teleport to a town if hitpoints are below 40%, there is no food, and level and runes allow it |
 | Poisoned | Cure if possible, otherwise raise the food threshold to 70% |
@@ -816,7 +820,7 @@ There is no separate test world by the owner's choice, so most testing must not 
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
-- Poison, spells, quests and making things are missing.
+- Poison, spells and quests are missing.
 
 It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 

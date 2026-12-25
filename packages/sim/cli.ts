@@ -11,6 +11,7 @@ import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  learnHits,
   learnHunters,
   learnRecipes,
   learnResources,
@@ -67,6 +68,7 @@ const who: Traveller = { combat: 3, levels: {}, items: { Coins: coins } };
 const { files, folder } = await content();
 const atlas = new Atlas(knowledge(files, folder));
 learnHunters(atlas.hunters);
+learnHits(atlas.hits);
 learnResources(atlas.resources);
 learnRecipes(atlas.recipes);
 const land = new Land(files);

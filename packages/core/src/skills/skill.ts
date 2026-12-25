@@ -22,6 +22,8 @@ export interface Ctx {
   ownDialogue: boolean;
   /** This skill is a fight, so being attacked is no surprise. */
   fighting: boolean;
+  /** This fight goes on after running away, because it gets more food. */
+  comesBack: boolean;
   /** Going somewhere: go on past danger while there is health for it. */
   hurry: boolean;
   /** Where the character is going. */

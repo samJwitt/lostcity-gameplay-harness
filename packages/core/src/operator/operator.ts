@@ -42,6 +42,8 @@ const LONGEST_RETRY_MS = 60_000;
 const FALLBACK_MS = 30 * 60_000;
 const FALLBACK_MINUTES = 5;
 const FALLBACK_AMOUNT = 28;
+/** After so many combat levels, whom to fight is said again. */
+const COMBAT_STEP = 5;
 const REMEMBERED_RUNS = 8;
 /** Then it is time to do something. */
 const MOST_LOOKUPS = 4;
@@ -567,7 +569,11 @@ export class Operator {
   /** The places to work, if the model does not know them yet or something new can be gathered. */
   #describeWork({ world, now }: Player): string {
     if (!world) return '';
-    const known = resources.filter((r) => canGather(now!, r)).map((r) => r.item);
+    const known = [
+      ...resources.filter((r) => canGather(now!, r)).map((r) => r.item),
+      // Now and then there is something better to fight.
+      Math.floor(now!.me.combatLevel / COMBAT_STEP),
+    ];
     if (this.#workTold === known.join()) return '';
     this.#workTold = known.join();
     return `${describeWork(world, now!)}\n`;

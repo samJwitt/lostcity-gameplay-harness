@@ -92,15 +92,35 @@ export const operatorTools = [
       product: z.string().describe('What it gives, as in CAN MAKE: Shrimps, Bronze bar, Bread'),
       amount: z.int().min(1).nullable().describe('null = as many as the materials allow'),
       level: z.int().min(2).max(99).nullable().describe('Stop at this level of its skill, or null'),
-      area: z.string().nullable().describe('Where to do it; null = the best place'),
+      area: z
+        .string()
+        .nullable()
+        .describe('null = the best range, furnace or anvil, which is nearly always right'),
     },
   ),
-  tool('fight', 'Fight one kind of NPC repeatedly, eating and looting by rule.', {
-    npc: z.string(),
-    area: z.string().nullable().describe('null = the best place'),
-    style: z.enum(['attack', 'strength', 'defence', 'ranged', 'magic']),
-    until,
-  }),
+  tool(
+    'fight',
+    'Fight one kind of NPC repeatedly. Eats when hurt, and picks up what is worth taking.',
+    {
+      npc: z.string(),
+      area: z
+        .string()
+        .nullable()
+        .describe('Numbers from FIGHT such as "3252,3233", or a name; null = the best place'),
+      style: z.enum(['attack', 'strength', 'defence', 'ranged', 'magic']),
+      food: z
+        .string()
+        .nullable()
+        .describe(
+          'Food to fetch from the bank, and again each time it is eaten up, as in FOOD: Lobster. null = only what is in the bag',
+        ),
+      loot: z
+        .array(z.string())
+        .nullable()
+        .describe('Names of items to pick up; null = coins, runes, arrows and gems'),
+      until,
+    },
+  ),
   tool('cast', 'Cast a spell, including alchemy and teleports.', {
     spell: z.string(),
     target: z.string().nullable().describe('NPC, item or null'),

@@ -98,6 +98,7 @@ export async function runSkill(
       within: null,
       ownDialogue: false,
       fighting: false,
+      comesBack: false,
       hurry: false,
       goal: null,
       met,

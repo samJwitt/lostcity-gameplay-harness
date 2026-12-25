@@ -29,6 +29,6 @@ export * from './skills/runner.ts';
 export { toNextLevel, xpForLevel } from './skills/until.ts';
 export * from './store.ts';
 export * from './supervisor.ts';
-export { learnHunters } from './threats.ts';
+export { learnHits, learnHunters } from './threats.ts';
 export * from './tutorial.ts';
 export { traveller } from './whereabouts.ts';

@@ -3,7 +3,7 @@ import type { Recipe, Snapshot, Station, World } from '@harness/protocol';
 import { findResource } from './facts.ts';
 import type { Player } from './player.ts';
 import { traveller } from './whereabouts.ts';
-import { danger } from './workplaces.ts';
+import { callSpot, danger } from './workplaces.ts';
 
 /** How many of each thing there are, by name. */
 export type Holdings = Record<string, number>;
@@ -89,6 +89,17 @@ export function stationsFor(player: Player, r: Recipe, trips = TRIPS): Station[]
     .sort((a, b) => a.cost - b.cost)
     .map(({ at }) => at);
 }
+
+/** The best places to make something, in a few words. */
+export const describeStations = (player: Player, r: Recipe): string =>
+  stationsFor(player, r)
+    .slice(0, 3)
+    .map((at) => {
+      const spot = `${at.x},${at.z}${at.level > 0 ? `,${at.level}` : ''}`;
+      const bank = at.bank ? `, ${at.bank.steps} steps from ${at.bank.name}` : '';
+      return `${at.kind} ${spot} (${callSpot(player.world!, at)}, ${at.way} steps away${bank})`;
+    })
+    .join(' · ');
 
 const list = (r: Recipe) =>
   r.materials

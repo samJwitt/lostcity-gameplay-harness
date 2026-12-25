@@ -1,15 +1,16 @@
-import { aboveGround, isUnderground } from '@harness/protocol';
+import { aboveGround, inWilderness, isUnderground } from '@harness/protocol';
 import type {
   Attacker,
   FoundPlace,
+  Lair,
   Resource,
   Snapshot,
   Spot,
   Workplace,
   World,
 } from '@harness/protocol';
-import { comesWith, distance, isFood, nearestPlace, resources } from './facts.ts';
-import { direction, health, isWeak } from './threats.ts';
+import { comesWith, distance, isFood, named, nearestPlace, resources } from './facts.ts';
+import { direction, health, isStrong, isWeak } from './threats.ts';
 import { bankNear, traveller } from './whereabouts.ts';
 
 /** What is further than this from the middle of the work place is left alone. */
@@ -105,11 +106,72 @@ export function whereToGather(world: World, s: Snapshot, r: Resource): string {
 
 const MOST_KINDS = 4;
 
+/** Trips for food are fewer than those with ore. */
+const FOOD_TRIPS = 2;
+/** A hit of more than this share of all hitpoints is too much to train on. */
+const HARD_HIT = 0.25;
+const MOST_LAIRS = 5;
+
+/** Where the others who live there attack too, it is worse. */
+const lairCost = (s: Snapshot, l: Lair) =>
+  l.way +
+  FOOD_TRIPS * (l.bank?.steps ?? NO_BANK) +
+  WAITING / l.count +
+  danger(
+    s,
+    l.attackers.filter((a) => a.name !== l.name),
+  );
+
+/** Where to fight somebody, the best places first. Those that are too strong come last. */
+export const lairsOf = (world: World, s: Snapshot, npc: string, wild = false): Lair[] =>
+  world
+    .lairs(s.me, traveller(s))
+    .filter((l) => named(npc)(l) && (wild || !inWilderness(l)))
+    .map((l) => ({ l, cost: lairCost(s, l) + (isStrong(s, { level: l.fights }) ? 5000 : 0) }))
+    .sort((a, b) => a.cost - b.cost)
+    .map(({ l }) => l);
+
+export function describeLair(world: World, s: Snapshot, l: Lair): string {
+  const { name, fights, hitpoints, hit, attackers, ...at } = l;
+  const others = attackers.filter((a) => a.name !== name);
+  const where = describeWorkplace(world, { ...at, attackers: others, item: name });
+  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}: ${where}`;
+}
+
+/** Between two kills this much time goes by, as hitpoints that could have been hit instead. */
+const BETWEEN = 8;
+/** A long fight, in steps, to set against the way there. */
+const LONG = 1000;
+
+/** How fast somebody gives experience, roughly: they are harder to hit the higher their level. */
+function gain(s: Snapshot, { hitpoints, fights, hit }: Lair, most: number): number {
+  const missed = Math.max(1, fights / Math.max(1, s.me.combatLevel));
+  const eaten = 1 + (5 * hit) / most;
+  return hitpoints / (hitpoints + BETWEEN) / missed / eaten;
+}
+
+/** Whom the character could train on, by what they give for the time and the way. */
+export function describeFights(world: World, s: Snapshot): string[] {
+  const most = s.stats['hitpoints']?.level ?? 10;
+  const best = new Map<string, { l: Lair; worth: number }>();
+  for (const l of world.lairs(s.me, traveller(s))) {
+    if (inWilderness(l) || isStrong(s, { level: l.fights }) || l.hit > most * HARD_HIT) continue;
+    const worth = gain(s, l, most) / (LONG + lairCost(s, l));
+    const key = `${l.name} ${l.fights}`;
+    if (worth > (best.get(key)?.worth ?? 0)) best.set(key, { l, worth });
+  }
+  return [...best.values()]
+    .sort((a, b) => b.worth - a.worth)
+    .slice(0, MOST_LAIRS)
+    .map(({ l }) => `- ${describeLair(world, s, l)}`);
+}
+
 /** What the character can gather and where, and what it will be able to gather next. */
 export function describeWork(world: World, s: Snapshot): string {
   const all = world.workplaces(s.me, traveller(s));
   const lines: string[] = [];
   const later: string[] = [];
+  const fights = describeFights(world, s);
   for (const skill of ['mining', 'woodcutting', 'fishing'] as const) {
     const kinds = resources.filter((r) => r.skill === skill && all.some((w) => w.item === r.item));
     const now = kinds.filter((r) => canGather(s, r)).sort((a, b) => b.xp - a.xp);
@@ -135,6 +197,12 @@ export function describeWork(world: World, s: Snapshot): string {
     'WORK, the best places first, by the way there, the bank, danger and how many there are:',
     ...lines,
     ...(later.length > 0 ? [`- LATER ${later.join(', ')}`] : []),
+    ...(fights.length > 0
+      ? [
+          'FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. Each of their hitpoints gives 4 xp:',
+          ...fights,
+        ]
+      : []),
   ].join('\n');
 }
 

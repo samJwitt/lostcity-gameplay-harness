@@ -16,7 +16,7 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 8;
+export const SCHEMA = 9;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -32,7 +32,8 @@ const TABLES = `
   CREATE TABLE recipe (json TEXT NOT NULL) STRICT;
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
-  CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
+  CREATE TABLE lair (json TEXT NOT NULL) STRICT;
+CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
@@ -260,6 +261,25 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
             return at ?? [];
           }),
   );
+  // Those with the same name and level are the same to fight.
+  const foes = spawns.filter(
+    ({ creature: c }) => c.level > 0 && c.options.includes('Attack') && c.hitpoints > 0,
+  );
+  const foeKey = (c: Creature) => `${c.name} ${c.level}`;
+  const byFoe = Map.groupBy(foes, ({ creature }) => foeKey(creature));
+  const homes = foes
+    .filter((s) => router.nearReached(s, 2) !== null)
+    .map(({ creature, x, z, level }) => ({ item: foeKey(creature), x, z, level }));
+  const prey = [...byFoe.keys()].map((item) => ({ item }));
+  for (const { item, ...site } of findSites(prey, homes, banks, data.hunters, router, 2)) {
+    const all = byFoe.get(item)!.map((s) => s.creature);
+    const [{ name, level: fights }] = all as [Creature];
+    const [hitpoints, hit] = (['hitpoints', 'hit'] as const).map((k) =>
+      Math.max(...all.map((c) => c[k])),
+    );
+    put('lair', JSON.stringify({ name, fights, hitpoints, hit, ...site }));
+  }
+
   const kinds = made.stationKinds.map(({ kind }) => ({ item: kind }));
   for (const { item: kind, ...site } of findSites(kinds, stations, banks, data.hunters, router, 1))
     put('station', JSON.stringify({ kind, ...site }));

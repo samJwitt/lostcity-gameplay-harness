@@ -60,6 +60,8 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
     stations: () => [],
     foods: {},
     stacks: () => false,
+    lairs: () => [],
+    hits: {},
     resources: [],
     workplaces: () => [],
   };
