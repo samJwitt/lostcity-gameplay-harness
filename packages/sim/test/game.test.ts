@@ -247,6 +247,20 @@ describe('the simulated game', () => {
       expect(game.bank.get('Shrimps')).toBeLessThan(178);
     });
 
+    it('fills the bag with food before it goes, though a little is left in it', async () => {
+      const { game, run } = fighter({ items: ['Shrimps'] });
+      game.bank.set('Shrimps', 200);
+      await run('fight', { ...fight, food: 'Shrimps', until: { ...until, count: 1 } });
+      expect(game.bank.get('Shrimps')).toBeLessThanOrEqual(180);
+    });
+
+    it('does not go for food with enough of it in the bag', async () => {
+      const { game, run } = fighter({ items: Array<string>(12).fill('Shrimps') });
+      game.bank.set('Shrimps', 200);
+      await run('fight', { ...fight, food: 'Shrimps', until: { ...until, count: 1 } });
+      expect(game.bank.get('Shrimps')).toBe(200);
+    });
+
     it('says once that there is food in the bank, and what there is if it is another', async () => {
       const { game, run } = fighter();
       game.bank.set('Shrimps', 4);

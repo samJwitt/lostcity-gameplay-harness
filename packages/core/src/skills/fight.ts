@@ -3,7 +3,7 @@ import { distance, isFood, isTool, named } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
 import { health } from '../threats.ts';
-import { locate, traveller } from '../whereabouts.ts';
+import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
 import {
@@ -36,6 +36,11 @@ const FRUITLESS = 8;
 const LOOT = /^(coins|.* rune|.* arrow|uncut .*)$/i;
 /** Places in the bag that food leaves for loot. */
 const FOR_LOOT = 6;
+/** With fewer meals than this, a fight does not begin if the bank has more. */
+const FEW_MEALS = 5;
+/** With a bank this near, half a load is few. */
+const BANK_NEAR = 20;
+const HALF_LOAD = (INVENTORY_SIZE - FOR_LOOT) / 2;
 /** Before going back to the fight, the character eats until it has this much. */
 const RECOVERED = 0.8;
 /** With nothing left to eat, more is fetched below this. */
@@ -181,8 +186,12 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     }
   }
   const eaten = () => food !== null && mealsIn(player.now!) === 0;
-  if (eaten()) {
-    const fed = await fetchFood(ctx, food!, style);
+  // A meal left over from cooking is not what was asked for.
+  const s = player.now!;
+  const isNear = distance(bankNear(player.world, s), s.me) <= BANK_NEAR;
+  const isShort = mealsIn(s) < (isNear ? HALF_LOAD : FEW_MEALS);
+  if (food && isShort && (player.bank?.[food] ?? 0) > 0) {
+    const fed = await fetchFood(ctx, food, style);
     if (fed.status !== 'done') return fed;
   }
 
