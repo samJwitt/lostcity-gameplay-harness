@@ -30,11 +30,13 @@ const inputs = [
     skillNames: Skills.names,
     skillUsed: Skills.used,
     canvas,
+    overlay: document.getElementById('overlay') as HTMLCanvasElement,
   },
   {
     now: () => performance.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     every: (ms, run) => void setInterval(run, ms),
+    onFrame: (run) => void requestAnimationFrame(run),
     onOwnerInput(handler) {
       for (const type of inputs) {
         window.addEventListener(

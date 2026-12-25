@@ -153,6 +153,7 @@ export async function runSkill(
       await recover(player);
     } finally {
       player.guard = null;
+      player.clearOverlay();
     }
   }
 }

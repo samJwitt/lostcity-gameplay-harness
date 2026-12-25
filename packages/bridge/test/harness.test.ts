@@ -18,6 +18,7 @@ function setup(change: Partial<GameClient> = {}) {
     every: (ms, run) => {
       if (ms === 1000) everySecond = run;
     },
+    onFrame: () => {},
     onOwnerInput: (handler) => (input = handler),
     setShield,
   });
@@ -40,6 +41,7 @@ describe('page harness', () => {
       now: () => 0,
       sleep: async () => {},
       every: () => {},
+      onFrame: () => {},
       onOwnerInput: () => {},
       setShield: () => {},
     };

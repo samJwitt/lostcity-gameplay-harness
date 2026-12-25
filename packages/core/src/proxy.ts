@@ -38,6 +38,7 @@ const page = (info: ServerInfo) => `<!doctype html>
 </head>
 <body data-node-id="${info.nodeId}" data-members="${info.members}">
 <canvas id="canvas" width="765" height="503"></canvas>
+<canvas id="overlay" width="765" height="503"></canvas>
 <div id="shield"></div>
 <script type="module" src="/client/harness.js"></script>
 </body>

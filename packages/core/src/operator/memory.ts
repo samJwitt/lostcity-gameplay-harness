@@ -18,7 +18,6 @@ interface Unfinished extends Call {
 }
 
 const KEY = 'unfinished';
-const BANK = 'bank';
 const RUNNING = 'running';
 /** What is worth coming back to. Single steps only make sense at the time. */
 const LASTING = new Set(['bank', 'gather', 'make', 'fight', 'travel']);
@@ -50,7 +49,7 @@ export class Memory {
   constructor(store: Store, now: () => number) {
     this.#store = store;
     this.#now = now;
-    this.#bank = JSON.parse(store.recall(BANK) ?? 'null') as Record<string, number> | null;
+    this.#bank = store.bank?.items ?? null;
     this.#unfinished = JSON.parse(store.recall(KEY) ?? '[]') as Unfinished[];
   }
 
@@ -60,9 +59,9 @@ export class Memory {
   }
 
   set bank(holds: Record<string, number> | null) {
-    if (JSON.stringify(holds) === JSON.stringify(this.#bank)) return;
+    if (!holds || JSON.stringify(holds) === JSON.stringify(this.#bank)) return;
     this.#bank = holds;
-    this.#store.keep(BANK, JSON.stringify(holds));
+    this.#store.saveBank(holds);
   }
 
   #save(all: Unfinished[]): void {

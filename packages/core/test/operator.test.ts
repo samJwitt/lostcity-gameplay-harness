@@ -27,9 +27,10 @@ function fakeModel(...replies: Reply[]) {
       }
       while (typeof reply === 'function') reply = reply(request);
       if (reply instanceof Error) throw reply;
+      const said = typeof reply === 'string' && reply.startsWith('say: ') ? reply.slice(5) : '';
       const [name, args] = typeof reply === 'string' ? [reply, null] : reply;
       return {
-        content: '',
+        content: said,
         thinking: '',
         toolCalls: [
           {
@@ -105,7 +106,7 @@ function setup(...replies: Reply[]) {
   const model = fakeModel(...replies);
   const store = new Store(':memory:');
   // The bank is known to be empty, so nobody goes there for a tool.
-  store.keep('bank', '{}');
+  store.saveBank({});
   const operator = new Operator({
     model: () => model.provider,
     store,
@@ -362,6 +363,82 @@ describe('Operator', () => {
     o.wellFormed();
   });
 
+  it('has up to three jobs chosen ahead, and does each only if it still applies', async () => {
+    const chop = (onlyIf: string | null): Reply => [
+      'interact',
+      { target: 'l1', option: 'Chop down', only_if: onlyIf },
+    ];
+    const o = setup(
+      gather('logs', { count: 10 }),
+      chop('Logs >= 2'),
+      chop('Logs >= 5000'),
+      ['interact', { target: 'l2', option: 'Mine', only_if: null }],
+      wait,
+    );
+    o.operator.setGoal('gather things');
+    let most = '';
+    await o.playUntil(() => {
+      const next = o.operator.state.next ?? '';
+      if (next.length > most.length) most = next;
+      return o.requests.length === 5;
+    });
+    const [tree, rock] = ['interact l1 Chop down', 'interact l2 Mine'];
+    expect(most).toBe(`${tree}, then ${tree}, then ${rock}`);
+    expect(last(o.requests[2]!)).toMatch(/^QUEUED interact l1 Chop down.\nRUNNING gather logs/);
+    expect(last(o.requests[2]!)).toContain(`After it: ${tree}. Once all`);
+    expect(last(o.requests[2]!)).not.toContain('OBJECTIVE');
+    expect(last(o.requests[4]!)).toMatch(
+      /only to be done if Logs >= 5000, and now there is \d+\.\nNOT RUN: interact l2 Mine\. The job/,
+    );
+    expect(o.decisions().map((d) => d.status)).toEqual([
+      ...['done', 'done', 'not run', 'not run', 'interrupted'],
+    ]);
+    o.wellFormed();
+  });
+
+  it('answers what it wants to know while a job runs', async () => {
+    const o = setup(
+      gather('logs', { count: 10 }),
+      ['remember', { fact: 'Trees are near.', about: 'Tree' }],
+      gather('copper_ore', { count: 1 }),
+    );
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 4);
+    expect(last(o.requests[2]!)).toMatch(/^NOTED[^]*\nRUNNING gather logs/);
+    expect(o.decisions().map((d) => d.status)).toEqual(['done', 'done', 'done']);
+    o.wellFormed();
+  });
+
+  it('asks the owner, plays on, and tells the model the answer', async () => {
+    const ask: Reply = ['ask_owner', { question: 'Which bank do you like?' }];
+    const o = setup(ask, gather('logs', { count: 1 }), (r) => {
+      const [question] = o.operator.state.questions;
+      expect(last(r)).toContain('ASKED the owner, no answer yet: "Which bank do you like?"');
+      o.operator.answer(question!.id, 'The one in Varrock.');
+      return gather('logs', { count: 1 });
+    });
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 4);
+    expect(last(o.requests[1]!)).toMatch(/^ASKED/);
+    expect(last(o.requests[3]!)).toContain(
+      'THE OWNER ANSWERS "Which bank do you like?": The one in Varrock.',
+    );
+    expect(o.operator.state.questions).toEqual([]);
+    o.wellFormed();
+  });
+
+  it('looks at a picture apart from the conversation', async () => {
+    const o = setup(['look', { question: 'What is this?' }], 'say: A tree.\nIt is l1.', wait);
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.requests.length === 3);
+    expect(o.requests[1]!.tools).toBeUndefined();
+    expect(o.requests[1]!.messages).toHaveLength(1);
+    expect(JSON.stringify(o.requests[1]!.messages)).toMatch(/image_url[^]*l1 Tree[^]*What is this/);
+    expect(last(o.requests[2]!)).toMatch(/^SEEN: A tree. It is l1.\n/);
+    o.requests.splice(1, 1);
+    o.wellFormed();
+  });
+
   it('asks again after a reply that cannot be used', async () => {
     const o = setup('gather', ['fly', {}], gather('logs', { count: 1 }));
     o.operator.setGoal('gather things');
@@ -521,7 +598,7 @@ describe('Store', () => {
     store.addEvents([{ type: 'level_up', skill: 'mining', level: 2 }, { type: 'died' }]);
     expect(store.trace(`d${d}`)).toMatchObject({ input: 'All of it.', result: 'Waited.' });
     now = 15 * 24 * 3_600_000;
-    store.prune();
+    store.prune(14);
     expect(store.trace(`d${d}`)).toMatchObject({ input: '', result: '' });
     expect(store.timeline()).toHaveLength(4);
     expect(store.trace('e1')).toBeNull();

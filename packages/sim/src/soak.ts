@@ -179,6 +179,7 @@ export async function soak(
     },
     setOwnerControl: async () => {},
     screenshot: () => game.screenshot(),
+    picture: () => game.picture(),
     snapshot: () => new Promise((look) => void lookers.push(look)),
     act: (action) =>
       page.ingame

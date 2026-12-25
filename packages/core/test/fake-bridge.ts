@@ -90,6 +90,7 @@ export function fakeBridge(
     logout: async () => {},
     setOwnerControl: async () => {},
     screenshot: async () => new Uint8Array(),
+    picture: async () => 'data:image/png;base64,AA==',
     reload: async () => {},
     snapshot: async () => {
       await new Promise((done) => setImmediate(done));

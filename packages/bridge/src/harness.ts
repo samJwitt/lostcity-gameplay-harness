@@ -1,5 +1,6 @@
-import type { Action, ActResult, ClientStatus, Snapshot } from '@harness/protocol';
+import type { Action, ActResult, ClientStatus, Mark, Overlay, Snapshot } from '@harness/protocol';
 import { createGame, readStats } from './game.ts';
+import { drawMarks, drawOverlay } from './view.ts';
 import { missingFields, type ClientParts } from './client-access.ts';
 
 const IF_BUTTON = 231; // MiniMenuAction.IF_BUTTON
@@ -17,6 +18,8 @@ export interface PageParts {
   now(): number;
   sleep(ms: number): Promise<void>;
   every(ms: number, run: () => void): void;
+  /** Runs once before the next frame that is shown. */
+  onFrame(run: () => void): void;
   /** Runs for each real mouse or key event; returning true blocks it. */
   onOwnerInput(handler: () => boolean): void;
   /** Cover or uncover the game. */
@@ -33,6 +36,7 @@ export function createHarness(parts: ClientParts, page: PageParts) {
   let quietSeconds = 0;
   let loginBusy = false;
   let loginError: string | null = null;
+  let overlay: Overlay | null = null;
 
   const game = createGame(parts, page, () => !ownerControl);
 
@@ -60,6 +64,14 @@ export function createHarness(parts: ClientParts, page: PageParts) {
   page.every(20, () => {
     if (missing.length === 0 && client.ingame) game.poll();
   });
+
+  /** Follows the camera for as long as there is something to show. */
+  function showOverlay(): void {
+    const pen = parts.overlay.getContext('2d')!;
+    if (!overlay) return pen.clearRect(0, 0, parts.overlay.width, parts.overlay.height);
+    drawOverlay(pen, client, overlay);
+    page.onFrame(showOverlay);
+  }
 
   function rate(of: 'loop' | 'draw'): number | null {
     const first = samples[0];
@@ -154,6 +166,23 @@ export function createHarness(parts: ClientParts, page: PageParts) {
 
     screenshot(): string {
       return canvas.toDataURL('image/webp', 0.9);
+    },
+
+    picture(marks: Mark[]): string {
+      const copy = canvas.ownerDocument.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      const pen = copy.getContext('2d')!;
+      pen.drawImage(canvas, 0, 0);
+      drawMarks(pen, client, marks);
+      return copy.toDataURL('image/png');
+    },
+
+    /** Null takes it away. */
+    setOverlay(show: Overlay | null): void {
+      const isNew = overlay === null && show !== null;
+      overlay = show;
+      if (isNew) page.onFrame(showOverlay);
     },
   };
 }

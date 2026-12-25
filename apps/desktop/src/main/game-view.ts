@@ -1,5 +1,13 @@
 import { session, WebContentsView } from 'electron';
-import type { Action, ActResult, ClientStatus, GameBridge, Snapshot } from '@harness/protocol';
+import type {
+  Action,
+  ActResult,
+  ClientStatus,
+  GameBridge,
+  Mark,
+  Overlay,
+  Snapshot,
+} from '@harness/protocol';
 
 const ANSWER_MS = 5_000;
 
@@ -74,6 +82,15 @@ export class GameView implements GameBridge {
   async screenshot(): Promise<Uint8Array> {
     const url = await this.#run<string>('harness.screenshot()');
     return Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  }
+
+  picture(marks: Mark[]): Promise<string | null> {
+    return this.#run(`harness.picture(${JSON.stringify(marks)})`);
+  }
+
+  /** Draw something over the game, or take it away. */
+  setOverlay(overlay: Overlay | null): Promise<void> {
+    return this.#run(`globalThis.harness?.setOverlay(${JSON.stringify(overlay)})`);
   }
 
   async reload(): Promise<void> {

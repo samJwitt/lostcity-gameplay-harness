@@ -26,6 +26,21 @@ export interface ClientStatus {
   stats: { combatLevel: number; skills: Record<string, Stat> } | null;
 }
 
+/** A place in the world, with the name that goes on a picture. */
+export interface Mark {
+  id: string;
+  x: number;
+  z: number;
+}
+
+/** What the owner can have drawn over the game. */
+export interface Overlay {
+  /** The way ahead, step by step. */
+  route: { x: number; z: number }[];
+  /** What the character is after. */
+  target: { name: string; x: number; z: number } | null;
+}
+
 /** All access to the running game goes through this. */
 export interface GameBridge {
   status(): Promise<ClientStatus>;
@@ -37,6 +52,11 @@ export interface GameBridge {
   setOwnerControl(on: boolean): Promise<void>;
   /** The game canvas as a WebP image. */
   screenshot(): Promise<Uint8Array>;
+  /**
+   * The game canvas as a PNG in a data URL, for the model to look at, with a label on each of
+   * these places that is in view. Null if there is no picture.
+   */
+  picture(marks: Mark[]): Promise<string | null>;
   /**
    * The state after the next burst of data from the server, once it has settled.
    * Null while the world is not loaded.

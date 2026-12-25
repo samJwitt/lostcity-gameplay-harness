@@ -17,6 +17,8 @@ export interface PlayState {
   idleShare: number | null;
   /** The model cannot be reached or does not answer properly. */
   problem: string | null;
+  /** What the model has asked the owner, and has no answer to yet. */
+  questions: { id: number; text: string }[];
 }
 
 export interface TimelineEntry {

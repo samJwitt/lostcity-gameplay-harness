@@ -264,7 +264,7 @@ describe('Operator without anyone watching', () => {
       },
     };
     const store = new Store(':memory:', () => now);
-    store.keep('bank', '{}');
+    store.saveBank({});
     const notify = vi.fn();
     const make = () =>
       new Operator({

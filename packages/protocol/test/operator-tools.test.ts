@@ -34,7 +34,7 @@ describe('operator tools', () => {
     expect(parseOperatorCall('choose', '{"why":"Start the quest","option":1}')).toEqual({
       ok: true,
       name: 'choose',
-      args: { why: 'Start the quest', option: 1 },
+      args: { why: 'Start the quest', option: 1, only_if: null },
     });
   });
 

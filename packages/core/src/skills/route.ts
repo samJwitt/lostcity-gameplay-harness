@@ -132,6 +132,7 @@ async function follow(
     const s = player.now!;
     const at = whereOn(steps, s.me);
     if (at === null) return false;
+    player.route = steps.slice(at).filter((step) => step.level === s.me.level);
     report(last - at);
     const ahead = steps.findIndex((step, i) => i > at && step.by !== undefined);
     if (ahead < 0 && last - at <= enough) return true;

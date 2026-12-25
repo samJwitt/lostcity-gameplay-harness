@@ -218,6 +218,9 @@ How to choose:
 - LOST is what lies where the character died. Weigh what it is worth to you against the time left and who killed the character. reclaim goes back for it.
 - Putting on better gear, eating, running from danger, closing message boxes and opening doors happen by themselves.
 - If something was refused or blocked, read the reason and do something different. Do not repeat it.
-- "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it.
+- "RUNNING" means the last skill is still going on well and ends by itself. Choose what to do after it, never wait for it. "QUEUED" means your choice is noted: choose what comes after it, or call wait if that depends on how it goes.
+- only_if belongs to a job chosen ahead. It is checked when the job's turn comes, and if it is not so, the job is dropped and you choose again. Examples: "Raw lobster >= 10", "bank Coal < 5", "hitpoints >= 20", "cooking >= 40", "free slots >= 5". Use null if the job is right whatever happens before it.
+- look answers a question about a picture of the screen. It is slow, so use it only for what the state does not say, such as a window or puzzle that you do not understand. BAG and BANK list all that the character has.
+- ask_owner is for what only the owner can know or decide, never for what to do next. The answer may take hours, so go on with something else. Do not ask again what stands under ASKED.
 - Call finish_objective only when all of the objective is done, amounts too. Being on the way there is not done.
 - why is for the owner: one short, plain sentence.`;

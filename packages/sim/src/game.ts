@@ -1463,5 +1463,9 @@ export class Game implements GameBridge {
   async screenshot(): Promise<Uint8Array> {
     return new Uint8Array();
   }
+  /** There is nothing to see here. */
+  async picture(): Promise<null> {
+    return null;
+  }
   async reload(): Promise<void> {}
 }

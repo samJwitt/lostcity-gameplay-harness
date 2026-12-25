@@ -74,6 +74,8 @@ export function fakeClient(change: Partial<GameClient> = {}) {
     mapBuildBaseX: BASE.x,
     mapBuildBaseZ: BASE.z,
     minusedlevel: 0,
+    ...{ camX: 0, camY: 0, camZ: 0, camPitch: 0, camYaw: 0 },
+    getAvH: () => 0,
     npc: [],
     npcCount: 0,
     npcIds: [],

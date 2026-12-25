@@ -35,6 +35,7 @@ function setup(
     snapshot: vi.fn(async () => null),
     act: vi.fn(async () => ({ ok: true as const })),
     screenshot: vi.fn(async () => new Uint8Array()),
+    picture: vi.fn(async () => null),
     reload: vi.fn(async () => {
       world.running = true;
       page.ingame = false;

@@ -16,6 +16,12 @@ canvas {
   outline: none;
   user-select: none;
 }
+canvas {
+  grid-area: 1 / 1;
+}
+#overlay {
+  pointer-events: none;
+}
 #shield {
   position: fixed;
   inset: 0;

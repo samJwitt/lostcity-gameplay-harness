@@ -5,7 +5,8 @@ import type { DecisionTrace, GameEvent, TimelineEntry } from '@harness/protocol'
 import type { SkillReport } from './skills/runner.ts';
 
 const DAY_MS = 24 * 3_600_000;
-const KEEP_TRACE_DAYS = 14;
+/** How long the full traces of decisions are kept, unless the owner sets something else. */
+export const KEEP_TRACE_DAYS = 14;
 
 const SCHEMA = `
   CREATE TABLE objectives (
@@ -43,6 +44,23 @@ const MEMORY = `
   PRAGMA user_version = 2;
 `;
 
+/** Added in version 3. The bank was in the memory table before. */
+const HISTORY = `
+  CREATE TABLE questions (
+    id INTEGER PRIMARY KEY, objective_id INTEGER NOT NULL, at INTEGER NOT NULL,
+    text TEXT NOT NULL, answer TEXT, answered_at INTEGER, dropped INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE TABLE progress (
+    at INTEGER PRIMARY KEY, xp TEXT NOT NULL, quests TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE bank (
+    id INTEGER PRIMARY KEY CHECK (id = 1), items TEXT NOT NULL, at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO bank SELECT 1, value, 0 FROM memory WHERE key = 'bank' AND value != 'null';
+  DELETE FROM memory WHERE key = 'bank';
+  PRAGMA user_version = 3;
+`;
+
 /** Something learned about the world, by the model or by code. */
 export interface Fact {
   kind: 'danger' | 'lesson';
@@ -77,6 +95,21 @@ export interface NewDecision {
   completionTokens: number;
 }
 
+/** Something the model wants to know from the owner. */
+export interface Question {
+  id: number;
+  at: number;
+  text: string;
+  answer: string | null;
+}
+
+/** How far the character was at some time. */
+export interface Milestone {
+  at: number;
+  xp: Record<string, number>;
+  quests: { started: string[]; done: string[] };
+}
+
 export interface PastRun {
   tool: string;
   args: string;
@@ -91,6 +124,9 @@ const titles = {
   no_progress: 'No progress',
   model_away: 'Model away',
   random_event: 'Random event',
+  disconnected: 'Connection lost',
+  question: 'Question for you',
+  answer: 'Your answer',
   objective: 'Goal',
 };
 /** What is worth telling later, besides decisions and goals. */
@@ -104,7 +140,7 @@ export class Store {
   readonly #now: () => number;
 
   /** Use ":memory:" for a store that is not kept. */
-  constructor(file: string, now: () => number = Date.now) {
+  constructor(file: string, now: () => number = Date.now, keepTraceDays = KEEP_TRACE_DAYS) {
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
     this.#now = now;
     this.#db = new DatabaseSync(file);
@@ -112,19 +148,87 @@ export class Store {
     const version = (this.#db.prepare('PRAGMA user_version').get() as Row)['user_version'];
     if (version === 0) this.#db.exec(`BEGIN; ${SCHEMA} COMMIT;`);
     if (Number(version) < 2) this.#db.exec(`BEGIN; ${MEMORY} COMMIT;`);
+    if (Number(version) < 3) this.#db.exec(`BEGIN; ${HISTORY} COMMIT;`);
     this.closeDecisions();
-    this.prune();
+    this.prune(keepTraceDays);
   }
 
   close(): void {
     this.#db.close();
   }
 
-  /** Full traces are kept for two weeks, the rest for ever. */
-  prune(): void {
+  /** Full traces are kept for so many days, the rest for ever. */
+  prune(keepTraceDays: number): void {
     this.#db
       .prepare("UPDATE decisions SET input = '', result = '' WHERE at < ? AND input != ''")
-      .run(this.#now() - KEEP_TRACE_DAYS * DAY_MS);
+      .run(this.#now() - keepTraceDays * DAY_MS);
+  }
+
+  /** What the bank held when it was last open, and when. Null if that is not known. */
+  get bank(): { items: Record<string, number>; at: number } | null {
+    const row = this.#db.prepare('SELECT items, at FROM bank').get() as Row | undefined;
+    return row ? { items: counts(row['items']), at: Number(row['at']) } : null;
+  }
+
+  saveBank(items: Record<string, number>): void {
+    this.#db
+      .prepare('INSERT OR REPLACE INTO bank (id, items, at) VALUES (1, ?, ?)')
+      .run(JSON.stringify(items), this.#now());
+  }
+
+  addProgress(xp: Record<string, number>, quests: Milestone['quests']): void {
+    this.#db
+      .prepare('INSERT OR REPLACE INTO progress (at, xp, quests) VALUES (?, ?, ?)')
+      .run(this.#now(), JSON.stringify(xp), JSON.stringify(quests));
+  }
+
+  /** How far the character was, since then, oldest first. */
+  progress(since = 0): Milestone[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM progress WHERE at >= ? ORDER BY at')
+      .all(since) as Row[];
+    return rows.map((row) => ({
+      at: Number(row['at']),
+      xp: counts(row['xp']),
+      quests: JSON.parse(String(row['quests'])) as Milestone['quests'],
+    }));
+  }
+
+  /** The model wants to know something from the owner. */
+  ask(objectiveId: number, text: string): void {
+    this.#db
+      .prepare('INSERT INTO questions (objective_id, at, text) VALUES (?, ?, ?)')
+      .run(objectiveId, this.#now(), text);
+    this.addEvent('question', text);
+  }
+
+  /** Returns the question that this answers, or null if it is not open any more. */
+  answer(id: number, answer: string): Question | null {
+    const open = this.questions().find((q) => q.id === id && q.answer === null);
+    if (!open) return null;
+    this.#db
+      .prepare('UPDATE questions SET answer = ?, answered_at = ? WHERE id = ?')
+      .run(answer, this.#now(), id);
+    this.addEvent('answer', answer);
+    return { ...open, answer };
+  }
+
+  /** What was asked since the owner last gave a goal, oldest first. */
+  questions(): Question[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM questions WHERE dropped = 0 ORDER BY id')
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      at: Number(row['at']),
+      text: String(row['text']),
+      answer: row['answer'] === null ? null : String(row['answer']),
+    }));
+  }
+
+  /** With another goal they do not matter any more. */
+  dropQuestions(): void {
+    this.#db.exec('UPDATE questions SET dropped = 1');
   }
 
   /** A small thing to know again after a restart. */
@@ -367,6 +471,7 @@ export function callText(tool: string, args: object): string {
     'items',
     'evidence',
     'fact',
+    'question',
   ]
     .filter((k) => a[k] !== undefined && a[k] !== null)
     .map((k) => (k === 'product' && a['amount'] ? `${a['amount']} ${a[k]}` : String(a[k])));

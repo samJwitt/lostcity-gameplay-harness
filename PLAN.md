@@ -632,9 +632,9 @@ SCREEN no dialogue, no window
 NOTES bank: Varrock east, 71 tiles
 ```
 
-**Not so yet:** the queue holds one skill, not three.
+**The queue.** After a short job, such as a trip to the bank, the model is asked at once for the next one, up to three. After a long one, such as gathering, it is not: that job asks for its own successor when it is nearly done. Every job has a field `only_if`, which is null or one check that code can make: `Raw lobster >= 10`, `bank Coal < 5`, `hitpoints >= 20`, `cooking >= 40`, `free slots >= 5`. It is checked when the job's turn comes. If it does not hold, or the job before did not end well, that job and all after it are dropped, and the model is told so. A `wait` means that nothing more is to be chosen ahead. `lookup`, `look`, `remember` and `ask_owner` do nothing in the game, so they are answered at once, also while a job runs.
 
-Its tools are the skills in section 6, plus the following. `look`, `request_replan` and `ask_owner` are not built yet:
+Its tools are the skills in section 6, plus the following. `request_replan` is not built yet:
 
 | Tool | Use |
 | --- | --- |
@@ -667,6 +667,10 @@ Use a screenshot only when:
 - a puzzle's answer is not in the state;
 - a skill has been stuck twice;
 - Qwen or the owner asks.
+
+`look` sends one picture with the question as a request of its own, so that the conversation stays text. The canvas goes as a PNG at its own size, 765×503. The twelve closest things carry their ID as a label, such as `n4`, and the answer uses those. The page works out where they are with the same sum as the client's `getOverlayPos`. That function itself is right only while a frame is being drawn.
+
+**Questions to the owner.** `ask_owner` saves the question, shows it on the Now tab and sends a notification. At most three can be open. The model sees its open questions with every state, and is told the answer with the next one. A new goal clears them.
 
 ## 9. Memory and progress
 

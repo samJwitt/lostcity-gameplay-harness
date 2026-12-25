@@ -1,4 +1,12 @@
-import type { Action, GameBridge, GameEvent, Snapshot, World } from '@harness/protocol';
+import type {
+  Action,
+  GameBridge,
+  GameEvent,
+  Mark,
+  Overlay,
+  Snapshot,
+  World,
+} from '@harness/protocol';
 import { eventsBetween } from './events.ts';
 import { forbidden } from './guardrails.ts';
 import { isAttacker } from './threats.ts';
@@ -33,6 +41,9 @@ const OWNER_PLAYS = 'The owner is playing.';
 
 /** The reason given when a reflex got in between. The action may have to be done again. */
 export const DISTURBED = 'Something else came first.';
+
+/** More steps than this are never in view. */
+const MOST_ROUTE = 100;
 
 /** Longer than this without a world is no loading any more. */
 const LOADING_MS = 20_000;
@@ -88,6 +99,9 @@ export class Player {
   told = new Set<string>();
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
+  /** The way that is being walked, for the owner to see. */
+  route: Overlay['route'] = [];
+  #target: { id: string; name: string; x: number; z: number } | null = null;
   /** What did not work on the way somewhere, by `spotKey`, and until which tick to remember it. */
   readonly #shut = new Map<string, number>();
   #attacker: Death['by'] = null;
@@ -175,6 +189,27 @@ export class Player {
     return events;
   }
 
+  /** What to show the owner over the game. */
+  get overlay(): Overlay {
+    // Characters move.
+    const target = this.now?.npcs.find((n) => n.id === this.#target?.id) ?? this.#target;
+    return {
+      route: this.route.slice(0, MOST_ROUTE).map(({ x, z }) => ({ x, z })),
+      target: target && { name: target.name, x: target.x, z: target.z },
+    };
+  }
+
+  /** Nothing is being done any more. */
+  clearOverlay(): void {
+    this.route = [];
+    this.#target = null;
+  }
+
+  /** The game as a PNG in a data URL, with these labels on it. Null if there is no picture. */
+  picture(marks: Mark[]): Promise<string | null> {
+    return this.#bridge.picture(marks);
+  }
+
   /** Do something without waiting for the outcome. Returns why it was refused, if it was. */
   async send(action: Action): Promise<string | null> {
     const s = await this.state();
@@ -185,6 +220,10 @@ export class Player {
     if (full) this.#recordedAt = s.tick;
     this.#recordNext = false;
     this.#record(full ? { snapshot: s, action } : { action });
+    if ('target' in action) {
+      const all = [...s.npcs, ...s.scenery, ...s.ground];
+      this.#target = all.find((t) => t.id === action.target) ?? null;
+    }
     const sent = await this.#bridge.act(action);
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     // Nothing can be done until the owner hands the character back.

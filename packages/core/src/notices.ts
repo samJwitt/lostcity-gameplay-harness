@@ -1,5 +1,6 @@
 /** What the owner wants to hear about when the window is closed. */
-export type NoticeKind = 'died' | 'quest_done' | 'no_progress' | 'model_away' | 'needs_owner';
+export type NoticeKind =
+  'died' | 'quest_done' | 'no_progress' | 'model_away' | 'needs_owner' | 'question';
 
 const titles: Record<NoticeKind, string> = {
   died: 'The character died',
@@ -7,6 +8,7 @@ const titles: Record<NoticeKind, string> = {
   no_progress: 'No progress',
   model_away: 'The model is away',
   needs_owner: 'The harness needs you',
+  question: 'Qwen has a question',
 };
 /** The same kind of news is not told more often than this. */
 const APART_MS = 10 * 60_000;

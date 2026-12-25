@@ -47,12 +47,24 @@ const skillName = z.enum([
   'runecraft',
 ]);
 
+const only_if = z
+  .string()
+  .max(80)
+  .nullable()
+  .default(null)
+  .describe('For a job chosen ahead: a check such as "Raw lobster >= 10", or null');
+
 function tool<S extends z.ZodRawShape>(name: string, description: string, shape: S) {
   return { name, description, params: z.strictObject({ why, ...shape }) };
 }
 
+/** A tool that does something in the game, and may be chosen ahead. */
+function job<S extends z.ZodRawShape>(name: string, description: string, shape: S) {
+  return tool(name, description, { ...shape, only_if });
+}
+
 export const operatorTools = [
-  tool(
+  job(
     'travel',
     'Go to a place, shop, character or thing by name, or to coordinates. Uses doors, stairs, shortcuts, boats, carts, gliders and spirit trees.',
     {
@@ -62,22 +74,22 @@ export const operatorTools = [
         .describe('true = cast a teleport if the bag has the runes and it saves a long walk'),
     },
   ),
-  tool('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {
+  job('talk', 'Talk to an NPC. Clicks through the dialogue and stops at a choice.', {
     npc: z.string().describe('Name, or an ID from NEAR such as n4'),
     purpose: z.string(),
   }),
-  tool('choose', 'Pick an option in the open dialogue.', {
+  job('choose', 'Pick an option in the open dialogue.', {
     option: z.int().min(1).max(5).describe('Option number as shown in SCREEN'),
   }),
-  tool('interact', 'One-off action on something visible.', {
+  job('interact', 'One-off action on something visible.', {
     target: z.string().describe('ID from NEAR, such as l7 or g3'),
     option: z.string().describe('Menu option as shown in brackets'),
   }),
-  tool('use_item', 'Use an inventory item on a target.', {
+  job('use_item', 'Use an inventory item on a target.', {
     item: z.string(),
     target: z.string().describe('ID from NEAR, or another inventory item'),
   }),
-  tool('gather', 'Mine, chop or fish repeatedly until a condition is met.', {
+  job('gather', 'Mine, chop or fish repeatedly until a condition is met.', {
     resource: z.string().describe('For example iron_ore, oak_logs, raw_shrimps'),
     area: z
       .string()
@@ -88,7 +100,7 @@ export const operatorTools = [
       .describe('bank = keep what is gathered, the usual choice; drop = throw it away'),
     until,
   }),
-  tool(
+  job(
     'make',
     'Cook, smelt, smith, craft, fletch, mix, craft runes or light fires. Takes the materials and tools out of the bank, goes to a range, furnace or anvil, and carries on until they are used up, or the amount or level is reached.',
     {
@@ -101,7 +113,7 @@ export const operatorTools = [
         .describe('null = the best range, furnace or anvil, which is nearly always right'),
     },
   ),
-  tool(
+  job(
     'fight',
     'Fight one kind of NPC repeatedly. Eats when hurt, and picks up what is worth taking.',
     {
@@ -124,28 +136,28 @@ export const operatorTools = [
       until,
     },
   ),
-  tool('cast', 'Cast a spell, including alchemy and teleports.', {
+  job('cast', 'Cast a spell, including alchemy and teleports.', {
     spell: z.string(),
     target: z.string().nullable().describe('NPC, item or null'),
     amount: z.int().min(1),
   }),
-  tool('thieve', 'Pickpocket an NPC or steal from a stall or chest repeatedly.', {
+  job('thieve', 'Pickpocket an NPC or steal from a stall or chest repeatedly.', {
     target: z.string(),
     until,
   }),
-  tool('agility', 'Run laps of an agility course.', {
+  job('agility', 'Run laps of an agility course.', {
     course: z.string(),
     laps: z.int().min(1).max(500),
   }),
-  tool('pray', 'Bury bones or offer them at an altar.', {
+  job('pray', 'Bury bones or offer them at an altar.', {
     bones: z.string(),
     method: z.enum(['bury', 'altar']),
   }),
-  tool('bank', 'Go to the nearest reachable bank, then deposit and withdraw.', {
+  job('bank', 'Go to the nearest reachable bank, then deposit and withdraw.', {
     deposit: z.enum(['all', 'all_except_tools', 'none']),
     withdraw: itemList,
   }),
-  tool(
+  job(
     'shop',
     'Go to one shop, sell there, then buy there. It must be a shop that has what you buy. Takes the items and coins out of the bank by itself.',
     {
@@ -154,18 +166,18 @@ export const operatorTools = [
       sell: itemList.describe('Empty if there are coins enough. Else sell no more than it takes'),
     },
   ),
-  tool('reclaim', 'Go back to where the character died and pick up what is listed under LOST.', {}),
-  tool('equip', 'Wear or wield items from the inventory.', {
+  job('reclaim', 'Go back to where the character died and pick up what is listed under LOST.', {}),
+  job('equip', 'Wear or wield items from the inventory.', {
     items: z.array(z.string()).min(1).describe('Item names, or "best for melee"'),
   }),
-  tool('loot', 'Pick up items from the ground nearby.', {
+  job('loot', 'Pick up items from the ground nearby.', {
     items: z.array(z.string()).min(1),
     radius: z.int().min(1).max(20),
   }),
-  tool('quest_step', "Do the next step of a quest's guide.", {
+  job('quest_step', "Do the next step of a quest's guide.", {
     quest: z.string(),
   }),
-  tool('train', 'Train a skill to a level, with the best known method unless one is given.', {
+  job('train', 'Train a skill to a level, with the best known method unless one is given.', {
     skill: skillName,
     level: z.int().min(2).max(99),
     method: z.string().nullable(),

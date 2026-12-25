@@ -96,6 +96,12 @@ export interface GameClient {
   mapBuildBaseX: number;
   mapBuildBaseZ: number;
   minusedlevel: number;
+  /** Where the camera was at the last frame, and its angles of 2048 to a full turn. */
+  camX: number;
+  camY: number;
+  camZ: number;
+  camPitch: number;
+  camYaw: number;
   npc: ArrayLike<(ClientEntity & { type: NpcType | null }) | null>;
   npcCount: number;
   npcIds: Numbers;
@@ -158,6 +164,8 @@ export interface GameClient {
       type: number,
     ]
   ): boolean;
+  /** The height of the ground, less the higher it is. */
+  getAvH(sceneX: number, sceneZ: number, level: number): number;
   getIfActive(com: InterfaceType): boolean;
   getIfVar(com: InterfaceType, script: number): number;
 }
@@ -206,6 +214,8 @@ export interface ClientParts {
   skillNames: string[];
   skillUsed: boolean[];
   canvas: HTMLCanvasElement;
+  /** Lies over the game canvas and lets everything through. */
+  overlay: HTMLCanvasElement;
 }
 
 const instanceFields: (keyof GameClient)[] = [
@@ -230,6 +240,11 @@ const instanceFields: (keyof GameClient)[] = [
   'mapBuildBaseX',
   'mapBuildBaseZ',
   'minusedlevel',
+  'camX',
+  'camY',
+  'camZ',
+  'camPitch',
+  'camYaw',
   'npc',
   'npcCount',
   'npcIds',
@@ -273,6 +288,7 @@ const instanceFields: (keyof GameClient)[] = [
   'login',
   'doAction',
   'tryMove',
+  'getAvH',
   'getIfActive',
   'getIfVar',
 ];
