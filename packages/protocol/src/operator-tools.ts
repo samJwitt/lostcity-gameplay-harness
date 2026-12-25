@@ -97,7 +97,9 @@ export const operatorTools = [
       .describe('Numbers from WORK such as "3285,3368", or a name; null = first place in WORK'),
     when_full: z
       .enum(['bank', 'drop', 'stop'])
-      .describe('bank = keep what is gathered, the usual choice; drop = throw it away'),
+      .describe(
+        'bank = take it to the bank and come back; drop = throw it away; stop = end the job',
+      ),
     until,
   }),
   job(
@@ -110,7 +112,9 @@ export const operatorTools = [
       area: z
         .string()
         .nullable()
-        .describe('null = the best range, furnace or anvil, which is nearly always right'),
+        .describe(
+          'null = the range, furnace or anvil that is best by the ways there and to a bank, and danger',
+        ),
     },
   ),
   job(
