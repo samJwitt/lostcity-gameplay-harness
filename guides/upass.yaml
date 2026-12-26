@@ -7,13 +7,22 @@ id: upass
 name: Underground Pass
 minutes: 100
 requires:
-  { quests: [biohazard], skills: { ranged: 25 }, combat: 85, food: 12, advised: { agility: 50 } }
+  {
+    quests: [biohazard],
+    skills: { ranged: 25 },
+    combat: 85,
+    food: 14,
+    skilled: { combat: 70, skills: { magic: 13 } },
+    advised: { agility: 50 },
+  }
 risks: >-
   Three demons of level 91, Kalrag of level 89 and three paladins of level 62 have to be killed.
+  All of them fight with blows only. There are tiles near each demon where it cannot get at
+  anybody, and Fire strike (Magic 13), which hits up to 8, kills the three in 80 to 110 casts.
   There are many traps and climbs: most falls cost 3 to 5 hitpoints, some a quarter of what is
   left, and each wrong tile of the grid 15. How often they fail goes by Agility. The rope swing
-  works two times in five at Agility 1 and nearly always at 50. The ledge works once in 25 tries at
-  Agility 1, one time in four at 25, every second time at 50. From where the ledge drops one it
+  works two times in five at Agility 1 and nearly always at 50. The ledge works once in 25 tries
+  at Agility 1, one time in four at 25, every second time at 50. From where the ledge drops one it
   takes a few minutes to get back to it. There is no bank inside, and no way out from most of it
   but to go on. Whoever dies has to go all the way in again. Some food is given on the way: in a
   crate, and by Sir Jerro and Nilhoof. Inside, only robes of Zamorak may be worn in the temple
@@ -31,6 +40,9 @@ items:
     count: 6
     how: 'about 18 coins at general stores and in Draynor. Each try at the swing takes one'
   - { item: Spade, count: 1, how: 'a few coins at general stores' }
+  - { item: Mind rune, count: 120, how: 'about 3 coins each in rune shops, for Fire strike' }
+  - { item: Air rune, count: 240, how: 'about 4 coins each there' }
+  - { item: Fire rune, count: 360, how: 'about 4 coins each there' }
 steps:
   - id: start
     when: { stage: 0, unheard: &sent [asked me to meet a tracker named Koftik] }
@@ -186,13 +198,29 @@ steps:
     note: >-
       Kamen gives a pie, stew and bread to whoever tries his brew, which costs up to 5 hitpoints and
       3 levels of Agility for a while. He does so every time
-    when: { stage: [7, 8], reach: [*cavern], meals_below: 12 }
+    when: { stage: [7, 8], reach: [*cavern], meals_below: 7 }
     do:
       - &brew { talk: Kamen, at: '2325,9799,0', choose: [Okay then.], times: 2, wait: 5 }
       - &stew { interact: Stew, option: Eat, times: 3, maybe: true, wait: 3 }
       - *brew
       - *stew
       - *brew
+  # Doomion cannot get at anybody at the first of these places either, but Holthion can at others.
+  - id: holthion
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's shadow, Amulet of holthion]
+      unheard: *shadow
+    do:
+      {
+        kill: Holthion,
+        by: &strike { cast: [Fire strike] },
+        from: ['2135,4559,1', '2138,4556,1'],
+        at: '2132,4554,1',
+        loot: &amulets [Amulet of doomion, Amulet of holthion, Amulet of othanian],
+      }
+    done: { has: { Amulet of holthion: 1 } }
   - id: doomion
     when:
       stage: 7
@@ -202,25 +230,19 @@ steps:
     do:
       {
         kill: Doomion,
+        by: *strike,
+        from: ['2135,4559,1', '2130,4566,1'],
         at: '2134,4565,1',
-        loot: &amulets [Amulet of doomion, Amulet of holthion, Amulet of othanian],
+        loot: *amulets,
       }
     done: { has: { Amulet of doomion: 1 } }
-  - id: holthion
-    when:
-      stage: 7
-      reach: [*cavern]
-      lacks: [Iban's shadow, Amulet of holthion]
-      unheard: *shadow
-    do: { kill: Holthion, at: '2132,4554,1', loot: *amulets }
-    done: { has: { Amulet of holthion: 1 } }
   - id: othainian
     when:
       stage: 7
       reach: [*cavern]
       lacks: [Iban's shadow, Amulet of othanian]
       unheard: *shadow
-    do: { kill: Othainian, at: '2122,4562,1', loot: *amulets }
+    do: { kill: Othainian, by: *strike, from: ['2122,4569,1'], at: '2122,4562,1', loot: *amulets }
     done: { has: { Amulet of othanian: 1 } }
   - id: shadow
     when: { stage: 7, reach: [*cavern], lacks: [Iban's shadow], unheard: *shadow }
@@ -407,4 +429,5 @@ steps:
     when: { stage: *all, cut_off: [*entry, *knights, *cavern] }
     danger: true
     needs: { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1 }
+    wants: { Mind rune: 120, Air rune: 240, Fire rune: 360 }
     do: { interact: Cave entrance, option: Enter, at: '2433,3313,0', wait: 8 }
