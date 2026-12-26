@@ -1,0 +1,91 @@
+id: seaslug
+name: Sea Slug Quest
+minutes: 18
+requires: { skills: { firemaking: 30 } }
+risks: >-
+  nothing there attacks. The sea slugs bite for 3 hitpoints when they are picked up, and the
+  fishermen hit for 4 whoever climbs their ladder without a lit torch
+items:
+  - item: Swamp paste
+    count: 1
+    how: >-
+      about 30 coins at the general store of Port Khazard, or swamp tar (it lies in the swamp south
+      of Lumbridge) mixed with a pot of flour and cooked over a fire
+steps:
+  # On the island where Kent was washed up.
+  - id: kent
+    when: { stage: [4, 5], near: &island { at: '2796,3320,0', within: 20 } }
+    do: { talk: Kent, at: '2793,3321,0', wait: 8 }
+  - id: leave_island
+    when: { stage: [6, 7, 8, 9, 10], near: *island }
+    do: { talk: Holgart, at: '2799,3320,0', wait: 8 }
+  # On the upper floor of the fishing platform.
+  - id: kennith
+    when: { stage: 3, near: &upstairs { at: '2777,3284,1', within: 24 } }
+    do: { interact: Crates, option: Shout-across, at: '2764,3287,1' }
+  - id: kennith_afraid
+    when: { stage: 7, near: *upstairs }
+    do: { interact: Crates, option: Shout-across, at: '2764,3287,1' }
+  - id: panel
+    when: { stage: [8, 9], near: *upstairs, before: [panel] }
+    do: { interact: Loose panel, option: Kick, at: '2765,3288,1', exact: true, wait: 7 }
+  - id: kennith_ready
+    when: { stage: [8, 9], near: *upstairs }
+    do: { interact: Crates, option: Shout-across, at: '2764,3287,1' }
+  - id: crane
+    note: Rotate the crane from its north side, so that Kennith gets down to the boat.
+    when: { stage: 10, near: *upstairs }
+    do:
+      - { go: true, at: '2769,3290,1', within: 0 }
+      - { interact: Crane, option: Rotate, at: '2768,3286,1', wait: 10 }
+  # On the platform, on either floor.
+  - id: holgart
+    when:
+      stage: [4, 5]
+      near: &platform [{ at: '2777,3284,0', within: 24 }, { at: '2777,3284,1', within: 24 }]
+    do: { talk: Holgart, at: '2782,3276,0', choose: ["Okay, let's go back."], wait: 8 }
+  - id: torch
+    when: { stage: [6, 7, 8, 9], near: *platform, lacks: [Torch (unlit), Torch (lit)] }
+    do: { talk: Bailey, at: '2763,3276,0' }
+    done: { has: { Torch (unlit): 1 } }
+  - id: glass
+    when: { stage: &dark [6, 7, 8, 9, 10], near: *platform, lacks: [Torch (lit), Dry sticks] }
+    do: { take: Broken glass, at: '2765,3278,0' }
+    done: { has: { Broken glass: 1 } }
+  - id: sticks
+    when: { stage: *dark, near: *platform, lacks: [Torch (lit), Dry sticks] }
+    do: { take: Damp sticks, at: '2784,3289,0' }
+    done: { has: { Damp sticks: 1 } }
+  - id: dry
+    when: { stage: *dark, near: *platform, lacks: [Torch (lit), Dry sticks] }
+    needs: { Broken glass: 1, Damp sticks: 1 }
+    do: { use: Broken glass, on: Damp sticks }
+    done: { has: { Dry sticks: 1 } }
+  - id: light
+    when: { stage: *dark, near: *platform, lacks: [Torch (lit)] }
+    needs: { Dry sticks: 1, Torch (unlit): 1 }
+    do: { interact: Dry sticks, option: Rub-together }
+    done: { has: { Torch (lit): 1 } }
+  - id: climb
+    when: { stage: [3, 7, 8, 9, 10], near: { at: '2777,3284,0', within: 24 } }
+    do: { interact: Ladder, option: Climb-up, at: '2784,3286,0', exact: true }
+  - id: return
+    when: { stage: 11, near: *platform }
+    do: { talk: Holgart, at: '2782,3276,0', wait: 8 }
+  # On land.
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Caroline, at: '2716,3302,0', choose: ['I suppose so, how do I get there?'] }
+  - id: boat
+    when: { stage: 1 }
+    do: { talk: Holgart, at: '2720,3306,0' }
+  - id: paste
+    when: { stage: 2 }
+    needs: { Swamp paste: 1 }
+    do: { talk: Holgart, at: '2720,3306,0', choose: ['Okay, lets do it.'], wait: 8 }
+  - id: sail
+    when: { stage: [3, 4, 5, 6, 7, 8, 9, 10] }
+    do: { talk: Holgart, at: '2720,3306,0', choose: ['Will you take me there?'], wait: 8 }
+  - id: finish
+    when: { stage: 11 }
+    do: { talk: Caroline, at: '2716,3302,0', wait: 6 }

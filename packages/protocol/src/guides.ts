@@ -15,6 +15,10 @@ const spot = z
     return { x: x!, z: z!, level: level! };
   });
 
+/** Within this many tiles of a place, on its level. */
+const around = z.strictObject({ at: spot, within: z.int().min(0).max(100) });
+const areas = z.union([around, z.array(around).min(1)]);
+
 const amounts = z.record(z.string(), z.int().min(1));
 
 const condition = z.strictObject({
@@ -25,10 +29,10 @@ const condition = z.strictObject({
   /** Items of which there are none in the bag, nor worn. */
   lacks: z.array(z.string()).optional(),
   wears: z.array(z.string()).optional(),
-  /** Within this many tiles of a place, on its level. */
-  near: z.strictObject({ at: spot, within: z.int().min(0).max(100) }).optional(),
-  /** Farther away than that, or on another level. */
-  away: z.strictObject({ at: spot, within: z.int().min(0).max(100) }).optional(),
+  /** In this area, or in one of these. */
+  near: areas.optional(),
+  /** In none of them. */
+  away: areas.optional(),
   /** Steps that this character has done since the quest was last at another stage. */
   after: z.array(z.string()).optional(),
   /** Steps that it has not done since then. */

@@ -62,6 +62,25 @@ describe('a guide', () => {
     expect(next({ open: { ...open, from: { ...s.me, x: s.me.x + 100 } } })).toBe('give');
   });
 
+  it('knows places by several areas, on whichever floor', () => {
+    const floors = [0, 1].map((level) => ({ at: `3100,3095,${level}`, within: 5 }));
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'in', when: { near: floors }, do: { talk: 'Baker' } },
+        { id: 'out', when: { away: floors }, do: { talk: 'Farmer' } },
+      ],
+    });
+    const from = (x: number, level: number) => {
+      const s = having();
+      const there = { ...s, me: { ...s.me, x, level } };
+      return nextStep({ ...guide, steps }, [1], there, freshMemory(1))?.id;
+    };
+    expect([from(3100, 0), from(3105, 1), from(3106, 1), from(3100, 2)]).toEqual([
+      ...['in', 'in', 'out', 'out'],
+    ]);
+  });
+
   it('knows what is still to be brought', () => {
     expect(itemsToGet(guide, [0], having(), { Coins: 2 })).toEqual([
       { item: 'Coins', count: 5, how: 'work', inBank: 2 },
@@ -103,6 +122,9 @@ describe('what a quest needs', () => {
     expect([callItem(275, 'Key'), callItem(759, 'Key')]).toEqual([
       'Key (manor closet)',
       'Key (weapon store)',
+    ]);
+    expect([callItem(594, 'Torch'), callItem(596, 'Torch')]).toEqual([
+      ...['Torch (lit)', 'Torch (unlit)'],
     ]);
     // In another version of the game the number may stand for something else.
     expect([callItem(275, 'Pot'), callItem(1, 'Pot')]).toEqual(['Pot', 'Pot']);

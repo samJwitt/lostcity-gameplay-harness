@@ -116,10 +116,10 @@ export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemo
   const has = carried(s);
   if (c.lacks?.some((item) => has[item])) return false;
   if (c.wears && !c.wears.every((item) => s.worn.some((w) => w.name === item))) return false;
-  const isNear = ({ at: spot, within }: NonNullable<Condition['near']>) =>
-    s.me.level === spot.level && distance(s.me, spot) <= within;
-  if (c.near && !isNear(c.near)) return false;
-  if (c.away && isNear(c.away)) return false;
+  const isIn = (areas: NonNullable<Condition['near']>) =>
+    [areas].flat().some((a) => s.me.level === a.at.level && distance(s.me, a.at) <= a.within);
+  if (c.near && !isIn(c.near)) return false;
+  if (c.away && isIn(c.away)) return false;
   if (c.before?.some((id) => memory.after.includes(id))) return false;
   if (c.heard?.some((text) => !memory.heard?.includes(text))) return false;
   if (c.unheard?.some((text) => memory.heard?.includes(text))) return false;
