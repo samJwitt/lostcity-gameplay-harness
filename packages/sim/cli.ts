@@ -247,6 +247,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     levels: { ...fights, ...skills },
     bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: 40 },
   });
+  // Everyone wears something, and some places let nobody in with it.
+  game.worn.push('Iron longsword', 'Iron platebody');
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   const random = numbers(seed + 1);
   const breaks = values.broken ? BREAKS : 0;

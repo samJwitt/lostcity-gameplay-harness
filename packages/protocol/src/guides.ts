@@ -122,6 +122,11 @@ const step = z
     when: condition,
     /** Something attacks there, so food is taken along. Steps with a fight always take some. */
     danger: z.literal(true).optional(),
+    /**
+     * Weapons and armour. None: they go to the bank first, since nobody gets there with them. Back:
+     * what went there is worn again.
+     */
+    arms: z.enum(['none', 'back']).optional(),
     /** What has to be in the bag for it. The bank is asked for what is missing. */
     needs: amounts.optional(),
     /** One thing, or several that only make sense in one go, such as a riddle of levers. */

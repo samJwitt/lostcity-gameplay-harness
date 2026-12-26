@@ -269,6 +269,10 @@ export class Atlas implements World {
     return this.#ranked(this.#stations, 1, from, who);
   }
 
+  isArms(item: string): boolean {
+    return this.#arms.has(item);
+  }
+
   lairs(from: Spot, who: Traveller): Lair[] {
     return this.#ranked(this.#lairs, 2, from, who);
   }

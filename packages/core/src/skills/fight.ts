@@ -183,6 +183,8 @@ function hungry({ world, now, bank }: Player, npc: string, food?: string | null)
   if (!world || food || now!.inventory.some(isFood) || foodIn(world, bank).length === 0) {
     return null;
   }
+  // From here, nobody could get any.
+  if (!world.nearestBank(now!.me, traveller(now!))) return null;
   return `There is nothing to eat in the bag, and food was not set. ${describeFood(world, now!, bank)}.`;
 }
 

@@ -21,6 +21,8 @@ export interface QuestMemory {
   failed: Record<string, number>;
   /** What was said, of the texts that the guide asks about. Lasts for the whole quest. */
   heard?: string[] | undefined;
+  /** Weapons and armour that were worn, and are in the bank for a while. Lasts as long. */
+  laid?: string[] | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
 }
@@ -100,12 +102,24 @@ export function unmet(world: World, guide: Guide, s: Snapshot): string[] {
   return missing;
 }
 
+/** Whether something will do for what a guide asks for: any axe does for the cheapest one. */
+export const willDo = (asked: string) => {
+  const kind = /^Bronze (axe|pickaxe)$/.exec(asked)?.[1];
+  return (name: string) => name === asked || (kind !== undefined && name.endsWith(` ${kind}`));
+};
+
+/** How many there are of what will do. */
+const countOf = (all: Record<string, number>, asked: string) => {
+  const does = willDo(asked);
+  return Object.entries(all).reduce((sum, [name, n]) => sum + (does(name) ? n : 0), 0);
+};
+
 /** Items that are asked for, less what is carried. */
 export function lacking(needs: Record<string, number>, s: Snapshot): Record<string, number> {
   const has = carried(s);
   return Object.fromEntries(
     Object.entries(needs)
-      .map(([item, n]) => [item, n - (has[item] ?? 0)] as const)
+      .map(([item, n]) => [item, n - countOf(has, item)] as const)
       .filter(([, n]) => n > 0),
   );
 }
@@ -114,8 +128,8 @@ export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemo
   if (c.stage !== undefined && ![c.stage].flat().some((n) => at.includes(n))) return false;
   if (c.has && Object.keys(lacking(c.has, s)).length > 0) return false;
   const has = carried(s);
-  if (c.lacks?.some((item) => has[item])) return false;
-  if (c.wears && !c.wears.every((item) => s.worn.some((w) => w.name === item))) return false;
+  if (c.lacks?.some((item) => countOf(has, item) > 0)) return false;
+  if (c.wears && !c.wears.every((item) => s.worn.some((w) => willDo(item)(w.name)))) return false;
   const isIn = (areas: NonNullable<Condition['near']>) =>
     [areas].flat().some((a) => s.me.level === a.at.level && distance(s.me, a.at) <= a.within);
   if (c.near && !isIn(c.near)) return false;
@@ -201,8 +215,8 @@ export function itemsToGet(
   const needed = (item: string) => ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0), 0);
   return guide.items
     .map(({ item, count, how }) => ({
-      ...{ item, how, count: Math.min(count, needed(item)) - (has[item] ?? 0) },
-      inBank: bank?.[item] ?? 0,
+      ...{ item, how, count: Math.min(count, needed(item)) - countOf(has, item) },
+      inBank: countOf(bank ?? {}, item),
     }))
     .filter(({ count }) => count > 0);
 }

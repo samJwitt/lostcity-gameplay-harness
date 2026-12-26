@@ -89,6 +89,24 @@ describe('a guide', () => {
     expect(itemsToGet(guide, [1], having('Egg'), null)).toEqual([]);
   });
 
+  it('takes any axe for the cheapest one, but nothing else for something else', () => {
+    const chop = guideSchema.parse({
+      ...guide,
+      items: [{ item: 'Bronze axe', count: 1, how: 'the axe shop' }],
+      steps: [
+        { id: 'get', when: { lacks: ['Bronze axe'] }, do: { kill: 'Zombie' } },
+        { id: 'wield', when: {}, needs: { 'Bronze axe': 1 }, do: { wear: 'Bronze axe' } },
+      ],
+    });
+    const next = (name: string) => nextStep(chop, [1], having(name), freshMemory(1))?.id;
+    expect(['Steel axe', 'Bronze axe', 'Steel pickaxe', 'Battleaxe'].map(next)).toEqual([
+      ...['wield', 'wield', 'get', 'get'],
+    ]);
+    const inBank = (bank: Record<string, number>) => itemsToGet(chop, [1], having(), bank)[0];
+    expect(inBank({ 'Mithril axe': 1 })?.inBank).toBe(1);
+    expect(inBank({ 'Iron pickaxe': 1 })?.inBank).toBe(0);
+  });
+
   it('asks until it has heard what it wants to know, and then no more', async () => {
     const asking = guideSchema.parse({
       ...guide,
@@ -196,6 +214,33 @@ describe('a step', () => {
     };
     expect(await open(0)).toBe(0);
     expect(await open(1)).toBe(1);
+  });
+});
+
+describe('a step that was broken off', () => {
+  it('is begun afresh if what it had called up is gone', async () => {
+    const doing = [
+      { interact: 'Tree', option: 'Chop' },
+      { kill: 'Spirit', choose: ['Go.'] },
+    ];
+    const steps = [{ id: 'spirit', when: {}, do: doing }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const start = snapshot({ inventory: [item('i0', 'Tree', ['Chop'])] });
+    const { bridge, actions } = fakeBridge(start, (action) => {
+      const says = (...choices: string[]) => ({ text: ['Boo!'], choices, canContinue: true });
+      if (action.do !== 'interact') return { dialogue: null };
+      return action.option === 'Chop'
+        ? { npcs: [npc('n1', 'Spirit', ['Attack'], { steps: 1 })], dialogue: says() }
+        : { dialogue: says('Go.', 'Stay.') };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const open = { step: 'spirit', part: 1, acted: null, from: start.me };
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    const memory = { ...freshMemory(1), open };
+    expect(await perform(ctx as never, step!, memory)).toBeNull();
+    const clicked = actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []));
+    expect(clicked).toEqual(['Chop', 'Attack']);
   });
 });
 

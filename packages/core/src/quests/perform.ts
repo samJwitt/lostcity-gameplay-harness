@@ -8,7 +8,7 @@ import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
-import { holds, STILL_THERE, type OpenStep, type QuestMemory } from './guide.ts';
+import { holds, STILL_THERE, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -194,7 +194,8 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 
 /**
  * Fight until what is wanted has been dropped and picked up, or enough are dead, or until the
- * loser has asked something and got its answer.
+ * loser has asked something and got its answer. If the step does not say what is wanted, any of
+ * the loot is.
  */
 async function kill(
   ctx: Ctx,
@@ -203,9 +204,12 @@ async function kill(
   wanted: Record<string, number>,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
+  const looted = () => (loot ?? []).reduce((n, item) => n + count(player.now!, item), 0);
+  const before = looted();
   const has = () =>
-    Object.keys(wanted).length > 0 &&
-    Object.entries(wanted).every(([item, n]) => count(player.now!, item) >= n);
+    Object.keys(wanted).length > 0
+      ? Object.entries(wanted).every(([item, n]) => count(player.now!, item) >= n)
+      : looted() > before;
   const end = Date.now() + HUNT_MINUTES * 60_000;
   // What trains the least comes first.
   const styles = ['attack', 'strength', 'defence'] as const;
@@ -302,7 +306,9 @@ export async function perform(
       if (part > start) unsure = false;
       continue;
     }
-    if (typeof problem !== 'string') return problem;
+    // What was called up before the step was broken off may be gone by now.
+    const mayCall = mayRestart && typeof problem !== 'string' && problem.status === 'blocked';
+    if (typeof problem !== 'string' && !mayCall) return problem;
     // It had been done after all.
     if (unsure && part === start && open.acted !== null) {
       unsure = false;
@@ -373,7 +379,9 @@ async function one(
     isTold() || (gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n));
   const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : 1);
   if (wear) {
-    const slot = inBag(player.now!, wear);
+    const does = willDo(wear);
+    if (player.now!.worn.some((i) => does(i.name))) return null;
+    const slot = inBag(player.now!, wear) ?? player.now!.inventory.find((i) => does(i.name));
     const how = slot && wearOption(slot);
     if (!how) return `${wear} is not in the bag, or cannot be worn.`;
     await player.do({ do: 'interact', target: slot.id, option: how });

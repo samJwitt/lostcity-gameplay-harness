@@ -2110,8 +2110,19 @@ export class Game implements GameBridge {
       // The same slot holds what is left.
       it.name = doses > 1 ? it.name.replace(/\d\)$/, `${doses - 1})`) : 'Vial';
       return ok;
-    } else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
-    else {
+    } else if (/^(Wield|Wear)$/.test(option)) {
+      const place = this.#land.itemParam(key, 'wearpos');
+      const i = this.worn.findIndex(
+        (w) => this.#land.itemParam(this.#land.item(w).key, 'wearpos') === place,
+      );
+      const [before] = i >= 0 ? this.worn.splice(i, 1, it.name) : [];
+      if (before === undefined) this.worn.push(it.name);
+      else {
+        // What was in its place goes where it was.
+        Object.assign(it, { name: before, count: 1, key: undefined });
+        return ok;
+      }
+    } else {
       this.#scripts(script, about, true);
       return ok;
     }

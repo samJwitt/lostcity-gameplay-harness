@@ -1,0 +1,100 @@
+# From quests/quest_zanaris, areas/area_lumbridge/scripts/warrior_zanaris.rs2 and
+# areas/area_entrana.
+id: zanaris
+name: Lost City
+requires:
+  skills: { crafting: 31, woodcutting: 36 }
+  combat: 70
+minutes: 25
+risks: >-
+  The monks let nobody sail to Entrana with weapons or armour. Food and runes may be brought. The
+  ladder in its cave leads one way: whoever goes down cannot come back up. In the cave there are
+  zombies (level 25), and two greater demons (level 92) live on the way to the tree. The tree spirit
+  is level 101 with 85 hitpoints, hits up to about 11, and is fought with what the zombies drop, or
+  with magic. The only way out is a magic door that leads into the Wilderness at level 32, where
+  other players can attack
+items:
+  - {
+      item: Bronze axe,
+      count: 1,
+      how: 'sold at the axe shop in Lumbridge for 16 coins; any axe does',
+    }
+  - {
+      item: Knife,
+      count: 1,
+      how: 'lies in houses, such as at 3205,3212 in Lumbridge; sold in general stores',
+    }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Warrior
+      at: '3145,3202,0'
+      choose:
+        - What are you camped here for?
+        - What makes you think it's out here?
+        - If it's hidden how are you planning to find it?
+        - Looks like you don't know either.
+  - id: shamus
+    note: Chop the tree at 3138,3212,0 so that Shamus the leprechaun comes out, and talk to him before he is gone
+    when: { stage: 1 }
+    needs: { Bronze axe: 1 }
+    do:
+      - { interact: Tree, option: Chop, at: '3138,3212,0', exact: true, within: 2 }
+      - { talk: Shamus, choose: ['How does it fit in a shed then?'] }
+  - id: again
+    note: Go down the ladder on Entrana once more, for another staff
+    when:
+      {
+        stage: 5,
+        lacks: [Dramen branch, Dramen staff],
+        away: &cave { at: '2850,9750,0', within: 40 },
+      }
+    needs: { Knife: 1 }
+    arms: none
+    danger: true
+    do: &down
+      talk: Cave monk
+      at: '2822,3374,0'
+      choose: [Well that is a risk I will have to take.]
+    done: { has: { Dramen staff: 1 } }
+  - id: cave
+    when: { stage: [2, 3, 4], lacks: [Dramen branch], away: *cave }
+    needs: { Knife: 1 }
+    arms: none
+    danger: true
+    do: *down
+  - id: axe
+    when:
+      stage: [2, 3, 4, 5]
+      lacks: [Bronze axe, Dramen branch, Dramen staff]
+      near: *cave
+    do: { kill: Zombie, at: '2846,9760,0', loot: [Bronze axe, Iron axe] }
+  - id: wield
+    when: { stage: 2, near: *cave, has: { Bronze axe: 1 } }
+    do: { wear: Bronze axe }
+    done: { wears: [Bronze axe] }
+  - id: spirit
+    note: Chop the Dramen tree at 2860,9734,0, and kill the Tree spirit that comes out of it
+    when: { stage: 2, near: *cave }
+    do:
+      - { interact: Dramen tree, option: Chop down, at: '2860,9734,0', within: 3 }
+      - { kill: Tree spirit }
+  - id: branch
+    when: { stage: [3, 4, 5], lacks: [Dramen branch, Dramen staff], near: *cave }
+    do: { interact: Dramen tree, option: Chop down, at: '2860,9734,0', within: 3 }
+  - id: staff
+    when: { stage: [4, 5], has: { Dramen branch: 1 }, lacks: [Dramen staff] }
+    needs: { Knife: 1 }
+    do: { use: Knife, on: Dramen branch }
+  - id: leave
+    note: Leave the cave by the magic door at 2874,9750,0, which leads into the Wilderness
+    when: { stage: 5, near: *cave }
+    do: { interact: Magic door, option: Open, at: '2874,9750,0', within: 2, wait: 6 }
+  - id: city
+    note: Wear the Dramen staff and open the door of the shed at 3202,3169,0 from outside
+    when: { stage: 5 }
+    needs: { Dramen staff: 1 }
+    do:
+      - { wear: Dramen staff }
+      - { interact: Door, option: Open, at: '3202,3169,0', within: 3, wait: 8 }

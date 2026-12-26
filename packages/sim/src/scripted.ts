@@ -531,6 +531,7 @@ export class Scripted implements Host {
       case 'map_clock':
         return world.tick();
       case 'map_members':
+        return 1;
       case 'finduid':
       case 'p_finduid':
       case 'lineofsight':

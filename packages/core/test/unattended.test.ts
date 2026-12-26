@@ -35,6 +35,7 @@ const world = (steps = 50): World => ({
   stations: () => [],
   foods: {},
   stacks: () => false,
+  isArms: () => false,
   lairs: () => [],
   hits: {},
   resources: [],

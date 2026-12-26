@@ -21,12 +21,15 @@ import {
   nextStep,
   subjects,
   unmet,
+  willDo,
   type QuestMemory,
 } from '../quests/guide.ts';
 import { perform } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import type { Player } from '../player.ts';
+import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
+import { wearOption } from './gear.ts';
 import {
   blocked,
   closeWindow,
@@ -106,7 +109,7 @@ async function lookUp(
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
   const heard = stage.at.includes(0) ? undefined : before?.heard;
-  const memory = isSame ? before : { ...freshMemory(at[0]!), heard };
+  const memory = isSame ? before : { ...freshMemory(at[0]!), heard, laid: before?.laid };
   player.quests.set(quest.key, memory);
   return { stage: { ...stage, at }, memory };
 }
@@ -125,7 +128,8 @@ async function fetch(
   const missing = () => lacking(needs, player.now!);
   const lacks = missing();
   if (Object.keys(lacks).length === 0) return null;
-  const isWorthIt = (item: string) => player.bank === null || (player.bank[item] ?? 0) > 0;
+  const isWorthIt = (item: string) =>
+    player.bank === null || Object.entries(player.bank).some(([b, n]) => n > 0 && willDo(item)(b));
   if (Object.keys(lacks).some(isWorthIt)) {
     const kept = new Set([...guide.items.map((i) => i.item), ...keepFor(guide)]);
     const slots = Object.entries(lacks).reduce(
@@ -144,7 +148,10 @@ async function fetch(
           room -= player.world?.stacks(item) ? 1 : count;
           if (room >= 0) wanted.push({ item, amount: count });
         }
-        return wanted.filter(({ item }) => holds.includes(item));
+        return wanted.flatMap(({ item, amount }) => {
+          const found = holds.includes(item) ? item : holds.find(willDo(item));
+          return found === undefined ? [] : [{ item: found, amount }];
+        });
       },
     );
     if (end.status !== 'done') return end;
@@ -193,10 +200,17 @@ export interface QuestArgs {
 }
 
 /** Fill the bag up with food for a fight, but leave some room. */
-async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<SkillEnd | null> {
+async function takeFood(
+  ctx: Ctx,
+  wanted: string,
+  kept: Set<string>,
+  most: number,
+): Promise<SkillEnd | null> {
   const { player } = ctx;
   if (player.now!.inventory.some(player.isMeal)) return null;
   if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return null;
+  // Some places cannot be left for it, or only for good.
+  if (!player.world?.nearestBank(player.now!.me, traveller(player.now!))) return null;
   const end = await useBank(
     ctx,
     (i) => !kept.has(i.name) && !isTool(i.name),
@@ -205,10 +219,59 @@ async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<Sk
       const inBank = Object.fromEntries(holds.map((name) => [name, 1]));
       const item = findFood(player.world, inBank, wanted);
       const room = INVENTORY_SIZE - player.now!.inventory.length - SPARE;
-      return item && room > 0 ? [{ item, amount: Math.min(MEALS, room) }] : [];
+      return item && room > 0 ? [{ item, amount: Math.min(most, room) }] : [];
     },
   );
   return end.status === 'done' ? null : end;
+}
+
+/** Leave all weapons and armour in the bank, and remember what was worn. */
+async function layDown(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const isArms = (i: { name: string }) => player.world!.isArms(i.name);
+  for (let visit = 0; visit < 2; visit++) {
+    const { worn, inventory } = player.now!;
+    const arms = worn.filter(isArms).map((i) => i.name);
+    if (arms.length === 0 && !inventory.some(isArms)) return null;
+    // Things are taken off at the bank, once there is room for them.
+    const crowded = inventory.length + arms.length > INVENTORY_SIZE;
+    const end = await useBank(ctx, (i) => isArms(i) || (crowded && !player.kept.has(i.name)));
+    if (end.status !== 'done') return end;
+    memory.laid = [...(memory.laid ?? []), ...arms];
+    for (const name of arms) {
+      const slot = player.now!.worn.find((i) => i.name === name);
+      if (!slot) continue;
+      await player.do({ do: 'interact', target: slot.id, option: 'Remove' }, (s) =>
+        s.worn.some((i) => i.name === name) ? null : 'Off.',
+      );
+    }
+  }
+  return player.now!.worn.some(isArms)
+    ? blocked('Not all weapons and armour could be taken off.')
+    : null;
+}
+
+/** Wear again what was left in the bank. */
+async function takeUp(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const laid = memory.laid ?? [];
+  if (laid.length === 0) return null;
+  const end = await useBank(
+    ctx,
+    (i) => player.now!.inventory.length + laid.length > INVENTORY_SIZE && !player.kept.has(i.name),
+    (holds) => laid.filter((n) => holds.includes(n)).map((item) => ({ item, amount: 1 })),
+  );
+  if (end.status !== 'done') return end;
+  memory.laid = undefined;
+  for (const name of laid) {
+    const slot = player.now!.inventory.find((i) => i.name === name);
+    const option = slot && wearOption(slot);
+    if (!option) continue;
+    await player.do({ do: 'interact', target: slot.id, option }, (s) =>
+      s.worn.some((i) => i.name === name) ? 'Worn.' : null,
+    );
+  }
+  return null;
 }
 
 async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
@@ -263,7 +326,9 @@ async function follow(
       next(null);
       // The game shows what was won.
       await closeWindow(player);
-      return done(`${quest.name} is complete.${told()}`);
+      const { laid } = memory;
+      const left = laid?.length ? ` These are in the bank since then: ${laid.join(', ')}.` : '';
+      return done(`${quest.name} is complete.${told()}${left}`);
     }
     if (stage.at.includes(0)) {
       const missing = unmet(world, guide, player.now!);
@@ -313,8 +378,14 @@ async function follow(
       ? null
       : await fetch(ctx, guide, step, needsOf(step, player.now!), stage.at);
     if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
+    if (step.arms && !isHalfDone) {
+      const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory);
+      if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
+    }
     if (food && (step.danger || step.do.some((d) => d.kill))) {
-      const failed = await takeFood(ctx, food, new Set(keepFor(guide)));
+      // Where nobody may be armed, fights take longer.
+      const most = step.arms === 'none' ? INVENTORY_SIZE : MEALS;
+      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), most);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (isFull(player.now!) && Object.keys(gets).length > 0) {
