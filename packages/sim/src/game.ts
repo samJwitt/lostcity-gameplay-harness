@@ -454,7 +454,8 @@ export class Game implements GameBridge {
     this.#load();
   }
 
-  #die(): void {
+  /** The character dies, and wakes up in Lumbridge with a few of its things. */
+  die(keeps = 3): void {
     this.deaths++;
     this.#say('Oh dear you are dead!');
     const worth = (name: string) => (PRECIOUS.indexOf(name) + 99) % 99;
@@ -462,8 +463,8 @@ export class Game implements GameBridge {
       (a, b) => worth(a.name) - worth(b.name),
     );
     this.scripted.stop();
-    for (const it of all.slice(3)) this.drop(it.name, it.count);
-    this.bag = all.slice(0, 3);
+    for (const it of all.slice(keeps)) this.drop(it.name, it.count);
+    this.bag = all.slice(0, keeps);
     this.worn = [];
     this.#poison = 0;
     this.hp = this.level('hitpoints');
@@ -535,7 +536,7 @@ export class Game implements GameBridge {
       },
       hurt: (points) => {
         this.hp -= points;
-        if (this.hp <= 0) this.#die();
+        if (this.hp <= 0) this.die();
       },
       say: (text) => this.#say(text),
       move: (to) => this.#jump(to),
@@ -1116,7 +1117,7 @@ export class Game implements GameBridge {
     this.#poison--;
     this.hp -= hit;
     this.damage['Poison'] = (this.damage['Poison'] ?? 0) + hit;
-    if (this.hp <= 0) this.#die();
+    if (this.hp <= 0) this.die();
   }
 
   /** True if it was the end. */
@@ -1126,7 +1127,7 @@ export class Game implements GameBridge {
     this.hp -= hit;
     this.damage[b.name] = (this.damage[b.name] ?? 0) + hit;
     if (this.hp <= 0) {
-      this.#die();
+      this.die();
       return true;
     }
     this.poison(b.poison);
@@ -1538,7 +1539,7 @@ export class Game implements GameBridge {
       if (!this.#sprung('Gas', gas)) return;
       this.#break(/^Bronze pickaxe$/, 'Broken pickaxe');
       this.hp -= 10;
-      if (this.hp <= 0) this.#die();
+      if (this.hp <= 0) this.die();
       return;
     }
     if (this.#taken?.by === 'Maze' && option === 'Touch') return this.#return();

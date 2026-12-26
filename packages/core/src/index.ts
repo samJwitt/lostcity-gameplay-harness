@@ -38,3 +38,4 @@ export { traveller } from './whereabouts.ts';
 export * from './strategist/overview.ts';
 export * from './strategist/planner.ts';
 export * from './strategist/strategist.ts';
+export { describeStep } from './quests/guide.ts';

@@ -21,70 +21,80 @@ steps:
       talk: Redbeard Frank
       at: 3053,3250,0
       choose: [I'm in search of treasure.]
+  # The journal says where the rum is, so it can be smuggled once more if it gets lost.
   - id: sail
     note: Take the ship from Port Sarim to Karamja.
     when:
       stage: 1
-      away: { at: '2935,3155,0', within: 45 }
-      unheard: [Luthas hands you 30 coins.]
+      away: &karamja { at: '2935,3155,0', within: 45 }
+      lacks: [Karamjan rum]
+      unwritten: [&shipped the crate has been shipped]
     needs: { Coins: 60 }
     do: { go: true, at: '2939,3152,0' }
-  - id: work
-    note: Take work on the banana plantation, whose crates the customs do not search.
-    when: { stage: 1, unheard: [There's a crate ready to be loaded onto the ship.] }
-    do:
-      talk: Luthas
-      at: 2939,3154,0
-      choose:
-        - Could you offer me employment on your plantation?
-        - What did I have to do again?
   - id: rum
-    when: { stage: 1, lacks: [Karamjan rum], unheard: [You stash the rum in the crate.] }
+    when:
+      stage: 1
+      lacks: [Karamjan rum]
+      unwritten:
+        - *shipped
+        - I have hidden my rum in the crate
+        - I have taken a job at Wydin's store
     needs: { Coins: 30 }
     do: { buy: Karamjan rum, at: '2925,3143,0' }
     done: { has: { Karamjan rum: 1 } }
-  - id: bananas
-    when: { stage: 1, unheard: [The crate is full of bananas.] }
-    do: { interact: Banana Tree, option: Search, at: '2927,3155,0' }
-    done: { has: { Banana: 10 } }
   - id: stash
-    when: { stage: 1, unheard: [You stash the rum in the crate.] }
+    note: >-
+      Take work on the banana plantation, whose crates the customs do not search, and hide the rum
+      in its crate.
+    when: { stage: 1, near: *karamja, has: { Karamjan rum: 1 } }
     needs: { Karamjan rum: 1 }
-    do: { use: Karamjan rum, on: Crate, at: '2943,3151,0', exact: true }
-  - id: fill
-    note: Fill the crate up with ten bananas.
-    when: { stage: 1, unheard: [The crate is full of bananas.] }
-    needs: { Banana: 10 }
     do:
-      - { use: Banana, on: Crate, at: '2943,3151,0', exact: true, times: 10 }
-      - { interact: Crate, option: Search, at: '2943,3151,0', exact: true }
-  - id: ship
-    note: Tell Luthas that the crate is full, and he sends it to Wydin's store with the rum in it.
-    when: { stage: 1, unheard: [Luthas hands you 30 coins.] }
-    do: { talk: Luthas, at: '2939,3154,0', choose: ["Thank you, I'll be on my way"] }
-  - id: apron
-    when: { stage: 1, lacks: [Karamjan rum] }
-    needs: { White apron: 1 }
-    do: { wear: White apron }
-    done: { wears: [White apron] }
-  - id: job
-    note: Take a job at Wydin's store, to be let into the back room.
-    when: { stage: 1, lacks: [Karamjan rum], unheard: [You're hired.] }
-    do: { talk: Wydin, at: '3014,3204,0', choose: [Can I get a job here?] }
-  - id: fetch
-    note: Look for the rum in the crate in the back room.
-    when: { stage: 1, lacks: [Karamjan rum] }
-    do:
-      - { interact: Door, option: Open, at: '3012,3204,0', exact: true, into: '3011,3204,0' }
-      - { interact: Crate, option: Search, at: '3009,3207,0', exact: true, choose: ['No'] }
-    done: { has: { Karamjan rum: 1 } }
+      - talk: Luthas
+        at: &luthas 2939,3154,0
+        choose:
+          - Could you offer me employment on your plantation?
+          - What did I have to do again?
+      - { use: Karamjan rum, on: Crate, at: &crate '2943,3151,0', exact: true }
   - id: frank
-    when: { stage: 1 }
+    when: { stage: 1, has: { Karamjan rum: 1 } }
     needs: { Karamjan rum: 1 }
     do:
       talk: Redbeard Frank
       at: 3053,3250,0
       choose: ["Ok thanks, I'll go and get it."]
+  - id: ship
+    note: Tell Luthas that the crate is full, and he sends it to Wydin's store with the rum in it.
+    when: { stage: 1, written: [filled it with bananas], unwritten: [*shipped] }
+    do: { talk: Luthas, at: *luthas, choose: &bye ["Thank you, I'll be on my way"] }
+  - id: bananas
+    when: { stage: 1, unwritten: [*shipped] }
+    do: { interact: Banana Tree, option: Search, at: '2927,3155,0' }
+    done: { has: { Banana: 10 } }
+  - id: fill
+    note: >-
+      Fill the crate up with ten bananas and tell Luthas, who sends it to Wydin's store with the rum
+      in it.
+    when: { stage: 1, unwritten: [*shipped] }
+    needs: { Banana: 10 }
+    do:
+      - { use: Banana, on: Crate, at: *crate, exact: true, times: 10 }
+      - { talk: Luthas, at: *luthas, choose: *bye }
+  - id: apron
+    when: { stage: 1 }
+    needs: { White apron: 1 }
+    do: { wear: White apron }
+    done: { wears: [White apron] }
+  - id: job
+    note: Take a job at Wydin's store, to be let into the back room.
+    when: { stage: 1, unwritten: [I have taken a job at Wydin's store] }
+    do: { talk: Wydin, at: '3014,3204,0', choose: [Can I get a job here?] }
+  - id: fetch
+    note: Look for the rum in the crate in the back room.
+    when: { stage: 1 }
+    do:
+      - { interact: Door, option: Open, at: '3012,3204,0', exact: true, into: '3011,3204,0' }
+      - { interact: Crate, option: Search, at: '3009,3207,0', exact: true, choose: ['No'] }
+    done: { has: { Karamjan rum: 1 } }
   - id: lost_key
     note: The key to the chest is lost, and Frank has another one.
     when: { stage: 2, lacks: [Chest key, Pirate message] }

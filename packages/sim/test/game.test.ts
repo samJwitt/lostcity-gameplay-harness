@@ -519,6 +519,32 @@ describe('the simulated game', () => {
     }
   });
 
+  it('answers from afar where a script of a quest says so, such as through bars', async () => {
+    const script = 'scripts/quests/quest_tale/captive.rs2';
+    const text = '[apnpc1,smith]\n~chatnpc("Let me out!");';
+    const captive = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? [script.slice('scripts/'.length)] : []),
+      ],
+      read: (folder, file) => (`${folder}/${file}` === script ? text : files.read(folder, file)),
+    });
+    const ask = async (x: number) => {
+      const game = new Game(captive, { start: at(x, 3230), danger: false, random: () => 0.5 });
+      const { npcs } = await game.snapshot();
+      const bert = npcs.find((n) => n.name === 'Bert')!;
+      await game.act({ do: 'interact', target: bert.id, option: 'Talk-to' });
+      for (let tick = 0; tick < 12; tick++) {
+        const { me, dialogue } = await game.snapshot();
+        if (dialogue) return [dialogue.text.join(' '), me.x];
+      }
+      return null;
+    };
+    expect(await ask(3218)).toEqual(['Let me out!', 3218]);
+    // From farther off, only as near as needed.
+    expect(await ask(3222)).toEqual(['Let me out!', 3220]);
+  });
+
   it('is good enough for the live check', async () => {
     const { game, player } = play({ start: at(3245, 3245) });
     const check = new LiveCheck();

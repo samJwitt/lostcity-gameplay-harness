@@ -6,7 +6,8 @@
  *   pnpm sim events                  every random event, at work and on the way
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
  *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand.
- *                                    With --broken, each is broken off a dozen times
+ *                                    With --broken, each is broken off a dozen times. With
+ *                                    --die <step>, the character dies as that step begins
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
@@ -15,6 +16,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   closing,
+  describeStep,
   learnHits,
   learnHunters,
   learnRecipes,
@@ -64,6 +66,7 @@ const { values, positionals } = parseArgs({
     idle: { type: 'boolean', default: false },
     /** Print every decision of a soak. */
     broken: { type: 'boolean', default: false },
+    die: { type: 'string' },
     story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
@@ -254,6 +257,9 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   const random = numbers(seed + 1);
   const breaks = values.broken ? BREAKS : 0;
+  const deadly = guide.steps.find((s) => s.id === values.die);
+  if (values.die && !deadly) throw new Error(`${guide.name} has no step "${values.die}".`);
+  let isDoomed = false;
   for (let i = 0; i < breaks + GOES && !game.scripted.quests.done.includes(guide.name); i++) {
     const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
     end = await runSkill(
@@ -261,11 +267,21 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       'quest_step',
       { quest: guide.name, food: 'Trout' },
       {
-        interrupt: () => (game.tick > until ? 'Something else came up.' : null),
-        progress: (_, doing) => values.trace && console.log(`-- ${doing}`),
+        interrupt: () => (isDoomed || game.tick > until ? 'Something else came up.' : null),
+        progress: (_, doing) => {
+          if (values.trace) console.log(`-- ${doing}`);
+          const isNow = deadly && doing === `${guide.name}: ${describeStep(deadly)}`;
+          if (isNow && game.deaths === 0) isDoomed = true;
+        },
       },
     );
     if (values.story) console.log(`${end.status}: ${end.reason}`);
+    if (isDoomed) {
+      isDoomed = false;
+      game.die(0);
+      // What the guide asks for is brought once more.
+      for (const { item, count } of guide.items) game.bank.set(item, count);
+    }
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
     for (const [item, n] of Object.entries((own && own.done?.has) || {})) game.give(item, n);
