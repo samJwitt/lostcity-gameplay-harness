@@ -16,6 +16,7 @@ import {
   holds,
   itemsToGet,
   listen,
+  lowOnPoints,
   nextStep,
   willDo,
 } from '../src/quests/guide.ts';
@@ -59,6 +60,24 @@ describe('a guide', () => {
     memory.after.push('pull');
     expect(next([1], 'Egg')).toBe('give');
     expect(next([5])).toBeUndefined();
+  });
+
+  it('says when too few points are left for a prayer that the character knows', () => {
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'ogre', when: { stage: 1 }, do: { kill: 'Ogre', pray: 'Shield' } }],
+    }).steps;
+    const world = { prayers: { Shield: { level: 43, variable: 97 } } } as unknown as World;
+    const says = (level: number, now: number) => {
+      const s = snapshot({});
+      return lowOnPoints(world, [step!], {
+        ...s,
+        stats: { ...s.stats, prayer: { level, now, xp: 0 } },
+      });
+    };
+    expect(says(43, 12)).toContain('only 12 of 43 points are left for Shield');
+    expect(says(43, 43)).toBeNull();
+    expect(says(42, 0)).toBeNull();
   });
 
   it('goes on in the middle of a step that was broken off, though it has brought its item', () => {

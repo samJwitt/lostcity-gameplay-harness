@@ -8,7 +8,7 @@ import type {
   Spot,
   World,
 } from '@harness/protocol';
-import { distance, isFood } from '../facts.ts';
+import { distance, ENOUGH_POINTS, isFood } from '../facts.ts';
 import { carried } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 
@@ -371,6 +371,15 @@ export function strain({ requires: { combat, skilled } }: Guide, s: Snapshot): n
   return Math.max(0, least - s.me.combatLevel);
 }
 
+/** That the prayer points are low for these steps, or null if they are not or no prayer is known. */
+export function lowOnPoints(world: World, steps: GuideStep[], s: Snapshot): string | null {
+  const { level = 1, now = level } = s.stats['prayer'] ?? {};
+  const names = new Set(steps.flatMap((step) => step.do.flatMap((d) => d.pray ?? [])));
+  const known = [...names].filter((name) => level >= (world.prayers[name]?.level ?? Infinity));
+  if (known.length === 0 || now >= level * ENOUGH_POINTS) return null;
+  return `PRAYER: only ${now} of ${level} points are left for ${known.join(' and ')}. An altar fills them up. Without points the fights go on without it.`;
+}
+
 /** What is known of a quest that the goal asks for, for the model. */
 export function describeQuest(
   world: World,
@@ -401,6 +410,7 @@ export function describeQuest(
       `It can be done without these, which help in its fights: ${extras.join('; ')}.`,
     guide.risks !== 'none' && `Risks: ${guide.risks}.`,
     strain(guide, s) > 0 && `Its fights go well ${fightsFrom(guide)}.`,
+    lowOnPoints(world, guide.steps, s),
     guide.requires.gear !== undefined &&
       `They go well with weapon and body armour of ${guide.requires.gear}, or better.`,
     guide.requires.food !== undefined &&

@@ -12,6 +12,7 @@ import {
 import {
   countOf,
   describeStep,
+  fightsFrom,
   findQuest,
   forget,
   freshMemory,
@@ -21,7 +22,9 @@ import {
   itemsToGet,
   lacking,
   listen,
+  lowOnPoints,
   nextStep,
+  strain,
   subjects,
   unmet,
   willDo,
@@ -476,10 +479,11 @@ export async function isOwnerStepDone(player: Player, name: string, id: string):
 const hasMeal = (player: Player) => player.now!.inventory.some(player.isMeal);
 
 /** Why a fight that was lost would only be lost again. */
-function again({ player }: Ctx, { requires: { combat, food, gear } }: Guide): string {
+function again({ player }: Ctx, guide: Guide): string {
+  const { food, gear } = guide.requires;
   const s = player.now!;
   const advice = [
-    combat > s.me.combatLevel && `from combat level ${combat} (now ${s.me.combatLevel})`,
+    strain(guide, s) > 0 && `${fightsFrom(guide)} (now ${s.me.combatLevel})`,
     food !== undefined && `with meals that heal ${food} or more`,
     gear !== undefined && `with weapon and body armour of ${gear}`,
   ].filter(Boolean);
@@ -617,8 +621,10 @@ async function follow(
     player.mayEnterWilderness ||= step.do.some(({ at }) => at !== undefined && inWilderness(at));
     const problem = await perform(ctx, step, memory)
       .catch((error: unknown) => {
-        if (isFight && error instanceof Interrupted && ctx.fled.size > 0) memory.lost = step.id;
-        throw error;
+        if (!isFight || !(error instanceof Interrupted) || ctx.fled.size === 0) throw error;
+        memory.lost = step.id;
+        const low = lowOnPoints(player.world!, [step], player.now!);
+        throw low ? new Interrupted(`${error.message} ${low}`) : error;
       })
       .finally(() => {
         player.mayEnterWilderness = mayEnterWilderness;

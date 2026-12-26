@@ -201,6 +201,9 @@ export const isTool = (name: string) =>
   );
 
 /** The strange fruit helps against poison, but not against wounds. */
+/** With less than this share of the prayer points, an altar is worth going to before a fight. */
+export const ENOUGH_POINTS = 0.7;
+
 export const isFood = (i: { name: string; options: string[] }) =>
   i.options.includes('Eat') && i.name !== 'Strange fruit';
 

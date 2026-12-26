@@ -1,5 +1,5 @@
 import type { Snapshot, Spot } from '@harness/protocol';
-import { distance } from '../facts.ts';
+import { distance, ENOUGH_POINTS } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import type { Ctx } from './skill.ts';
@@ -7,8 +7,6 @@ import { travelTo } from './travel.ts';
 
 /** The game answers this soon to a button that was pressed. */
 const ANSWER_TICKS = 2;
-/** With less than this share of the points, an altar is worth going to before a fight. */
-const LOW = 0.7;
 /** So many tiles farther to walk, at most. */
 const DETOUR = 60;
 const ALTAR = 'altar';
@@ -64,7 +62,8 @@ export async function fillUp(ctx: Ctx, prayers: string[], goal: Spot | undefined
   const { world } = player;
   const s = player.now!;
   const { level = 1 } = s.stats['prayer'] ?? {};
-  if (!world || !prayers.some((p) => knows(player, p)) || pointsOf(s) >= level * LOW) return;
+  if (!world || !prayers.some((p) => knows(player, p)) || pointsOf(s) >= level * ENOUGH_POINTS)
+    return;
   const to = goal ?? s.me;
   const [altar] = world
     .stations(s.me, traveller(s))
