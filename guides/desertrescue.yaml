@@ -1,7 +1,7 @@
 # From quests/quest_desertrescue and areas/area_desert (heat, Shantay Pass).
 id: desertrescue
 name: The Tourist Trap
-minutes: 50
+minutes: 35
 requires:
   skills: { fletching: 10, smithing: 20 }
   combat: 45
