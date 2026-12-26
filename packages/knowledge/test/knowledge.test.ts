@@ -132,6 +132,30 @@ if (inzone(0_50_50_4_4, 0_50_50_6_6, coord) = true) {
     ]);
   });
 
+  it('knows a page that is shared by several stages, unless it says nothing about them', () => {
+    // On one of two sides, two stages look the same, and there is something that any stage may say.
+    const pages = `
+if (%tale = 1) { $text = "First."; }
+if (%tale = 2) { $text = "Second."; }
+if (%tale = 3) { $text = "Third."; }
+if (%tale_side = 1 & %tale >= 2) { $text = "On the other side."; }
+if (%tale_side = 2 & %tale >= 1) { $text = "I have lost it."; }
+~quest_journal("A Short Tale", $text);`;
+    const other = {
+      ...files,
+      read: (folder: string, file: string) =>
+        files.read(folder, file).replace('~quest_journal("A Short Tale", $text);', pages),
+    };
+    const content = openContent(other);
+    const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;
+    const at = (stage: number) => tale.stages.find((s) => s.at === stage)!.texts;
+    expect([at(1), at(2), at(3)]).toEqual([
+      ['First.'],
+      ['Second.', 'On the other side.'],
+      ['Third.', 'On the other side.'],
+    ]);
+  });
+
   it('knows which quest opens a door that asks how far it is', () => {
     const scripts = new Scripts(openContent(files));
     scripts.add(`[oploc1,shut]

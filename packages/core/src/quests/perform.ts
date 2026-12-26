@@ -174,7 +174,8 @@ async function act(
   used: Map<string, number>,
   /** Whether it has come about, or null if that is not known. */
   came: () => boolean | null,
-  until?: Until,
+  /** When to look at it no longer, though the character still goes on. */
+  until: Until,
 ): Promise<Problem> {
   const { player } = ctx;
   let problem = `${name} is not in view.`;
@@ -185,7 +186,8 @@ async function act(
       await player.next();
       continue;
     }
-    const isShutOff = 'steps' in found && found.steps === null;
+    // A spell needs a clear view and no way.
+    const isShutOff = !doing.cast && 'steps' in found && found.steps === null;
     const door = isShutOff ? doorTowards(s, found) : null;
     if (door) {
       await player.do(door.act);
@@ -670,6 +672,10 @@ async function one(
   try {
     let vain = 0;
     const used = new Map<string, number>();
+    const isMetAlready = isMet();
+    const until: Until = into
+      ? isThrough(player, into)
+      : () => (!isMetAlready && isMet() ? 'Got it.' : null);
     // A door may have stayed shut because of a fight, or because luck decides.
     const isOver = (i: number) =>
       into ? i >= TRIES || isOpenTo(player, player.now!, into) : i >= times || isMet();
@@ -691,7 +697,7 @@ async function one(
         },
         used,
         came,
-        doing.into && isThrough(player, doing.into),
+        until,
       );
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
       const stopped = await talkOn(ctx, choose, wait);

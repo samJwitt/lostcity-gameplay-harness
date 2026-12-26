@@ -55,6 +55,8 @@ export interface World {
   move(to: Spot): void;
   /** The character stops what it is doing. */
   halt(): void;
+  /** The character is seen to do something. */
+  animate(): void;
   drop(item: string, count: number, at: Spot): void;
   actors(): Actor[];
   /** Puts a character there, which leaves after so many ticks. */
@@ -1122,10 +1124,12 @@ export class Scripted implements Host {
         if (key && b === this.#land.library.constant('yellow_rgb')) this.#begun.add(key);
         return null;
       }
+      case 'anim':
+        if (a !== null) world.animate();
+        return null;
       // Pictures, sounds and what characters say over their heads.
       case 'session_log':
       case 'sound_synth':
-      case 'anim':
       case 'say':
       case 'npc_say':
       case 'npc_anim':

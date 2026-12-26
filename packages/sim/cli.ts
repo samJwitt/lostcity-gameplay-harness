@@ -229,6 +229,14 @@ const FIT = 25;
 /** Enough for the longest of them. */
 const FOOD = 60;
 
+/** What a friend goes on doing in the game after a step for the owner, by quest and step. */
+const FRIENDS: Record<string, (game: Game) => void> = {
+  // Looks into the cupboard of Grip, who comes to see to it.
+  'hero friend': (game) => {
+    if (game.tick % 40 === 0) game.call('Grip', { x: 2777, z: 3198, level: 0 });
+  },
+};
+
 /** The least of the usual cooked fish that heals so much. */
 const mealThatHeals = (least: number): string =>
   ['Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark'].find(
@@ -267,6 +275,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const deadly = guide.steps.find((s) => s.id === values.die);
   if (values.die && !deadly) throw new Error(`${guide.name} has no step "${values.die}".`);
   let isDoomed = false;
+  let friend: ((game: Game) => void) | undefined;
   for (let i = 0; i < breaks + GOES && !game.scripted.quests.done.includes(guide.name); i++) {
     const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
     end = await runSkill(
@@ -274,7 +283,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       'quest_step',
       { quest: guide.name, food },
       {
-        interrupt: () => (isDoomed || game.tick > until ? 'Something else came up.' : null),
+        interrupt: () => {
+          friend?.(game);
+          return isDoomed || game.tick > until ? 'Something else came up.' : null;
+        },
         progress: (_, doing) => {
           if (values.trace) console.log(`-- ${doing}`);
           const isNow = deadly && doing === `${guide.name}: ${describeStep(deadly)}`;
@@ -295,6 +307,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     }
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
+    if (own) friend = FRIENDS[`${guide.id} ${own.id}`];
     for (const [item, n] of Object.entries((own && own.done?.has) || {})) game.give(item, n);
   }
   const isDone = game.scripted.quests.done.includes(guide.name);

@@ -519,6 +519,21 @@ param=rangebonus,7`;
       expect(game.level('magic')).toBeGreaterThan(31);
     });
 
+    it('hit from afar what is in view, and make the character go no nearer', async () => {
+      const { game } = play({ start: at(3225, 3218), items: Array(9).fill('Air rune') });
+      const ogre = (await game.snapshot()).npcs.find((q) => q.name === 'Ogre')!;
+      const far = () => Math.max(Math.abs(ogre.x - game.me.x), Math.abs(ogre.z - game.me.z));
+      while (game.bag.length > 0 && game.tick < 200) {
+        await game.act({ do: 'cast', spell: 'Wind Strike', target: ogre.id });
+        const { x, z } = (await game.snapshot()).npcs.find((q) => q.id === ogre.id)!;
+        Object.assign(ogre, { x, z });
+      }
+      // One in five ticks, however often it is asked for.
+      expect(game.tick).toBeGreaterThan(8 * 5);
+      expect(far()).toBeGreaterThan(1);
+      expect(game.look().stats['magic']!.xp).toBeGreaterThan(0);
+    });
+
     it('do nothing without them', async () => {
       const cast = { do: 'cast', spell: 'Lumbridge teleport', target: null } as const;
       for (const { game } of [lost(20_000), lost(0, runes)]) {

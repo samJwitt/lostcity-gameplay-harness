@@ -3,6 +3,7 @@ import { distance, isFood, isTool, named } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
 import { health } from '../threats.ts';
+import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
@@ -290,6 +291,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let isBeset = false;
   /** Whom it fought last, and what had been learned before that. */
   let round: { id: string; before: number } | null = null;
+  /** Doors that were opened to get at somebody. */
+  const opened = new Set<string>();
   /** Set when a visit to the bank did not empty the bag. */
   let keepsAll = false;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -341,6 +344,15 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       .filter((n) => n.steps !== null)
       .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
     if (!prey) {
+      const [shut] = s.npcs
+        .filter((n) => free(n) && distance(n, base) <= AREA)
+        .sort((a, b) => distance(a, s.me) - distance(b, s.me));
+      const door = shut && doorTowards(s, shut);
+      if (door?.act.do === 'interact' && !opened.has(door.act.target)) {
+        opened.add(door.act.target);
+        await player.do(door.act);
+        continue;
+      }
       if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be reached here.`);
       if (distance(s.me, base) > 6) await travelTo(ctx, base, 4);
       ctx.patient = true;
@@ -368,6 +380,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // Some have something to say about their death, which ends the action too.
     if (isDead(player.now!) && learned(player.now!) > since) {
       kills++;
+      opened.clear();
       fruitless = waited = trips = 0;
       await player.next();
       await player.next();

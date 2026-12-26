@@ -169,11 +169,14 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
         });
         return { at, usual: pages[0] ?? [], pages: new Set(pages.flat() as string[]) };
       });
-    // What only depends on other things says nothing about the stage.
-    const isOwn = (text: string) => all.filter(({ pages }) => pages.has(text)).length === 1;
+    // Of what depends on other things too, a page that is there at any stage says nothing. The
+    // others count for all of the stages at which they are.
     const isUsual = (text: string) => all.some(({ usual }) => usual.includes(text));
+    const under = all.filter(({ at }) => at > 0 && at < complete);
+    const isAnywhere = (text: string) =>
+      under.length > 1 && under.every(({ pages }) => pages.has(text));
     const stages: JournalStage[] = all.flatMap(({ at, pages }) => {
-      const texts = [...pages].filter((t) => isUsual(t) || isOwn(t));
+      const texts = [...pages].filter((t) => isUsual(t) || !isAnywhere(t));
       return texts.length > 0 ? [{ at, texts }] : [];
     });
     const ends = scripts.filter((s) => library.source(s).includes(`questlist:${key},`));

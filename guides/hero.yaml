@@ -1,0 +1,213 @@
+# From quests/quest_hero, areas/areas_heroes_guild (achietties), areas/area_white_wolf_mountain,
+# areas/area_port_sarim (gerrant), areas/area_varrock (straven), areas/area_taverly/dungeon and
+# skill_fishing (lavafish).
+id: hero
+name: Hero's Quest
+requires:
+  quests: [zanaris, dragon, arthur, blackarmgang]
+  quest_points: 55
+  skills: { fishing: 53, cooking: 53, herblore: 25, mining: 50 }
+  combat: 90
+  food: 12
+minutes: 90
+risks: >-
+  It cannot be done alone: a friend in the Black Arm Gang has to help, and this guide is for a
+  member of the Phoenix Gang. The Ice Queen (level 111, 104 hitpoints) hits up to 10, and six ice
+  warriors (level 57) stand around her. The lava eels are in the dungeon of Taverley behind blue
+  dragons (level 111), whose breath takes up to 30 hitpoints, and up to 10 from whoever wears the
+  Dragonfire shield, and behind a gate for which a prisoner there has the key, past a Jailer (level
+  47). Grip (level 22) can be reached from the next room only, by spells and
+  arrows
+items:
+  - { item: Bronze pickaxe, count: 1, how: 'new characters have one; any pickaxe does' }
+  - item: Harralander
+    count: 1
+    how: >-
+      a herb that many monsters drop unidentified; it takes level 20 in Herblore to identify one
+  - { item: Vial of water, count: 1, how: 'a vial, filled at a sink, fountain or well' }
+  - item: Coins
+    count: 91
+    how: >-
+      5 for a fishing rod and 26 for bait from Gerrant in Port Sarim, and 60 for two ships
+  - { item: Air rune, count: 100, how: 'one for each Wind Strike against Grip' }
+  - item: Mind rune
+    count: 100
+    how: >-
+      one for each Wind Strike against Grip, who has 25 hitpoints and loses 2 at most to each
+skips:
+  '7': &other of a member of the Black Arm Gang, and the character is in the Phoenix Gang
+  '8': *other
+  '9': *other
+  '10': *other
+  '11': *other
+  '12': *other
+  '13': *other
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Achietties
+      at: '2903,3510,0'
+      choose:
+        - I'm a hero, may I apply to join?
+        - I'll start looking for all those things then.
+  - id: gloves
+    note: Clear the rock slide on White Wolf Mountain, and kill the Ice Queen in the caves below for her gloves
+    when: { stage: &all [1, 2, 3, 4, 5, 6], lacks: [Ice gloves, Fire feather] }
+    needs: { Bronze pickaxe: 1 }
+    danger: true
+    do:
+      - { interact: Rock slide, option: Mine, at: '2838,3517,0', into: '2841,3516,0', wait: 8 }
+      - { kill: Ice Queen, at: '2866,9955,0', loot: [Ice gloves] }
+    done: { has: { Ice gloves: 1 } }
+  - id: jailer
+    when: { stage: *all, lacks: &eel [Raw lava eel, Lava eel, Dusty key] }
+    do: { kill: Jailer, at: '2933,9693,0', loot: [Jail key] }
+    done: { any: [Jail key, Dusty key] }
+  - id: prisoner
+    note: Open the cell at 2931,9690,0 with the Jail key, and ask Velrak the explorer for the Dusty key
+    when: { stage: *all, has: { Jail key: 1 }, lacks: *eel }
+    danger: true
+    do:
+      - { use: Jail key, on: Door, at: '2931,9690,0', exact: true, wait: 4 }
+      - talk: Velrak the explorer
+        at: '2931,9685,0'
+        choose: ['So... do you know anywhere good to explore?', 'Yes please!']
+      - { interact: Door, option: Open, at: '2931,9690,0', exact: true, wait: 4 }
+    done: { has: { Dusty key: 1 } }
+  - id: slime
+    when:
+      stage: *all
+      lacks: [Blamish snail slime, Blamish oil, Oily fishing rod, Raw lava eel, Lava eel]
+    do:
+      talk: Gerrant
+      at: '3013,3225,0'
+      choose: [I want to find out how to catch a lava eel.]
+    done: { has: { Blamish snail slime: 1 } }
+  - id: rod
+    when: { stage: *all, lacks: [Fishing rod, Oily fishing rod, Raw lava eel, Lava eel] }
+    needs: { Coins: 5 }
+    do: { buy: Fishing rod, at: '3013,3225,0' }
+    done: { has: { Fishing rod: 1 } }
+  - id: bait
+    when: { stage: *all, lacks: [Fishing bait, Raw lava eel, Lava eel] }
+    needs: { Coins: 26 }
+    do: { buy: Fishing bait, at: '3013,3225,0' }
+    done: { has: { Fishing bait: 5 } }
+  - id: feather
+    note: Kill the fire bird on Entrana. Its feather burns whoever takes it without the Ice gloves on
+    when: { stage: *all, lacks: [Fire feather] }
+    needs: { Ice gloves: 1 }
+    arms: none
+    do:
+      - { go: true, at: '2847,3386,0' }
+      - { wear: Ice gloves }
+      - { kill: Entrana Fire Bird, at: '2847,3386,0', loot: [Fire feather] }
+    done: { has: { Fire feather: 1 } }
+  - id: potion
+    when:
+      stage: *all
+      lacks:
+        - Unfinished potion (harralander)
+        - Blamish oil
+        - Oily fishing rod
+        - Raw lava eel
+        - Lava eel
+    needs: { Harralander: 1, Vial of water: 1 }
+    do: { use: Harralander, on: Vial of water }
+    done: { has: { Unfinished potion (harralander): 1 } }
+  - id: oil
+    when: { stage: *all, lacks: [Blamish oil, Oily fishing rod, Raw lava eel, Lava eel] }
+    needs: { Unfinished potion (harralander): 1, Blamish snail slime: 1 }
+    do: { use: Blamish snail slime, on: Unfinished potion (harralander) }
+    done: { has: { Blamish oil: 1 } }
+  - id: oily
+    when: { stage: *all, lacks: [Oily fishing rod, Raw lava eel, Lava eel] }
+    needs: { Blamish oil: 1, Fishing rod: 1 }
+    do: { use: Blamish oil, on: Fishing rod }
+    done: { has: { Oily fishing rod: 1 } }
+  - id: eel
+    note: Open the gate at 2924,9803,0 with the Dusty key, and fish in the lava behind the dragons
+    when: { stage: *all, lacks: [Raw lava eel, Lava eel] }
+    needs: { Dusty key: 1, Oily fishing rod: 1, Fishing bait: 1 }
+    arms: back
+    danger: true
+    do:
+      - { use: Dusty key, on: Gate, at: '2924,9803,0', exact: true, into: '2923,9803,0', wait: 4 }
+      - { interact: Fishing spot, option: Bait, at: '2890,9766,0', wait: 10 }
+    done: { has: { Raw lava eel: 1 } }
+  - id: cook
+    when: { stage: *all, lacks: [Lava eel] }
+    needs: { Raw lava eel: 1 }
+    do: { make: Lava eel }
+    done: { has: { Lava eel: 1 } }
+  - id: straven
+    when: { stage: 1 }
+    do: { talk: Straven, at: '3246,9780,0' }
+  - id: alfonse
+    when: { stage: 2 }
+    needs: { Air rune: 100, Mind rune: 100 }
+    arms: back
+    do: { talk: Alfonse the waiter, at: '2793,3188,0', choose: [Do you sell Gherkins?] }
+  - id: charlie
+    note: Go through the kitchen door of the Shrimp and Parrot, and ask the cook for the way
+    when: { stage: 3 }
+    do:
+      talk: Charlie the cook
+      at: '2790,3191,0'
+      choose:
+        - I'm a fellow member of the Phoenix gang.
+        - I want to steal Scarface Pete's candlesticks.
+  - id: friend
+    when: { stage: 4, lacks: [Miscellaneous key] }
+    do:
+      owner: >-
+        A friend is needed who is in the Black Arm Gang and has begun Hero's Quest as well. The
+        friend talks to Katrine in Varrock and to Grubor in Brimhaven (2811,3170), where the answer
+        is "Four leaved clover.", gets the Id papers from Trobert, and goes to Garv at 2774,3187 in
+        a Black full helm, a Black platebody and Black platelegs. Inside of the mansion the friend
+        gives the papers to Grip, and asks him "So what do my duties involve?" and "Anything I can
+        do now?", for which Grip hands out the Miscellaneous key. Trade for that key, and hand back
+        with it in the bag. This character then goes to 2780,3198, behind the wall of Grip's room.
+        From then on until Grip is dead, the friend has to open the Cupboard at 2775,3196 again and
+        again and say "He won't notice me having a quick look.", with a pirate guard near, because
+        that calls Grip to 2777,3198, where spells reach him
+    done: { has: { Miscellaneous key: 1 } }
+  - id: grip
+    note: From the room behind the side door, cast Wind Strike at Grip through the wall when he comes to 2777,3198
+    when: { stage: 4, reach: ['2780,3198,0'] }
+    needs: { Air rune: 1, Mind rune: 1 }
+    tries: 50
+    do: { cast: Wind Strike, on: Grip, at: '2780,3198,0', within: 0, times: 20 }
+  # The way there goes through the kitchen, and by a panel in its wall to the garden.
+  - id: side
+    when: { stage: 4 }
+    needs: { Air rune: 50, Mind rune: 50, Miscellaneous key: 1 }
+    do:
+      use: Miscellaneous key
+      on: Door
+      at: '2781,3197,0'
+      exact: true
+      into: '2780,3198,0'
+  - id: candle
+    when: { stage: 5, lacks: [Pete's candlestick] }
+    do:
+      owner: >-
+        Grip is dead, and Grips' keyring lies on the ground at 2777,3198 or beside it. Only the
+        friend can use it: on the door of the treasure room at 2764,3197, where there are two
+        candlesticks in the Chest at 2766,3199. Trade for one of them, and hand back with Pete's
+        candlestick in the bag
+    done: { has: { Pete's candlestick: 1 } }
+  - id: armband
+    when: { stage: 5 }
+    needs: { Pete's candlestick: 1 }
+    do: { talk: Straven, at: '3246,9780,0' }
+  - id: spare
+    note: Straven gives another armband to whoever has lost it
+    when: { stage: 6, lacks: [Thieves' armband] }
+    do: { talk: Straven, at: '3246,9780,0' }
+    done: { has: { Thieves' armband: 1 } }
+  - id: finish
+    when: { stage: 6 }
+    needs: { Fire feather: 1, Lava eel: 1, Thieves' armband: 1 }
+    do: { talk: Achietties, at: '2903,3510,0' }

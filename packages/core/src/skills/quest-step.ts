@@ -460,6 +460,8 @@ async function follow(
     ctx.progress(share, `${quest.name}: ${describeStep(step)}`);
     const owner = step.do.find((d) => d.owner)?.owner;
     if (owner) {
+      // What the owner gets for it, as in a trade, has to go somewhere.
+      if (step.done?.has) await freeSlot(player);
       const waits = { quest: quest.name, step: step.id, text: owner };
       return { ...blocked(`${quest.name} waits for the owner: ${owner}${told()}`), waits };
     }

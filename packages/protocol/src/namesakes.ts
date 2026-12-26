@@ -4,6 +4,7 @@
  * right one. By the numbers and the keys of the pinned Content repository.
  */
 const all: [id: number, key: string, name: string][] = [
+  [97, 'harralandervial', 'Unfinished potion (harralander)'],
   [275, 'closet_key', 'Key (manor closet)'],
   [280, 'sheepbonesa', 'Bones (sheep 1)'],
   [281, 'sheepbonesb', 'Bones (sheep 2)'],

@@ -691,6 +691,43 @@ describe('a step', () => {
   });
 });
 
+describe('a click of a step', () => {
+  const start = (spell?: string) => {
+    const to = spell ? { cast: spell, on: 'Guard' } : { interact: 'Guard', option: 'Rob' };
+    const steps = [{ id: 'a', when: {}, do: to, done: { has: { Key: 1 } } }];
+    return guideSchema.parse({ ...guide, steps }).steps[0]!;
+  };
+  const ctxOf = async (bridge: ReturnType<typeof fakeBridge>['bridge']) => {
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    return { player, progress: () => {} } as unknown as Ctx;
+  };
+
+  it('opens no door for a spell, which only needs a clear view', async () => {
+    const scenery = [thing('l1', 'Door', ['Open'])];
+    const npcs = [npc('n1', 'Guard', ['Rob'], { steps: null })];
+    const { bridge, actions } = fakeBridge(snapshot({ scenery, npcs }), () => ({
+      inventory: [item('i1', 'Key')],
+    }));
+    const ctx = await ctxOf(bridge);
+    expect(await perform(ctx, start('Wind Strike'), freshMemory(1))).toBeNull();
+    expect(actions).toEqual([{ do: 'cast', spell: 'Wind Strike', target: 'n1' }]);
+  });
+
+  it('is over as soon as it has brought its item, though the character goes on', async () => {
+    let ticks = 0;
+    const npcs = [npc('n1', 'Guard', ['Rob'], { steps: 1 })];
+    const { bridge, game } = fakeBridge(
+      snapshot({ npcs }),
+      (_, s) => ({ me: { ...s.me, animating: true } }),
+      (s) => (s.me.animating && ++ticks === 5 ? { inventory: [item('i1', 'Key')] } : {}),
+    );
+    const ctx = await ctxOf(bridge);
+    expect(await perform(ctx, start(), freshMemory(1))).toBeNull();
+    expect(game.now.tick).toBeLessThan(20);
+  });
+});
+
 describe('a step that was broken off', () => {
   it('is begun afresh if what it had called up is gone', async () => {
     const doing = [

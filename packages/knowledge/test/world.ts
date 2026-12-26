@@ -197,6 +197,7 @@ strength=45
 huntmode=angry
 huntrange=3
 wanderrange=2
+respawnrate=50
 [seaman_lorris]
 name=Seaman Lorris
 op1=Talk-to
@@ -274,6 +275,19 @@ data=levelrequired,31
 data=runesrequired,earthrune,1,airrune,3,lawrune,1
 data=experience,410
 data=tele_coord,0_50_50_21_18
+[magic_spell_wind_strike]
+table=magic_spell_table
+data=spell,^wind_strike
+data=levelrequired,1
+data=runesrequired,airrune,1
+data=experience,55
+data=maxhit,2
+`,
+      'scripts/book/magic.if': `
+[wind_strike]
+buttontype=target
+action=Wind Strike
+actiontarget=npc
 `,
       'scripts/all.obj': `
 [gem]

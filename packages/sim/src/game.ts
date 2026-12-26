@@ -33,10 +33,12 @@ import {
   xpForLevel,
 } from '@harness/core';
 import {
+  get,
   param,
   shopPrice,
   STEPS,
   wander,
+  type Aimed,
   type Collision,
   type Link,
   type SceneryType,
@@ -189,7 +191,9 @@ interface Being extends Spot {
 }
 
 type Job = { option: string } & (
-  { thing: Thing; item?: string } | { being: Being; item?: string } | { loot: string }
+  | { thing: Thing; item?: string }
+  | { being: Being; item?: string; spell?: Aimed }
+  | { loot: string }
 );
 
 /** Something that is being made, so many more times. */
@@ -209,6 +213,10 @@ const TELEPORT_TICKS = 3;
 const SIGHT = 15;
 /** From this far off, some can be spoken to. */
 const HAIL = 10;
+const SPELL_RANGE = 10;
+const SPELL_TICKS = 5;
+/** How long a movement lasts that a script shows. They differ, but this is usual. */
+const ANIMATION_TICKS = 3;
 /** For how many times 30 ticks each of them keeps poison away. */
 const CURES: [RegExp, number][] = [
   [/^Antipoison\b/, 5],
@@ -296,11 +304,13 @@ export class Game implements GameBridge {
   #base = { x: -SIZE, z: -SIZE };
   #walls!: Collision;
   /** What stops looking. Worked out when somebody looks. */
-  #screens: Collision | null = null;
+  #screens: { level: number; all: Collision } | null = null;
   #flags = new Int32Array(SIZE * SIZE);
   #steps: Int32Array | null = null;
   #path: Tile[] = [];
   #job: Job | null = null;
+  /** The next spell can be cast then. */
+  #castNext = 0;
   #talk: Talk | null = null;
   #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | 'lamp' | null = null;
   /** The skill that is picked for a lamp. */
@@ -337,6 +347,8 @@ export class Game implements GameBridge {
   #quiver = new Map<string, number>();
   #energy = 100;
   #busy = false;
+  /** What a script shows of the character ends then. */
+  #animates = 0;
   #hitUntil = 0;
   /** Who has hit the character last, and when. */
   #hitBy: { being: Being; at: number } | null = null;
@@ -562,6 +574,9 @@ export class Game implements GameBridge {
         this.#job = null;
         this.#path = [];
       },
+      animate: () => {
+        this.#animates = this.tick + ANIMATION_TICKS;
+      },
       drop: (item, count, at) => this.drop(land.nameOf(item), count, at, item),
       actors: () => this.#beings.filter((b) => b.back <= this.tick && b.type !== ''),
       add: (type, { x, z, level }, ticks) => {
@@ -649,12 +664,16 @@ export class Game implements GameBridge {
     };
   }
 
-  /** Whether nothing hides one place from another. */
+  /** Whether nothing stands in the way of looking. Known only for the character's own level. */
   #sees(from: Spot, to: Spot): boolean {
+    const { level } = this.me;
     if (from.level !== to.level) return false;
-    const area = { ...this.#base, level: this.me.level };
-    this.#screens ??= this.#land.screens(area, this.#isOpen);
-    return from.level !== this.me.level || this.#screens.sees(from.level, from, to);
+    if (from.level !== level) return true;
+    if (this.#screens?.level !== level) {
+      const all = this.#land.screens({ ...this.#base, level }, this.#isOpen);
+      this.#screens = { level, all };
+    }
+    return this.#screens.all.sees(level, from, to);
   }
 
   /** Make another type of character out of one. */
@@ -802,12 +821,13 @@ export class Game implements GameBridge {
     return this.#nearest(around.map(({ dx, dz }) => ({ x: x + dx, z: z + dz })));
   };
 
-  /** Beside a character, and across a counter only if there is no other place. */
+  /** Beside a character. Across a counter only if there is no other place, and never for a fight. */
   #besideBeing(b: Being): { at: Tile; steps: number } | null {
     const around = STEPS.filter((s) => s.dx === 0 || s.dz === 0)
       .map(({ dx, dz }) => ({ x: b.x + dx, z: b.z + dz, level: b.level }))
-      .filter((t) => this.#isOpenBetween(t, b));
-    return this.#nearest(around) ?? this.#beside(b);
+      // Seen from where it is, which may be a place that nobody else can enter.
+      .filter((t) => this.#isOpenBetween(b, t));
+    return this.#nearest(around) ?? (b.fights > 0 ? null : this.#beside(b));
   }
 
   /** What the character shoots with, and how far that goes. */
@@ -915,7 +935,9 @@ export class Game implements GameBridge {
       this.#talk = { text: 'The ship arrives.', choices: [] };
       return;
     }
-    if (this.#job && this.#path.length === 0 && !this.scripted.isTalking) this.#work(this.#job);
+    const job = this.#job;
+    if (job && 'being' in job && job.spell) this.#castAt(job.being, job.spell);
+    else if (job && this.#path.length === 0 && !this.scripted.isTalking) this.#work(job);
     if (this.#making) this.#make(this.#making);
   }
 
@@ -995,13 +1017,16 @@ export class Game implements GameBridge {
 
   /** Whoever the character has set out for may have gone on meanwhile. */
   #follow(): void {
-    const being = this.#job && 'being' in this.#job ? this.#job.being : null;
+    const { being = null, spell } = this.#job && 'being' in this.#job ? this.#job : {};
     if (!being || being.back > this.tick) return;
     if (this.#isWithinReach(being, this.#job!.option)) {
       this.#path = [];
       return;
     }
-    if (far(this.#path.at(-1) ?? this.me, being) <= 1) return;
+    if (spell && this.#isInRange(being)) return;
+    const end = { ...(this.#path.at(-1) ?? this.me), level: being.level };
+    // It may have gone along the other side of a wall.
+    if (far(end, being) <= 1 && this.#isOpenBetween(being, end)) return;
     const to = this.#besideBeing(being);
     if (to && this.#walkTo(to.at)) return;
     this.#say("I can't reach that!");
@@ -1158,6 +1183,12 @@ export class Game implements GameBridge {
     return this.tick + Number((config && get(config, 'respawnrate')) ?? 100);
   }
 
+  /** Somebody else makes a creature go somewhere, if it is near and not busy. */
+  call(name: string, to: Spot): void {
+    const being = this.#beings.find((b) => b.name === name && b.back <= this.tick && !b.angry);
+    if (being) being.goal = to;
+  }
+
   /** Now and then it sets out for a place around its home, and goes as far as it gets. */
   #stroll(b: Being): void {
     const { random } = this.#o;
@@ -1240,10 +1271,9 @@ export class Game implements GameBridge {
     return false;
   }
 
-  /** The character turns on whoever hits it, and drops what it was doing. */
+  /** The character turns on whoever hits it, unless it is going somewhere or at something. */
   #turnOn(b: Being): void {
-    if (this.#path.length === 0 && this.#job && 'being' in this.#job) return;
-    this.#path = [];
+    if (this.#path.length > 0 || this.#job) return;
     this.#job = { being: b, option: 'Attack' };
   }
 
@@ -1798,7 +1828,7 @@ export class Game implements GameBridge {
       .map((b) => ({
         ...{ id: `n${b.key}`, name: b.name, options: b.options, x: b.x, z: b.z, level: b.fights },
         ...{ kind: b.kind, animation: b.animation },
-        steps: this.#stepsTo(b) ?? this.#beside(b)?.steps ?? null,
+        steps: this.#stepsTo(b) ?? this.#besideBeing(b)?.steps ?? null,
         health: b.hp < b.most ? Math.max(0, b.hp / b.most) : null,
         animating: b.animation !== null,
         target: b.angry ? 'me' : null,
@@ -1925,7 +1955,7 @@ export class Game implements GameBridge {
         ...{ name: 'Bot', ...this.me, combatLevel: this.combatLevel, target, weight: 0 },
         ...{
           moving: this.#path.length > 0,
-          animating: this.#busy || this.scripted.isGoingOn,
+          animating: this.#busy || this.scripted.isGoingOn || this.tick < this.#animates,
           running: this.#running,
         },
         energy: Math.floor(this.#energy),
@@ -2093,7 +2123,30 @@ export class Game implements GameBridge {
     return true;
   }
 
-  /** Cast a spell on something. Those for fighting hit at once, or not at all. */
+  /** Whether a spell gets to a creature from here. Some walls do not stop it. */
+  #isInRange(b: Being): boolean {
+    return far(b, this.me) <= SPELL_RANGE && this.#sees(this.me, b);
+  }
+
+  /** Cast a spell at a creature once it is in range. It hits at once, or not at all. */
+  #castAt(being: Being, spell: Aimed): void {
+    if (being.back > this.tick) this.#job = null;
+    if (being.back > this.tick || !this.#isInRange(being)) return;
+    this.#path = [];
+    if (this.tick < this.#castNext) return;
+    this.#job = null;
+    if (being.type !== '' && !this.scripted.mayAttack(being)) return;
+    if (this.#isTaken(being)) return this.#say("I'm already under attack!");
+    if (!this.#pay(spell.runes)) return;
+    this.#castNext = this.tick + SPELL_TICKS;
+    this.gain('magic', spell.xp);
+    if (being.fights > 0) being.angry = this.#o.danger;
+    if (this.#o.random() >= this.#blowAt(being, 'magic').chance) return;
+    const damage = this.scripted.damage(being, 'magic', spell.most!, spell.number);
+    this.gain('magic', 2 * this.#strike(being, damage));
+  }
+
+  /** Cast a spell on something. */
   #aim(name: string, target: string): ActResult {
     const spell = this.#land.aimed.find((t) => t.spell.toLowerCase() === name.toLowerCase());
     if (!spell) return refuse('no_option', `There is no spell "${name}" to cast on something.`);
@@ -2107,13 +2160,11 @@ export class Game implements GameBridge {
     if (target.startsWith('n')) {
       const being = this.#beings.find((b) => b.key === number && b.back <= this.tick);
       if (!being) return refuse('stale', 'It is gone.');
-      if (spell.most === null || !this.#pay(spell.runes)) return ok;
-      this.gain('magic', spell.xp);
-      if (being.fights > 0) being.angry = this.#o.danger;
-      if (this.#o.random() < this.#blowAt(being, 'magic').chance) {
-        const damage = this.scripted.damage(being, 'magic', spell.most, spell.number);
-        this.gain('magic', 2 * this.#strike(being, damage));
-      }
+      if (spell.most === null) return ok;
+      const job = { being, option: 'Cast', spell };
+      if (!this.#isInRange(being)) return this.#go(this.#besideBeing(being), job);
+      this.#path = [];
+      this.#job = job;
       return ok;
     }
     // The game's scripts take the runes by themselves.
@@ -2307,8 +2358,11 @@ export class Game implements GameBridge {
       [ofKind(on), turned] as const,
       [ofKind(used), asClicked] as const,
     ].find(([found]) => found !== null) ?? [null, asClicked];
-    const isKnown = this.#land.recipes.some((r) =>
-      r.how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
+    // What takes several steps is left to the scripts, which know what each of them gives.
+    const isKnown = this.#land.recipes.some(
+      ({ how }) =>
+        how.use.length === 1 &&
+        how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
     );
     if (isKnown || !this.#scripts(script, about, true)) this.#offer(a.name, b.name, null);
     return ok;

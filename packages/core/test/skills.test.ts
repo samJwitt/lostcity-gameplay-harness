@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  Lair,
-  Action,
-  ItemSlot,
-  Scenery,
-  Snapshot,
-  Spot,
-  Workplace,
-  World,
+import {
+  guideSchema,
+  type Lair,
+  type Action,
+  type ItemSlot,
+  type Scenery,
+  type Snapshot,
+  type Spot,
+  type Workplace,
+  type World,
 } from '@harness/protocol';
 import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts';
 import { learnHits, Player, runSkill } from '../src/index.ts';
@@ -620,6 +621,21 @@ describe('fight', () => {
     expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
     expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['n1', 'g1', 'n2', 'g1']);
   });
+
+  it('opens the door to somebody who has walked behind it', async () => {
+    const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: null });
+    const door = thing('l1', 'Door', ['Open']);
+    const t = fakeBridge(snapshot({ npcs: [goblin], scenery: [door] }), (a, s) => {
+      if (a.do !== 'interact') return {};
+      if (a.target === 'l1') return { scenery: [], npcs: [{ ...goblin, steps: 2 }] };
+      return { npcs: [], ...gained(s, 'attack', 9) };
+    });
+    const until = { ...never, count: 1 };
+    const args = { npc: 'goblin', area: null, style: 'attack', food: null, loot: null, until };
+    expect(await runSkill(player(t), 'fight', args)).toMatchObject({ status: 'done' });
+    const clicked = t.actions.flatMap((a) => (a.do === 'interact' ? [a.target] : []));
+    expect(clicked).toEqual(['l1', 'n1']);
+  });
 });
 
 it('takes only what it was told to take from a kill', async () => {
@@ -1142,4 +1158,30 @@ describe('describe', () => {
     expect(text).toMatch(/FIGHT.*\n- Rat.*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/);
     expect(text).not.toContain('Bear');
   });
+});
+
+it('makes room for what the owner gets for a quest before it hands over', async () => {
+  const name = 'Pete and the Key';
+  const world = {
+    foods: { Trout: 7 },
+    value: () => 1,
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'key', when: {}, do: { owner: 'Trade for it.' }, done: { has: { Key: 1 } } }],
+      }),
+    ],
+  } as unknown as World;
+  const bag = [...Array(27).fill('Rope'), 'Trout'].map((n: string, i) =>
+    item(`i${i}`, n, n === 'Trout' ? ['Eat', 'Drop'] : ['Drop']),
+  );
+  const start = snapshot({ quests: { started: [], done: [] }, inventory: bag });
+  const t = fakeBridge(start, (a, s) =>
+    a.do === 'interact' ? { inventory: s.inventory.filter((i) => i.id !== a.target) } : {},
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  const end = await runSkill(one, 'quest_step', { quest: name, food: null });
+  expect(end.waits).toMatchObject({ step: 'key' });
+  expect(one.now!.inventory.map((i) => i.name)).toEqual(Array(27).fill('Rope'));
 });

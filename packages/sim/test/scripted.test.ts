@@ -14,7 +14,8 @@ function scripted(text: string, more: object = {}) {
     itemParam: (item: string) => (item === 'sword' ? 'weapon' : null),
   } as unknown as Land;
   const world = {
-    tick: () => 1,
+    tick: () => now,
+    animate: () => {},
     build: () => {},
     slot: () => null,
     worn: (place: number) => (place === 3 ? 'sword' : null),
@@ -22,6 +23,7 @@ function scripted(text: string, more: object = {}) {
   } as unknown as World;
   return new Scripted(land, world, []);
 }
+let now = 1;
 
 describe('a script of a character', () => {
   const text = `
@@ -123,5 +125,23 @@ describe('a script about scenery', () => {
       %cake = inv_totalcat(worn, weapon);`);
     game.start('oplocu,tomb', {});
     expect(game.get('cake')).toBe(1);
+  });
+});
+
+describe('a script that clicks on the same again', () => {
+  it('is run once more in the next tick, unless the player turns to something else', () => {
+    const text = `
+      [opnpc1,spot]
+      %cake = calc(%cake + 1);
+      p_opnpc(1);`;
+    const game = scripted(text);
+    const npc = { type: 'spot' } as never;
+    game.start('opnpc1,spot', { npc });
+    expect(game.get('cake')).toBe(1);
+    for (now = 2; now < 5; now++) game.step();
+    expect(game.get('cake')).toBe(4);
+    game.stop();
+    game.step();
+    expect(game.get('cake')).toBe(4);
   });
 });
