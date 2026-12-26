@@ -167,6 +167,7 @@ interface Being extends Spot {
   home: Spot;
   crew: Link[];
   angry: boolean;
+  mode?: string | undefined;
   /** Where a script has sent it. */
   goal?: Tile | null;
   /** The places that it walks to one after the other, how long it stays at each, and the next. */
@@ -932,7 +933,8 @@ export class Game implements GameBridge {
     this.#beings = this.#beings.filter((b) => b.back !== Infinity);
     for (const b of this.#beings) {
       if (b.back > this.tick) continue;
-      if (b.back > 0) Object.assign(b, b.home, { back: 0, hp: b.most, angry: false });
+      if (b.back > 0)
+        Object.assign(b, b.home, { back: 0, hp: b.most, angry: false, mode: undefined });
       const away = far(b, this.me);
       if (b.goal && !b.angry) {
         b.x += Math.sign(b.goal.x - b.x);
@@ -940,6 +942,7 @@ export class Game implements GameBridge {
         if (b.x === b.goal.x && b.z === b.goal.z) b.goal = null;
         continue;
       }
+      if (b.mode === 'none' && !b.angry) continue;
       if (b.rounds && !b.angry) {
         const { rounds } = b;
         const isWanted = this.#job && 'being' in this.#job && this.#job.being === b;

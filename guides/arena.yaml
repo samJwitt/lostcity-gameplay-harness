@@ -1,0 +1,138 @@
+id: arena
+name: Fight Arena
+minutes: 30
+requires: { combat: 85 }
+risks: >-
+  three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
+  (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13). Together they do
+  about 100 to 200 damage to somebody of combat level 85. Until they are won, only a teleport leads
+  out of the arena. After them General Khazard (level 112, 170 hitpoints) attacks, but he need not
+  be fought. Guards of level 23 are all around
+items:
+  - item: Coins
+    count: 5
+    how: the price of the Khali brew
+steps:
+  # In the arena.
+  - id: ogre
+    when:
+      stage: 6
+      near: &arena [{ at: '2592,3164,0', within: 11 }, { at: '2596,3163,0', within: 10 }]
+    do:
+      - { talk: Jeremy Servil, at: '2602,3154,0', wait: 20 }
+      - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
+  - id: general
+    when: { stage: 8, near: *arena }
+    do: { talk: Jeremy Servil, at: '2602,3154,0', wait: 10 }
+  - id: scorpion
+    when: { stage: 9, near: *arena }
+    do:
+      - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
+      - { kill: Khazard Scorpion, at: '2597,3159,0', wait: 10 }
+  - id: bouncer
+    when: { stage: 10, near: *arena }
+    do:
+      - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
+      - { kill: Bouncer, at: '2597,3159,0', wait: 10 }
+  - id: agreement
+    when: { stage: 11, near: *arena }
+    do: { talk: Justin Servil, at: '2601,3168,0' }
+  - id: leave_arena
+    when: { stage: [12, 13], near: *arena }
+    do: { interact: Door, option: Open, at: '2606,3152,0', exact: true, wait: 5 }
+  # Around the arena, behind its two locked doors.
+  - id: fights
+    note: >-
+      Talk to Hengrad in the cell until the guard comes, then win the fights against the Khazard
+      Scorpion and Bouncer.
+    when: { stage: 9, near: { at: '2599,3143,0', within: 2 } }
+    do:
+      - { talk: Hengrad, at: '2598,3142,0', wait: 30 }
+      - { kill: Khazard Scorpion, at: '2597,3159,0', wait: 10 }
+      - { kill: Bouncer, at: '2597,3159,0', wait: 10 }
+  - id: drunk
+    when:
+      stage: 2
+      near: &inside
+        - { at: '2618,3170,0', within: 1 }
+        - { at: '2618,3167,0', within: 1 }
+        - { at: '2618,3164,0', within: 1 }
+        - { at: '2618,3161,0', within: 1 }
+        - { at: '2618,3158,0', within: 1 }
+        - { at: '2616,3156,0', within: 1 }
+        - { at: '2616,3153,0', within: 1 }
+        - { at: '2613,3145,0', within: 6 }
+        - { at: '2605,3149,0', within: 2 }
+        - { at: '2605,3145,0', within: 2 }
+        - { at: '2605,3141,0', within: 2 }
+        - { at: '2602,3141,0', within: 2 }
+        - { at: '2597,3141,0', within: 2 }
+        - { at: '2592,3141,0', within: 2 }
+        - { at: '2587,3141,0', within: 2 }
+    do: { talk: Khazard Guard, at: &sleepy '2615,3141,0' }
+  - id: leave_for_brew
+    when: { stage: 3, lacks: [Khali brew], near: *inside }
+    do: { interact: Door, option: Open, at: '2585,3141,0', exact: true }
+  - id: give_brew
+    when: { stage: 3, near: *inside }
+    do: { talk: Khazard Guard, at: *sleepy }
+  - id: keys
+    when: { stage: 5, near: *inside }
+    do: { talk: Khazard Guard, at: *sleepy }
+    done: { has: { Khazard cell keys: 1 } }
+  - id: free_jeremy
+    when: { stage: 5, near: *inside }
+    do:
+      - { use: Khazard cell keys, on: Prison Door, at: '2617,3167,0', exact: true, wait: 45 }
+      - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
+  - id: enter_arena
+    when: { stage: [6, 8], near: *inside }
+    do: { interact: Door, option: Open, at: '2606,3152,0', exact: true, wait: 10 }
+  - id: leave
+    when: { stage: [12, 13], near: *inside }
+    do: { interact: Door, option: Open, at: '2617,3171,0', exact: true }
+  # Outside.
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Lady Servil, at: '2566,3199,0', choose: ['Can I help you?'] }
+  - id: chest
+    when: { stage: 1 }
+    do: &chest
+      - { interact: Chest, option: Open, at: '2613,3189,0', maybe: true }
+      - { interact: Chest, option: Search, at: '2613,3189,0' }
+  - id: helmet_again
+    when: { stage: &disguised [2, 3, 5, 6, 8], lacks: [Khazard helmet] }
+    do: *chest
+    done: { has: { Khazard helmet: 1 } }
+  - id: armour_again
+    when: { stage: *disguised, lacks: [Khazard armour] }
+    do: *chest
+    done: { has: { Khazard armour: 1 } }
+  - id: wear_helmet
+    when: { stage: *disguised }
+    do: { wear: Khazard helmet }
+    done: { wears: [Khazard helmet] }
+  - id: wear_armour
+    when: { stage: *disguised }
+    do: { wear: Khazard armour }
+    done: { wears: [Khazard armour] }
+  - id: brew
+    when: { stage: 3, lacks: [Khali brew] }
+    needs: { Coins: 5 }
+    do: { talk: Khazard barman, at: '2566,3140,0', choose: ["I'd like a Khali brew please."] }
+    done: { has: { Khali brew: 1 } }
+  - id: enter_with_brew
+    when: { stage: 3 }
+    danger: true
+    do: { interact: Door, option: Open, at: '2585,3141,0', exact: true }
+  - id: enter
+    when: { stage: [2, 5, 6, 8] }
+    danger: true
+    do: { interact: Door, option: Open, at: '2617,3171,0', exact: true }
+  - id: back_to_fights
+    when: { stage: [9, 10, 11] }
+    danger: true
+    do: { interact: Door, option: Open, at: '2617,3171,0', exact: true, wait: 15 }
+  - id: tell
+    when: { stage: [12, 13] }
+    do: { talk: Lady Servil, at: '2566,3199,0', wait: 6 }

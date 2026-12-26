@@ -337,7 +337,8 @@ export async function perform(
     const isTold = () =>
       isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
     const click = () => void (open.acted = lastMessage(player.now!));
-    const problem = await one(ctx, doing, gets, click, isTold);
+    const isFightNext = step.do[part + 1]?.kill !== undefined;
+    const problem = await one(ctx, doing, gets, click, isTold, isFightNext);
     if (problem === null) {
       if (part > start) unsure = false;
       continue;
@@ -418,6 +419,7 @@ async function one(
   wanted: Record<string, number>,
   acted: () => void,
   isTold: () => boolean,
+  isFightNext: boolean,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
@@ -463,7 +465,12 @@ async function one(
     const made = await make.run(ctx, args);
     return made.status === 'done' ? null : made;
   }
-  if (doing.kill) return kill(ctx, doing.kill, doing, wanted);
+  if (doing.kill) {
+    const failed = await kill(ctx, doing.kill, doing, wanted);
+    // Whoever comes next is not run away from either.
+    ctx.fighting = isFightNext;
+    return failed ?? (wait > 0 ? talkOn(ctx, choose, wait) : null);
+  }
   if (doing.take) {
     let failed: Problem;
     do failed = await take(ctx, doing.take, doing, acted);

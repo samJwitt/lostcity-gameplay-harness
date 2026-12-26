@@ -51,7 +51,8 @@ const PAUSE_TICKS = 4;
 const MOST_SCRIPT = 2500;
 /** Slots to leave free for what the steps bring. */
 const SPARE = 4;
-const MEALS = 16;
+/** With fewer meals than this, more are fetched before a fight. */
+const FEW_MEALS = 5;
 
 const list = (items: Record<string, number>) =>
   Object.entries(items)
@@ -205,14 +206,11 @@ export interface QuestArgs {
 }
 
 /** Fill the bag up with food for a fight, but leave some room. */
-async function takeFood(
-  ctx: Ctx,
-  wanted: string,
-  kept: Set<string>,
-  most: number,
-): Promise<SkillEnd | null> {
+async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<SkillEnd | null> {
   const { player } = ctx;
-  if (player.now!.inventory.some(player.isMeal)) return null;
+  const room = () => INVENTORY_SIZE - player.now!.inventory.length - SPARE;
+  const meals = player.now!.inventory.filter(player.isMeal).length;
+  if (meals >= FEW_MEALS || (meals > 0 && room() <= 0)) return null;
   if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return null;
   // Some places cannot be left for it, or only for good.
   if (!player.world?.nearestBank(player.now!.me, traveller(player.now!))) return null;
@@ -223,8 +221,7 @@ async function takeFood(
     (holds) => {
       const inBank = Object.fromEntries(holds.map((name) => [name, 1]));
       const item = findFood(player.world, inBank, wanted);
-      const room = INVENTORY_SIZE - player.now!.inventory.length - SPARE;
-      return item && room > 0 ? [{ item, amount: Math.min(most, room) }] : [];
+      return item && room() > 0 ? [{ item, amount: room() }] : [];
     },
   );
   return end.status === 'done' ? null : end;
@@ -390,9 +387,7 @@ async function follow(
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (food && (step.danger || step.do.some((d) => d.kill))) {
-      // Where nobody may be armed, fights take longer.
-      const most = step.arms === 'none' ? INVENTORY_SIZE : MEALS;
-      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), most);
+      const failed = await takeFood(ctx, food, new Set(keepFor(guide)));
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (isFull(player.now!) && Object.keys(gets).length > 0) {

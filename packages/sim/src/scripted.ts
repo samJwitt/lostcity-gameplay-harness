@@ -12,6 +12,8 @@ export interface Actor extends Spot {
   own?: Map<string, Value>;
   /** Its script for passing time runs every so many ticks. */
   timer?: number;
+  /** What a script has told it to do, such as `none` for standing still. */
+  mode?: string | undefined;
 }
 
 /** What a script has at hand: who or what the player has clicked, and what was used. */
@@ -226,8 +228,8 @@ export class Scripted implements Host {
   }
 
   /**
-   * Run something that belongs to a character and does not wait for the player. Only when it has
-   * something to say to the player does it go on as the player's own script.
+   * Run something that belongs to a character and does not wait for the player. When it takes hold
+   * of him, or has something to say to him, the rest of it is his own script.
    */
   atOnce(
     script: string,
@@ -235,19 +237,36 @@ export class Scripted implements Host {
     args: Value[] = [],
     then: (values: Value[]) => void = () => {},
   ): void {
-    type Now = [About, Running | null, Wait | null, About];
-    let after: Now = [this.#about, this.#run, this.wait, this.#other];
     const { isTalking } = this;
+    const before = [this.#about, this.#run, this.wait, this.#other, this.#grip] as const;
+    const grip = { hasPlayer: false, ends: false };
     this.#about = about;
     this.#other = {};
+    this.#grip = grip;
+    let isHis = false;
     this.#guard(script, () => {
       const run = this.#land.library.run(script, args, this);
       let step = run.next();
-      while (!step.done && (isTalking || step.value.kind === 'ticks')) step = run.next(1);
-      if (step.done) then(step.value);
-      else after = [this.#about, run, step.value, this.#other];
+      while (!step.done && !grip.hasPlayer && (isTalking || step.value.kind === 'ticks')) {
+        step = run.next(1);
+      }
+      if (step.done) return then(step.value);
+      isHis = true;
+      this.#run = run;
+      this.#pend(step.value);
     });
-    [this.#about, this.#run, this.wait, this.#other] = after;
+    this.#grip = before[4];
+    if (isHis) return;
+    [this.#about, this.#run, this.wait, this.#other] = before;
+    if (grip.ends) this.#run = this.wait = null;
+  }
+  /** Set while a script runs that is not the player's own: whether it has him, or ends his talk. */
+  #grip: { hasPlayer: boolean; ends: boolean } | null = null;
+
+  #pend(wait: Wait | null): void {
+    this.wait = wait;
+    if (!wait) this.#run = null;
+    if (wait?.kind === 'ticks') this.#until = this.#world.tick() + wait.ticks;
   }
 
   /** What the open window shows, or null if it is none of the game's own. */
@@ -397,9 +416,7 @@ export class Scripted implements Host {
   #go(answer: number): void {
     this.#guard('script', () => {
       const step = this.#run?.next(answer);
-      this.wait = step && !step.done ? step.value : null;
-      if (!this.wait) this.#run = null;
-      if (this.wait?.kind === 'ticks') this.#until = this.#world.tick() + this.wait.ticks;
+      this.#pend(step && !step.done ? step.value : null);
     });
   }
 
@@ -475,7 +492,6 @@ export class Scripted implements Host {
         this.fights = true;
         return nothing();
       case 'proc,npc_meleeattack':
-      case 'proc,npc_retaliate':
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
@@ -545,13 +561,16 @@ export class Scripted implements Host {
       case 'map_members':
         return 1;
       case 'finduid':
-      case 'p_finduid':
       case 'lineofwalk':
         return true;
       case 'lineofsight':
         return isSpot(a) && isSpot(b) && world.sees(a, b);
       case 'map_blocked':
         return false;
+      case 'p_finduid':
+        // Nobody gets hold of the player while he is busy with something else.
+        if (this.#grip && !this.#grip.hasPlayer) this.#grip.hasPlayer = !this.#run && !this.window;
+        return this.#grip?.hasPlayer ?? true;
       case 'uid':
         return 'player';
       case 'displayname':
@@ -578,6 +597,10 @@ export class Scripted implements Host {
       case 'if_close':
         this.window = null;
         this.#closed = true;
+        if (this.#grip && this.wait && !this.isBusy) {
+          this.#run = this.wait = null;
+          this.#grip.ends = true;
+        }
         return null;
       case 'if_sethide':
         this.#hidden.set(key, b === true);
@@ -790,7 +813,7 @@ export class Scripted implements Host {
         this.#found = this.#near(a).filter((n) => n.type === b && far(n, a as Spot) <= Number(c));
         return null;
       case 'npc_getmode':
-        return npc && world.isAngry(npc) ? 'opplayer2' : 'wander';
+        return npc && world.isAngry(npc) ? 'opplayer2' : (npc?.mode ?? 'wander');
       case 'npc_findallany':
       case 'npc_findallzone':
         this.#found = this.#near(a).filter((n) => far(n, a as Spot) <= Number(b ?? 8));
@@ -827,8 +850,10 @@ export class Scripted implements Host {
         }
         return null;
       case 'npc_setmode':
-        if (npc && (a === 'opplayer2' || a === 'applayer2')) world.attack(npc);
-        else if (npc) world.calm(npc);
+        if (!npc) return null;
+        npc.mode = a === null ? undefined : key;
+        if (a === 'opplayer2' || a === 'applayer2') world.attack(npc);
+        else world.calm(npc);
         return null;
       case 'npc_walk':
         if (npc && isSpot(a)) world.send(npc, a, false);
