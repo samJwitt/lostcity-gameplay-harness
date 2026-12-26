@@ -5,7 +5,8 @@
  *   pnpm sim travel <from> <to>      one journey, by names or x,z,level
  *   pnpm sim events                  every random event, at work and on the way
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
- *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand
+ *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand.
+ *                                    With --broken, each is broken off a dozen times
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
@@ -62,6 +63,7 @@ const { values, positionals } = parseArgs({
     /** A soak without any goal. */
     idle: { type: 'boolean', default: false },
     /** Print every decision of a soak. */
+    broken: { type: 'boolean', default: false },
     story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
@@ -216,6 +218,9 @@ async function events(seed: number): Promise<void> {
 
 /** How often a guide may stop for something that can be mended by asking again. */
 const GOES = 6;
+/** With --broken, a guide is broken off so often, each time after so many ticks at most. */
+const BREAKS = 12;
+const LONGEST_GO = 250;
 /** Nobody new to the game walks past dark wizards unharmed, and that is not what is tested. */
 const FIT = 25;
 
@@ -238,8 +243,16 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: 40 },
   });
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
-  for (let i = 0; i < GOES && !game.scripted.quests.done.includes(guide.name); i++) {
-    end = await runSkill(player, 'quest_step', { quest: guide.name, food: 'Trout' });
+  const random = numbers(seed + 1);
+  const breaks = values.broken ? BREAKS : 0;
+  for (let i = 0; i < breaks + GOES && !game.scripted.quests.done.includes(guide.name); i++) {
+    const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
+    end = await runSkill(
+      player,
+      'quest_step',
+      { quest: guide.name, food: 'Trout' },
+      { interrupt: () => (game.tick > until ? 'Something else came up.' : null) },
+    );
     if (values.story) console.log(`${end.status}: ${end.reason}`);
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
@@ -331,8 +344,9 @@ async function play(goal: string | null, seed: number): Promise<void> {
   });
   clearInterval(watch);
   Date.now = realNow;
-  for (const e of store.timeline(200).reverse()) {
-    console.log([e.title, e.text, e.status, e.result].filter(Boolean).join(' | '));
+  for (const e of store.timeline(5000).reverse()) {
+    const at = `${((e.at - start) / 3_600_000).toFixed(1)} h`;
+    console.log([at, e.title, e.text, e.status, e.result].filter(Boolean).join(' | '));
   }
   const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
   if (!goal) {

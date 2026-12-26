@@ -1,11 +1,12 @@
 import { isTool } from '../facts.ts';
 import { findFood } from '../food.ts';
-import type { Guide, GuideStep, QuestFacts, World } from '@harness/protocol';
+import type { Guide, GuideStep, QuestFacts, Snapshot, World } from '@harness/protocol';
 import {
   describeStep,
   findQuest,
   freshMemory,
   guideFor,
+  halfDone,
   holds,
   itemsToGet,
   lacking,
@@ -53,6 +54,18 @@ function shoppingList(guide: Guide, lacks: Record<string, number>): string {
       return `${n > 1 ? `${n} ` : ''}${item}${how ? ` (${how})` : ''}`;
     })
     .join('; ');
+}
+
+/** What a step takes. Of what it makes, some may be there already. */
+function needsOf(step: GuideStep, s: Snapshot): Record<string, number> {
+  const needs = step.needs ?? {};
+  const [made] = step.do.flatMap((d) => (d.make ? [d.make] : []));
+  const all = made === undefined ? undefined : step.done?.has?.[made];
+  if (made === undefined || !all) return needs;
+  const share = (lacking({ [made]: all }, s)[made] ?? 0) / all;
+  return Object.fromEntries(
+    Object.entries(needs).map(([item, n]) => [item, Math.ceil(n * share)] as const),
+  );
 }
 
 /** Everything that helps to work out a step without the guide. */
@@ -236,7 +249,8 @@ async function follow(
       return { ...blocked(`${quest.name} waits for the owner: ${owner}${told()}`), waits };
     }
     // One visit to the bank for all of it, once the quest has begun.
-    if (!isPacked && !stage.at.includes(0)) {
+    const isHalfDone = halfDone(guide, player.now!, memory) === step;
+    if (!isPacked && !isHalfDone && !stage.at.includes(0)) {
       isPacked = true;
       const all = itemsToGet(guide, stage.at, player.now!, player.bank)
         .filter(({ inBank }) => player.bank === null || inBank > 0)
@@ -253,12 +267,14 @@ async function follow(
         ([item, n]) => (player.bank?.[item] ?? 0) >= n,
       ),
     );
-    if (Object.keys(stored).length > 0) {
+    if (!isHalfDone && Object.keys(stored).length > 0) {
       const end = await fetch(ctx, guide, step, stored, stage.at);
       if (end) return { ...end, reason: `${end.reason}${told()}` };
       continue;
     }
-    const refused = await fetch(ctx, guide, step, step.needs ?? {}, stage.at);
+    const refused = isHalfDone
+      ? null
+      : await fetch(ctx, guide, step, needsOf(step, player.now!), stage.at);
     if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
     if (food && (step.danger || step.do.some((d) => d.kill))) {
       const failed = await takeFood(ctx, food, new Set(keepFor(guide)));
@@ -271,7 +287,7 @@ async function follow(
     }
 
     const before = player.now!;
-    const problem = await perform(ctx, step);
+    const problem = await perform(ctx, step, memory);
     ctx.fighting = false;
     if (problem !== null && typeof problem !== 'string') {
       return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };

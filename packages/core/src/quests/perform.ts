@@ -6,7 +6,9 @@ import { fight } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
+import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
+import { STILL_THERE, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -144,7 +146,7 @@ async function act(
   return problem;
 }
 
-async function take(ctx: Ctx, item: string, doing: Doing): Promise<Problem> {
+async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Promise<Problem> {
   const { player } = ctx;
   const before = count(player.now!, item);
   let failures = 0;
@@ -162,9 +164,14 @@ async function take(ctx: Ctx, item: string, doing: Doing): Promise<Problem> {
       waited++;
       continue;
     }
+    acted();
     await player.do({ do: 'interact', target: found.id, option: 'Take' });
     if (count(player.now!, item) > before) return null;
-    failures++;
+    // It may lie behind a wall, so go all the way to it.
+    if (failures++ === 0) {
+      const { level } = player.now!.me;
+      await travelTo(ctx, { name: item, x: found.x, z: found.z, level }, 0);
+    }
   }
   return `There was no ${item} to pick up.`;
 }
@@ -198,15 +205,78 @@ async function kill(
   return null;
 }
 
-/** Carry out one step. Returns why it did not work, or null if all went as written. */
-export async function perform(ctx: Ctx, step: GuideStep): Promise<SkillEnd | Problem> {
-  for (const doing of step.do) {
-    // Of several things, each is done once, and the whole is done again if that did not do it.
-    const isLast = doing === step.do.at(-1);
-    const gets = isLast || doing.kill || doing.make ? (step.done?.has ?? {}) : {};
-    const problem = await one(ctx, doing, gets);
-    if (problem !== null) return problem;
+const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
+
+/** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
+function cameAbout(player: Player, { talk, option, use, on, interact }: Doing, open: OpenStep) {
+  if (open.acted === null) return false;
+  const s = player.now!;
+  const said = s.messages.filter((m) => m.seq > open.acted!);
+  if (option === 'Pull') return said.some((m) => /you pull/i.test(m.text));
+  if (talk || !/\b(door|gate)\b/i.test(interact ?? on ?? '') || !(use || option === 'Open')) {
+    return null;
   }
+  // Doors that open for nobody without more ado are walls on the map, so there is no way back.
+  if (!player.world) return null;
+  const back = player.world.route(s.me, open.from, traveller(s));
+  return back === null || back.short > 0;
+}
+
+/**
+ * Carry out one step. Returns why it did not work, or null if all went as written. What was broken
+ * off goes on where it was: some steps lead through doors that only open one after the other.
+ */
+export async function perform(
+  ctx: Ctx,
+  step: GuideStep,
+  memory: QuestMemory,
+): Promise<SkillEnd | Problem> {
+  const { player } = ctx;
+  const { me } = player.now!;
+  const before = memory.open;
+  const isThere =
+    before?.step === step.id &&
+    before.part < step.do.length &&
+    me.level === before.from.level &&
+    distance(me, before.from) <= STILL_THERE;
+  const came = isThere ? cameAbout(player, step.do[before.part]!, before) : false;
+  const start = isThere ? before.part + (came === true ? 1 : 0) : 0;
+  let unsure = came === null;
+  let mayRestart = start > 0;
+  for (let part = start; part < step.do.length; part++) {
+    const doing = step.do[part]!;
+    const { x, z, level } = player.now!.me;
+    const open: OpenStep = { step: step.id, part, acted: null, from: { x, z, level } };
+    memory.open = open;
+    // Of several things, each is done once, and the whole is done again if that did not do it.
+    const isLast = part === step.do.length - 1;
+    const gets = isLast || doing.kill || doing.make ? (step.done?.has ?? {}) : {};
+    const problem = await one(ctx, doing, gets, () => void (open.acted = lastMessage(player.now!)));
+    if (problem === null) {
+      if (part > start) unsure = false;
+      continue;
+    }
+    if (typeof problem !== 'string') return problem;
+    // It had been done after all.
+    if (unsure && part === start && open.acted !== null) {
+      unsure = false;
+      continue;
+    }
+    // Doing it twice has undone it: a door leads back, a lever goes up again.
+    if (unsure && part === start + 1) {
+      unsure = false;
+      part = start - 1;
+      continue;
+    }
+    if (mayRestart) {
+      mayRestart = unsure = false;
+      part = -1;
+      continue;
+    }
+    memory.open = undefined;
+    return problem;
+  }
+  memory.open = undefined;
   return null;
 }
 
@@ -214,6 +284,7 @@ async function one(
   ctx: Ctx,
   doing: Doing,
   wanted: Record<string, number>,
+  acted: () => void,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
@@ -241,7 +312,7 @@ async function one(
   if (doing.kill) return kill(ctx, doing.kill, doing, wanted);
   if (doing.take) {
     let failed: Problem;
-    do failed = await take(ctx, doing.take, doing);
+    do failed = await take(ctx, doing.take, doing, acted);
     while (!failed && gets.length > 0 && !isMet());
     return failed;
   }
@@ -257,6 +328,7 @@ async function one(
         about,
         talk ? { ...doing, option: 'Talk-to' } : doing,
         (id, found) => {
+          acted();
           if (use) return { do: 'use', item: inBag(player.now!, use)?.id ?? '', target: id };
           const wanted = plain(talk ? 'Talk-to' : (option ?? ''));
           const name = found.options.find((o) => plain(o) === wanted);

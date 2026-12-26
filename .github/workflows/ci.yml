@@ -21,4 +21,5 @@ jobs:
       - run: pnpm check
       - run: pnpm knowledge
       - run: pnpm sim quests --seed 1
+      - run: pnpm sim quests --broken --seed 1
       - run: pnpm build

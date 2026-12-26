@@ -38,6 +38,28 @@ describe('a guide', () => {
     expect(next([5])).toBeUndefined();
   });
 
+  it('goes on in the middle of a step that was broken off, though it has brought its item', () => {
+    const vault = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'vault',
+          when: { stage: 1, lacks: ['Egg'] },
+          do: [{ use: 'Key', on: 'Door' }, { take: 'Egg' }, { use: 'Key', on: 'Door' }],
+          done: { has: { Egg: 1 } },
+        },
+        { id: 'give', when: { stage: 1 }, do: { talk: 'Baker' } },
+      ],
+    });
+    const s = having('Egg');
+    const open = { step: 'vault', part: 2, acted: null, from: s.me };
+    const next = (memory: object) => nextStep(vault, [1], s, { ...freshMemory(1), ...memory })?.id;
+    expect(next({})).toBe('give');
+    expect(next({ open })).toBe('vault');
+    // From far away, as after a death, it is begun afresh.
+    expect(next({ open: { ...open, from: { ...s.me, x: s.me.x + 100 } } })).toBe('give');
+  });
+
   it('knows what is still to be brought', () => {
     expect(itemsToGet(guide, [0], having(), { Coins: 2 })).toEqual([
       { item: 'Coins', count: 5, how: 'work', inBank: 2 },

@@ -5,6 +5,7 @@ import type {
   GuideStep,
   QuestFacts,
   Snapshot,
+  Spot,
   World,
 } from '@harness/protocol';
 import { distance } from '../facts.ts';
@@ -18,6 +19,18 @@ export interface QuestMemory {
   after: string[];
   /** How often each step has failed there. */
   failed: Record<string, number>;
+  /** The step that was begun and not ended, for going on in the middle of it. */
+  open?: OpenStep | undefined;
+}
+
+export interface OpenStep {
+  step: string;
+  /** Which of the things to do in it comes next. */
+  part: number;
+  /** The last message before it was clicked, or null if it was not. */
+  acted: number | null;
+  /** Where the character was. */
+  from: Spot;
 }
 
 export const freshMemory = (at: number): QuestMemory => ({ at, after: [], failed: {} });
@@ -94,13 +107,27 @@ export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemo
 const isDone = (step: GuideStep, at: number[], s: Snapshot, memory: QuestMemory) =>
   !holds(step.when, at, s, memory) || (step.done !== undefined && holds(step.done, at, s, memory));
 
-/** The next step of a guide, or null if it has none for how things are. */
+/** Farther from where a step was broken off than this, it is begun afresh. */
+export const STILL_THERE = 25;
+
+/** The step that was broken off in the middle, if the character is still about there. */
+export function halfDone(guide: Guide, s: Snapshot, { open }: QuestMemory): GuideStep | null {
+  if (!open || open.part === 0) return null;
+  if (s.me.level !== open.from.level || distance(s.me, open.from) > STILL_THERE) return null;
+  return guide.steps.find((step) => step.id === open.step && open.part < step.do.length) ?? null;
+}
+
+/**
+ * The next step of a guide, or null if it has none for how things are. One that has brought what
+ * it was for may still have to lead out again, so what was broken off comes first.
+ */
 export const nextStep = (
   guide: Guide,
   at: number[],
   s: Snapshot,
   memory: QuestMemory,
-): GuideStep | null => guide.steps.find((step) => !isDone(step, at, s, memory)) ?? null;
+): GuideStep | null =>
+  halfDone(guide, s, memory) ?? guide.steps.find((step) => !isDone(step, at, s, memory)) ?? null;
 
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, at, owner, choose, loot } =

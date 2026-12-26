@@ -78,10 +78,14 @@ export async function followRoute(
       ctx.progress(Math.min(0.99, Math.max(0, 1 - left / total)), `Walking to ${goal.name}`),
     );
     if (arrived) {
+      const isSpot = /^\d+,\d+/.test(goal.name);
+      const isShort = route.short > (isSpot ? 0 : 1);
       return done(
         goal.outside
           ? `Arrived outside ${goal.name}. No way into it is known.`
-          : `Arrived at ${goal.name}.`,
+          : isShort
+            ? `Arrived ${route.short} tiles from ${goal.name}, and no known way leads nearer: a wall or a locked door is in between.`
+            : `Arrived at ${goal.name}.`,
       );
     }
   }

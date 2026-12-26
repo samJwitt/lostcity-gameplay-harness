@@ -10,6 +10,10 @@ steps:
       talk: Fred the Farmer
       at: 3189,3273,0
       choose: ["I'm looking for a quest.", 'Yes okay. I can do that.']
+  - id: give
+    note: Fred takes as many balls of wool as there are, up to 20 in all.
+    when: { stage: [1, 20], has: { Ball of wool: 1 }, lacks: [Wool] }
+    do: { talk: Fred the Farmer, at: '3189,3273,0' }
   - id: shears
     when: { stage: [1, 20], lacks: [Shears, Wool, Ball of wool] }
     do: { take: Shears, at: '3152,3306,0' }
@@ -23,7 +27,3 @@ steps:
     needs: { Wool: 20 }
     do: { make: Ball of wool }
     done: { has: { Ball of wool: 20 } }
-  - id: give
-    when: { stage: [1, 20] }
-    needs: { Ball of wool: 20 }
-    do: { talk: Fred the Farmer, at: '3189,3273,0' }

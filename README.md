@@ -29,6 +29,7 @@ pnpm sim journeys                # random journeys in a simulated game; no serve
 pnpm sim events                  # every random event of the game, one after another
 pnpm sim soak 4 --from 8.9       # hours of unattended play, with things going wrong
 pnpm sim quests                  # every quest guide, played to the end
+pnpm sim quests --broken         # the same, broken off a dozen times on the way
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm sim play --seconds 600      # the same, but it makes its own plans
 pnpm sim decide                  # the real model answers 50 situations, scored

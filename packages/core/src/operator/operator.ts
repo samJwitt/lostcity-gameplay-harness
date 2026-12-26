@@ -636,6 +636,10 @@ export class Operator {
         if (good) {
           this.#failed.delete(key);
           this.#failures = this.#deaths = 0;
+          // It says itself to work a step out with other tools and then to ask for it again.
+          for (const k of this.#failed.keys()) {
+            if (k.startsWith('["quest_step"')) this.#failed.delete(k);
+          }
           if (['gather', 'make', 'fight'].includes(call.tool)) this.#lastGood = call;
         } else {
           this.#failed.set(key, (this.#failed.get(key) ?? 0) + 1);
