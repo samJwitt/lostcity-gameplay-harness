@@ -7,19 +7,22 @@
 # the next, from wherever a fall or a death has left it.
 id: regicide
 name: Regicide
-minutes: 100
+minutes: 105
 requires:
   quests: [upass]
   skills: { agility: 56, crafting: 10, mining: 10, ranged: 25 }
-  combat: 90
+  combat: 100
+  skilled: { combat: 90, skills: { prayer: 43 } }
   food: 14
   gear: Rune
 risks: >-
-  The way into the woods leads through the whole Underground Pass, twice. A Tyras guard of level 110
-  with 110 hitpoints has to be killed. Dire wolves of level 88 live around the limestone, and
-  attack. The woods are full of traps: snares take 8 hitpoints, trip wires 10 and poison, pits 15.
-  There is no bank in there, and the gate in the north lets nobody in before the last part.
-  Whoever dies has to go through the pass again
+  The way into the woods leads through the whole Underground Pass, twice. Two Tyras guards of level
+  110, with 110 hitpoints each, have to be killed: one in the dense forest and one before the camp.
+  They only strike with blows, up to 39, which Protect from Melee (Prayer 43) stops. Armour does not
+  help them much against spells. Dire wolves of level 88 live around the limestone, and attack. The
+  woods are full of traps: snares take 8 hitpoints, trip wires 10 and poison, pits 15. There is no
+  bank in there, and the gate in the north lets nobody in before the last part. Whoever dies, or runs
+  out of food and leaves, has to go through the pass again
 items:
   - {
       item: Shortbow,
@@ -63,8 +66,17 @@ steps:
   # In the woods.
   - id: scouts
     note: Elves come up to whoever has been in the woods for a moment
-    when: { stage: 2, reach: [&woods '2312,3216,0'] }
-    do: { go: true, at: *woods, within: 3, wait: 80 }
+    when: { stage: 2, reach: [&woods '2312,3216,0'], before: [scouts] }
+    do: { go: true, at: *woods, within: 3, wait: 130 }
+    done: { heard: [You should speak with Lord Iorwerth] }
+  # The first of them has to get next to the character, or the others stay away.
+  - id: scouts_again
+    note: When the first elf cannot get near, they come again for whoever goes away and comes back
+    when: { stage: 2, reach: ['2312,3216,0'] }
+    tries: 6
+    do:
+      - { go: true, at: '2298,3216,0', within: 2 }
+      - { go: true, at: '2312,3216,0', within: 3, wait: 130 }
     done: { heard: [You should speak with Lord Iorwerth] }
   - id: iorwerth
     when: { stage: 3, reach: [*woods] }
@@ -136,14 +148,14 @@ steps:
     danger: true
     do:
       - { go: true, at: &thicket '2231,3149,0', wait: 5 }
-      - { kill: Tyras guard, at: *thicket, maybe: true, wait: 5 }
+      - { kill: Tyras guard, at: *thicket, pray: Protect from Melee, maybe: true, wait: 5 }
   - id: camp_guard
     note: Another one stands before the camp of King Tyras, and attacks whoever wants to go in
     when: { stage: 8, reach: [*woods] }
     danger: true
     do:
       - { interact: Dense forest, option: Enter, at: '2187,3169,0', exact: true, wait: 5 }
-      - { kill: Tyras guard, at: '2188,3172,0', wait: 5 }
+      - { kill: Tyras guard, at: '2188,3172,0', pray: Protect from Melee, wait: 5 }
   - id: tyras_camp
     when: { stage: 9, reach: [*woods] }
     do: { go: true, at: '2188,3168,0', within: 1 }
