@@ -200,15 +200,16 @@ export function readRecipes(content: Content): Recipe[] {
     const range = pair('successchance_range') ?? fire;
     // Some things only ever burn, on purpose.
     if (!fire && !range) continue;
-    // What is burnt on purpose starts from something that is cooked already.
-    if (cooked.has(raw)) continue;
+    // What is burnt on purpose starts from something that is cooked already. It always works.
+    const isSure = fire?.every((n) => n === 1) ?? false;
+    if (cooked.has(raw) && !isSure) continue;
     const noFire = col(row, 'cantcookmessage_fire') !== undefined;
     const chance = { ...(range && { range }), ...(fire && !noFire && { fire }) };
     add({
       ...{ skill: 'cooking', level: col(row, 'levelrequired'), xp: col(row, 'experience') },
       ...{ product: col(row, 'cooked'), from: [[raw, 1]] },
       leaves: [col(row, 'additional')],
-      ...{ stations: Object.keys(chance), chance, how: on(raw, null) },
+      ...{ stations: Object.keys(chance), chance: isSure ? null : chance, how: on(raw, null) },
     });
   }
 

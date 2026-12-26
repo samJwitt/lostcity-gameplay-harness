@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { guideSchema, type QuestFacts, type World } from '@harness/protocol';
 import { findQuest, freshMemory, itemsToGet, nextStep } from '../src/quests/guide.ts';
+import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { Player } from '../src/index.ts';
 import { fakeBridge, item, snapshot } from './fake-bridge.ts';
@@ -87,5 +88,25 @@ describe('quests', () => {
     expect(say('I should talk to the old man by the river about his lost boat.')).toEqual([1]);
     expect(say('I found the boat. I should bring it back to the old man.')).toEqual([2, 3]);
     expect(say('Something else entirely is written on this page of the book.')).toEqual([]);
+  });
+});
+
+describe('recipes', () => {
+  it('knows "Cooked meat" by its whole name, and "cooked shrimps" without the first word', () => {
+    const cooked = (product: string, raw: string) => ({
+      ...{ product, skill: 'cooking', level: 1, xp: 1, makes: 1, tools: [], leaves: [] },
+      ...{ materials: [{ item: raw, count: 1 }], stations: ['range'], chance: null },
+      how: { use: [[raw, null]] },
+    });
+    const recipes = [
+      cooked('Shrimps', 'Raw shrimps'),
+      cooked('Cooked meat', 'Raw beef'),
+      cooked('Burnt meat', 'Cooked meat'),
+    ];
+    const world = { recipes } as unknown as World;
+    const product = (text: string) => findRecipe(world, snapshot(), null, text)?.product;
+    expect(product('Cooked meat')).toBe('Cooked meat');
+    expect(product('burnt meat')).toBe('Burnt meat');
+    expect(product('cooked shrimps')).toBe('Shrimps');
   });
 });

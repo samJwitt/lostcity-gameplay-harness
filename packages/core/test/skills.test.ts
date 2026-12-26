@@ -693,6 +693,28 @@ describe('reflexes', () => {
     expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['l1', 'n1', 'l1']);
   });
 
+  it('leaves a question that was open already, and stops for a new one', async () => {
+    const asking = (text: string) => ({
+      text: [text],
+      choices: ['Yes.', 'No.'],
+      canContinue: false,
+    });
+    const old = fakeBridge(snapshot({ dialogue: asking('Got any more quests?') }), () => ({}));
+    expect((await runSkill(player(old), 'wait', wait)).status).toBe('done');
+    const tree = thing('l1', 'Tree', ['Chop down'], { steps: 1 });
+    const axe = [item('i0', 'Bronze axe')];
+    const asked = fakeBridge(snapshot({ scenery: [tree], inventory: axe }), () => ({
+      dialogue: asking('Can you help me?'),
+    }));
+    const args = {
+      ...{ resource: 'logs', area: null, when_full: 'drop' },
+      until: { ...never, count: 1 },
+    };
+    const report = await runSkill(player(asked), 'gather', args);
+    expect(report).toMatchObject({ status: 'interrupted' });
+    expect(report.reason).toContain('asks a question');
+  });
+
   it('leaves alone what it cannot hurt', async () => {
     const spider = npc('n1', 'Giant spider', ['Attack'], { level: 2, target: 'me', steps: 1 });
     const t = fakeBridge(snapshot({ npcs: [spider] }), () => ({}));
@@ -994,10 +1016,12 @@ describe('reflexes', () => {
 
   it('stops for a question and for death', async () => {
     const question = { text: ['Sure?'], choices: ['Yes', 'No'], canContinue: false };
-    const asked = fakeBridge(snapshot({ dialogue: question }), () => ({}));
-    expect(await runSkill(player(asked), 'travel', { place: 'Lumbridge' })).toMatchObject({
-      status: 'interrupted',
-    });
+    const asked = fakeBridge(
+      snapshot(),
+      () => ({}),
+      (s) => (s.tick === 3 ? { dialogue: question } : {}),
+    );
+    expect(await runSkill(player(asked), 'wait', wait)).toMatchObject({ status: 'interrupted' });
     const dead = fakeBridge(
       snapshot(),
       () => ({}),

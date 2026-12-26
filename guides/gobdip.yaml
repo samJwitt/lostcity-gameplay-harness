@@ -1,15 +1,9 @@
 id: gobdip
 name: Goblin Diplomacy
 free: true
-minutes: 25
+minutes: 35
 requires: {}
 items:
-  - { item: Goblin mail, count: 3, how: 'dropped by goblins' }
-  - {
-      item: Redberries,
-      count: 3,
-      how: 'on the ground south of Varrock, 3271,3366, or from a food shop',
-    }
   - { item: Coins, count: 35, how: 'for the woad leaves and the dyes' }
 steps:
   - id: start
@@ -18,6 +12,15 @@ steps:
       talk: Bartender
       at: 3045,3257,0
       choose: ['Not very busy in here today, is it?']
+  - id: mail
+    note: Three plain goblin mails, which goblins drop.
+    when: { stage: 1, lacks: [Orange goblin mail, Blue goblin mail] }
+    do: { kill: Goblin, loot: [Goblin mail] }
+    done: { has: { Goblin mail: 3 } }
+  - id: berries
+    when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye, Red dye] }
+    do: { take: Redberries, at: '3271,3366,0' }
+    done: { has: { Redberries: 3 } }
   - id: onions
     when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye, Yellow dye] }
     do: { interact: Onion, option: Pick, at: '2950,3251,0' }

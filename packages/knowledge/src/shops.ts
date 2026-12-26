@@ -58,12 +58,12 @@ export function readShops(
       const sells = stock.lines
         .filter(([k]) => /^stock\d+$/.test(k))
         .map(([, v]) => v.split(','))
-        .flatMap(([item = '', count]): Goods[] => {
+        .flatMap(([item = '', count, every]): Goods[] => {
           const obj = objs.get(item);
           const name = obj && get(obj, 'name');
           if (!name) return [];
           const price = Math.max(1, shopPrice(Number(get(obj, 'cost') ?? 1), asks, 0, 0));
-          return [{ item: name, price, count: Number(count) }];
+          return [{ item: name, price, count: Number(count), every: Number(every ?? 100) }];
         });
       shop = {
         ...{ name: title, keepers: [], spots: [], sells, asks },

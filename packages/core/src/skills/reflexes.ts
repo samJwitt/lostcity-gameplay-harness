@@ -50,6 +50,8 @@ export function reflexes(ctx: Ctx): Guard {
   let same = 0;
   let before = '';
   const visited = new Set<string>();
+  // A question that was open already is known. To walk off or do something else leaves it.
+  let known = player.now?.dialogue ? JSON.stringify(player.now.dialogue) : null;
   const event = randomEvents(ctx);
 
   return async (s, news) => {
@@ -60,9 +62,10 @@ export function reflexes(ctx: Ctx): Guard {
       return;
     }
 
+    if (known !== null && JSON.stringify(s.dialogue) !== known) known = null;
     if (!ctx.ownDialogue && s.dialogue) {
       if (s.dialogue.canContinue) await player.do({ do: 'continue' }, turned(s));
-      else if (s.dialogue.choices.length > 0) {
+      else if (s.dialogue.choices.length > 0 && known === null) {
         throw new Interrupted('The game asks a question. Answer it with choose.');
       }
     }

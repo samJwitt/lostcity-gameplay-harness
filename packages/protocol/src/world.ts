@@ -61,6 +61,8 @@ export interface Goods {
   price: number;
   /** How many it has as a rule. */
   count: number;
+  /** In how many ticks it gets one more, if it has less than that. */
+  every?: number;
 }
 
 /** A shop, at the place of whoever opens it. */

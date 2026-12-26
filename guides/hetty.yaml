@@ -9,7 +9,6 @@ items:
       count: 1,
       how: '3 coins at the magic shop of Betty in Port Sarim, 3012,3259',
     }
-  - { item: Burnt meat, count: 1, how: 'cook cooked meat once more on a fire or range' }
 steps:
   - id: start
     when: { stage: 0 }
@@ -26,6 +25,21 @@ steps:
     when: { stage: 1, lacks: ["Rat's tail"] }
     do: { kill: Rat, loot: ["Rat's tail"] }
     done: { has: { "Rat's tail": 1 } }
+  - id: meat
+    when: { stage: 1, lacks: [Burnt meat, Cooked meat, Raw rat meat] }
+    do: { kill: Giant rat, at: '2995,3191,0', loot: [Raw rat meat] }
+    done: { has: { Raw rat meat: 1 } }
+  - id: cook
+    when: { stage: 1, lacks: [Burnt meat, Cooked meat] }
+    needs: { Raw rat meat: 1 }
+    do: { make: Cooked meat }
+    done: { has: { Cooked meat: 1 } }
+  - id: burn
+    note: Cook the cooked meat once more.
+    when: { stage: 1, lacks: [Burnt meat] }
+    needs: { Cooked meat: 1 }
+    do: { make: Burnt meat }
+    done: { has: { Burnt meat: 1 } }
   - id: give
     when: { stage: 1 }
     needs: { Onion: 1, "Rat's tail": 1, Eye of newt: 1, Burnt meat: 1 }

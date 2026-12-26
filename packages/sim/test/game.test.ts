@@ -128,6 +128,19 @@ describe('the simulated game', () => {
     expect(bought.reason).toBe('Bought Bronze pickaxe×2 for 20 coins. There are 54 coins now.');
   });
 
+  it('gets new goods in shops after a while', async () => {
+    const { game, player, run } = play({ start: at(3248, 3248), coins: 500 });
+    const buy = [{ item: 'Bronze pickaxe', amount: 6 }];
+    const first = await run('shop', { shop: "Bert's Picks", buy, sell: [] });
+    expect(first.reason).toMatch(/run out of stock.* It has 5 at most, one more every 60 s\./);
+    const had = game.has('Bronze pickaxe');
+    for (let i = 0; i < 100; i++) await player.next();
+    // The first time it says that there are some already.
+    await run('shop', { shop: "Bert's Picks", buy, sell: [] });
+    await run('shop', { shop: "Bert's Picks", buy, sell: [] });
+    expect(game.has('Bronze pickaxe')).toBeGreaterThan(had);
+  });
+
   it('keeps some coins, and says who sells what', async () => {
     const { game, run } = play({ coins: 40 });
     game.bank.clear();

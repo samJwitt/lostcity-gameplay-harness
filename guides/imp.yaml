@@ -2,8 +2,10 @@ id: imp
 name: Imp Catcher
 free: true
 minutes: 40
-requires: { combat: 5 }
-risks: imps are weak, but they jump about, and drop a bead only now and then
+requires: { combat: 20 }
+risks: >-
+  imps are weak, but it takes about 50 of them to get all four beads, because each kind drops once
+  in 25 to 30 times. Bring food
 steps:
   - id: start
     when: { stage: 0 }

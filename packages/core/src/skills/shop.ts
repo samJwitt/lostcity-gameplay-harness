@@ -1,4 +1,5 @@
 import {
+  type Goods,
   inWilderness,
   noted,
   unnoted,
@@ -80,6 +81,9 @@ function findShop(shops: Shop[], text: string): Shop | undefined {
 /** Coins in the bag and, as far as is known, in the bank. */
 const wealth = ({ now, bank }: Player) => count(now!, COINS) + (bank?.[COINS] ?? 0);
 const priceAt = (shop: Shop, item: string) => shop.sells.find((g) => named(item)({ name: g.item }));
+/** How many a shop has at most, and how soon it has more. */
+const stockOf = ({ count, every }: Goods) =>
+  `${count} at most${every ? `, one more every ${Math.round(every * 0.6)} s` : ''}`;
 
 /** Whether it is an item of this name, or a note for one. */
 const isKind = (item: string) => {
@@ -273,7 +277,11 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
       const n = click(Math.min(left, Math.floor(coins / price)));
       const { many, coins: paid, why } = await deals(slot, `buy ${n}`, name);
       if (!isOpen(player.now!)) return;
-      if (many === 0) return void problems.set(item, `${name} was not bought: ${why}`);
+      if (many === 0) {
+        const usual = /run out/i.test(why) ? priceAt(shop, item) : undefined;
+        const stock = usual && usual.count > 0 ? ` It has ${stockOf(usual)}.` : '';
+        return void problems.set(item, `${name} was not bought: ${why}${stock}`);
+      }
       bought.set(name, (bought.get(name) ?? 0) + many);
       spent += paid;
     }
@@ -369,10 +377,14 @@ export const shop: Skill<Deal & { shop: string }> = {
     const sellers = (item: string) => shops.filter((p) => priceAt(p, item)?.count);
     /** Where to get what is wanted, and whether there are coins for it. */
     const where = () => {
-      const places = buy.map(({ item }) => {
+      const places = buy.map(({ item, amount }) => {
         const list = sellers(item)
           .slice(0, 3)
-          .map((p) => `${p.name} (${priceAt(p, item)!.price} coins)`);
+          .map((p) => {
+            const g = priceAt(p, item)!;
+            const few = (amount ?? 1) > g.count ? `, ${stockOf(g)}` : '';
+            return `${p.name} (${g.price} coins${few})`;
+          });
         return `${item} is sold at: ${list.join(', ') || 'no shop that can be got to'}.`;
       });
       const costs = buy.map(({ item, amount }) => {

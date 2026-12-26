@@ -41,8 +41,11 @@ const singular = (text: string) => plain(text).replace(/s$/, '');
 /** All ways to make something, by its name or by what it is made of: "raw shrimps" are cooked. */
 function waysTo(world: World, text: string): Recipe[] {
   const wanted = singular(text).replace(/^(cooked|make|a|an|some) /, '');
-  const by = (names: (r: Recipe) => string[]) =>
-    world.recipes.filter((r) => names(r).some((n) => singular(n) === wanted));
+  const by = (names: (r: Recipe) => string[], name = wanted) =>
+    world.recipes.filter((r) => names(r).some((n) => singular(n) === name));
+  // "Cooked meat" is the whole name of something.
+  const exact = by((r) => [r.product], singular(text));
+  if (exact.length > 0) return exact;
   const direct = by((r) => [r.product, r.product.replace(/\(\d\)$/, '')]);
   if (direct.length > 0) return direct;
   if (/^(light )?fires?$/.test(wanted))

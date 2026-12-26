@@ -288,6 +288,8 @@ export class Game implements GameBridge {
   /** The shop that was opened last, and what each one has by now. */
   #shop: ShopType | null = null;
   readonly #stocks = new Map<string, Map<string, number>>();
+  /** When each was looked at last. */
+  readonly #stocked = new Map<string, number>();
   /** What a strange box asks, and which answer is right. */
   #question = { text: '', models: [] as number[], right: 0 };
   #boxAt = 0;
@@ -795,7 +797,7 @@ export class Game implements GameBridge {
     }
     for (const item of r.leaves) this.give(item);
     const good = this.#o.random() < chanceOf(r, at, r.skill ? this.level(r.skill) : 99);
-    if (!good) this.give(`Burnt ${r.product.toLowerCase()}`);
+    if (!good) this.give(`Burnt ${r.product.toLowerCase().replace(/^cooked /, '')}`);
     else if (r.skill !== 'firemaking') {
       for (let i = 0; i < r.makes; i++) this.give(r.product);
     }
@@ -1171,8 +1173,11 @@ export class Game implements GameBridge {
       if (!used) return;
       const script = this.scripted.find('oplocu', type.key, type.category);
       const about = { loc: job.thing, used: this.#keyOf(used) };
-      if (this.#scripts(script, about)) return;
       const at = this.#land.station(job.thing);
+      // Cooking is cooking, although quests know some of what is cooked.
+      const uses = (r: Recipe) => r.how.use.some(([a, b]) => a === job.item && b === null);
+      const isMade = this.#land.recipes.some((r) => at && r.stations?.includes(at) && uses(r));
+      if (!isMade && this.#scripts(script, about)) return;
       if (at === undefined && this.#scripts(script, about, true)) return;
       this.#offer(job.item, null, at ?? '');
     } else this.#use(job.thing, job.option);
@@ -1406,12 +1411,20 @@ export class Game implements GameBridge {
       }));
   }
 
-  /** What a shop has. Things sold to it stay, and nothing comes back. */
+  /** What a shop has. It gets new goods from time to time, and loses what others sold to it. */
   #stock(shop: ShopType): Map<string, number> {
     let stock = this.#stocks.get(shop.name);
     if (!stock) {
       stock = new Map(shop.sells.map((g) => [g.item, g.count]));
       this.#stocks.set(shop.name, stock);
+    }
+    const seen = this.#stocked.get(shop.name) ?? this.tick;
+    this.#stocked.set(shop.name, this.tick);
+    for (const [name, has] of stock) {
+      const { count = 0, every = 100 } = shop.sells.find((g) => g.item === name) ?? {};
+      const times = Math.floor(this.tick / every) - Math.floor(seen / every);
+      if (has < count) stock.set(name, Math.min(count, has + times));
+      else if (has > count) stock.set(name, Math.max(count, has - times));
     }
     return stock;
   }
