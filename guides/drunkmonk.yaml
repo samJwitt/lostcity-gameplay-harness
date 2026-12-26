@@ -1,0 +1,68 @@
+id: drunkmonk
+name: Monk's Friend
+minutes: 20
+requires: { combat: 25 }
+risks: >-
+  the blanket lies in a cave of thieves, of level 14 and 26
+items:
+  - item: Jug of water
+    count: 1
+    how: >-
+      a jug, 1 coin at general stores, filled at a fountain, sink or well; one with water lies in
+      Al Kharid, 3302,3170
+  - { item: Logs, count: 1, how: 'cut from a tree with an axe' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Brother Omad
+      at: 2604,3209,0
+      choose: ["Why can't you sleep, what's wrong?", 'Can I help at all?']
+  - id: cave
+    note: Stand in the ring of stones until a ladder appears, and climb down.
+    danger: true
+    when:
+      stage: 10
+      lacks: [Child's blanket]
+      away: { at: '2567,9612,0', within: 40 }
+    do:
+      - { go: true, at: '2562,3221,0', within: 0, wait: 3 }
+      - { interact: Ladder, option: Climb-down, at: '2561,3222,0', exact: true, wait: 4 }
+    done: { near: { at: '2567,9612,0', within: 40 } }
+  - id: blanket
+    when:
+      stage: 10
+      lacks: [Child's blanket]
+      near: { at: '2567,9612,0', within: 40 }
+    do: { take: Child's blanket, at: '2570,9604,0' }
+    done: { has: { Child's blanket: 1 } }
+  - id: give
+    when: { stage: 10 }
+    needs: { Child's blanket: 1 }
+    do: { talk: Brother Omad, at: '2604,3209,0' }
+  - id: party
+    when: { stage: 20 }
+    do:
+      talk: Brother Omad
+      at: 2604,3209,0
+      choose: ["Who's Brother Cedric?", 'Where should I look?']
+  - id: cedric
+    when: { stage: 30 }
+    do: { talk: Brother Cedric, at: '2614,3259,0' }
+  - id: water
+    when: { stage: 40 }
+    needs: { Jug of water: 1 }
+    do:
+      talk: Brother Cedric
+      at: 2614,3259,0
+      choose: ["Yes, I'd be happy to!"]
+  - id: cart
+    when: { stage: [50, 60] }
+    needs: { Logs: 1 }
+    do:
+      talk: Brother Cedric
+      at: 2614,3259,0
+      choose: ["Yes, I'd be happy to!"]
+  - id: finish
+    when: { stage: 70 }
+    do: { talk: Brother Omad, at: '2604,3209,0', wait: 30 }

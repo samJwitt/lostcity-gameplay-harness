@@ -15,6 +15,7 @@ import {
   type Library,
   type readWorld,
 } from './src/index.ts';
+import { parseCoord } from './src/script.ts';
 
 /** Characters walk about, and big things have a middle of their own. */
 const NEARBY = 14;
@@ -36,6 +37,22 @@ export interface Findings {
   problems: string[];
   /** Stages whose pages in the journal are the same, so that something else has to tell. */
   alike: string[];
+}
+
+type Things = ReturnType<typeof readWorld>['types'];
+type Thing = Things extends Map<unknown, infer T> ? T : never;
+
+/** What the scripts build at places of their own, such as a ladder that comes only by magic. */
+function built(library: Library, types: ReadonlyMap<string, Thing>): (Spot & { type: Thing })[] {
+  return [...library.names()].flatMap((name) =>
+    [...library.source(name).matchAll(/\bloc_add\((\^?\w+), *(\w+)/g)].flatMap((m) => {
+      const [, place, key] = m;
+      const at = place!.startsWith('^') ? library.constant(place!.slice(1)) : place!;
+      const spot = typeof at === 'string' && /^\d+(_\d+){4}$/.test(at) ? parseCoord(at) : at;
+      const type = types.get(key!);
+      return type && spot && typeof spot === 'object' && 'level' in spot ? [{ ...spot, type }] : [];
+    }),
+  );
 }
 
 /** Compare guides with the game's own scripts and maps (PLAN.md, section 7.2). */
@@ -75,6 +92,7 @@ export function checkGuides(
   };
   // Some only talk when they are beaten.
   const triggers = [...library.names()].filter((n) => /^(op|ap|ai_queue3,)/.test(n));
+  const scenery = [...world.scenery, ...built(library, world.types)];
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const spells = new Set<string>();
@@ -125,7 +143,7 @@ export function checkGuides(
       const living = world.spawns.filter((s) => plain(s.creature.name) === name && isNear(s));
       const things = who
         ? []
-        : world.scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));
+        : scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));
       // Some come only when they are called, and are nowhere on the map.
       const isCalled =
         people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name);
