@@ -260,6 +260,26 @@ describe('a script about scenery', () => {
     expect(['cake', 'left', 'coins'].map((name) => game.get(name))).toEqual([14, 2, 0]);
   });
 
+  it('puts on what is in a slot of the bag', () => {
+    const worn: number[] = [];
+    const more = { wear: (slot: number) => worn.push(slot) };
+    scripted('[opheld2,toboggan]\n~equip(last_slot);', more).start('opheld2,toboggan', { last: 7 });
+    expect(worn).toEqual([7]);
+  });
+
+  it('knows where somebody who goes rounds is heading for', () => {
+    const game = scripted(
+      `
+      [ai_timer,guard]
+      if (npc_destination = 0_50_50_1_2) {
+        %cake = 1;
+      }`,
+      { headsFor: () => ({ x: 3201, z: 3202, level: 0 }) },
+    );
+    game.atOnce('ai_timer,guard', { npc: { key: 1, type: 'guard' } } as never);
+    expect(game.get('cake')).toBe(1);
+  });
+
   it('lets the player begin again from nearer', () => {
     const near: number[] = [];
     const game = scripted('[apnpc1,hermit]\np_aprange(4);\nreturn;', {

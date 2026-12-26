@@ -37,7 +37,7 @@ import { health } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { freeSlot, isHarmless, makeRoom, recover } from './fight.ts';
-import { wearOption } from './gear.ts';
+import { unarmed, wearOption } from './gear.ts';
 import {
   blocked,
   closeWindow,
@@ -514,6 +514,22 @@ function again({ player }: Ctx, guide: Guide): string {
   return `The character ran away from this fight before, and still has nothing to eat with it. ${describeFood(player.world!, s, player.bank)}.${well}`;
 }
 
+/** What is missing of the weapon and armour with which a guide's fights go well, or null. */
+function unready({ player }: Ctx, { requires: { gear } }: Guide): string | null {
+  if (gear === undefined) return null;
+  const isArms = (item: string) => player.world!.isArms(item);
+  const missing = unarmed(player.now!, gear, isArms);
+  if (missing.length === 0) return null;
+  const say = (names: string[]) => names.join(', ') || 'nothing';
+  const { worn, inventory } = player.now!;
+  const carried = inventory.map((i) => i.name).filter(isArms);
+  const banked = Object.keys(player.bank ?? {}).filter((n) => player.bank![n]! > 0 && isArms(n));
+  return (
+    `The fights of this quest go well with weapon and body armour of ${gear}, or better. The character lacks ${missing.join(' and ')} of that kind.` +
+    ` Worn: ${say(worn.map((i) => i.name))}. In the bag: ${say(carried)}. In the bank: ${player.bank ? say(banked) : 'not known'}.`
+  );
+}
+
 async function follow(
   ctx: Ctx,
   { quest: text, food = null }: QuestArgs,
@@ -622,6 +638,11 @@ async function follow(
       ? warnOnce(player, `${quest.key} ${step.id}`, again(ctx, guide))
       : null;
     if (warned) return { ...warned, reason: `${describeStep(step)}: ${warned.reason}${told()}` };
+    // Some places are entered without any on purpose.
+    const isBare = step.light || step.arms === 'none' || !!memory.laid?.length;
+    const lack = (isFight || step.danger) && !isBare ? unready(ctx, guide) : null;
+    const doubt = warnOnce(player, `${quest.key} gear: ${lack}`, lack);
+    if (doubt) return { ...doubt, reason: `${describeStep(step)}: ${doubt.reason}${told()}` };
     const free = () => INVENTORY_SIZE - player.now!.inventory.length;
     const getsSomething = Object.keys(gets).length > 0;
     const held = memory.held?.[step.id];

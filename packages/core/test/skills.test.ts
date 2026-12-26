@@ -859,6 +859,26 @@ describe('reflexes', () => {
     expect(ran).toBeLessThan(40);
   });
 
+  it('runs again from somebody it had not minded any more, once that has hurt it', async () => {
+    const thrower = (x: number) => bear({ level: 90, x: x + 6 });
+    // Long after the first flight, a rock hits.
+    const LATER = 200;
+    const walks: number[] = [];
+    const t = fakeBridge(
+      snapshot({ npcs: [thrower(3100)] }),
+      (a, s) => {
+        if (a.do !== 'walk') return {};
+        walks.push(s.tick);
+        return at(s, a.x, a.z);
+      },
+      (s) => ({ npcs: [thrower(s.me.x)], ...(s.tick === LATER && hurt(8)) }),
+    );
+    await runSkill(player(t), 'wait', { limit_seconds: 3, condition: '' });
+    expect(walks.some((tick) => tick < LATER / 2)).toBe(true);
+    expect(walks.some((tick) => tick > LATER / 2 && tick < LATER)).toBe(false);
+    expect(walks.some((tick) => tick >= LATER)).toBe(true);
+  });
+
   it('runs from what is far too strong, then goes on', async () => {
     const t = fakeBridge(snapshot({ npcs: [bear()] }), (a, s) =>
       a.do === 'walk' ? { npcs: [], ...at(s, a.x, a.z) } : {},
@@ -1315,4 +1335,97 @@ it('says why a fight of a quest was lost, and once more before it would lose it 
   // The model may have its reasons.
   t.game.now = { ...start, tick: t.game.now.tick };
   expect(await go()).toMatch(/^Ran away from Titan/);
+});
+
+it('says once that the weapon and armour are missing with which a quest goes well', async () => {
+  const name = 'Pete and the Giant';
+  const world = {
+    ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    find: () => null,
+    isArms: (n: string) => /sword|body/.test(n),
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: { gear: 'Adamant' } },
+        steps: [{ id: 'giant', when: {}, danger: true, do: { interact: 'Lever', option: 'Pull' } }],
+      }),
+    ],
+  } as unknown as World;
+  const adamant = [item('w0', 'Adamant longsword'), item('w1', 'Adamant platebody')];
+  const quests = { started: [], done: [] };
+  const t = fakeBridge(snapshot({ quests, worn: adamant }), () => ({}));
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  one.bank = { 'Rune longsword': 1, Rope: 2 };
+  await one.state();
+  const go = async () => {
+    await one.next();
+    return (await runSkill(one, 'quest_step', { quest: name, food: null })).reason;
+  };
+  expect(await go()).not.toContain('NOT STARTED YET');
+  // It has died, and picked up what was at hand.
+  t.game.now = { ...t.game.now, worn: [item('w0', 'Iron longsword')] };
+  expect(await go()).toMatch(
+    /NOT STARTED YET: .* of Adamant, or better\. The character lacks a weapon and body armour of that kind\. Worn: Iron longsword\. In the bag: nothing\. In the bank: Rune longsword\./,
+  );
+  // The model may want to go on like that.
+  expect(await go()).not.toContain('NOT STARTED YET');
+  // After the next death things are different again.
+  t.game.now = { ...t.game.now, worn: [] };
+  expect(await go()).toContain('Worn: nothing.');
+});
+
+it('brings what it had fetched back to the bank, if a step needs the room', async () => {
+  const name = 'Pete and the Crates';
+  const world = {
+    ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        items: [{ item: 'Rope', count: 27, how: 'a shop' }],
+        steps: [
+          {
+            id: 'crate',
+            when: { lacks: ['Egg'] },
+            room: 5,
+            do: { interact: 'Crate', option: 'Open' },
+          },
+          { id: 'tie', when: {}, needs: { Rope: 27 }, do: { use: 'Rope', on: 'Crate' } },
+        ],
+      }),
+    ],
+  } as unknown as World;
+  const out = ['Withdraw 1', 'Withdraw All'];
+  const ropes = Array.from({ length: 27 }, (_, i) => item(`i${i}`, 'Rope'));
+  const window = {
+    ...{ component: 1, design: false, text: ['The Bank of RuneScape'], buttons: [] },
+    items: [item('b0', 'Coins', out)],
+  };
+  const side = {
+    ...{ component: 2, design: false, text: [], buttons: [] },
+    items: ropes.map((r, i) => item(`s${i}`, r.name, ['Deposit 1', 'Deposit All'])),
+  };
+  const t = fakeBridge(
+    snapshot({
+      quests: { started: [], done: [] },
+      inventory: ropes,
+      scenery: [
+        thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 }),
+        thing('l2', 'Crate', ['Open'], { steps: 1 }),
+      ],
+    }),
+    (a) => {
+      if (a.do === 'close') return { window: null, side: null };
+      if (a.do !== 'interact') return {};
+      if (a.target === 'l1') return { window, side };
+      if (a.option === 'Deposit All') return { inventory: [], side: { ...side, items: [] } };
+      return a.target === 'l2' ? { inventory: [item('i0', 'Egg')] } : {};
+    },
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  await runSkill(one, 'quest_step', { quest: name, food: null });
+  const options = t.actions.flatMap((a) => ('option' in a ? [a.option] : []));
+  expect(options.slice(0, 3)).toEqual(['Use-quickly', 'Deposit All', 'Open']);
 });

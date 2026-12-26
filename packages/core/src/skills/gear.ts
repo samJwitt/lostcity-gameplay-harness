@@ -69,6 +69,21 @@ export function betterGear(s: Snapshot, meant: ReadonlySet<string> = new Set()):
   return [...best.values()].map((b) => b.slot);
 }
 
+const ARMOUR = /helm|shield|body|legs|skirt|chaps|boots|gloves|gauntlets|hat|robe|cape|cloak/i;
+
+/**
+ * What is not at hand of a weapon and body armour of a metal, or better. Weapons of no such metal,
+ * such as bows, staffs and dragon daggers, are taken to be somebody's choice.
+ */
+export function unarmed(s: Snapshot, metal: string, isArms: (item: string) => boolean): string[] {
+  const rank = (name: string) => metals.findIndex(([m]) => name.toLowerCase().startsWith(m));
+  const least = rank(metal);
+  const names = [...s.worn, ...s.inventory].map((i) => i.name).filter(isArms);
+  const hasWeapon = names.some((n) => !ARMOUR.test(n) && (rank(n) < 0 || rank(n) >= least));
+  const hasBody = names.some((n) => /body/i.test(n) && (/^dragon/i.test(n) || rank(n) >= least));
+  return [...(hasWeapon ? [] : ['a weapon']), ...(hasBody ? [] : ['body armour'])];
+}
+
 /** A sled is held too, once it is ridden. */
 export const wearOption = (slot: ItemSlot) =>
   slot.options.find((o) => /^(wield|wear|equip|hold|ride)$/i.test(o));
