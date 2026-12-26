@@ -2,6 +2,7 @@ import { chanceOf, noted, spotKey, unnoted } from '@harness/protocol';
 import type {
   Action,
   ActResult,
+  Button,
   ClientStatus,
   Dialogue,
   Entity,
@@ -83,6 +84,8 @@ export interface GameOptions {
   coins?: number;
   /** The names of the quests that are done. */
   quests?: string[];
+  /** The character is a man by default. */
+  isWoman?: boolean;
   /** Skills that are above what new characters have. */
   levels?: Record<string, number>;
   /** What is in the bank, besides 25 coins. */
@@ -184,6 +187,8 @@ interface Being extends Spot {
   rounds: { stops: (Tile & { wait: number })[]; next: number; at: number } | null;
   /** Where it strolls to by itself. */
   aim?: Tile | null;
+  /** For so many ticks it has not moved. */
+  still?: number;
   /** It is away until this tick. */
   back: number;
   nextHit: number;
@@ -204,6 +209,8 @@ interface Making {
   left: number;
   next: number;
 }
+/** Whoever is stuck somewhere for so long is put back home. */
+const STILL_TICKS = 500;
 /** The windows and boxes that ask what to make. */
 const ANVIL_WINDOW = 994;
 const JEWELLERY_WINDOW = 4161;
@@ -376,6 +383,7 @@ export class Game implements GameBridge {
     this.#land = land;
     this.#o = {
       ...{ items: [], coins: 0, quests: [], danger: true, mishaps: false, openDoors: 0.3 },
+      isWoman: false,
       ...{ xpRate: 1, tickMs: 0, random: Math.random, levels: {}, bank: {} },
       ...options,
     };
@@ -575,6 +583,7 @@ export class Game implements GameBridge {
         if (i >= 0) this.#quiver.delete(this.worn.splice(i, 1)[0]!);
         this.#arm();
       },
+      isWoman: this.#o.isWoman,
       level: (skill, isNow) =>
         isNow && skill === 'hitpoints' ? this.hp : skill in this.#xp ? this.level(skill) : 1,
       gain: (skill, xp) => {
@@ -1236,12 +1245,18 @@ export class Game implements GameBridge {
     if (being) being.goal = to;
   }
 
-  /** Now and then it sets out for a place around its home, and goes as far as it gets. */
+  /**
+   * Now and then it sets out for a place around its home, and goes as far as it gets. If it has
+   * not come from the spot for long, it is put back home.
+   */
   #stroll(b: Being): void {
     const { random } = this.#o;
     const some = () => Math.round(random() * 2 * b.wander) - b.wander;
     if (random() < 1 / 8) b.aim = { x: b.home.x + some(), z: b.home.z + some() };
-    if (b.aim && !this.#stepTo(b, b.aim)) b.aim = null;
+    b.still = (b.still ?? 0) + 1;
+    if (b.aim && this.#stepTo(b, b.aim)) b.still = 0;
+    else b.aim = null;
+    if (b.still > STILL_TICKS) Object.assign(b, b.home, { still: 0 });
   }
 
   /** Poison hurts every 30 ticks, less and less, as in the game's own script. */
@@ -2149,7 +2164,7 @@ export class Game implements GameBridge {
         this.#window === 'bank' || this.#window === 'shop'
           ? window(5063, { items: this.#slots('s') })
           : this.#tab === 'controls'
-            ? window(147, { buttons: [runButton] })
+            ? window(147, { buttons: [runButton, ...this.#emotes()] })
             : this.#tab === 'combat'
               ? window(5855, { buttons: styleButtons })
               : this.#tab === 'quests'
@@ -2187,6 +2202,10 @@ export class Game implements GameBridge {
         if (a.component >= QUESTS.first) {
           const quest = this.#land.quests[a.component - QUESTS.first];
           if (quest) this.scripted.start(`if_button,questlist:${quest.key}`, {});
+        } else if (this.#emotes().some((b) => b.component === a.component)) {
+          const { parts } = this.#land.windows.get('controls')!;
+          this.#leave();
+          this.scripted.start(`if_button,${parts.find((p) => p.id === a.component)!.key}`, {});
         } else if (a.component === RUN.component) this.#running = this.#energy >= 1;
         else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
@@ -2233,6 +2252,15 @@ export class Game implements GameBridge {
       case 'cast':
         return a.target === null ? this.#cast(a.spell) : this.#aim(a.spell, a.target);
     }
+  }
+
+  /** What the character can show, such as a dance. */
+  #emotes(): Button[] {
+    const parts = this.#land.windows.get('controls')?.parts ?? [];
+    return parts
+      .filter((p) => p.kind === 'press' && this.#land.library.has(`if_button,${p.key}`))
+      .filter((p) => this.#land.library.source(`if_button,${p.key}`).includes('emote'))
+      .map((p) => ({ component: p.id, kind: 'press', text: p.text || p.action, sets: null }));
   }
 
   /** Take the runes for a spell. False if there are too few. */

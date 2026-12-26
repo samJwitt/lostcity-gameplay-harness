@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tabs } from './snapshot.ts';
 
 /**
  * Quest guides (PLAN.md, section 7.2). One file for each quest, written from the game's own
@@ -129,6 +130,8 @@ const doing = z
     ...Object.fromEntries(Object.entries(actions).map(([k, v]) => [k, v.optional()])),
   } as { [K in keyof typeof actions]: z.ZodOptional<(typeof actions)[K]> })
   .extend({
+    /** With `press`: the button is not in a window but in this tab, such as an emote. */
+    tab: z.enum(tabs).optional(),
     /** What to choose from the menu, with `interact` and `drive`. */
     option: z.string().optional(),
     /** What to use or cast it on. */

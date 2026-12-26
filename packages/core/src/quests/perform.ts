@@ -8,6 +8,7 @@ import {
   type Lane,
   type Snapshot,
   type Spot,
+  type Tab,
 } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
@@ -667,12 +668,17 @@ export async function perform(
 }
 
 /** Read on whatever a click has led to. */
-async function talkOn(ctx: Ctx, choose: string[], wait: number): Promise<Problem> {
+async function talkOn(
+  ctx: Ctx,
+  choose: string[],
+  wait: number,
+  pause = PAUSE_TICKS,
+): Promise<Problem> {
   const { hurry } = ctx;
   // It is soon over, so nobody has to be fought or fled from for it.
   ctx.ownDialogue = ctx.hurry = true;
   try {
-    return await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));
+    return await converse(ctx, choose, Math.max(pause, wait));
   } finally {
     ctx.ownDialogue = false;
     ctx.hurry = hurry;
@@ -692,30 +698,35 @@ export async function finishTalk(ctx: Ctx, guide: Guide, memory: QuestMemory): P
   if (failed === null) memory.open = { ...open!, part: open!.part + 1, acted: null };
 }
 
-/** Press a button in the window that is open. */
+/** Press a button in the window that is open, or in a tab. */
 async function push(
   ctx: Ctx,
   which: string | number,
   acted: () => void,
   patience = 0,
+  tab?: Tab,
 ): Promise<Problem> {
   const { player } = ctx;
+  const before = player.now!.tab;
+  if (tab && before !== tab) await player.send({ do: 'tab', tab });
+  const open = () => (tab ? player.now!.side : player.now!.window);
   const isIt = (b: { component: number; text: string }) =>
     typeof which === 'number' ? b.component === which : plain(b.text) === plain(which);
-  const find = () => player.now!.window?.buttons.find(isIt);
+  const find = () => open()?.buttons.find(isIt);
   // Some come only after a while, when it is the player's turn.
   for (let i = 0; i < Math.max(PAUSE_TICKS, patience) && !find(); i++) await player.next();
-  const buttons = player.now!.window?.buttons ?? [];
+  const buttons = open()?.buttons ?? [];
   const button = find();
   if (!button) {
     const all = buttons.map((b) => b.text || b.component).join(', ');
-    return player.now!.window
+    return open()
       ? `The window has no button "${which}", only: ${all}.`
       : `No window is open to press "${which}" in.`;
   }
   acted();
   // Its answer may be only a picture that has changed.
   await player.do({ do: 'press', component: button.component }, () => 'Pressed.');
+  if (tab && before && before !== tab) await player.send({ do: 'tab', tab: before });
   await player.next();
   return null;
 }
@@ -771,7 +782,7 @@ async function one(
   if (press !== undefined) {
     for (let i = 0; i < times; i++) {
       const next = player.now!.tick + wait;
-      const failed = await push(ctx, press, acted, wait);
+      const failed = await push(ctx, press, acted, wait, doing.tab);
       if (failed) return failed;
       // What the window shows goes on by itself, so the beat has to be right.
       while (i < times - 1 && player.now!.tick < next) await player.next();
@@ -877,7 +888,9 @@ async function one(
         until,
       );
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
-      const stopped = await talkOn(ctx, choose, wait);
+      // The same talk follows at once, so its end need not be waited for.
+      const isAgain = talk !== undefined && doing.times !== undefined && i < times - 1;
+      const stopped = await talkOn(ctx, choose, wait, isAgain ? 1 : undefined);
       ctx.ownDialogue = true;
       if (stopped) return stopped;
       if (isSaid()) return null;

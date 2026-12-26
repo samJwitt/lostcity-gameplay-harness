@@ -4,7 +4,7 @@ requires:
   skills: { woodcutting: 40, crafting: 40, fletching: 25 }
   combat: 75
   food: 12
-minutes: 100
+minutes: 70
 risks: >-
   The Draugen (level 69) has to be found and killed, with weapons and armour. Koschei is fought
   without any, three times in a row: he has 30, then 50, then 70 hitpoints and hits for up to 7,

@@ -54,6 +54,8 @@ export interface World {
   /** What was worn is used up. */
   unwear(item: string): void;
   level(skill: string, isNow: boolean): number;
+  /** Some characters talk differently with men and with women. */
+  readonly isWoman: boolean;
   gain(skill: string, xp: number): void;
   heal(points: number): void;
   hurt(points: number): void;
@@ -792,8 +794,10 @@ export class Scripted implements Host {
         return 'player';
       case 'displayname':
         return 'Bot';
+      case 'gender':
+        return Number(world.isWoman);
       case 'text_gender':
-        return a ?? '';
+        return (world.isWoman ? b : a) ?? '';
       case 'random':
         return Math.floor(world.random() * Number(a));
       case 'randominc':

@@ -613,6 +613,34 @@ describe('a guide', () => {
     expect(pressed.map((tick) => tick - pressed[0]!)).toEqual([0, 5, 10]);
   });
 
+  it('presses a button in a tab, and goes back to the one before', async () => {
+    const dance = { component: 166, kind: 'press' as const, text: '', sets: null };
+    const { bridge, actions } = fakeBridge(snapshot(), (action) =>
+      action.do === 'tab'
+        ? {
+            tab: action.tab,
+            side:
+              action.tab === 'controls'
+                ? { component: 147, text: [], buttons: [dance], items: [], design: false }
+                : null,
+          }
+        : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'dance', when: {}, do: { press: 166, tab: 'controls' } }],
+    }).steps;
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    expect(actions).toEqual([
+      { do: 'tab', tab: 'controls' },
+      { do: 'press', component: 166 },
+      { do: 'tab', tab: 'inventory' },
+    ]);
+  });
+
   it('waits no longer than until it has got what it waits for', async () => {
     const { bridge, game } = fakeBridge(
       snapshot(),

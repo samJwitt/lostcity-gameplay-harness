@@ -1,0 +1,244 @@
+# From quests/quest_misc, areas/area_miscellania and minigames/game_managing_miscellania.
+id: misc
+name: Throne of Miscellania
+requires:
+  quests: [hero, viking]
+minutes: 45
+risks: >-
+  Nobody fights. Killing or robbing the people of Miscellania costs some of their support. The
+  quest asks for the support of 75 of 100 of them, and it begins with 25. The guide buys flowers
+  for it, 15 coins each, and every second one wins a bit, about 130 in all. Coal mined in the
+  north of the island (Mining 30), maples cut in the east (Woodcutting 45) and herbs weeded in the
+  south with a worn sickle (Herblore 35) win more at a time, for no money.
+items:
+  - item: Coins
+    count: 2500
+    how: about 130 times 15 for the flower girl
+  - item: Iron bar
+    count: 1
+    how: smelted from iron ore with Smithing 15
+  - item: Logs
+    count: 1
+    how: cut from any tree
+  - item: Gold ring
+    count: 1
+    how: made of a gold bar at a furnace with a ring mould and Crafting 5
+  - item: Shortbow
+    count: 1
+    how: >-
+      only a man needs it, for the princess: fletched from logs with a knife and Fletching 5 and
+      strung, or 50 coins in the archery shop in Varrock
+  - item: Cake
+    count: 1
+    how: >-
+      only a woman needs it, for the prince: baked with Cooking 40, or stolen from the baker's
+      stall in East Ardougne with Thieving 5
+steps:
+  - id: flowers
+    when: { stage: 0, lacks: [Flowers] }
+    # All that is needed comes along at once, as the nearest bank is far away.
+    needs: { Coins: 2500 }
+    do: &bouquet { talk: Flower Girl, at: '2514,3866,0', choose: ['Yes, please.'] }
+    done: { has: { Flowers: 1 } }
+  - id: flowers_again
+    when: { lacks: [Flowers], unheard: [They're lovely] }
+    needs: { Coins: 15 }
+    do: *bouquet
+    done: { has: { Flowers: 1 } }
+
+  - id: start
+    note: The guard lets a member of the Heroes' Guild in to the king.
+    when: { stage: 0 }
+    do:
+      - { talk: Guard, at: '2505,3856,1', within: 1 }
+      - &hall
+        interact: Throne Room Door
+        option: Open
+        at: '2506,3857,1'
+        exact: true
+        into: '2501,3858,1'
+      - { talk: King Vargas, at: '2501,3859,1', choose: [If I may be so bold...] }
+
+  # A man asks the princess, and a woman the prince. The answers are in another order each time.
+  - id: princess
+    note: Get to know the princess, and say what she likes to hear.
+    when: { written: [get the Princess to agree], unheard: [when he chose him to be his advisor] }
+    do:
+      talk: Princess Astrid
+      at: &astrid '2501,3868,1'
+      times: 4
+      choose: [Archery is a noble art!, Hahahaha!, He's been very helpful.]
+    done: { heard: [when he chose him to be his advisor] }
+  - id: princess_flowers
+    when: { written: [get the Princess to agree], unheard: [They're lovely] }
+    needs: { Flowers: 1 }
+    do: { use: Flowers, on: Princess Astrid, at: *astrid, choose: ['Yes'] }
+    done: { heard: [They're lovely] }
+  - id: princess_dance
+    note: Dance in her room.
+    when: { written: [get the Princess to agree], unheard: ['You dance well, Sir'] }
+    do:
+      - { go: true, at: *astrid, within: 1 }
+      - { press: 166, tab: controls, wait: 5 }
+    done: { heard: ['You dance well, Sir'] }
+  - id: princess_again
+    note: Talk with the princess about archery, trade and the islands.
+    when: { written: [get the Princess to agree], unheard: [neither of us have an army] }
+    do:
+      talk: Princess Astrid
+      at: *astrid
+      times: 4
+      choose: [I'm quite fond of it myself., That sounds like a good idea., What happened next?]
+    done: { heard: [neither of us have an army] }
+  - id: princess_bow
+    when: { written: [get the Princess to agree], unheard: [It's lovely!] }
+    needs: { Shortbow: 1 }
+    do: { use: Shortbow, on: Princess Astrid, at: *astrid, choose: ['Yes'] }
+    done: { heard: [It's lovely!] }
+  - id: princess_third
+    note: Talk with the princess about her brother, hunting and the country.
+    when: { written: [get the Princess to agree], unheard: [I'm glad you like it] }
+    do:
+      talk: Princess Astrid
+      at: *astrid
+      times: 4
+      choose:
+        - And what a great bard he makes!
+        - I suppose you don't have much opportunity to.
+        - It's a lovely little country.
+    done: { heard: [I'm glad you like it] }
+  - id: princess_kiss
+    note: Blow her a kiss.
+    when: { written: [get the Princess to agree], unheard: ['You flatter me, my dear'] }
+    do:
+      - { go: true, at: *astrid, within: 1 }
+      - { press: 11100, tab: controls, wait: 5 }
+    done: { heard: ['You flatter me, my dear'] }
+  - id: princess_ring
+    when: { written: [get the Princess to agree] }
+    needs: { Gold ring: 1 }
+    do: { use: Gold ring, on: Princess Astrid, at: *astrid, choose: ['Yes'] }
+
+  - id: prince
+    note: Get to know the prince, and praise his poetry.
+    when: { written: [get the Prince to agree], unheard: [I'm so glad you agree!] }
+    do:
+      talk: Prince Brand
+      at: &brand '2501,3852,1'
+      times: 4
+      choose:
+        - Be still, my heart.
+        - They don't understand your poetry as I do.
+        - You will be the greatest bard!
+    done: { heard: [I'm so glad you agree!] }
+  - id: prince_flowers
+    when: { written: [get the Prince to agree], unheard: [They're lovely] }
+    needs: { Flowers: 1 }
+    do: { use: Flowers, on: Prince Brand, at: *brand, choose: ['Yes'] }
+    done: { heard: [They're lovely] }
+  - id: prince_clap
+    note: Clap in his room.
+    when: { written: [get the Prince to agree], unheard: [It's nice to be appreciated] }
+    do:
+      - { go: true, at: *brand, within: 1 }
+      - { press: 172, tab: controls, wait: 5 }
+    done: { heard: [It's nice to be appreciated] }
+  - id: prince_again
+    note: Talk with the prince about poetry, and praise his songs.
+    when: { written: [get the Prince to agree], unheard: [Sometimes I amaze even myself] }
+    do:
+      talk: Prince Brand
+      at: *brand
+      times: 4
+      choose: ['A much nobler pursuit, to be sure.', How inspiring!, How poetic.]
+    done: { heard: [Sometimes I amaze even myself] }
+  - id: prince_cake
+    when: { written: [get the Prince to agree], unheard: [It's lovely!] }
+    needs: { Cake: 1 }
+    do: { use: Cake, on: Prince Brand, at: *brand, choose: ['Yes'] }
+    done: { heard: [It's lovely!] }
+  - id: prince_third
+    note: Talk with the prince about poems.
+    when: { written: [get the Prince to agree], unheard: [she couldn't understand as well as you] }
+    do:
+      talk: Prince Brand
+      at: *brand
+      times: 4
+      choose:
+        - That was lovely. I'm touched!
+        - I wouldn't presume to have the skill...
+        - I'm glad to hear it.
+    done: { heard: [she couldn't understand as well as you] }
+  - id: prince_kiss
+    note: Blow him a kiss.
+    when: { written: [get the Prince to agree], unheard: ['You flatter me, my darling'] }
+    do:
+      - { go: true, at: *brand, within: 1 }
+      - { press: 11100, tab: controls, wait: 5 }
+    done: { heard: ['You flatter me, my darling'] }
+  - id: prince_ring
+    when: { written: [get the Prince to agree] }
+    needs: { Gold ring: 1 }
+    do: { use: Gold ring, on: Prince Brand, at: *brand, choose: ['Yes'] }
+
+  # Peace with the island in the east.
+  - id: queen
+    when: { stage: [10, 30] }
+    do: &sigrid { talk: Queen Sigrid, at: '2612,3877,1' }
+  - id: king
+    when: { stage: 20 }
+    do: [*hall, &vargas { talk: King Vargas, at: '2501,3859,1' }]
+  - id: anthem
+    when: { stage: 40 }
+    do: { talk: Prince Brand, at: *brand }
+  - id: anthem_again
+    when: { stage: [50, 60], lacks: [Awful anthem, Good anthem] }
+    do: { talk: Prince Brand, at: *brand }
+    done: { has: { Awful anthem: 1 } }
+  - id: correct
+    when: { stage: [50, 60], lacks: [Good anthem] }
+    needs: { Awful anthem: 1 }
+    do:
+      - *hall
+      - talk: Advisor Ghrim
+        at: '2499,3858,1'
+        choose: [What am I meant to be doing again?]
+    done: { has: { Good anthem: 1 } }
+  - id: treaty
+    when: { stage: 60 }
+    needs: { Good anthem: 1 }
+    do: *sigrid
+  - id: treaty_again
+    when: { stage: 70, lacks: [Treaty] }
+    do: *sigrid
+    done: { has: { Treaty: 1 } }
+  - id: give_treaty
+    when: { stage: 70 }
+    needs: { Treaty: 1 }
+    do: [*hall, *vargas]
+
+  # The king can only hold a very large pen.
+  - id: nib
+    when: { stage: 80, lacks: [Giant nib, Giant pen] }
+    needs: { Iron bar: 1 }
+    do: { talk: Derrik, at: '2551,3897,0', choose: [I have a slightly strange request...] }
+    done: { has: { Giant nib: 1 } }
+  - id: pen
+    when: { stage: 80, lacks: [Giant pen] }
+    needs: { Giant nib: 1, Logs: 1 }
+    do: { use: Logs, on: Giant nib }
+    done: { has: { Giant pen: 1 } }
+  - id: sign
+    when: { stage: 80 }
+    needs: { Giant pen: 1 }
+    do: [*hall, *vargas]
+
+  - id: support
+    note: Buy flowers until 75 of 100 people like the character. The journal knows when it is enough.
+    when: { stage: 90, written: [the support of the population] }
+    needs: { Coins: 150 }
+    tries: 50
+    do: { talk: Flower Girl, at: '2514,3866,0', choose: ['Yes, please.'], times: 10 }
+  - id: crown
+    when: { stage: 90 }
+    do: [*hall, *vargas]

@@ -50,6 +50,8 @@ export interface FightArgs {
 
 const AREA = 25;
 const WAIT_TICKS = 50;
+/** A guide knows where those with its loot live, but some, such as imps, are all over the place. */
+const HUNT_TICKS = 300;
 /** So long whoever is in view gets to come out before the character goes in. */
 const DOOR_TICKS = 10;
 const FRUITLESS = 8;
@@ -410,7 +412,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         await player.do(door.act);
         continue;
       }
-      if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be reached here.`);
+      const most = args.forGuide && args.loot ? HUNT_TICKS : WAIT_TICKS;
+      if (waited++ >= most) return blocked(`No ${npc} can be reached here.`);
       // It may have gone into a house, and a door has closed behind it.
       if (shut && waited % DOOR_TICKS === 0) {
         await travelTo(ctx, { name: npc, x: shut.x, z: shut.z, level: s.me.level }, 0);

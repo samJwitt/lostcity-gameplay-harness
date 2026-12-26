@@ -88,9 +88,13 @@ export async function seek(
     const item = player.now!.inventory.find((slot) => slot.name === name);
     if (!item) return `${name} is not in the bag.`;
     const answer = (news: GameEvent[]) => words(news).join(' ');
-    const { events } = await player.do({ do: 'interact', target: item.id, option }, (_, news) =>
-      answer(news) ? 'It has answered.' : null,
-    );
+    // It may have nothing to say to whoever stands on the very tile, and is asked again.
+    ctx.patient = true;
+    const { events } = await player
+      .do({ do: 'interact', target: item.id, option }, (_, news) =>
+        answer(news) ? 'It has answered.' : null,
+      )
+      .finally(() => void (ctx.patient = false));
     const said = answer(events);
     if (!said) {
       if (++silent > MOST_SILENT) return `${name} says nothing.`;

@@ -83,6 +83,15 @@ const ships: Crew[] = [
     cost: SAIL,
   },
   {
+    // Rellekka to Miscellania.
+    keys: ['viking_sailor'],
+    answers: ["Let's go!"],
+    to: '^to_miscellania_tele_coord',
+    coins: 0,
+    cost: SAIL,
+    quest: 'viking',
+  },
+  {
     // Miscellania to Rellekka.
     keys: ['misc_sailor'],
     answers: ["Let's go!"],

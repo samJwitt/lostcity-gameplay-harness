@@ -272,6 +272,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
   const { game, player } = open({
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
+    // Some quests are another one for women.
+    isWoman: seed % 2 === 0,
     levels: { ...fights, ...advised, ...skills },
     bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), [food]: FOOD },
   });

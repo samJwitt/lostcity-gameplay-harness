@@ -193,6 +193,14 @@ describe('a script about scenery', () => {
     expect(game.get('cake')).toBe(6);
   });
 
+  it.each([false, true])('talks to a man or to a woman (%s)', (isWoman) => {
+    const said: string[] = [];
+    const more = { isWoman, say: (text: string) => said.push(text) };
+    const text = '[oploc1,bed]\nif (gender = 1) mes("Hello."); mes(text_gender("Sir", "Madam"));';
+    scripted(text, more).start('oploc1,bed', {});
+    expect(said).toEqual(isWoman ? ['Hello.', 'Madam'] : ['Sir']);
+  });
+
   it('heals by a share of the whole', () => {
     const healed: number[] = [];
     const more = { heal: (n: number) => healed.push(n), level: () => 40 };
