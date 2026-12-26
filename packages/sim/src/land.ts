@@ -94,6 +94,8 @@ export class Land {
   /** The game's own scripts. */
   readonly library: Library;
   readonly quests: readonly QuestFacts[];
+  /** Where several may fight against one, by zones of 8 by 8 tiles as the scripts name them. */
+  readonly multi: ReadonlySet<string>;
   /** By the names that the scripts have for them. */
   readonly creatures: ReadonlyMap<string, Creature>;
   readonly types: ReadonlyMap<string, SceneryType>;
@@ -114,6 +116,7 @@ export class Land {
     const { data, scenery, doors, types, open, spawns, shops, npcs, ...made } = readWorld(content);
     this.library = new Library(content);
     this.quests = readQuests(content, this.library);
+    this.multi = new Set(content.mapFile('multiway.csv'));
     this.creatures = new Map([...npcs.values()].map((c) => [c.key, c]));
     this.types = types;
     this.#objs = content.configs('obj');

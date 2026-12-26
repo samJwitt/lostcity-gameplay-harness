@@ -29,6 +29,7 @@ const all: [id: number, key: string, name: string][] = [
   [1809, 'murderthreadg', "Criminals' thread (green)"],
   [1810, 'murderthreadb', "Criminals' thread (blue)"],
   [1814, 'murderweapondust', "Criminals' dagger (with flour)"],
+  [1967, 'magic_cabbage', 'Cabbage (Draynor Manor)'],
   [2399, 'silverlight_key_1', 'Key (Traiborn)'],
   [2400, 'silverlight_key_2', 'Key (Captain Rovin)'],
   [2401, 'silverlight_key_3', 'Key (drain)'],

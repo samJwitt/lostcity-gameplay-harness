@@ -89,6 +89,7 @@ export const files = filesFrom(
       'maps/m45_71.jm2': maze.join('\n'),
       'maps/labels.txt':
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
+      'maps/multiway.csv': '',
       'pack/loc.pack':
         '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n3634=shrine',
       'pack/npc.pack':

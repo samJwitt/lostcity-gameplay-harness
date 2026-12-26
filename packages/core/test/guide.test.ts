@@ -4,9 +4,9 @@ import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/que
 import { perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
-import { Player } from '../src/index.ts';
 import type { Ctx } from '../src/skills/skill.ts';
-import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
+import { Player } from '../src/index.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 const guide = guideSchema.parse({
   ...{ id: 'cake', name: 'The Cake', requires: {}, minutes: 5 },
@@ -168,6 +168,34 @@ describe('a step', () => {
     expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
     expect(hits).toBe(2);
     expect(actions.at(-1)).toEqual({ do: 'choose', option: 2 });
+  });
+
+  it('leaves a door alone when there is a way to what lies behind it', async () => {
+    const spots = { at: '3102,3095,0', into: '3103,3095,0' };
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'in', when: {} },
+          do: { interact: 'Door', option: 'Open', exact: true, ...spots },
+        },
+      ],
+    }).steps;
+    const open = async (short: number) => {
+      const start = snapshot({ scenery: [thing('l1', 'Door', ['Open'])] });
+      const says = { text: ['It opens.'], choices: [], canContinue: true };
+      const { bridge, actions } = fakeBridge(start, (a) => ({
+        dialogue: a.do === 'interact' ? says : null,
+      }));
+      const world = { route: () => ({ steps: [], cost: 0, short }) } as unknown as World;
+      const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+      await player.state();
+      const ctx = { player, progress: () => {} } as unknown as Ctx;
+      expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+      return actions.filter((a) => a.do === 'interact').length;
+    };
+    expect(await open(0)).toBe(0);
+    expect(await open(1)).toBe(1);
   });
 });
 

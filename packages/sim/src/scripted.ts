@@ -56,6 +56,7 @@ export interface World {
   remove(actor: Actor): void;
   change(actor: Actor, type: string, ticks: number): void;
   attack(actor: Actor): void;
+  isAngry(actor: Actor): boolean;
   /** It leaves the character alone. */
   calm(actor: Actor): void;
   /** It goes there, over so many ticks or at once. */
@@ -102,6 +103,9 @@ const plain = (text: Value | undefined) =>
 const isSpot = (v: Value | undefined): v is Spot => typeof v === 'object' && v !== null;
 const far = (a: Spot, b: Spot) =>
   a.level === b.level ? Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) : Infinity;
+
+/** What scripts call a zone of 8 by 8 tiles. */
+export const zoneOf = ({ x, z, level }: Spot) => [level, x >> 6, z >> 6, x & 56, z & 56].join('_');
 
 /* eslint-disable require-yield */
 function* nothing(...values: Value[]): Running {
@@ -279,8 +283,7 @@ export class Scripted implements Host {
       this.#trap = null;
       this.#queue.push({ script, args: [], at: this.#world.tick() });
     }
-    const [mx, mz, lx, lz] = [at.x >> 6, at.z >> 6, at.x & 63, at.z & 63];
-    const zone = `${at.level}_${mx}_${mz}_${lx & 56}_${lz & 56}`;
+    const zone = zoneOf(at);
     if (zone === this.#zone) return;
     const square = (z: string) => z.split('_').slice(0, 3).join('_');
     const leaves = [`zoneexit,${this.#zone}`];
@@ -333,6 +336,14 @@ export class Scripted implements Host {
 
   readonly #configOf = (type: string, key: string) =>
     this.#land.creatures.get(type)?.config.lines.find(([k]) => k === key)?.[1];
+
+  /** Whether the scripts let a creature be fought now. They say why not. */
+  mayAttack(npc: Actor): boolean {
+    if (!this.#land.library.has('proc,npc_is_attackable')) return true;
+    let may = true;
+    this.atOnce('proc,npc_is_attackable', { npc }, [], ([is]) => void (may = is !== false));
+    return may;
+  }
 
   /** What a hit on a character comes to, by the game's own rules for special ones. */
   damage(npc: Actor, kind: 'melee' | 'magic', most: number, spell = 0): number {
@@ -693,15 +704,15 @@ export class Scripted implements Host {
         return this.#setting(this.#land.struct(key, String(b)), String(b));
       case 'enum':
         return this.#setting(this.#land.lookUp(String(c), String(args[3])), '');
-      case 'nc_name':
-        return this.#land.creatures.get(key)?.name ?? key;
-      case 'nc_category':
-        return this.#land.creatures.get(key)?.category ?? null;
       case 'nc_param':
         return this.#setting(
           this.#paramOf(this.#land.creatures.get(key)?.config, String(b)),
           String(b),
         );
+      case 'nc_name':
+        return this.#land.creatures.get(key)?.name ?? key;
+      case 'nc_category':
+        return this.#land.creatures.get(key)?.category ?? null;
       case 'oc_param':
         return this.#setting(this.#land.itemParam(key, String(b)), String(b));
       case 'lc_param':
@@ -710,6 +721,8 @@ export class Scripted implements Host {
           String(b),
         );
 
+      case 'npc_hasop':
+        return Boolean(npc && this.#configOf(npc.type, `op${Number(a)}`));
       case 'npc_type':
         return npc?.type ?? null;
       case 'npc_name':
@@ -749,6 +762,11 @@ export class Scripted implements Host {
         if (found) this.#about = { ...this.#about, npc: found };
         return found !== undefined;
       }
+      case 'npc_findall':
+        this.#found = this.#near(a).filter((n) => n.type === b && far(n, a as Spot) <= Number(c));
+        return null;
+      case 'npc_getmode':
+        return npc && world.isAngry(npc) ? 'opplayer2' : 'wander';
       case 'npc_findallany':
       case 'npc_findallzone':
         this.#found = this.#near(a).filter((n) => far(n, a as Spot) <= Number(b ?? 8));

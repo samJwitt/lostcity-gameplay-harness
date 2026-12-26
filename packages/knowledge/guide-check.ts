@@ -133,6 +133,9 @@ export function checkGuides(
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
       wrong.push(`no "${d.take}" lies there`);
     }
+    if (d.into && atlas.route(d.into, d.into, expert)?.short !== 0) {
+      wrong.push(`nobody can stand at ${d.into.x},${d.into.z},${d.into.level}`);
+    }
     if (d.press !== undefined && !buttons.has(d.press)) wrong.push(`no window has "${d.press}"`);
     if (d.cast && !spells.has(plain(d.cast))) wrong.push(`there is no spell "${d.cast}"`);
     const who = d.talk ?? d.kill;

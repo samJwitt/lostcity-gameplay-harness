@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
 import { Atlas, buildKnowledge, isCurrent, openContent, readWorld } from '../src/index.ts';
 import { attackersAt } from '../src/gathering.ts';
+import { Scripts } from '../src/script.ts';
 import { files } from './world.ts';
 
 /** A tile of the first island. */
@@ -31,6 +32,23 @@ describe('the content', () => {
   it('gives the doors that anyone can open, by the scripts', () => {
     const { data } = readWorld(openContent(files));
     expect(data.doors).toMatchObject([{ ...at(30, 40), name: 'Door', option: 'Open' }]);
+  });
+
+  it('lets through a door that asks for something only from one side', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,guarded]
+def_boolean $outside = calc(coordx(coord)) < coordx(loc_coord);
+if ($outside = true & (inv_getobj(worn, 0) ! helmet | inv_getobj(worn, 4) ! mail)) {
+  mes("Get lost.");
+  return;
+}
+p_teleport(movecoord(coord, -2, 0, 0));`);
+    const from = (x: number) =>
+      scripts.outcome('oploc1,guarded', {
+        ...{ name: 'guarded', next: null, at: at(x, 5), loc: at(10, 5), angle: 0, shape: 0 },
+      });
+    expect(from(11)).toMatchObject({ to: at(9, 5), complete: true });
+    expect(from(9)).toMatchObject({ to: null, complete: false });
   });
 
   it('gives ladders, trapdoors and ships as links', () => {

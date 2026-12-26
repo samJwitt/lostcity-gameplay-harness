@@ -1,0 +1,70 @@
+id: fortress
+name: Black Knight's Fortress
+free: true
+minutes: 20
+requires: { quest_points: 12, combat: 40 }
+risks: >-
+  Black Knights of level 33 attack in the fortress, several at a time in the hall behind the guards
+items:
+  - item: Bronze med helm
+    count: 1
+    how: "24 coins at Peksa's Helmet Shop in Barbarian Village"
+  - item: Iron chainbody
+    count: 1
+    how: "210 coins at Wayne's Chains in Falador or at Horvik's in Varrock"
+  - item: Cabbage
+    count: 1
+    how: >-
+      1 coin at Wydin's Food Store in Port Sarim; one lies in the cellar of Lumbridge Castle,
+      3217,9622. Those from Draynor Manor do not work
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Sir Amik Varze
+      at: 2960,3336,2
+      choose: [I seek a quest!, I laugh in the face of danger!]
+  - id: helmet
+    when: { stage: [1, 2] }
+    needs: { Bronze med helm: 1 }
+    do: { wear: Bronze med helm }
+    done: { wears: [Bronze med helm] }
+  - id: chainbody
+    when: { stage: [1, 2] }
+    needs: { Iron chainbody: 1 }
+    do: { wear: Iron chainbody }
+    done: { wears: [Iron chainbody] }
+  - id: listen
+    note: >-
+      Go in by the guards' entrance, dressed as one of them, push the wall, and climb over the roof
+      to the grill behind which the witch talks of the secret weapon.
+    when: { stage: 1 }
+    danger: true
+    do:
+      - { interact: Sturdy door, option: Open, at: '3016,3514,0', exact: true, into: '3016,3516,0' }
+      - interact: Sturdy door
+        option: Open
+        at: 3025,3511,1
+        exact: true
+        within: 1
+        into: 3025,3511,1
+      - { interact: Grill, option: Listen-at, at: '3025,3508,0', within: 0 }
+  - id: sabotage
+    note: >-
+      Go in by the guards' entrance and through the hall of the knights, up the ladder and through
+      the wall, and drop the cabbage through the hole into the cauldron.
+    when: { stage: 2 }
+    danger: true
+    needs: { Cabbage: 1 }
+    do:
+      - { interact: Sturdy door, option: Open, at: '3016,3514,0', exact: true, into: '3016,3516,0' }
+      - interact: Door
+        option: Open
+        at: 3020,3515,0
+        exact: true
+        into: 3021,3515,0
+        choose: ["I don't care. I'm going in anyway."]
+      - { use: Cabbage, on: Hole, at: '3031,3507,1', within: 1, wait: 8 }
+  - id: report
+    when: { stage: 3 }
+    do: { talk: Sir Amik Varze, at: '2960,3336,2' }

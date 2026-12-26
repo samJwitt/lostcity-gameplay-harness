@@ -42,7 +42,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { Scripted, type About, type Actor } from './scripted.ts';
+import { Scripted, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
 const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
@@ -310,6 +310,8 @@ export class Game implements GameBridge {
   #energy = 100;
   #busy = false;
   #hitUntil = 0;
+  /** Who has hit the character last, and when. */
+  #hitBy: { being: Being; at: number } | null = null;
   /** How bad the poison is. Below nothing it cannot take hold, for so long. */
   #poison = 0;
   #poisonAt = 0;
@@ -534,6 +536,7 @@ export class Game implements GameBridge {
       attack: (actor) => {
         beingOf(actor).angry = this.#o.danger;
       },
+      isAngry: (actor) => beingOf(actor).angry,
       calm: (actor) => {
         beingOf(actor).angry = false;
       },
@@ -693,6 +696,14 @@ export class Game implements GameBridge {
     const around = STEPS.filter((s) => s.dx === 0 || s.dz === 0);
     return this.#nearest(around.map(({ dx, dz }) => ({ x: x + dx, z: z + dz })));
   };
+
+  /** Beside a character, and across a counter only if there is no other place. */
+  #besideBeing(b: Being): { at: Tile; steps: number } | null {
+    const around = STEPS.filter((s) => s.dx === 0 || s.dz === 0)
+      .map(({ dx, dz }) => ({ x: b.x + dx, z: b.z + dz, level: b.level }))
+      .filter((t) => this.#isOpenBetween(t, b));
+    return this.#nearest(around) ?? this.#beside(b);
+  }
 
   /** Set out for a tile. False if there is no way. */
   #walkTo(goal: Tile): boolean {
@@ -904,15 +915,38 @@ export class Game implements GameBridge {
       if (wants && (b.hunts!.always || this.combatLevel <= b.fights * 2)) b.angry = true;
       if (!b.angry) {
         if (random() < 0.15) this.#stroll(b);
-      } else if (away > 1) {
-        b.x += Math.sign(this.me.x - b.x);
-        b.z += Math.sign(this.me.z - b.z);
-      } else if (this.tick >= b.nextHit) {
+      } else if (away > 1) this.#follow(b);
+      else if (this.#isTaken(b)) b.angry = false;
+      else if (this.tick >= b.nextHit && this.#isOpenBetween(b, this.me)) {
         b.nextHit = this.tick + 5;
         this.#hitUntil = this.tick + 8;
         if (random() < 0.5 && this.#hurt(b)) return;
       }
     }
+  }
+
+  /** Whether somebody else is at the character, where only one may be. */
+  #isTaken(b: Being): boolean {
+    const { being, at } = this.#hitBy ?? {};
+    const isOther = being && being !== b && being.back <= this.tick;
+    return Boolean(isOther && at! + 8 > this.tick && !this.#land.multi.has(zoneOf(b)));
+  }
+
+  /** Whether nothing stands between two tiles that are next to each other. */
+  #isOpenBetween({ x, z, level }: Spot, to: Tile): boolean {
+    const way = STEPS.findIndex(({ dx, dz }) => x + dx === to.x && z + dz === to.z);
+    return way < 0 || ((this.#walls.exits(level, x, z) >> way) & 1) === 1;
+  }
+
+  /** One step towards the character, which does not lead around anything. */
+  #follow(b: Being): void {
+    const [dx, dz] = [Math.sign(this.me.x - b.x), Math.sign(this.me.z - b.z)];
+    const to = [
+      { x: b.x + dx, z: b.z + dz },
+      { x: b.x + dx, z: b.z },
+      { x: b.x, z: b.z + dz },
+    ].find((t) => far(t, b) > 0 && this.#isOpenBetween(b, t));
+    if (to) Object.assign(b, to);
   }
 
   #stroll(b: Being): void {
@@ -948,6 +982,7 @@ export class Game implements GameBridge {
 
   /** True if it was the end. */
   #hurt(b: Being): boolean {
+    this.#hitBy = { being: b, at: this.tick };
     const hit = 1 + Math.floor(this.#o.random() * b.hit);
     this.hp -= hit;
     this.damage[b.name] = (this.damage[b.name] ?? 0) + hit;
@@ -1281,6 +1316,13 @@ export class Game implements GameBridge {
           this.#job = null;
           return;
         }
+      }
+      const stops =
+        (b.type !== '' && !this.scripted.mayAttack(b)) || !this.#isOpenBetween(b, this.me);
+      if (stops || this.#isTaken(b)) {
+        if (!stops) this.#say("I'm already under attack!");
+        this.#job = null;
+        return;
       }
       if (b.fights > 0) b.angry = this.#o.danger;
       if (this.tick % 4 !== 0 || this.#o.random() > 0.6) return;
@@ -1946,7 +1988,7 @@ export class Game implements GameBridge {
     if (target.startsWith('n')) {
       const being = this.#beings.find((q) => `n${q.key}` === target && q.back <= this.tick);
       if (!being) return refuse('stale', 'It is gone.');
-      return this.#go(this.#beside(being), { being, option: '', item: a.name });
+      return this.#go(this.#besideBeing(being), { being, option: '', item: a.name });
     }
     const b = this.bag[Number(target.slice(1))];
     if (!b) return refuse('stale', 'It is gone.');
@@ -2023,7 +2065,7 @@ export class Game implements GameBridge {
     if (kind === 'n') {
       const being = this.#beings.find((b) => b.key === index && b.back <= this.tick);
       if (!being) return refuse('stale', 'It is gone.');
-      return this.#go(this.#beside(being), { being, option });
+      return this.#go(this.#besideBeing(being), { being, option });
     }
     const thing = this.#thing(target);
     if (!thing) return refuse('stale', 'It is gone.');

@@ -114,8 +114,15 @@ async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Pr
     if (!place && !seen) return `Nobody knows where ${name} is.`;
   }
   if (!place) return null;
-  if (s.me.level === place.level && distance(s.me, place) <= within) return null;
-  const end = await travelTo(ctx, place, within);
+  const goal = place;
+  const isThere = ({ me }: Snapshot) => me.level === goal.level && distance(me, goal) <= within;
+  if (isThere(s)) return null;
+  let end = await travelTo(ctx, goal, within);
+  if (!isThere(player.now!) && player.shut.size > 0) {
+    // A ladder that did not work in the middle of a fight may work now.
+    player.forgetShut();
+    end = await travelTo(ctx, goal, within);
+  }
   return end.status === 'done' ? null : end.reason;
 }
 
@@ -233,8 +240,17 @@ async function kill(
 
 const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
+/** Whether there is a way from here to a tile, as the map has it. */
+function isOpenTo({ world, now }: Player, spot: Spot): boolean {
+  const { me } = now!;
+  if (me.level === spot.level && distance(me, spot) === 0) return true;
+  return world?.route(me, spot, traveller(now!))?.short === 0;
+}
+
 /** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
-function cameAbout(player: Player, { talk, option, use, on, interact }: Doing, open: OpenStep) {
+function cameAbout(player: Player, doing: Doing, open: OpenStep) {
+  const { talk, option, use, on, interact, into } = doing;
+  if (into) return isOpenTo(player, into);
   if (open.acted === null) return false;
   const s = player.now!;
   const said = s.messages.filter((m) => m.seq > open.acted!);
@@ -350,7 +366,8 @@ async function one(
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
-  const { press, cast, remove } = doing;
+  const { press, cast, remove, into } = doing;
+  if (into && isOpenTo(player, into)) return null;
   const gets = Object.entries(wanted);
   const isMet = () =>
     isTold() || (gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n));

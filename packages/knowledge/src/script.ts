@@ -546,13 +546,9 @@ class Block {
   #expression(): Value {
     let left = this.#compare();
     for (;;) {
-      if (this.#take('&')) {
-        const right = this.#compare();
-        left = known(left) === true && known(right) === true;
-      } else if (this.#take('|')) {
-        const right = this.#compare();
-        left = known(left) === true || known(right) === true;
-      } else return left;
+      if (this.#take('&')) left = decide(left, this.#compare(), false);
+      else if (this.#take('|')) left = decide(left, this.#compare(), true);
+      else return left;
     }
   }
 
@@ -567,10 +563,13 @@ class Block {
     if (isTimer(left) && isClock(other)) return sign === '<' || sign === '!';
     if (isClock(left) && isTimer(other)) return sign === '>' || sign === '!';
     // The name of a kind of thing or of a shape.
-    const right = typeof left === 'string' && other instanceof Missing ? word(other) : known(other);
+    const right = typeof left === 'string' && other instanceof Missing ? word(other) : other;
+    if (right instanceof Missing) return right;
+    known(right);
     // Sounds and the like: whatever is asked for is there.
     if (left instanceof Missing && word(left) === 'loc_param' && right === null)
       return sign === '!';
+    if (left instanceof Missing) return left;
     if (left instanceof Progress) {
       return this.#run.done(left as Progress, sign, orSame, Number(right));
     }
@@ -641,6 +640,12 @@ class Block {
     }
     return this.#run.command(text, this.#args());
   }
+}
+
+/** "And" and "or": what is not known does not matter if the other side settles it. */
+function decide(a: Value, b: Value, settles: boolean): Value {
+  if (a === settles || b === settles) return settles;
+  return [a, b].find((v) => v instanceof Missing) ?? !settles;
 }
 
 function same(a: Value, b: Value): boolean {
