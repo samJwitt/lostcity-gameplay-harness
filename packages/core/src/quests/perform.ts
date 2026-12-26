@@ -8,7 +8,7 @@ import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
-import { STILL_THERE, type OpenStep, type QuestMemory } from './guide.ts';
+import { holds, STILL_THERE, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -251,7 +251,11 @@ export async function perform(
     // Of several things, each is done once, and the whole is done again if that did not do it.
     const isLast = part === step.do.length - 1;
     const gets = isLast || doing.kill || doing.make ? (step.done?.has ?? {}) : {};
-    const problem = await one(ctx, doing, gets, () => void (open.acted = lastMessage(player.now!)));
+    // Someone may have to be asked several times until he says what the step is for.
+    const isTold = () =>
+      isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
+    const click = () => void (open.acted = lastMessage(player.now!));
+    const problem = await one(ctx, doing, gets, click, isTold);
     if (problem === null) {
       if (part > start) unsure = false;
       continue;
@@ -316,12 +320,14 @@ async function one(
   doing: Doing,
   wanted: Record<string, number>,
   acted: () => void,
+  isTold: () => boolean,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
   const { press, cast, remove } = doing;
   const gets = Object.entries(wanted);
-  const isMet = () => gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n);
+  const isMet = () =>
+    isTold() || (gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n));
   const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : 1);
   if (wear) {
     const slot = inBag(player.now!, wear);

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { callItem, guideSchema, type QuestFacts, type World } from '@harness/protocol';
-import { findQuest, freshMemory, itemsToGet, nextStep } from '../src/quests/guide.ts';
+import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/quests/guide.ts';
+import { perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { Player } from '../src/index.ts';
-import { fakeBridge, item, snapshot } from './fake-bridge.ts';
+import type { Ctx } from '../src/skills/skill.ts';
+import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
 
 const guide = guideSchema.parse({
   ...{ id: 'cake', name: 'The Cake', requires: {}, minutes: 5 },
@@ -66,6 +68,28 @@ describe('a guide', () => {
     ]);
     // The egg is there, so nothing has to be paid any more.
     expect(itemsToGet(guide, [1], having('Egg'), null)).toEqual([]);
+  });
+
+  it('asks until it has heard what it wants to know, and then no more', async () => {
+    const asking = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'ask', when: {}, do: { talk: 'Boy', times: 9 }, done: { heard: ['by the mill'] } },
+      ],
+    });
+    const says = (text: string) => ({ text: [text], choices: [], canContinue: true });
+    let talks = 0;
+    const { bridge } = fakeBridge(snapshot({ npcs: [npc('n1', 'Boy', ['Talk-to'])] }), (action) => {
+      if (action.do !== 'interact') return { dialogue: null };
+      return { dialogue: says(++talks === 3 ? 'It is by the mill.' : 'Go away.') };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const memory = freshMemory(1);
+    player.listen = (s) => listen(asking, s, memory);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, asking.steps[0]!, memory)).toBeNull();
+    expect(talks).toBe(3);
   });
 
   it('says what is wrong with a step that does two things at once', () => {

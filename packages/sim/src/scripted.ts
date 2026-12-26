@@ -122,6 +122,8 @@ export class Scripted implements Host {
   #run: Running | null = null;
   #until = 0;
   #about: About = {};
+  /** What commands with a dot before their name are about. */
+  #other: About = {};
   #queue: Queued[] = [];
   /** What characters are about to do. */
   #later: { script: string; npc: Actor; last: number; at: number }[] = [];
@@ -187,6 +189,7 @@ export class Scripted implements Host {
     this.stop();
     this.#closed = false;
     this.#about = about;
+    this.#other = {};
     this.#run = this.#land.library.run(script, args, this);
     this.#go(0);
   }
@@ -203,15 +206,16 @@ export class Scripted implements Host {
     args: Value[] = [],
     then: (values: Value[]) => void = () => {},
   ): void {
-    const before = [this.#about, this.#run, this.wait] as const;
+    const before = [this.#about, this.#run, this.wait, this.#other] as const;
     this.#about = about;
+    this.#other = {};
     this.#guard(script, () => {
       const run = this.#land.library.run(script, args, this);
       let step = run.next();
       while (!step.done) step = run.next(1);
       then(step.value);
     });
-    [this.#about, this.#run, this.wait] = before;
+    [this.#about, this.#run, this.wait, this.#other] = before;
   }
 
   /** What the open window shows, or null if it is none of the game's own. */
@@ -476,6 +480,12 @@ export class Scripted implements Host {
   }
 
   command(name: string, args: Value[]): Value | undefined {
+    if (name.startsWith('.')) {
+      [this.#about, this.#other] = [this.#other, this.#about];
+      const answer = this.command(name.slice(1), args);
+      [this.#about, this.#other] = [this.#other, this.#about];
+      return answer;
+    }
     const { npc = null, loc = null, obj = null } = this.#about;
     const world = this.#world;
     const [a, b, c] = args;
@@ -492,7 +502,6 @@ export class Scripted implements Host {
       case 'lineofwalk':
         return true;
       case 'map_blocked':
-      case '.loc_findnext':
         return false;
       case 'uid':
         return 'player';
@@ -658,6 +667,13 @@ export class Scripted implements Host {
         return this.#setting(this.#land.lookUp(String(c), String(args[3])), '');
       case 'nc_name':
         return this.#land.creatures.get(key)?.name ?? key;
+      case 'nc_category':
+        return this.#land.creatures.get(key)?.category ?? null;
+      case 'nc_param':
+        return this.#setting(
+          this.#paramOf(this.#land.creatures.get(key)?.config, String(b)),
+          String(b),
+        );
       case 'oc_param':
         return this.#setting(this.#land.itemParam(key, String(b)), String(b));
       case 'lc_param':
@@ -847,6 +863,10 @@ export class Scripted implements Host {
       case 'if_setcolour':
       case 'if_openoverlay':
       case 'midi_song':
+      case 'midi_jingle':
+      case 'midi_length':
+      case 'if_settab':
+      case 'p_locmerge':
       case 'hint_coord':
       case 'hint_npc':
       case 'npc_sethuntmode':

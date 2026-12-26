@@ -2,7 +2,7 @@ export * from './atlas.ts';
 export * from './build.ts';
 export * from './collision.ts';
 export * from './content.ts';
-export type { Creature } from './creatures.ts';
+export { wander, type Creature } from './creatures.ts';
 export * from './fetch.ts';
 export type { Link } from './links.ts';
 export { readFoods } from './recipes.ts';

@@ -35,6 +35,7 @@ import {
 import {
   shopPrice,
   STEPS,
+  wander,
   type Collision,
   type Link,
   type SceneryType,
@@ -337,7 +338,7 @@ export class Game implements GameBridge {
       this.#being({
         ...{ x, z, level, type: c.key, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-        poison: c.poison,
+        ...{ poison: c.poison, wander: wander(c) },
         crew: land.crew({ x, z, level }),
       }),
     );
@@ -512,7 +513,7 @@ export class Game implements GameBridge {
         const being = this.#being({
           ...{ x, z, level, type, kind: c.id, name: c.name, options: c.options, fights: c.level },
           ...{ hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-          ...{ poison: c.poison, until: this.tick + ticks },
+          ...{ poison: c.poison, wander: wander(c), until: this.tick + ticks },
         });
         this.#beings.push(being);
         return being;

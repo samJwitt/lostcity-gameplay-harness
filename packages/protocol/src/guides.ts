@@ -95,7 +95,8 @@ const doing = z
     wait: z.int().min(1).max(200).optional(),
     /**
      * Do it this often. Without it, a step that is to bring something is done again until there
-     * is enough of it.
+     * is enough of it. It ends as soon as the step is done by what it has brought, or by what
+     * was heard.
      */
     times: z.int().min(2).max(100).optional(),
   })

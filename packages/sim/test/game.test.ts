@@ -275,9 +275,7 @@ describe('the simulated game', () => {
     const fight = { npc: 'ogre', area: null, style: 'attack', food: null, loot: null, until };
     /** Strong enough to win, and to be hurt a good deal. */
     const fighter = (options: Partial<GameOptions> = {}) => {
-      let i = 0;
-      const random = () => [0.1, 0.9, 0.3, 0.6, 0.4][i++ % 5]!;
-      const all = play({ start: at(3248, 3248), danger: true, random, ...options });
+      const all = play({ start: at(3248, 3248), danger: true, ...options });
       for (const skill of ['attack', 'strength', 'defence', 'hitpoints']) {
         all.game.gain(skill, 100_000);
       }

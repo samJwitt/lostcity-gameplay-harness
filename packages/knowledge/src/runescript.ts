@@ -19,7 +19,8 @@ export interface Host {
   set(variable: string, value: Value): void;
   /**
    * A command of the game. Undefined if there is none of that name: with arguments it is then
-   * passed over, and without it is the name of something.
+   * passed over, and without it is the name of something. One that begins with a dot is about the
+   * second character or thing that a script has at hand.
    */
   command(name: string, args: Value[]): Value | undefined;
   /**
@@ -270,7 +271,7 @@ class Parser {
     if (variable) return { is: 'variable', name: variable };
     if (text.startsWith('^')) return { is: 'constant', name: text.slice(1) };
     const sign = /^[~@]/.test(text) ? (text[0] as '~' | '@') : '';
-    const name = text.replace(/^[~@]?\.?/, '');
+    const name = text.replace(/^[~@]\.?/, '');
     // Written `queue*(script, delay)(arguments)`.
     if (this.#peek() === '*' && this.#peek(1) === '(') this.#at++;
     const bare = this.#peek() !== '(';

@@ -1,0 +1,87 @@
+id: fluffs
+name: Gertrude's Cat
+minutes: 12
+requires: {}
+risks: >-
+  the lost cat scratches for 3 hitpoints when it is picked up or stroked, which nobody has to do.
+  The kitten of the reward follows the character, and runs away if it gets no food and is never
+  stroked
+items:
+  - { item: Coins, count: 100, how: 'for a boy who knows where the cat is' }
+  - item: Bucket of milk
+    count: 1
+    how: 'use a bucket on a dairy cow, such as at 3258,3275'
+  - item: Raw sardine
+    count: 1
+    how: >-
+      about 10 coins at the fishing shop in Port Sarim, or caught at fishing level 5 with a fishing
+      rod and bait
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Gertrude, at: '3151,3410,0', choose: ['Well, I suppose I could.'] }
+  - id: leaves
+    when: { stage: [1, 2, 3], lacks: [Seasoned sardine, Doogle leaves] }
+    do: { take: Doogle leaves, at: '3152,3401,0' }
+    done: { has: { Doogle leaves: 1 } }
+  - id: season
+    when: { stage: [1, 2, 3], lacks: [Seasoned sardine] }
+    needs: { Raw sardine: 1, Doogle leaves: 1 }
+    do: { use: Doogle leaves, on: Raw sardine }
+    done: { has: { Seasoned sardine: 1 } }
+  - id: boys
+    note: >-
+      Pay one of Gertrude's boys on the market square of Varrock to tell where the cat is. They
+      only talk of it while they are close to each other, so ask until they do.
+    when: { stage: 1 }
+    needs: { Coins: 100 }
+    do:
+      talk: Shilop
+      at: 3221,3434,0
+      choose: ['What will make you tell me?', "Okay then, I'll pay."]
+      times: 20
+    done: { heard: ['at an abandoned lumber mill'] }
+  - id: milk
+    when: { stage: 2 }
+    needs: { Bucket of milk: 1 }
+    do: { use: Bucket of milk, on: Gertrudes cat, at: '3306,3512,1' }
+  - id: sardine
+    when: { stage: 3 }
+    needs: { Seasoned sardine: 1 }
+    do: { use: Seasoned sardine, on: Gertrudes cat, at: '3306,3512,1' }
+  - id: crate_1
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_1] }
+    do: { interact: Crate, option: Search, at: '3307,3507,0', exact: true, wait: 7 }
+  - id: crate_2
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_2] }
+    do: { interact: Crate, option: Search, at: '3311,3511,0', exact: true, wait: 7 }
+  - id: crate_3
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_3] }
+    do: { interact: Crate, option: Search, at: '3303,3506,0', exact: true, wait: 7 }
+  - id: crate_4
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_4] }
+    do: { interact: Crate, option: Search, at: '3298,3514,0', exact: true, wait: 7 }
+  - id: crate_5
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_5] }
+    do: { interact: Crate, option: Search, at: '3305,3500,0', exact: true, wait: 7 }
+  - id: crate_6
+    when: { stage: 4, lacks: ["Fluffs' kitten"], before: [crate_6] }
+    do: { interact: Crate, option: Search, at: '3310,3499,0', exact: true, wait: 7 }
+  - id: crates
+    note: The kitten is in one of the six crates that mew. Search them all once more.
+    when: { stage: 4, lacks: ["Fluffs' kitten"] }
+    do:
+      - { interact: Crate, option: Search, at: '3307,3507,0', exact: true, wait: 7 }
+      - { interact: Crate, option: Search, at: '3311,3511,0', exact: true, wait: 7 }
+      - { interact: Crate, option: Search, at: '3303,3506,0', exact: true, wait: 7 }
+      - { interact: Crate, option: Search, at: '3298,3514,0', exact: true, wait: 7 }
+      - { interact: Crate, option: Search, at: '3305,3500,0', exact: true, wait: 7 }
+      - { interact: Crate, option: Search, at: '3310,3499,0', exact: true, wait: 7 }
+    done: { has: { "Fluffs' kitten": 1 } }
+  - id: kitten
+    when: { stage: 4 }
+    needs: { "Fluffs' kitten": 1 }
+    do: { use: "Fluffs' kitten", on: Gertrudes cat, at: '3306,3512,1', wait: 14 }
+  - id: finish
+    when: { stage: 5 }
+    do: { talk: Gertrude, at: '3151,3410,0', wait: 12 }
