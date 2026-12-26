@@ -70,7 +70,10 @@ steps:
     needs: { Coins: 5 }
     do: { talk: Bonzo, at: '2641,3439,0', choose: [I'll enter the competition please.] }
   - id: fish
-    when: { stage: 3, lacks: [Raw giant carp] }
+    when:
+      stage: 3
+      lacks: [Raw giant carp]
+      near: { at: '2633,3437,0', within: 9 }
     needs: { Red vine worm: 1, Fishing rod: 1 }
     do: { interact: Fishing spot, option: Fish, at: '2637,3444,0', wait: 6 }
     done: { has: { Raw giant carp: 1 } }
