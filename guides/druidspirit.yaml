@@ -26,6 +26,7 @@ steps:
   - id: drezel
     when: { stage: 0 }
     needs: { Ghostspeak amulet: 1, Silver sickle: 1 }
+    room: 1
     do:
       talk: Drezel
       at: 3440,9895,0

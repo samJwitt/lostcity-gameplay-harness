@@ -110,7 +110,8 @@ export interface World {
   become(thing: Thing, type: string | null, ticks: number): void;
   /** Puts a piece of scenery there, for so many ticks. */
   build(type: string, at: Spot, angle: number, ticks: number): void;
-  shop(actor: Actor): void;
+  /** With what the script says of the shop: stock, what it pays and asks, by how much, and title. */
+  shop(actor: Actor, own?: string[]): void;
 }
 
 /** A script that is waiting without keeping the player from anything. */
@@ -158,6 +159,12 @@ const isSpot = (v: Value | undefined): v is Spot => typeof v === 'object' && v !
 const far = (a: Spot, b: Spot) =>
   a.level === b.level ? Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) : Infinity;
 
+/** How the game's lists write a value: places by the square of the map that they are in. */
+const inList = (value: Value | undefined): string =>
+  isSpot(value)
+    ? [value.level, value.x >> 6, value.z >> 6, value.x & 63, value.z & 63].join('_')
+    : String(value);
+
 /** Some of the slots for what is worn are never used. */
 export const WORN_SLOTS = 14;
 
@@ -178,6 +185,8 @@ function* nothing(...values: Value[]): Running {
 const LEFT: Record<string, Record<string, number>> = {
   upass: { ibanmulti: 2 ** 22 - 2 },
   death: { death_map: 8 },
+  // Nobody gets to the swamp before Drezel has let him through the barrier.
+  druidspirit: { priestperil: 61 },
 };
 /** Of all that the game does when a character logs in, what a quest waits for. */
 const LOGIN = ['proc,start_king_messenger_timer'];
@@ -511,11 +520,14 @@ export class Scripted implements Host {
   step(): void {
     const { tick } = this.#world;
     if (this.wait?.kind === 'ticks' && tick() >= this.#until) this.#go(0);
-    if (this.#run || this.window) return;
-    const next = this.#queue.findIndex((q) => tick() >= q.at);
-    if (next < 0) return;
-    const [{ script, args }] = this.#queue.splice(next, 1) as [Queued];
-    this.start(script, this.#about, args);
+    // All that is due is run at once. It does not end work that goes on by itself.
+    while ((!this.#run || this.isGoingOn) && !this.window) {
+      const next = this.#queue.findIndex((q) => tick() >= q.at);
+      if (next < 0) return;
+      const [{ script, args }] = this.#queue.splice(next, 1) as [Queued];
+      if (this.isGoingOn) this.atOnce(script, this.#about, args);
+      else this.start(script, this.#about, args);
+    }
   }
 
   /** The player has read a page, or answered: with the number of the choice, from 1. */
@@ -608,7 +620,7 @@ export class Scripted implements Host {
         return nothing();
       case 'proc,openshop_activenpc':
       case 'proc,openshop':
-        if (this.#about.npc) this.#world.shop(this.#about.npc);
+        if (this.#about.npc) this.#world.shop(this.#about.npc, args.map(String));
         return nothing();
       case 'proc,npc_default_damage':
         if (this.#about.npc) this.#about.npc.hp -= Number(a);
@@ -818,7 +830,7 @@ export class Scripted implements Host {
       case 'if_close':
         this.window = null;
         this.#closed = true;
-        if (this.#grip && this.wait && !this.isBusy) {
+        if (this.#grip && this.wait && this.wait.kind !== 'ticks') {
           this.#run = this.wait = null;
           this.#grip.ends = true;
         }
@@ -954,6 +966,8 @@ export class Scripted implements Host {
         const points = Math.floor((low * (99 - now)) / 98) + Math.floor((high * (now - 1)) / 98);
         return points >= Math.floor(world.random() * 256);
       }
+      case 'bitcount':
+        return (Number(a) >>> 0).toString(2).replaceAll('0', '').length;
       case 'scale':
         return Math.trunc((Number(a) * Number(c)) / Number(b));
       case 'abs':
@@ -1002,7 +1016,9 @@ export class Scripted implements Host {
       case 'struct_param':
         return this.#setting(this.#land.struct(key, String(b)), String(b));
       case 'enum':
-        return this.#setting(this.#land.lookUp(String(c), String(args[3])), '');
+        return this.#setting(this.#land.lookUp(String(c), inList(args[3])), '');
+      case 'enum_getoutputcount':
+        return this.#land.sizeOf(key);
       case 'nc_param':
         return this.#setting(
           this.#paramOf(this.#land.creatures.get(key)?.config, String(b)),
@@ -1165,9 +1181,13 @@ export class Scripted implements Host {
         return loc?.shape === 9 ? 'wall_diagonal' : 'wall_straight';
       case 'loc_param':
         return this.#setting(this.#paramOf(loc?.type.config, key), key);
-      case 'loc_change':
+      case 'loc_change': {
         if (loc) world.become(loc, key, Number(b));
+        const type = this.#land.types.get(key);
+        // From here on the script has to do with what it has become.
+        if (loc && type) this.#about = { ...this.#about, loc: { ...loc, type } };
         return null;
+      }
       case 'loc_add':
         if (isSpot(a) && b !== null) {
           const type = this.#land.types.get(String(b));

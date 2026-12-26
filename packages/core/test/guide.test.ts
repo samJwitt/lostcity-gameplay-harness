@@ -17,6 +17,7 @@ import {
   itemsToGet,
   listen,
   nextStep,
+  willDo,
 } from '../src/quests/guide.ts';
 import { clear, finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
@@ -25,6 +26,7 @@ import { makeRoom } from '../src/skills/fight.ts';
 import { keepFor } from '../src/skills/quest-step.ts';
 import type { Ctx } from '../src/skills/skill.ts';
 import { Player } from '../src/index.ts';
+import { bankNear, traveller } from '../src/whereabouts.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 const guide = guideSchema.parse({
@@ -239,6 +241,51 @@ describe('a guide', () => {
     // The old message is still in view.
     listen(crawl, s() as never, memory);
     expect(next('Cage (b)')).toBe('crawl');
+  });
+
+  it('takes what is filled for the same when it is empty, but not the other way round', () => {
+    const [empty, filled] = ['Druid pouch (empty)', 'Druid pouch (filled)'];
+    expect([empty, filled, 'Pigeon cage (empty)'].map(willDo(empty))).toEqual([true, true, false]);
+    expect([empty, filled].map(willDo(filled))).toEqual([false, true]);
+  });
+
+  it('takes more doses for fewer, but not the other way round', () => {
+    const all = ['Serum 207 (1)', 'Serum 207 (3)', 'Serum 207(p) (3)', 'Olive oil(3)'];
+    expect(all.map(willDo('Serum 207 (1)'))).toEqual([true, true, false, false]);
+    expect(all.map(willDo('Serum 207 (3)'))).toEqual([false, true, false, false]);
+  });
+
+  it('works on until the game says that it cannot go on, each time anew', async () => {
+    const building = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'build',
+          when: {},
+          do: {
+            ...{ interact: 'Wall', option: 'Repair', maybe: true, times: 9 },
+            until: ['You need more bricks.'],
+          },
+        },
+      ],
+    });
+    let clicks = 0;
+    const start = snapshot({ scenery: [thing('l1', 'Wall', ['Repair'])] });
+    const { bridge, game } = fakeBridge(start, () =>
+      ++clicks % 3 === 0
+        ? { messages: [{ seq: clicks, text: 'You need more bricks.' }] }
+        : { me: { ...game.now.me, energy: clicks } },
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    const memory = freshMemory(1);
+    player.listen = (s) => listen(building, s, memory);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, building.steps[0]!, memory)).toBeNull();
+    expect(clicks).toBe(3);
+    // The old message is still to be seen, but what it says may no longer be so.
+    expect(await perform(ctx, building.steps[0]!, memory)).toBeNull();
+    expect(clicks).toBe(6);
   });
 
   it('asks until it has heard what it wants to know, and then no more', async () => {
@@ -675,6 +722,20 @@ describe('a guide', () => {
     await player.state();
     const ctx = { player, progress: () => {} } as unknown as Ctx;
     expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(actions).toEqual([]);
+  });
+
+  it('does not look all over the world for what may be nowhere', async () => {
+    const steps = [
+      { id: 'open', when: {}, do: { interact: 'Pouch', option: 'Open', maybe: true } },
+    ];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const { bridge, actions } = fakeBridge(snapshot(), () => ({}));
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    // Any look at the map would fail here.
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
     expect(actions).toEqual([]);
   });
 
@@ -1184,6 +1245,43 @@ describe('buying', () => {
       'Trade',
       'Buy 1',
     ]);
+  });
+});
+
+describe('a shop that is on no map', () => {
+  it('is bought from while its window is open', async () => {
+    const items = [item('b0', 'Plank', ['Value', 'Buy 1'])];
+    const window = { ...{ items, text: ['Builders'], buttons: [] }, design: false } as never;
+    const start = snapshot({ inventory: [item('i0', 'Coins', [], 60)], window });
+    const { bridge, actions } = fakeBridge(start, (a) =>
+      a.do === 'close' ? { window: null } : { inventory: [item('i1', 'Plank')] },
+    );
+    const world = { shops: () => [], value: () => 5 } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const steps = [{ id: 'plank', when: {}, do: { buy: 'Plank' }, done: { has: { Plank: 1 } } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const ctx = { player, progress: () => {}, heard: [] } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    expect(actions[0]).toMatchObject({ target: 'b0', option: 'Buy 1' });
+  });
+});
+
+describe('the way', () => {
+  it('leads through doors that open once a quest has begun', () => {
+    const quests = { started: ['Nature Spirit', 'Shield'], done: ['Cake'], at: { Shield: 3 } };
+    const who = traveller({ ...snapshot(), quests } as never);
+    expect(who.stages).toEqual({ 'Nature Spirit': 1, Shield: 3 });
+  });
+
+  it('leads to another bank if the door to the nearest one does not open', () => {
+    const at = (name: string) => ({ name, x: 1, z: 1, level: 0 });
+    const nearestBank = (...[, , , shut]: Parameters<World['nearestBank']>) =>
+      at(shut?.size ? 'Varrock' : 'Canifis');
+    const world = { nearestBank } as unknown as World;
+    const bank = (...shut: string[]) =>
+      bankNear(world, snapshot(), undefined, undefined, new Set(shut)).name;
+    expect([bank(), bank('1,2,0')]).toEqual(['Canifis', 'Varrock']);
   });
 });
 

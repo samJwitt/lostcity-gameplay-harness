@@ -42,6 +42,8 @@ export interface QuestMemory {
   open?: OpenStep | undefined;
   /** What the bag held before each step that brings something was first begun. */
   held?: Record<string, string[]> | undefined;
+  /** Texts that only count when they are heard anew, and after which message. */
+  anew?: Record<string, number> | undefined;
 }
 
 export interface OpenStep {
@@ -72,18 +74,23 @@ export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
     const now = has(s.dialogue?.text.join(' ') ?? '') ? (s.messages.at(-1)?.seq ?? 0) + 0.5 : last;
     if (now !== undefined) (memory.said ??= {})[text] = now;
   }
+  const { anew } = memory;
   const asked = guide.steps.flatMap(({ when, done }) =>
     [when, done].flatMap((c) => [...(c?.heard ?? []), ...(c?.unheard ?? [])]),
   );
+  asked.push(...Object.keys(anew ?? {}));
   const open = asked.filter((text) => !memory.heard?.includes(text));
   if (open.length === 0) return;
-  const said = [
+  const shown = [
     s.dialogue?.text.join(' '),
     ...(s.dialogue?.choices ?? []),
     s.window?.text.join(' '),
-    ...s.messages.filter((m) => m.seq > (memory.silent ?? -1)).map((m) => m.text),
-  ].map((text) => spoken(text ?? ''));
-  const news = open.filter((text) => said.some((t) => t.includes(spoken(text).trim())));
+  ].map((text) => ({ text: spoken(text ?? ''), seq: Infinity }));
+  const said = [...shown, ...s.messages.map((m) => ({ text: spoken(m.text), seq: m.seq }))];
+  const news = open.filter((text) => {
+    const after = Math.max(anew?.[text] ?? -1, memory.silent ?? -1);
+    return said.some((m) => m.seq > after && m.text.includes(spoken(text).trim()));
+  });
   if (news.length > 0) memory.heard = [...new Set([...(memory.heard ?? []), ...news])];
 }
 
@@ -146,10 +153,29 @@ export const belowAdvice = ({ requires }: Guide, s: Snapshot): string =>
     .map(({ skill, level, now }) => `${skill} ${level} (now ${now})`)
     .join(' and ');
 
-/** Whether something will do for what a guide asks for: any axe does for the cheapest one. */
+/** Whether something is the same with as many doses as asked for, "Serum 207 (1)", or with more. */
+export const hasDoses = (asked: string) => {
+  const parts = (name: string) => /^(.+?) ?\((\d+)\)$/.exec(name);
+  const [, what, least] = parts(asked) ?? [];
+  return (name: string) => {
+    const [, its, doses] = parts(name) ?? [];
+    return what !== undefined && its === what && Number(doses) >= Number(least);
+  };
+};
+
+/**
+ * Whether something will do for what a guide asks for: any axe does for the cheapest one, something
+ * that is filled for the same when it is empty, and more doses for fewer.
+ */
 export const willDo = (asked: string) => {
   const kind = /^Bronze (axe|pickaxe)$/.exec(asked)?.[1];
-  return (name: string) => name === asked || (kind !== undefined && name.endsWith(` ${kind}`));
+  const filled = asked.replace(/ \(empty\)$/, ' (filled)');
+  const isEnough = hasDoses(asked);
+  return (name: string) =>
+    name === asked ||
+    name === filled ||
+    isEnough(name) ||
+    (kind !== undefined && name.endsWith(` ${kind}`));
 };
 
 /** How many there are of what will do. */

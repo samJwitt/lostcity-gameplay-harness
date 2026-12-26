@@ -24,7 +24,7 @@ export interface Content {
 }
 
 export const get = (c: Config, key: string): string | undefined =>
-  c.lines.find(([k]) => k === key)?.[1];
+  c.lines.findLast(([k]) => k === key)?.[1];
 /** The value of a `param=name,value` line. */
 export const param = (c: Config, name: string): string | undefined =>
   c.lines.find(([k, v]) => k === 'param' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);

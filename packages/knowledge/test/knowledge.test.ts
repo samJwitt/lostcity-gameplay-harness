@@ -15,7 +15,7 @@ import {
 } from '../src/index.ts';
 import { snares } from '../src/build.ts';
 import { Collision } from '../src/collision.ts';
-import { filesFrom } from '../src/content.ts';
+import { filesFrom, get, parseConfigs } from '../src/content.ts';
 import { creatures } from '../src/creatures.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
@@ -44,6 +44,11 @@ afterAll(() => {
 });
 
 describe('the content', () => {
+  it('goes by the last of settings that something has twice, as the game does', () => {
+    const [bridge] = parseConfigs('[bridge]\nactive=no\nname=Bridge\nactive=yes', 'all.loc');
+    expect(get(bridge!, 'active')).toBe('yes');
+  });
+
   it('gives the doors that anyone can open, by the scripts', () => {
     const { data } = readWorld(openContent(files));
     expect(data.doors).toMatchObject([{ ...at(30, 40), name: 'Door', option: 'Open' }]);

@@ -229,6 +229,8 @@ const PERFECT_GOLD = {
 const TELEPORT_TICKS = 3;
 /** Peaceful characters farther away than this do not walk about, which nobody could see. */
 const SIGHT = 15;
+/** Some heed what goes on farther away: Razmire counts what is done at the temple of Mort'ton. */
+const HEED = 32;
 /** From this far off, some can be spoken to. */
 const HAIL = 10;
 const SPELL_RANGE = 10;
@@ -709,7 +711,7 @@ export class Game implements GameBridge {
         const rest = { key: -++this.#keys, door: false, next: null, until };
         this.#built.push({ type, ...spot, ...rest } as Thing & { until: number });
       },
-      shop: (actor) => this.#visitShop(beingOf(actor)),
+      shop: (actor, own) => this.#visitShop(beingOf(actor), own),
     };
   }
 
@@ -967,7 +969,7 @@ export class Game implements GameBridge {
     if (!this.#wasAt || spotKey(this.#wasAt) !== spotKey(this.me))
       this.scripted.arrive(this.me, isWalk);
     this.#wasAt = { ...this.me };
-    this.scripted.live(this.#beings.filter((b) => b.back <= this.tick && far(b, this.me) <= SIGHT));
+    this.scripted.live(this.#beings.filter((b) => b.back <= this.tick && far(b, this.me) <= HEED));
     this.scripted.step();
     for (const [being, was] of this.#turned) {
       if (this.tick < was.until) continue;
@@ -1333,9 +1335,9 @@ export class Game implements GameBridge {
     return false;
   }
 
-  /** The character turns on whoever hits it, unless it is going somewhere or at something. */
+  /** The character turns on whoever hits it, unless it walks or has set out to do something. */
   #turnOn(b: Being): void {
-    if (this.#path.length > 0 || this.#job) return;
+    if (this.#path.length > 0 || this.#job || this.scripted.isGoingOn) return;
     this.#job = { being: b, option: 'Attack' };
   }
 
@@ -1610,9 +1612,14 @@ export class Game implements GameBridge {
     } else this.#use(job.thing, job.option);
   }
 
-  #visitShop(b: Being): void {
+  #visitShop(b: Being, [stock, pays, asks, delta, title]: string[] = []): void {
     const at = (s: Spot) => spotKey(s) === spotKey(b.home);
-    this.#shop = this.#land.shops.find((p) => p.spots.some(at)) ?? null;
+    const own =
+      stock && pays && asks && delta && title ? { stock, pays, asks, delta, title } : null;
+    this.#shop =
+      (own && this.#land.shopAsOpened(own)) ??
+      this.#land.shops.find((p) => p.spots.some(at)) ??
+      null;
     if (this.#shop) this.#window = 'shop';
   }
 
@@ -2488,10 +2495,12 @@ export class Game implements GameBridge {
       [ofKind(on), turned] as const,
       [ofKind(used), asClicked] as const,
     ].find(([found]) => found !== null) ?? [null, asClicked];
-    // What takes several steps is left to the scripts, which know what each of them gives.
+    // What takes several steps is left to the scripts, which know what each of them gives. So are
+    // potions, since some of them count for a quest.
     const isKnown = this.#land.recipes.some(
-      ({ how }) =>
+      ({ how, skill }) =>
         how.use.length === 1 &&
+        skill !== 'herblore' &&
         how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
     );
     if (isKnown || !this.#scripts(script, about, true)) this.#offer(a.name, b.name, null);

@@ -30,6 +30,7 @@ import {
 import { clear, finishTalk, perform } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import { carried, type Player } from '../player.ts';
+import { health } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { freeSlot, isHarmless, makeRoom, recover } from './fight.ts';
@@ -58,6 +59,8 @@ const MOST_SCRIPT = 2500;
 const SPARE = 4;
 /** With fewer meals than this, more are fetched before a fight. */
 const FEW_MEALS = 5;
+/** With less of its hitpoints than this, the character does not go among enemies without food. */
+const HURT = 0.6;
 
 const list = (items: Record<string, number>) =>
   Object.entries(items)
@@ -186,7 +189,7 @@ async function fetch(
   const isWorthIt = (item: string) =>
     player.bank === null || Object.entries(player.bank).some(([b, n]) => n > 0 && willDo(item)(b));
   if (Object.keys(lacks).some(isWorthIt)) {
-    const kept = new Set(keepFor(guide, at));
+    const isKept = isOneOf(keepFor(guide, at));
     const slots = Object.entries(lacks).reduce(
       (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
       0,
@@ -196,10 +199,9 @@ async function fetch(
     const most = INVENTORY_SIZE - (step.danger ? SPARE : (step.room ?? (step.done?.has ? 1 : 0)));
     const isTight = player.now!.inventory.length + slots > most;
     // If that is not enough, what was brought for other steps goes too.
-    const left = player.now!.inventory.filter((i) => kept.has(i.name)).length;
+    const left = player.now!.inventory.filter(isKept).length;
     const brought = new Set(guide.items.filter(({ item }) => !needs[item]).map((i) => i.item));
-    const isSpare = ({ name }: ItemSlot) =>
-      !kept.has(name) || (left + slots > most && brought.has(name));
+    const isSpare = (i: ItemSlot) => !isKept(i) || (left + slots > most && brought.has(i.name));
     const isFed = isRisky(guide, at) && typeof step.light !== 'number';
     const end = await useBank(
       ctx,
@@ -229,7 +231,6 @@ async function fetch(
 }
 
 /**
-/**
  * Everything that the steps of a guide handle from this stage on, or only a light step, and what
  * ships and tolls take on the way.
  */
@@ -246,6 +247,12 @@ export const keepFor = ({ steps }: Guide, at: number[] = [0], step?: GuideStep):
       ...s.do.flatMap(({ by }) => (by && 'bow' in by ? [by.bow, by.arrows] : [])),
     ]),
 ];
+
+/** Whether something will do for one of these: a potion that some doses were taken of, too. */
+const isOneOf = (items: string[]) => {
+  const all = [...new Set(items)].map(willDo);
+  return ({ name }: { name: string }) => all.some((does) => does(name));
+};
 
 /** Coins for the way there and back, when a ship or a toll asks for some and the bank has them. */
 async function takeFare(ctx: Ctx, problem: string): Promise<boolean> {
@@ -291,8 +298,8 @@ async function takeFood(
   const wanted = isBare ? null : food;
   if (!wanted && !isBare) return null;
   // What was taken off for the sake of the guide is worn again on the way, if it is at hand.
-  const kept = new Set([...keepFor(guide, at, step), ...(step.light ? [] : laid)]);
-  const isUseful = (i: ItemSlot) => kept.has(i.name) || (!isBare && isTool(i.name));
+  const isKept = isOneOf([...keepFor(guide, at, step), ...(step.light ? [] : laid)]);
+  const isUseful = (i: ItemSlot) => isKept(i) || (!isBare && isTool(i.name));
   const isFar = step.danger === 'far';
   const spare = step.room ?? SPARE;
   const count = () => player.now!.inventory.filter(player.isMeal).length;
@@ -306,7 +313,9 @@ async function takeFood(
     !isUseful(i) && (isBare || !player.isMeal(i)) && !player.unbankable.has(i.name);
   const isOver = most === null ? step.light : player.now!.me.weight > most;
   const isHeavy = isOver && player.now!.inventory.some(isExtra);
-  const few = step.meals ?? FEW_MEALS;
+  // Even what is soon over is not for someone who is hurt and has nothing left to eat.
+  const isWeak = () => health(player.now!) < HURT && canComeBack(player);
+  const few = step.meals === 0 ? (isWeak() ? 1 : 0) : (step.meals ?? FEW_MEALS);
   const isEnough = isBare || (meals >= few && !isFar) || (meals > 0 && room() <= 0);
   if (!isHeavy && isEnough) return null;
   const none = () =>
@@ -351,10 +360,10 @@ async function takeFood(
 async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillEnd | null> {
   const { player } = ctx;
   const brought = new Set(guide.items.map(({ item }) => item));
-  const own = new Set(keepFor(guide).filter((item) => !brought.has(item)));
+  const isOwn = isOneOf(keepFor(guide).filter((item) => !brought.has(item)));
   // At the bank, nothing shows that it can be eaten.
   const meals = new Set(player.now!.inventory.filter(player.isMeal).map((i) => i.name));
-  const isOver = ({ name }: ItemSlot) => !meals.has(name) && !own.has(name) && !step.needs?.[name];
+  const isOver = (i: ItemSlot) => !meals.has(i.name) && !isOwn(i) && !step.needs?.[i.name];
   if (!player.now!.inventory.some(isOver)) return null;
   const end = await useBank(ctx, isOver);
   return end.status === 'done' ? null : end;

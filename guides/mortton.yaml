@@ -1,0 +1,355 @@
+id: mortton
+name: Shades of Mortton
+minutes: 55
+requires:
+  quests: [priestperil]
+  skills: { herblore: 15, crafting: 20, firemaking: 5 }
+  combat: 60
+risks: >-
+  Loar Shades of level 40 roam all over Mort'ton and around the temple. They attack whoever comes
+  within 3 tiles, one after the other, hit for up to 4 and now and then take a level of strength
+  away. Five have to be killed, and more come while the temple is built. The nearest bank is that of
+  Canifis, 200 tiles away through Mort Myre, where unseen ghasts spoil food and the swamp takes 1 to 3
+  hitpoints every two minutes. The Smashed table gives its two Herbs only once. The higher the
+  crafting level, the more material the temple takes, but the fewer repairs fail
+items:
+  - { item: Vial of water, count: 3, how: 'an empty vial filled at any sink or fountain' }
+  - { item: Ashes, count: 3, how: 'left behind by any fire that has burnt out' }
+  - item: Tarromin
+    count: 1
+    how: >-
+      dropped by many creatures as an unidentified Herb. Two more are found in Mort'ton, and make six
+      doses of serum, one for each talk there. This one, the third vial and the third ashes are only
+      used up if blows break off too many talks
+  - { item: Hammer, count: 1, how: '1 coin at general stores' }
+  - { item: Tinderbox, count: 1, how: '1 coin at general stores' }
+  - item: Logs
+    count: 2
+    how: >-
+      cut from any tree. The second ones are only used up if the pyre is not lit within half a minute
+  - item: Coins
+    count: 1000
+    how: >-
+      for planks, limestone bricks, swamp paste and olive oil from Razmire in Mort'ton. What the
+      temple takes costs about 400 coins at crafting level 20, and up to 1000 at high levels
+steps:
+  # The gate to the swamp only opens for whoever has been asked by Drezel to look for Filliman.
+  - id: drezel
+    when: { stage: 0, cut_off: ['3481,3278,0'] }
+    needs: &all { Vial of water: 2, Ashes: 2, Hammer: 1, Tinderbox: 1, Logs: 1, Coins: 1000 }
+    meals: 16
+    room: 1
+    do:
+      talk: Drezel
+      at: 3440,9895,0
+      times: 3
+      choose:
+        - Is there anything else interesting to do around here?
+        - Well, what is it, I may be able to help?
+        - Yes, I'll go and look for him.
+        - Yes, I'm sure.
+    done: { heard: [The cleric hands you some food.] }
+  - id: diary
+    danger: true
+    meals: 16
+    room: 4
+    when: { stage: 0, lacks: [Diary] }
+    needs: *all
+    do: { interact: Shelf, option: Search, at: '3481,3279,0' }
+    done: { has: { Diary: 1 } }
+  - id: read
+    note: Read the Diary to its last page
+    danger: true
+    meals: 0
+    when: { stage: 0, has: { Diary: 1 } }
+    do:
+      - { interact: Diary, option: Read }
+      - { press: 841, times: 12, wait: 3 }
+      - { press: Close Window }
+  - id: herbs
+    note: Take the herbs out of the Smashed table at 3482,3278,0, and find out which are Tarromin
+    danger: true
+    meals: 0
+    room: 3
+    when: { stage: 5, lacks: [Herb], before: [herbs, identify] }
+    do: { interact: Smashed table, option: Search, at: '3482,3278,0' }
+    done: { has: { Herb: 2 } }
+  - id: identify
+    danger: true
+    meals: 0
+    when: { stage: 5, has: { Herb: 1 } }
+    do: { interact: Herb, option: Identify }
+  - id: serum
+    note: Mix two vials of Serum 207, each of a Vial of water, a Tarromin and Ashes
+    danger: true
+    meals: 0
+    when: { stage: 5 }
+    needs: { Vial of water: 1, Ashes: 1, Tarromin: 1 }
+    do: &mix
+      - { use: Tarromin, on: Vial of water }
+      - { use: Ashes, on: Unfinished potion (tarromin) }
+  - id: more_serum
+    danger: true
+    meals: 0
+    when: { stage: 10, has: { Tarromin: 1, Vial of water: 1, Ashes: 1 } }
+    do: *mix
+  # He is in his senses for two minutes after each dose.
+  - id: razmire
+    danger: true
+    meals: 0
+    tries: 8
+    when: { stage: 10 }
+    needs: { Serum 207 (1): 1 }
+    do: &cure_razmire
+      - &ask_razmire
+        talk: Razmire Keelgan
+        maybe: true
+        at: 3489,3296,0
+        choose: &says
+          - What are all these shadow creatures?
+          - Yes, I'll dispatch those dark and evil creatures.
+          - Ok, thanks.
+      - use: Serum 207 (1)
+        on: Afflicted(Razmire)
+        maybe: true
+        at: 3489,3296,0
+        choose: *says
+  # A villager who has just been cured only seems afflicted again. Then he can still be talked to.
+  - id: still_awake
+    note: Talk to Ulsquire at 3496,3289,0, who may still be cured from the last dose
+    danger: true
+    meals: 0
+    when: { stage: [45, 47, 80], before: [still_awake], lacks: &no_serum [Serum 207 (1)] }
+    do: &wake_ulsquire
+      - talk: Ulsquire Shauncy
+        maybe: true
+        at: 3496,3289,0
+        choose: &about [What can you tell me about that temple?, 'Ok, thanks.']
+      - { talk: Afflicted(Ulsquire), maybe: true, at: '3496,3289,0', choose: *about }
+  - id: serum_again
+    note: Mix one more Serum 207
+    danger: true
+    when: { stage: [10, 40, 45, 47, 80], lacks: *no_serum }
+    needs: &for_serum { Vial of water: 1, Ashes: 1, Tarromin: 1 }
+    do: *mix
+  - id: serum_for_shop
+    note: Mix one more Serum 207
+    danger: true
+    when:
+      stage: [55, 60, 65, 70, 75]
+      lacks: [Limestone brick, Sacred oil(2), Pyre logs, Serum 207 (1)]
+      heard: &short [To repair the temple you need to increase your material resource]
+    needs: *for_serum
+    do: *mix
+  - id: shades
+    danger: true
+    meals: 8
+    room: 5
+    when: { stage: [15, 20, 25, 30, 35, 40] }
+    do: &shade { kill: Loar Shadow, at: '3488,3288,0', loot: [Loar remains] }
+    done: { has: { Loar remains: 5 } }
+  - id: rest
+    note: Kill what is left of the five shades that count
+    danger: true
+    when: { stage: [15, 20, 25, 30, 35] }
+    do: *shade
+  - id: report
+    danger: true
+    meals: 0
+    tries: 8
+    when: { stage: 40 }
+    needs: { Serum 207 (1): 1, Loar remains: 5 }
+    do: *cure_razmire
+  # Razmire opens his stores once he has two of the remains.
+  - id: materials
+    note: >-
+      Buy planks, limestone bricks and swamp paste from Razmire at 3489,3296,0 with
+      Trade-Builders-Store, and olive oil with Trade-General-Store. If he is afflicted, use Serum 207
+      on him first.
+    danger: true
+    meals: 0
+    when: { stage: [45, 47, 50] }
+    needs: { Coins: 450, Serum 207 (1): 1 }
+    do:
+      - &wake_razmire
+        use: Serum 207 (1)
+        on: Afflicted(Razmire)
+        maybe: true
+        at: 3489,3296,0
+        choose: ['Ok, thanks.']
+      - &builders { interact: Razmire Keelgan, option: Trade-Builders-Store, at: '3489,3296,0' }
+      - { buy: Plank }
+      - *builders
+      - { buy: Limestone brick }
+      - *builders
+      - { buy: Swamp paste }
+      - &general { interact: Razmire Keelgan, option: Trade-General-Store, at: '3489,3296,0' }
+      - &oil { buy: Olive oil(3) }
+    done: { has: { Plank: 2, Limestone brick: 2, Swamp paste: 10, Olive oil(3): 1 } }
+  - id: ulsquire
+    note: >-
+      Show Ulsquire, 3496,3289,0, one of the Loar remains, and ask him about the temple. If he is
+      afflicted, use Serum 207 on him first.
+    danger: true
+    meals: 0
+    tries: 8
+    when: { stage: [45, 47] }
+    needs: { Serum 207 (1): 1 }
+    do: &ask_ulsquire
+      - talk: Ulsquire Shauncy
+        maybe: true
+        at: 3496,3289,0
+        choose: *about
+      - use: Serum 207 (1)
+        on: Afflicted(Ulsquire)
+        maybe: true
+        at: 3496,3289,0
+        choose: *about
+  # What is in the bag is used up at once. Later the temple asks for more.
+  - id: more_materials
+    note: Buy more material for the temple from Razmire at 3489,3296,0 with Trade-Builders-Store.
+    danger: true
+    meals: 0
+    when:
+      stage: [55, 60, 65, 70, 75]
+      lacks: [Limestone brick, Sacred oil(2), Pyre logs]
+      heard: *short
+    needs: { Coins: 220 }
+    do:
+      - *wake_razmire
+      - *builders
+      - { buy: Plank }
+      - *builders
+      - { buy: Limestone brick }
+      - *builders
+      - { buy: Swamp paste }
+    done: { has: { Plank: 1, Limestone brick: 1, Swamp paste: 5 } }
+  - id: oil
+    note: Buy olive oil from Razmire at 3489,3296,0 with Trade-General-Store.
+    danger: true
+    meals: 0
+    when:
+      stage: [50, 55, 60, 65, 70]
+      lacks: &no_oil [Olive oil(2), Sacred oil(2), Pyre logs]
+    needs: { Coins: 30 }
+    do: &buy_oil [*wake_razmire, *general, *oil]
+    done: { has: { Olive oil(3): 1 } }
+  # The altar can be lit for a minute after a wall has been worked on, and then burns for a minute.
+  - id: temple
+    note: >-
+      Repair all walls of the temple around 3506,3316,0. They can be built up higher as the whole
+      grows. When every one of them stands, reinforce one until the holy fire can be lit. Light the
+      Fire altar at 3506,3316,0 at once, and use the Olive oil on the flame. It takes 10% sanctity,
+      which every repair adds to.
+    danger: true
+    tries: 12
+    when: { stage: [50, 55, 60, 65, 70], lacks: [Sacred oil(2), Pyre logs] }
+    needs: &for_fire { Hammer: 1, Tinderbox: 1, Olive oil(2): 1 }
+    do: &build
+      - interact: Broken Wall
+        option: Repair
+        at: &temple 3506,3316,0
+        maybe: true
+        times: 30
+        wait: 8
+        until: *short
+      - interact: Temple wall
+        option: Repair
+        at: *temple
+        maybe: true
+        times: 60
+        wait: 8
+        until: *short
+      - interact: Temple wall
+        option: Reinforce
+        at: *temple
+        maybe: true
+        times: 3
+        until:
+          - The holy fire appears sanctified, it can now be lit!
+          - To repair the temple you need to increase your material resource
+      - { interact: Fire altar, option: Light, at: *temple, maybe: true, wait: 20 }
+      - { use: Olive oil(2), on: Flaming Fire altar, at: *temple, maybe: true }
+  - id: logs
+    danger: true
+    meals: 0
+    when: { stage: [65, 70], lacks: [Pyre logs] }
+    needs: &for_logs { Logs: 1, Sacred oil(2): 1 }
+    do: &oil_logs { use: Sacred oil(2), on: Logs }
+  - id: remains
+    danger: true
+    when: { stage: [70, 75], lacks: [Loar remains] }
+    do: *shade
+    done: { has: { Loar remains: 1 } }
+  # Logs on a pyre last for half a minute.
+  - id: pyre
+    note: >-
+      Put the Pyre logs on the Funeral Pyre at 3497,3268,0, then the Loar remains, and light it, all
+      within half a minute.
+    danger: true
+    meals: 0
+    when: { stage: 70 }
+    needs: &for_pyre { Pyre logs: 1, Loar remains: 1, Tinderbox: 1 }
+    do: &burn
+      - use: Pyre logs
+        on: Funeral Pyre
+        at: &pyre 3497,3268,0
+        exact: true
+        until: [You put some logs on the pyre.]
+      - &lay
+        use: Loar remains
+        on: Funeral Pyre
+        at: *pyre
+        exact: true
+        until: [You place the shade's remains on the logs.]
+      - &light
+        interact: Funeral Pyre
+        option: Light
+        at: *pyre
+        exact: true
+        maybe: true
+        times: 4
+        wait: 8
+        until: [You've already set fire to a funeral pyre.]
+  - id: burn_on
+    note: Go on with the pyre that was begun, before its logs are gone.
+    danger: true
+    meals: 0
+    when: { stage: 75, before: [burn_on], lacks: [Pyre logs] }
+    do: [*lay, *light]
+  # Whoever was too late begins again with new oil.
+  - id: new_oil
+    note: Buy olive oil from Razmire at 3489,3296,0 with Trade-General-Store.
+    danger: true
+    meals: 0
+    when: { stage: 75, lacks: *no_oil }
+    needs: { Coins: 30 }
+    do: *buy_oil
+    done: { has: { Olive oil(3): 1 } }
+  - id: new_fire
+    note: Light the Fire altar of the temple again, as before, and use the Olive oil on the flame.
+    danger: true
+    tries: 12
+    when: { stage: 75, lacks: [Sacred oil(2), Pyre logs] }
+    needs: *for_fire
+    do: *build
+  - id: new_logs
+    danger: true
+    meals: 0
+    when: { stage: 75, lacks: [Pyre logs] }
+    needs: *for_logs
+    do: *oil_logs
+  - id: new_pyre
+    note: Begin another pyre with the new logs, as before.
+    danger: true
+    meals: 0
+    when: { stage: 75 }
+    needs: *for_pyre
+    do: *burn
+  - id: finish
+    danger: true
+    meals: 0
+    tries: 8
+    when: { stage: 80 }
+    needs: { Serum 207 (1): 1 }
+    do: *ask_ulsquire

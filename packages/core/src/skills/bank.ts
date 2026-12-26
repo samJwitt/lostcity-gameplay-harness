@@ -33,7 +33,7 @@ async function open(ctx: Ctx, to?: Spot): Promise<SkillEnd | null> {
   let s = await player.state();
   if (isOpen(s)) return null;
   if (!booth(s) || booth(s)!.steps! > 15) {
-    const there = await travelTo(ctx, bankNear(player.world, s, s.me, to), 6);
+    const there = await travelTo(ctx, bankNear(player.world, s, s.me, to, player.shut), 6);
     if (there.status !== 'done') return there;
     s = player.now!;
   }

@@ -429,7 +429,7 @@ export function readRecipes(content: Content): Recipe[] {
   for (const s of brews) {
     const read = (key: string) => param(s, `brew_potion_${key}`);
     const [ingredient, solvent, mixture] = [read('ingredient'), read('solvent'), read('mixture')];
-    // All unfinished potions look the same, so they are made and used up in one go.
+    // An unfinished potion is made and used up in one go.
     const base = brews.find((b) => param(b, 'brew_potion_mixture') === solvent);
     if (!base || param(base, 'brew_potion_solvent') !== 'vial_water') continue;
     const herb = param(base, 'brew_potion_ingredient');

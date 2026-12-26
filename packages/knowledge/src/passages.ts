@@ -364,6 +364,33 @@ export function* holyBarrier(content: Content, all: Scenery[], walls: Collision)
   }
 }
 
+/**
+ * To the Hollows in Mort Myre: the boat from Mort'ton, and the bridge that the quest has repaired
+ * by the time that its far end is reached.
+ */
+export function* hollows(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const quest = questNames(content).get('routequest');
+  if (!quest) return;
+  const free = { answers: [], levels: {}, items: {}, quests: [quest] };
+  for (const { level, x, z, type, ...it } of all) {
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    if (type.key === 'route_rowboat') {
+      const isBack = z > 3328;
+      const to = parseCoord(isBack ? '0_55_51_2_20' : '0_54_52_42_52');
+      const fare = { answers: ["Yes, I'll pay ten gold."], items: { Coins: 10 } };
+      const boat = { ...free, ...(!isBack && fare), stages: { [quest]: isBack ? 25 : 20 } };
+      for (const at of walls.around({ level, x, z, type, ...it }))
+        yield { from: { level, ...at }, to, use, cost: 20, ...boat };
+    } else if (type.key === 'swamp_bridge1') {
+      for (const dz of [-1, 1])
+        yield {
+          ...{ from: { level, x, z: z + dz }, to: { level, x, z }, use, cost: 3 },
+          ...{ ...free, stages: { [quest]: 52 } },
+        };
+    }
+  }
+}
+
 const HOT =
   'It leads into the desert. Without a full waterskin the heat takes hitpoints every one or two minutes, more so in armour. Shantay sells waterskins, which are filled at a fountain or sink.';
 

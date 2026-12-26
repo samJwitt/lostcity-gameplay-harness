@@ -54,10 +54,24 @@ export interface Deal {
   sell: Item[];
 }
 
+/** What is not known of a shop that is seen only from its window. */
+const NOBODY = { keepers: [], option: '', answers: [], general: false, pays: 0, delta: 0 };
+
 const trades = (i: ItemSlot) => i.options.some((o) => /^(buy|sell) 1$/i.test(o));
 const goods = (s: Snapshot) => (s.window?.items ?? []).filter(trades);
 const offered = (s: Snapshot) => (s.side?.items ?? []).filter(trades);
 const isOpen = (s: Snapshot) => s.window !== null && (goods(s).length > 0 || offered(s).length > 0);
+
+/** The shop whose window is open, as far as can be seen. It may be one that is on no map. */
+export function openShop({ now, world }: Player): Shop | null {
+  if (!isOpen(now!)) return null;
+  const sells = goods(now!).map(({ name, count }) => {
+    return { item: name, price: world?.value(name) ?? 1, count, every: 0 };
+  });
+  const { x, z, level } = now!.me;
+  const name = now!.window?.text[0] ?? 'The shop';
+  return { x, z, level, name, sells, ...NOBODY };
+}
 
 /** The shops that can be got to, the nearest first. */
 const shopsFor = ({ world, now, mayEnterWilderness }: Player): Shop[] =>

@@ -207,6 +207,11 @@ const doing = z
      * was heard.
      */
     times: z.int().min(2).max(100).optional(),
+    /**
+     * Stop, and do it not once more, as soon as the game says one of these. What was heard of them
+     * before counts no longer, so another step can ask whether it was heard this time.
+     */
+    until: z.array(z.string().min(4)).min(1).optional(),
   })
   .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
     error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,
@@ -227,7 +232,8 @@ const step = z
     danger: z.union([z.literal(true), z.literal('far'), z.literal('endure')]).optional(),
     /**
      * With fewer meals than this, food is fetched first: after it, no bank is in reach for long.
-     * None: it is not fetched for this step, where the way to a bank does not lead back.
+     * None: it is not fetched for this step, unless the character is hurt, has nothing left to eat
+     * and can come back from the bank.
      */
     meals: z.int().min(0).max(20).optional(),
     /**

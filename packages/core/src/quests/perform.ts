@@ -6,6 +6,8 @@ import {
   type GuideStep,
   type ItemSlot,
   type Lane,
+  type NpcSeen,
+  type Shop,
   type Snapshot,
   type Spot,
   type Tab,
@@ -24,16 +26,27 @@ import {
 } from '../skills/skill.ts';
 import { fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
-import { trade } from '../skills/shop.ts';
+import { openShop, trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import { DISTURBED, type Player, type Until } from '../player.ts';
+import { isStrong } from '../threats.ts';
 import { byOpenWays, traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
-import { hasSaid, holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
+import {
+  hasDoses,
+  hasSaid,
+  holds,
+  isStillThere,
+  willDo,
+  type OpenStep,
+  type QuestMemory,
+} from './guide.ts';
 import { Rounds, slipBy } from './rounds.ts';
 import { seek } from './seek.ts';
 
+/** So often one goes for those who attack before a talk. */
+const MOST_BEATEN = 5;
 /** How near to go before looking for something. */
 const NEAR = 5;
 /** Characters walk about, so they may be this far from where they belong. */
@@ -145,7 +158,8 @@ function target(
 const inBag = (s: Snapshot, name: string, used?: Map<string, number>): ItemSlot | undefined =>
   s.inventory
     .filter((i) => plain(i.name) === plain(name))
-    .sort((a, b) => (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0))[0];
+    .sort((a, b) => (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0))[0] ??
+  s.inventory.find((i) => hasDoses(name)(i.name));
 
 /** What a guide calls by the name alone may have something in brackets after it. */
 const toUse = (s: Snapshot, name: string): ItemSlot | undefined =>
@@ -185,6 +199,14 @@ async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Pr
   return end.status === 'done' ? null : end.reason;
 }
 
+/** What is worked on no longer offers it, although the character may go on for a while. */
+const isSpent = ({ x, z }: Entity, { interact, option }: Doing): Until => {
+  const isIt = (e: Entity) => e.x === x && e.z === z && named(interact ?? '')(e);
+  const offers = (e: Entity) => e.options.some((o) => plain(o) === plain(option ?? ''));
+  return (now) =>
+    !interact || !option || now.scenery.some((e) => isIt(e) && offers(e)) ? null : 'It is done.';
+};
+
 /** Do something to a character or a thing, and open the doors on the way to it. */
 async function act(
   ctx: Ctx,
@@ -219,7 +241,12 @@ async function act(
       continue;
     }
     used.set(found.id, s.tick);
-    const outcome = await player.do(how(found.id, found), until);
+    const isWork = doing.maybe && doing.times !== undefined && 'steps' in found;
+    const spent: Until = isWork ? isSpent(found, doing) : () => null;
+    const outcome = await player.do(
+      how(found.id, found),
+      (now, news) => until(now, news) ?? spent(now, news),
+    );
     // A fight came in between, and the door is still shut.
     if (outcome.reason === DISTURBED && came() === false) continue;
     if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
@@ -484,9 +511,11 @@ async function buy(
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const here = at ?? player.now!.me;
-  const [shop] = (player.world?.shops(here, traveller(player.now!)) ?? []).filter((p) =>
-    p.sells.some((g) => named(item)({ name: g.item })),
-  );
+  const has = (p: Shop) => p.sells.some((g) => named(item)({ name: g.item }));
+  // One that the step before has opened comes first.
+  const open = openShop(player);
+  const known = player.world?.shops(here, traveller(player.now!)) ?? [];
+  const shop = [...(open ? [open] : []), ...known].find(has);
   if (!shop) return `No shop that can be got to sells ${item}.`;
   const amount = wanted - count(player.now!, item);
   if (amount <= 0) return null;
@@ -602,8 +631,17 @@ export async function perform(
     const isUntil = (isLast && !step.any) || doing.kill || doing.make || doing.buy;
     const gets = isUntil ? (step.done?.has ?? {}) : {};
     // Someone may have to be asked several times until he says what the step is for.
+    const { until } = doing;
+    if (until) {
+      memory.heard = memory.heard?.filter((text) => !until.includes(text));
+      const after = lastMessage(player.now!);
+      memory.anew = { ...memory.anew, ...Object.fromEntries(until.map((text) => [text, after])) };
+    }
     const isTold = () =>
-      isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
+      (isLast &&
+        !!step.done?.heard &&
+        holds({ heard: step.done.heard }, [], player.now!, memory)) ||
+      (until?.some((text) => memory.heard?.includes(text)) ?? false);
     const { unheard } = step.when;
     // Whoever is to be fought may have been beaten before now, by a character that hits back.
     const isBeaten = unheard && !holds({ unheard }, [], player.now!, memory);
@@ -665,6 +703,25 @@ export async function perform(
   }
   memory.open = undefined;
   return null;
+}
+
+/** A blow ends any talk, so whoever hits the character is beaten before a longer one. */
+async function shakeOff(ctx: Ctx): Promise<void> {
+  const { player, hurry, ownDialogue } = ctx;
+  const isBeatable = (s: Snapshot, n: NpcSeen) =>
+    n.level > 0 && n.health !== 0 && n.options.includes('Attack') && !isStrong(s, n);
+  ctx.hurry = ctx.ownDialogue = false;
+  try {
+    for (let i = 0; i < MOST_BEATEN; i++) {
+      const s = player.now!;
+      const enemies = s.npcs.filter((n) => n.target === 'me' && distance(n, s.me) <= 2);
+      if (!enemies.length || s.dialogue || !enemies.every((n) => isBeatable(s, n))) return;
+      // To hit back is a reflex, and takes as long as the fight.
+      await player.next();
+    }
+  } finally {
+    Object.assign(ctx, { hurry, ownDialogue });
+  }
 }
 
 /** Read on whatever a click has led to. */
@@ -809,12 +866,15 @@ async function one(
   if (doing.drive) return drive(ctx, doing);
   if (doing.seek) return seek(ctx, doing);
   const about = talk ?? interact ?? on ?? null;
-  const problem = await approach(ctx, about, doing);
-  if (problem) return problem;
   const sought = about ?? doing.kill;
   const isThere = (name: string) =>
     target(player.now!, name, doing) !== undefined || inBag(player.now!, name) !== undefined;
-  if (doing.maybe && sought && !isThere(sought)) return null;
+  const isVain = () => doing.maybe && sought && !isThere(sought);
+  // What the guide knows no place for is either here or nowhere.
+  if (!doing.at && isVain()) return null;
+  const problem = await approach(ctx, about, doing);
+  if (problem) return problem;
+  if (isVain()) return null;
   if (doing.make) {
     const [, amount = 1] = gets.find(([item]) => item === doing.make) ?? [];
     const left = amount - count(player.now!, doing.make);
@@ -855,6 +915,7 @@ async function one(
     }
     return null;
   }
+  if (ctx.hurry && choose.length > 0) await shakeOff(ctx);
   ctx.ownDialogue = true;
   try {
     let vain = 0;
@@ -869,7 +930,8 @@ async function one(
       const before = JSON.stringify(player.now!.inventory);
       const since = lastMessage(player.now!);
       const isSaid = () => says !== undefined && hasSaid(memory, says, since);
-      const isDone = () => isSaid() || (!isMetAlready && !doing.times && isMet());
+      const isEnd = () => doing.until !== undefined && isTold();
+      const isDone = () => isSaid() || isEnd() || (!isMetAlready && !doing.times && isMet());
       const until: Until = into ? isThrough(player, into) : () => (isDone() ? 'Done.' : null);
       const failed = await act(
         ctx,

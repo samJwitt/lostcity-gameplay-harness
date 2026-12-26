@@ -349,14 +349,19 @@ export class Atlas implements World {
     return town ? { name: town.name, x: town.x, z: town.z, level: town.level } : null;
   }
 
-  nearestBank(from: Spot, who: Traveller, to?: Spot): FoundPlace | null {
+  nearestBank(
+    from: Spot,
+    who: Traveller,
+    to?: Spot,
+    shut?: ReadonlySet<string>,
+  ): FoundPlace | null {
     const banks = this.#places.filter((p) => p.bank === 1);
     const back = to && this.#router.measure(to, who);
     // Most ways are as long there as they are back.
     const onward = new Map(back && banks.map((at) => [at, back(at, 2)]));
     const isKnown = [...onward.values()].some((cost) => cost !== null);
     const extra = (at: PlaceRow) => (isKnown ? (onward.get(at) ?? Infinity) : 0);
-    const bank = this.#nearest(banks, from, who, extra);
+    const bank = this.#nearest(banks, from, who, extra, shut);
     return bank && asFound(bank);
   }
 
@@ -365,9 +370,10 @@ export class Atlas implements World {
     from: Spot,
     who: Traveller,
     extra: (at: T) => number = () => 0,
+    shut?: ReadonlySet<string>,
   ): T | null {
     if (all.length === 0) return null;
-    const cost = this.#router.measure(from, who);
+    const cost = this.#router.measure(from, who, shut);
     let best: T | null = null;
     let least = Infinity;
     for (const at of all) {

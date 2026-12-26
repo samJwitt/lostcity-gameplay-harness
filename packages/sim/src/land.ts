@@ -27,6 +27,7 @@ import {
   type Link,
   type Placed,
   type SceneryType,
+  shopAsOpened,
   type ShopType,
   type Teleport,
 } from '@harness/knowledge';
@@ -86,6 +87,8 @@ const GRAMS: Record<string, number> = { g: 1, oz: 28.3495, lb: 453.592, kg: 1000
 export class Land {
   readonly spawns: readonly (Spot & { creature: Creature })[];
   readonly shops: readonly ShopType[];
+  /** A shop that a script opens in its own words. */
+  readonly shopAsOpened: (own: Parameters<typeof shopAsOpened>[1]) => ShopType | null;
   readonly recipes: readonly Recipe[];
   /** The names of weapons and armour. */
   readonly arms: ReadonlySet<string>;
@@ -149,6 +152,10 @@ export class Land {
     this.#open = open;
     this.spawns = spawns;
     this.shops = shops;
+    const stocks = content.configs('inv');
+    this.shopAsOpened = (own) =>
+      shops.find((p) => p.name === own.title.replace(/[.:]+$/, '')) ??
+      shopAsOpened({ stocks, objs: this.#objs }, own);
     this.recipes = made.recipes;
     this.arms = data.arms;
     this.foods = readFoods(content);
@@ -257,6 +264,10 @@ export class Land {
     const found = lines.find(([k, v]) => k === 'val' && isIt(v));
     return found?.[1].slice(found[1].indexOf(',') + 1) ?? lines.find(([k]) => k === 'default')?.[1];
   }
+
+  /** How many values a table of the scripts has. */
+  sizeOf = (table: string): number =>
+    (this.#enums.get(table)?.lines ?? []).filter(([k]) => k === 'val').length;
 
   /** What a setting is where nothing else is said. */
   usual(name: string): string | undefined {

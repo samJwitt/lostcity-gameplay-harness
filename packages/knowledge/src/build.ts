@@ -20,6 +20,7 @@ import {
   agilityShortcuts,
   gnomeGate,
   holyBarrier,
+  hollows,
   shantayPass,
   tollGate,
 } from './passages.ts';
@@ -136,6 +137,7 @@ export function readWorld(content: Content) {
     ...shantayPass(scenery, closed),
     ...gnomeGate(scenery),
     ...holyBarrier(content, scenery, closed),
+    ...hollows(content, scenery, closed),
     ...agilityShortcuts(scenery, closed),
     ...tollGate(),
     ...altarPortals(content, scenery, closed),

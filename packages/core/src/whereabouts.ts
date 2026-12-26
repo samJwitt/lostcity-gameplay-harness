@@ -9,7 +9,10 @@ export const traveller = (s: Snapshot): Traveller => ({
   levels: Object.fromEntries(Object.entries(s.stats).map(([name, stat]) => [name, stat.now])),
   items: carried(s),
   ...(s.quests && { quests: s.quests.done }),
-  ...(s.quests?.at && { stages: s.quests.at }),
+  // A quest that shows as begun is at least at its first stage.
+  ...(s.quests && {
+    stages: { ...Object.fromEntries(s.quests.started.map((q) => [q, 1])), ...s.quests.at },
+  }),
 });
 
 /**
@@ -29,9 +32,19 @@ export function locate(world: World | null, s: Snapshot, text: string): FoundPla
   return world.find(text, s.me, traveller(s)) ?? findPlace(text, s.me);
 }
 
-/** The bank that is reached soonest from a place, or from here, or is on the way `to` another. */
-export function bankNear(world: World | null, s: Snapshot, at: Spot = s.me, to?: Spot): FoundPlace {
-  const known = world?.nearestBank(at, traveller(s), to);
+/**
+ * The bank that is reached soonest from a place, or from here, or is on the way `to` another. If
+ * there is one, it is not behind a door that has not opened just now.
+ */
+export function bankNear(
+  world: World | null,
+  s: Snapshot,
+  at: Spot = s.me,
+  to?: Spot,
+  shut?: ReadonlySet<string>,
+): FoundPlace {
+  const by = (doors?: ReadonlySet<string>) => world?.nearestBank(at, traveller(s), to, doors);
+  const known = (shut?.size ? by(shut) : null) ?? by();
   return known ?? { ...nearestPlace(at, (p) => p.bank === true)!, level: 0 };
 }
 

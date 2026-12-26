@@ -366,11 +366,15 @@ export class Router {
   }
 
   /** Measure the ways to everywhere. What it returns is only good until the next question. */
-  measure(from: Spot, who: Traveller): (to: Spot, within?: number) => number | null {
+  measure(
+    from: Spot,
+    who: Traveller,
+    closed?: ReadonlySet<string>,
+  ): (to: Spot, within?: number) => number | null {
     const start = this.#near(from, () => true, 1);
     if (start < 0) return () => null;
-    const asked = `${start} ${JSON.stringify(who)}`;
-    if (this.#measured !== asked) this.#flood(start, -1, who);
+    const asked = `${start} ${JSON.stringify(who)} ${[...(closed ?? [])].join(' ')}`;
+    if (this.#measured !== asked) this.#flood(start, -1, who, closed);
     this.#measured = asked;
     return (to, within = 1) => {
       const node = this.#near(to, (n) => this.#cost[n] !== FAR, within);

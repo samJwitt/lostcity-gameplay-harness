@@ -92,6 +92,25 @@ describe('a script of a character', () => {
     expect(hits[0]).toEqual([1, 'magic', 8]);
   });
 
+  it('does not end what he works on, though it ends a talk', () => {
+    const game = scripted(`
+      [ai_opplayer2,ogre]
+      if_close;
+      [oploc1,tree]
+      p_oploc(2);
+      [oploc2,tree]
+      %cake = 1;
+      [opnpc1,baker]
+      ~chatnpc("Hello.");`);
+    const about = { loc: { x: 1, z: 1, level: 0, type: { key: 'tree' } } } as never;
+    game.start('oploc1,tree', about);
+    game.atOnce('ai_opplayer2,ogre', {});
+    expect(game.isGoingOn).toBe(true);
+    game.start('opnpc1,baker', {});
+    game.atOnce('ai_opplayer2,ogre', {});
+    expect(game.wait).toBeNull();
+  });
+
   it('does not take him out of a talk', () => {
     const game = scripted(text);
     game.start('opnpc1,baker', {});
@@ -115,6 +134,36 @@ describe('a script about scenery', () => {
     );
     game.start('oploc1,lever', {});
     expect(shown).toBe(1);
+  });
+
+  it('counts as the engine does', () => {
+    const game = scripted(
+      `
+      [opnpc1,baker]
+      %part = scale(2, 4, 10);
+      %set = bitcount(13);
+      %all = bitcount(-1);`,
+    );
+    game.start('opnpc1,baker', {});
+    expect(['part', 'set', 'all'].map((name) => game.get(name))).toEqual([5, 3, 32]);
+  });
+
+  it('leaves for later what has to wait, and then does all of it', () => {
+    let tick = 1;
+    const text = `
+      [opnpc1,baker]
+      queue(bake, 0, 0);
+      queue(eat, 0, 0);
+      [queue,bake]
+      %cake = 1;
+      [queue,eat]
+      %eaten = %cake;`;
+    const game = scripted(text, { tick: () => tick });
+    game.start('opnpc1,baker', {});
+    expect(game.get('cake')).toBe(0);
+    tick = 2;
+    game.step();
+    expect(game.get('eaten')).toBe(1);
   });
 
   it('goes on with what it has added', () => {
