@@ -129,9 +129,11 @@ export async function runSkill(
         await reflex(s, news);
       };
       if (!ctx.windows) await closeWindow(player);
-      if (couldRun(player.now!)) await turnRunOn(player);
+      // In the middle of a fight, only the skill knows whether to stay in it.
+      const isFought = player.now!.npcs.some((n) => n.target === 'me');
+      if (couldRun(player.now!) && !isFought) await turnRunOn(player);
       // They are left from a fight that was broken off.
-      if (!player.now!.npcs.some((n) => n.target === 'me')) await stopPraying(player);
+      if (!isFought) await stopPraying(player);
       // Before going to the bank too, or it would be put away.
       const busy = player.now!.window ?? player.now!.dialogue;
       if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);

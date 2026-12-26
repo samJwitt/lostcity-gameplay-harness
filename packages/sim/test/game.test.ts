@@ -91,6 +91,19 @@ param=rangebonus,7`;
     expect(game.look().worn.map((i) => i.name)).toEqual(['Bow']);
   });
 
+  it('gives creatures a hitpoint back now and then', async () => {
+    const { game } = play({ start: at(3225, 3226) });
+    for (const skill of ['attack', 'strength']) game.gain(skill, 1_000_000);
+    const ogre = () => game.look().npcs.find((n) => n.name === 'Ogre')!;
+    await game.act({ do: 'interact', target: ogre().id, option: 'Attack' });
+    for (let i = 0; i < 50 && ogre().health === null; i++) game.step();
+    await game.act({ do: 'walk', x: 3225, z: 3222, near: true });
+    const before = ogre().health!;
+    for (let i = 0; i < 100; i++) game.step();
+    // It has 60 in all.
+    expect(ogre().health! - before).toBeCloseTo(1 / 60);
+  });
+
   it('stops at walls and lets through at doors', async () => {
     // Nobody else opens a door with this luck.
     const { game, run } = play({ random: () => 0.5 });
@@ -724,6 +737,35 @@ param=rangebonus,7`;
       expect([now.x, now.z]).not.toEqual([ogre.x, ogre.z]);
       expect(Math.max(Math.abs(now.x - me.x), Math.abs(now.z - me.z))).toBe(1);
     }
+  });
+
+  it('keeps whom a script put there for its time, though the character leaves', async () => {
+    const script = 'scripts/quests/quest_tale/guardian.rs2';
+    const text = '[apnpc1,smith]\nnpc_add(coord, ogre, 200);';
+    const guarded = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? [script.slice('scripts/'.length)] : []),
+      ],
+      read: (folder, file) => (`${folder}/${file}` === script ? text : files.read(folder, file)),
+    });
+    const game = new Game(guarded, { start: at(3225, 3240), random: () => 0.5 });
+    for (const skill of ['defence', 'hitpoints']) game.gain(skill, 5_000_000);
+    const ogres = () => game.look().npcs.filter((n) => n.name === 'Ogre').length;
+    const before = ogres();
+    game.scripted.start('apnpc1,smith', {});
+    expect(ogres()).toBe(before + 1);
+    const [added] = game
+      .look()
+      .npcs.filter((n) => n.name === 'Ogre')
+      .sort((a, b) => b.z - a.z);
+    await game.act({ do: 'interact', target: added!.id, option: 'Attack' });
+    for (let i = 0; i < 5; i++) game.step();
+    game.me = at(3225, 3228);
+    for (let i = 0; i < 50; i++) game.step();
+    expect(ogres()).toBe(before + 1);
+    for (let i = 0; i < 200; i++) game.step();
+    expect(ogres()).toBe(before);
   });
 
   it('answers from afar where a script of a quest says so, such as through bars', async () => {

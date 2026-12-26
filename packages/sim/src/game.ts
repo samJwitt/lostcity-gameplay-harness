@@ -78,6 +78,8 @@ const EMPTY_ROCK = 450;
 const SAIL_TICKS = 12;
 /** So many of the arrows can be picked up again. */
 const ARROWS_KEPT = 0.8;
+/** So often a creature gets a hitpoint back, unless its settings say otherwise. */
+const HEAL_TICKS = 100;
 /** Things on the ground are gone after two minutes. */
 const LOOT_TICKS = 200;
 
@@ -168,7 +170,7 @@ interface Being extends Spot {
   /** The game's number for its type. */
   kind: number;
   animation: number | null;
-  /** From a random event: gone for good once left behind, and at this tick at the latest. */
+  /** Not there for good: gone at this tick, and from a random event as soon as it is left. */
   until: number;
   since: number;
   rolls: number;
@@ -1183,6 +1185,9 @@ export class Game implements GameBridge {
     this.#beings = this.#beings.filter((b) => b.back !== Infinity);
     for (const b of this.#beings) {
       if (b.back > this.tick) continue;
+      const config = this.#land.creatures.get(b.type)?.config;
+      const heals = Number((config && get(config, 'regenrate')) ?? HEAL_TICKS);
+      if (b.hp < b.most && this.tick % heals === 0) b.hp++;
       if (b.back > 0)
         Object.assign(b, b.home, { back: 0, hp: b.most, angry: false, mode: undefined });
       const away = far(b, this.me);
@@ -1222,8 +1227,8 @@ export class Game implements GameBridge {
       if (b.angry && this.#isLost(b)) {
         b.angry = false;
         b.calmUntil = this.tick + 10;
-        // Swarms do not follow for long, and do not come back.
-        if (b.until !== Infinity) b.back = Infinity;
+        // Swarms do not follow for long, and do not come back. Whom a script put there stays.
+        if (b.until !== Infinity && !b.type) b.back = Infinity;
       }
       const wants =
         b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);

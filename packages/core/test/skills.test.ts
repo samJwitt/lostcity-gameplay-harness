@@ -776,6 +776,11 @@ describe('reflexes', () => {
     t.game.now = { ...t.game.now, me: { ...me, energy: 90 } };
     await runSkill(player(t), 'wait', wait);
     expect(actions(t, 'press')).toEqual([press, press]);
+    // Not in the middle of a fight, before the skill has said whether it stays in it.
+    const spider = npc('n1', 'Giant spider', ['Attack'], { level: 2, target: 'me', steps: 1 });
+    t.game.now = { ...t.game.now, me: { ...me, energy: 90 }, npcs: [spider] };
+    await runSkill(player(t), 'wait', wait);
+    expect(actions(t, 'press')).toEqual([press, press]);
   });
 
   const bear = (change = {}) =>
