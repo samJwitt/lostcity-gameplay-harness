@@ -1,7 +1,7 @@
 id: arena
 name: Fight Arena
 minutes: 30
-requires: { combat: 95 }
+requires: { combat: 95, food: 12 }
 risks: >-
   three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
   (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13). Together they do
@@ -13,11 +13,12 @@ items:
     count: 5
     how: the price of the Khali brew
 steps:
-  # In the arena.
+  # In the arena. Its doors stay shut until the fights are over, so no food can be fetched.
   - id: ogre
     when:
       stage: 6
       near: &arena [{ at: '2592,3164,0', within: 11 }, { at: '2596,3163,0', within: 10 }]
+    meals: 0
     do:
       - { talk: Jeremy Servil, at: '2602,3154,0', wait: 20 }
       - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
@@ -26,11 +27,13 @@ steps:
     do: { talk: Jeremy Servil, at: '2602,3154,0', wait: 10 }
   - id: scorpion
     when: { stage: 9, near: *arena }
+    meals: 0
     do:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
       - { kill: Khazard Scorpion, at: '2597,3159,0', wait: 10 }
   - id: bouncer
     when: { stage: 10, near: *arena }
+    meals: 0
     do:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
       - { kill: Bouncer, at: '2597,3159,0', wait: 10 }
