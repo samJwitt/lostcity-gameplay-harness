@@ -1,0 +1,303 @@
+# From quests/quest_ikov, music/scripts/move.rs2 for the lava bridge, player/scripts/equip.rs2 for
+# the boots and skill_combat/scripts/npc/npc_combat.rs2 for the fights.
+id: ikov
+name: Temple of Ikov
+minutes: 60
+requires: { skills: { thieving: 42, ranged: 40 }, combat: 80, food: 12 }
+risks: >-
+  The Fire Warrior of Lesarkus, level 84 with 59 hitpoints, casts from afar for up to 8 and is only
+  hurt by Ice arrows. At ranged 40 one arrow in three hits, for up to 6, and one in five is lost.
+  Skeletons, level 45, ice spiders, level 61, and lesser demons, level 82, attack on the way. The
+  lava bridge bears nobody who weighs anything: with the Boots of lightness on, which weigh 4.5 kg
+  less than nothing, about 4 kg can be carried, and whoever is heavier falls for 20. Whoever is
+  taken over the lava by Winelda only gets out again with the Shiny key, which lies among the
+  demons. This guide helps the Guardians of Armadyl and kills Lucien, level 14. To give him their
+  staff ends the quest too, with the same reward
+skips: { 1: no script ever sets it, 2: no script ever sets it, 3: no script ever sets it }
+items:
+  - {
+      item: Yew shortbow,
+      count: 1,
+      how: 'fletching 65, from yew logs and a bow string. No shop sells one. Of the other bows only those of yew and magic wood shoot Ice arrows',
+    }
+  - {
+      item: Limpwurt root,
+      count: 20,
+      how: 'dropped by hill giants and hobgoblins, among others',
+      later: true,
+    }
+  - { item: Candle, count: 1, how: '3 coins at the candle shop in Catherby' }
+  - { item: Tinderbox, count: 1, how: '1 coin in a general store' }
+  - {
+      item: Knife,
+      count: 1,
+      how: 'lies in houses, such as at 3205,3212 in Lumbridge; sold in general stores',
+    }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Lucien
+      at: &lucien '2573,3321,0'
+      choose: ["I'm a mighty hero!", That sounds like a laugh!]
+  - id: pendant
+    note: He gives another one if it is neither in the bag nor in the bank
+    when:
+      {
+        stage: [10, 20, 30, 40, 50, 60],
+        lacks: [Pendant of lucien],
+        reach: [*lucien],
+        cut_off: ['2638,9896,0'],
+      }
+    do: { talk: Lucien, at: *lucien }
+    done: { has: { Pendant of lucien: 1 } }
+
+  # The lever for the southern gate lies behind a bridge that only bears who weighs nothing. The
+  # journal does not tell whether that gate is open already.
+  - id: fit
+    note: The southern gate stays open for good after that
+    when: { stage: 10, has: { Lever: 1 } }
+    light: 3
+    do:
+      - { use: Lever, on: Lever bracket, at: &bracket '2671,9804,0' }
+      - {
+          interact: Lever,
+          option: Pull,
+          at: *bracket,
+          says: &pulled clunking of some hidden machinery,
+        }
+  - id: boots_by_light
+    note: The candle still burns
+    when:
+      {
+        stage: 10,
+        has: { Lit candle: 1 },
+        lacks: [Boots of lightness, Ice arrows],
+        unheard: [*pulled],
+      }
+    light: 3
+    arms: none
+    needs: { Knife: 1, Pendant of lucien: 1 }
+    do:
+      - &down {
+          interact: Stairs,
+          option: Climb-down,
+          at: '2651,9808,0',
+          exact: true,
+          into: '2645,9766,0',
+        }
+      - &web {
+          use: Knife,
+          on: Web,
+          at: '2654,9766,0',
+          exact: true,
+          times: 20,
+          says: You slash the web apart,
+        }
+      - &take_boots { take: Boots of lightness, at: &boots_at '2654,9767,0' }
+    done: { has: { Boots of lightness: 1 } }
+  - id: boots
+    note: Nobody can go down the dark stairs without a light, and a web is before the boots
+    when: { stage: 10, lacks: [Boots of lightness, Ice arrows], unheard: [*pulled] }
+    light: 3
+    arms: none
+    needs: { Candle: 1, Tinderbox: 1, Knife: 1, Pendant of lucien: 1 }
+    do:
+      - { use: Tinderbox, on: Candle }
+      - *down
+      - *web
+      - *take_boots
+    done: { has: { Boots of lightness: 1 } }
+  - id: out_of_the_web
+    note: The web comes back after a minute
+    when: { has: { Boots of lightness: 1 }, near: { at: *boots_at, within: 1 } }
+    light: 3
+    needs: { Knife: 1 }
+    do:
+      - {
+          use: Knife,
+          on: Web,
+          at: '2654,9766,0',
+          exact: true,
+          maybe: true,
+          times: 20,
+          says: You slash the web apart,
+        }
+      - { go: true, at: '2654,9764,0', within: 0 }
+  - id: try_gate
+    when:
+      {
+        stage: 10,
+        lacks: [Ice arrows],
+        unheard: [*pulled],
+        before: [try_gate],
+        cut_off: [&cavern '2710,9848,0'],
+      }
+    light: 3
+    do: &gate { interact: Gate, option: Open, at: '2661,9803,0', exact: true }
+  - id: lever
+    when:
+      {
+        stage: 10,
+        lacks: [Ice arrows],
+        heard: [door won't open],
+        unheard: [*pulled],
+        reach: [&north '2664,9830,0'],
+      }
+    light: 3
+    do:
+      - { wear: Boots of lightness }
+      - { take: Lever, at: '2637,9819,0' }
+    done: { has: { Lever: 1 } }
+  - id: to_lever
+    when: { stage: 10, lacks: [Ice arrows], heard: [door won't open], unheard: [*pulled] }
+    light: 3
+    arms: none
+    needs: { Boots of lightness: 1, Pendant of lucien: 1 }
+    do:
+      - { wear: Pendant of lucien }
+      - &enter { interact: Gate, option: Open, at: '2661,9815,0', exact: true, into: *north }
+
+  - id: search_lever
+    when: { stage: 10, has: &enough { Ice arrows: 30 }, reach: [*north] }
+    danger: true
+    do: { interact: Lever, option: Search for traps, at: &trap '2665,9855,0', exact: true }
+  - id: pull_lever
+    when: { stage: 20, reach: [*north], before: [pull_lever] }
+    danger: true
+    do: { interact: Lever, option: Pull, at: *trap, exact: true, wait: 4 }
+  - id: out_for_food
+    note: The food is eaten up, and the wounded warrior stays for a while
+    when: { stage: 30, near: &in_the_chamber { at: '2645,9864,0', within: 6 }, hungry: true }
+    do:
+      &leave {
+        interact: Door,
+        option: Open,
+        at: &trap_door '2648,9857,0',
+        exact: true,
+        into: *north,
+      }
+  - id: warrior
+    note: >-
+      The warrior appears when the door is opened, and stays for ten minutes. He is only hurt by Ice
+      arrows
+    when: { stage: 30, has: { Ice arrows: 1 }, near: *in_the_chamber, hungry: false }
+    danger: true
+    needs: { Yew shortbow: 1 }
+    do:
+      - { interact: Door, option: Open, at: &warrior_door '2646,9870,0', exact: true, wait: 10 }
+      - {
+          kill: Fire Warrior of Lesarkus,
+          at: '2646,9868,0',
+          by: { bow: Yew shortbow, arrows: Ice arrows },
+          wait: 4,
+        }
+  - id: to_chamber
+    when: { stage: 30, has: &some { Ice arrows: 10 }, reach: [*north], hungry: false }
+    danger: true
+    needs: { Yew shortbow: 1 }
+    do: { interact: Door, option: Open, at: *trap_door, exact: true, into: '2647,9862,0' }
+  - id: with_arrows
+    when: { stage: [10, 20], has: *enough }
+    danger: far
+    arms: back
+    needs: &for_the_warrior { Yew shortbow: 1, Pendant of lucien: 1 }
+    do: &in_the_north
+      - { wear: Pendant of lucien }
+      - *enter
+  - id: back_with_food
+    when: { stage: 30, has: *some }
+    danger: far
+    arms: back
+    needs: *for_the_warrior
+    do: *in_the_north
+  - id: without_arrows
+    when: { stage: 30, near: *in_the_chamber }
+    do: *leave
+  - id: arrows
+    note: One of the six chests has 1 to 5 Ice arrows in it, and then another one
+    when: { stage: [10, 20, 30], reach: [*cavern], hungry: false }
+    danger: true
+    any: true
+    do:
+      - { interact: Closed chest, option: Open, at: '2710,9850,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2710,9850,0', exact: true }
+      - { interact: Closed chest, option: Open, at: '2719,9838,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2719,9838,0', exact: true }
+      - { interact: Closed chest, option: Open, at: '2729,9850,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2729,9850,0', exact: true }
+      - { interact: Closed chest, option: Open, at: '2747,9848,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2747,9848,0', exact: true }
+      - { interact: Closed chest, option: Open, at: '2745,9821,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2745,9821,0', exact: true }
+      - { interact: Closed chest, option: Open, at: '2738,9835,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2738,9835,0', exact: true }
+    done: { has: *enough }
+  - id: to_arrows
+    when: { stage: [10, 20, 30] }
+    danger: true
+    arms: back
+    do: { interact: Gate, option: Open, at: '2661,9803,0', exact: true, into: *cavern }
+
+  # The doors before the witch open once the warrior is dead. She takes whoever has brought her the
+  # roots over the lava, and does so again.
+  - id: winelda
+    when: { stage: [40, 50], has: { Limpwurt root: 20 }, reach: [&witch '2655,9874,0'] }
+    danger: true
+    do: { talk: Winelda, at: *witch, choose: [Yes I do!], wait: 10 }
+  - id: over_the_lava
+    when: { stage: [60, 70], reach: [*witch] }
+    danger: true
+    do: { talk: Winelda, at: *witch, wait: 10 }
+  - id: with_roots
+    when: { stage: [40, 50] }
+    danger: far
+    light: true
+    room: 1
+    arms: back
+    needs: { Limpwurt root: 20, Pendant of lucien: 1 }
+    do: *in_the_north
+
+  - id: guardians
+    when: { stage: 60, reach: [&temple '2638,9896,0'] }
+    danger: endure
+    do:
+      - { remove: Pendant of lucien }
+      - talk: Guardian of Armadyl
+        at: &guardian '2638,9899,0'
+        choose:
+          - I seek the Staff of Armadyl.
+          - Lucien will give me a grand reward for it!
+          - You're right, it's time for my yearly bath.
+          - Ok! I'll help!
+  - id: other_pendant
+    note: They give another one if it is neither in the bag nor in the bank
+    when: { stage: 70, lacks: [Armadyl pendant], reach: [*temple] }
+    danger: true
+    do: { talk: Guardian of Armadyl, at: *guardian }
+    done: { has: { Armadyl pendant: 1 } }
+  - id: key
+    note: Without it the door at the top of the ladder does not open
+    when: { stage: 70, lacks: [Shiny key], reach: [*temple] }
+    danger: endure
+    do: { take: Shiny key, at: '2628,9859,0' }
+    done: { has: { Shiny key: 1 } }
+  - id: back_to_the_guardians
+    when: { stage: 60 }
+    danger: far
+    arms: back
+    needs: { Pendant of lucien: 1 }
+    do: *in_the_north
+  - id: back_for_the_pendant
+    when: { stage: 70, lacks: [Armadyl pendant] }
+    danger: far
+    needs: { Pendant of lucien: 1 }
+    do: *in_the_north
+    done: { has: { Armadyl pendant: 1 } }
+  - id: lucien
+    when: { stage: 70 }
+    needs: { Armadyl pendant: 1 }
+    do:
+      - { wear: Armadyl pendant }
+      - { interact: Door, option: Open, at: '3176,3481,0', exact: true, into: '3176,3477,0' }
+      - { kill: Lucien, at: '3176,3476,0', wait: 10 }
