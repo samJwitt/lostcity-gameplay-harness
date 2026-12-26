@@ -63,9 +63,9 @@ export interface World {
   change(actor: Actor, type: string, ticks: number): void;
   attack(actor: Actor): void;
   /** It hits the player with its weapon, or with a spell or an arrow, if it does not miss. */
-  hit(actor: Actor, how: 'blow' | 'shot'): void;
-  /** Whether its attack gets through. */
-  lands(actor: Actor): boolean;
+  hit(actor: Actor, how: 'blow' | 'range' | 'magic'): void;
+  /** Whether an attack hits the player: by its weapon in three ways, by arrows, or by magic. */
+  isHitBy(actor: Actor, style: number): boolean;
   isAngry(actor: Actor): boolean;
   /** It leaves the character alone. */
   calm(actor: Actor): void;
@@ -105,6 +105,8 @@ interface Queued {
 
 /** Texts are shown in lines of about this length. */
 const LINE = 60;
+/** The journal shows so many of them, and leaves out the rest. */
+const PAGE = 49;
 /** About how wide a letter is, for texts that are broken by their width. */
 const LETTER = 6;
 const wrap = (text: string, most = LINE): string[] => {
@@ -235,7 +237,12 @@ export class Scripted implements Host {
 
   /** Whether the player can do nothing else now. */
   get isBusy(): boolean {
-    return this.wait?.kind === 'ticks';
+    return this.wait?.kind === 'ticks' && !this.wait.free;
+  }
+
+  /** Whether the player goes on with something by himself, such as fishing. */
+  get isGoingOn(): boolean {
+    return this.wait?.kind === 'ticks' && this.wait.free === true;
   }
 
   /** The script for a click, by its own name or that of its category. */
@@ -455,7 +462,7 @@ export class Scripted implements Host {
   }
 
   /** What a hit on a character comes to, by the game's own rules for special ones. */
-  damage(npc: Actor, kind: 'melee' | 'magic', most: number, spell = 0): number {
+  damage(npc: Actor, kind: 'melee' | 'ranged' | 'magic', most: number, spell = 0): number {
     if (!this.#land.library.has(`proc,pvm_${kind}_damage`)) {
       return Math.floor(this.#world.random() * (most + 1));
     }
@@ -504,12 +511,12 @@ export class Scripted implements Host {
       const isDone = (q: QuestFacts) => this.stage(q) >= q.complete;
       return this.#land.quests.filter(isDone).reduce((n, q) => n + q.points, 0);
     }
-    if (variable.startsWith('npc_')) return this.#about.npc?.own?.get(variable) ?? 0;
+    if (variable.startsWith('npc_'))
+      return this.#about.npc?.own?.get(variable) ?? this.#start(variable);
     return this.variables.get(variable) ?? this.#start(variable);
   }
 
-  /** Variables that hold no number are empty at first. */
-  #start = (variable: string): Value => (/_(uid|coord|loc|obj)$/.test(variable) ? null : 0);
+  #start = (variable: string): Value => (this.#land.vacant.has(variable) ? null : 0);
 
   set(variable: string, value: Value): void {
     if (variable.startsWith('npc_')) {
@@ -554,7 +561,7 @@ export class Scripted implements Host {
       case 'proc,doubleobjbox':
         return this.#page('', c);
       case 'proc,quest_journal':
-        this.window = { name: 'journal', text: [plain(a), ...wrap(plain(b))] };
+        this.window = { name: 'journal', text: [plain(a), ...wrap(plain(b)).slice(0, PAGE)] };
         return nothing();
       case 'proc,npc_death':
         if (this.#about.npc) this.#about.npc.hp = 0;
@@ -575,13 +582,12 @@ export class Scripted implements Host {
       case 'proc,npc_meleeattack':
         return this.#hitting('blow');
       case 'proc,npc_rangeattack':
+        return this.#hitting('range');
       case 'proc,npc_cast_spell':
       case 'proc,npc_cast_spell_with_forced_max_hit':
-        return this.#hitting('shot');
-      case 'proc,npc_player_hit_roll': {
-        const { npc } = this.#about;
-        return nothing(npc ? this.#world.lands(npc) : false);
-      }
+        return this.#hitting('magic');
+      case 'proc,npc_player_hit_roll':
+        return nothing(this.#about.npc ? this.#world.isHitBy(this.#about.npc, Number(a)) : false);
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
@@ -600,7 +606,7 @@ export class Scripted implements Host {
   }
 
   /** A character attacks in a usual way, and has to wait for the next time. */
-  #hitting(how: 'blow' | 'shot'): Running {
+  #hitting(how: 'blow' | 'range' | 'magic'): Running {
     const { npc } = this.#about;
     if (!npc) return nothing();
     const rate = Number(this.command('npc_param', ['attackrate']) ?? 4);
@@ -622,12 +628,15 @@ export class Scripted implements Host {
     return [];
   }
 
-  /** Click on the same thing once more, with another entry of its menu. */
+  /** Click on the same thing once more, maybe with another entry of its menu, in the next tick. */
   *#again(kind: string, entry: number): Running {
     const { npc, loc, slot } = this.#about;
     const key = kind === 'oploc' ? loc?.type.key : kind === 'opnpc' ? npc?.type : slot;
-    const script = key && this.find(`${kind}${entry}`, key, loc?.type.category);
-    return script ? yield* this.#land.library.run(script, [], this) : [];
+    const category = npc ? this.#land.creatures.get(npc.type)?.category : loc?.type.category;
+    const script = key && this.find(`${kind}${entry}`, key, category);
+    if (!script) return [];
+    yield { kind: 'ticks', ticks: 1, free: true };
+    return yield* this.#land.library.run(script, [], this);
   }
 
   *#page(who: string, text: Value | undefined): Running {
@@ -811,6 +820,8 @@ export class Scripted implements Host {
       }
       case 'oc_category':
         return this.#land.itemParam(key, 'category') ?? null;
+      case 'lc_category':
+        return this.#land.types.get(key)?.category ?? null;
       case 'oc_members':
         return this.#land.itemParam(key, 'members') === 'yes';
 
@@ -909,6 +920,8 @@ export class Scripted implements Host {
         return npc && { x: npc.x, z: npc.z, level: npc.level };
       case 'npc_category':
         return npc ? (this.#land.creatures.get(npc.type)?.category ?? null) : null;
+      case 'map_multiway':
+        return isSpot(a) && this.#land.multi.has(zoneOf(a));
       case 'npc_uid':
         return npc && this.#numberOf(npc);
       case 'npc_range':

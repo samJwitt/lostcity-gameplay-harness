@@ -95,6 +95,8 @@ export class Land {
   /** The game's own scripts. */
   readonly library: Library;
   readonly quests: readonly QuestFacts[];
+  /** Variables that hold no number, and so are empty at first. */
+  readonly vacant: ReadonlySet<string>;
   /** Where several may fight against one, by zones of 8 by 8 tiles as the scripts name them. */
   readonly multi: ReadonlySet<string>;
   /** By the names that the scripts have for them. */
@@ -118,6 +120,12 @@ export class Land {
     const { data, scenery, doors, types, open, spawns, shops, npcs, ...made } = readWorld(content);
     this.library = new Library(content);
     this.quests = readQuests(content, this.library);
+    const variables = [...content.configs('varp').values(), ...content.configs('varn').values()];
+    this.vacant = new Set(
+      variables
+        .filter((c) => !/^(int|boolean|string)$/.test(get(c, 'type') ?? 'int'))
+        .map((c) => c.name),
+    );
     this.multi = new Set(content.mapFile('multiway.csv'));
     this.creatures = new Map([...npcs.values()].map((c) => [c.key, c]));
     this.types = types;
@@ -179,7 +187,9 @@ export class Land {
     for (const { name: key, lines } of this.#objs.values()) {
       const get = (key: string) => lines.find(([k]) => k === key)?.[1];
       const name = get('name');
-      if (!name || this.#items.has(name)) continue;
+      // Of several that have the same name, the plain one has it as its key.
+      const isPlain = key === name?.toLowerCase().replaceAll(' ', '_');
+      if (!name || (this.#items.has(name) && !isPlain)) continue;
       const options = [1, 2, 3, 4, 5].map((n) => get(`iop${n}`)).filter((o) => o !== undefined);
       this.#items.set(name, {
         key,

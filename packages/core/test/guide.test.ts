@@ -9,7 +9,7 @@ import {
   listen,
   nextStep,
 } from '../src/quests/guide.ts';
-import { finishTalk, perform } from '../src/quests/perform.ts';
+import { clear, finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { makeRoom } from '../src/skills/fight.ts';
@@ -69,6 +69,21 @@ describe('a guide', () => {
     expect(next({ open })).toBe('vault');
     // From far away, as after a death, it is begun afresh.
     expect(next({ open: { ...open, from: { ...s.me, x: s.me.x + 100 } } })).toBe('give');
+  });
+
+  it('goes out for more meals as long as the bank has some', () => {
+    const steps = [
+      { id: 'out', when: { meals: 2 }, do: { interact: 'Door', option: 'Open' } },
+      { id: 'fight', when: {}, do: { kill: 'Ghost' } },
+    ];
+    const tomb = guideSchema.parse({ ...guide, steps });
+    const next = (meals: number, hasMeals: boolean) => {
+      const inventory = Array.from({ length: meals }, (_, i) => item(`i${i}`, 'Trout', ['Eat']));
+      return nextStep(tomb, [1], snapshot({ inventory }), { ...freshMemory(1), hasMeals })?.id;
+    };
+    expect(next(1, true)).toBe('out');
+    expect(next(2, true)).toBe('fight');
+    expect(next(0, false)).toBe('fight');
   });
 
   it('knows places by several areas, on whichever floor', () => {
@@ -492,6 +507,102 @@ describe('a step', () => {
     expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
     expect(hits).toBe(2);
     expect(actions.at(-1)).toEqual({ do: 'choose', option: 2 });
+  });
+
+  it('does not look for somebody who was beaten before the fight began', async () => {
+    const start = snapshot({ scenery: [thing('l1', 'Tomb', ['Search'])] });
+    const { bridge, actions } = fakeBridge(start, (a) => ({
+      dialogue:
+        a.do === 'interact'
+          ? { text: ['The ghost fades away.'], choices: [], canContinue: true }
+          : null,
+    }));
+    const player = new Player(bridge, new AbortController().signal);
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'ghost', when: { unheard: ['The ghost fades'] } },
+          do: [{ interact: 'Tomb', option: 'Search' }, { kill: 'Ghost' }],
+        },
+      ],
+    }).steps;
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    const memory = { ...freshMemory(1), heard: ['The ghost fades'] };
+    expect(await perform(ctx as never, step!, memory)).toBeNull();
+    expect(actions.filter((a) => a.do === 'interact')).toHaveLength(1);
+  });
+
+  it('does not call up again who was beaten in the middle of the step', async () => {
+    const start = snapshot({ scenery: [thing('l1', 'Tomb', ['Search'])] });
+    const { bridge, actions } = fakeBridge(start, () => ({}));
+    const player = new Player(bridge, new AbortController().signal);
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'ghost', when: { unheard: ['The ghost fades'] } },
+          do: [
+            { kill: 'Ghost', maybe: true },
+            { interact: 'Tomb', option: 'Search' },
+            { kill: 'Ghost' },
+          ],
+        },
+      ],
+    }).steps;
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    const memory = { ...freshMemory(1), heard: ['The ghost fades'] };
+    expect(await perform(ctx as never, step!, memory)).toBeNull();
+    expect(actions.filter((a) => a.do === 'interact')).toEqual([]);
+  });
+
+  it('puts down what comes along when the bag is full of it', async () => {
+    const bag = (...names: string[]) => names.map((name, i) => item(`i${i}`, name, ['Drop']));
+    const others = Array.from({ length: 26 }, () => 'Rope');
+    const { bridge, actions } = fakeBridge(
+      snapshot({ npcs: [npc('n1', 'Fishing spot', ['Net'])], inventory: bag(...others) }),
+      (action, s) => {
+        if (action.do !== 'interact') return {};
+        const names = s.inventory.map((i) => i.name);
+        if (action.option === 'Drop') {
+          return { inventory: s.inventory.filter((i) => i.id !== action.target) };
+        }
+        return {
+          inventory: bag(...names, names.includes('Raw shrimps') ? 'Raw trout' : 'Raw shrimps'),
+        };
+      },
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'fish', when: {}, done: { has: { 'Raw trout': 2 } } },
+          do: { interact: 'Fishing spot', option: 'Net' },
+        },
+      ],
+    }).steps;
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    await perform(ctx as never, step!, freshMemory(1));
+    expect(player.now!.inventory.filter((i) => i.name === 'Rope')).toHaveLength(26);
+    expect(actions.some((a) => a.do === 'interact' && a.option === 'Drop')).toBe(true);
+    expect(player.now!.inventory.filter((i) => i.name === 'Raw trout').length).toBeGreaterThan(0);
+
+    // What it had caught when it was broken off is told apart from what was there before.
+    const own = [...others.slice(1), 'Raw shrimps', 'Raw shrimps', 'Raw cod'];
+    const held = { fish: ['Rope', 'Raw cod'] };
+    const again = fakeBridge(snapshot({ inventory: bag(...own) }), (action, s) =>
+      action.do === 'interact'
+        ? { inventory: s.inventory.filter((i) => i.id !== action.target) }
+        : {},
+    );
+    const next = new Player(again.bridge, new AbortController().signal);
+    await next.state();
+    await clear(next, held.fish, { 'Raw trout': 2 });
+    expect(new Set(next.now!.inventory.map((i) => i.name))).toEqual(new Set(['Rope', 'Raw cod']));
   });
 
   it('leaves a door alone when there is a way to what lies behind it', async () => {

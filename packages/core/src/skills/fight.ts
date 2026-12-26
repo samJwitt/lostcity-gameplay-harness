@@ -55,6 +55,12 @@ export const TALKS = 'There is something to be said.';
 /** Hits of this much need no food. */
 const HARMLESS = 1;
 
+/** Whether a creature is known to hit so little that it takes no food. */
+export function isHarmless(world: World, npc: string): boolean {
+  const hits = Object.values(world.hits[knownAs(world, npc)] ?? {});
+  return hits.length > 0 && Math.max(...hits) <= HARMLESS;
+}
+
 /** The button for a way of fighting. Numbers are the game's own: 0 accurate, 1 aggressive. */
 async function setStyle({ player }: Ctx, style: FightArgs['style']): Promise<void> {
   if (style === 'ranged' || style === 'magic') return;
@@ -128,6 +134,22 @@ async function loot(
   return isNews && isFull(player.now!) && mealsIn(player.now!) === 0;
 }
 
+/** Eat until the character is well enough to go on, if that wastes no food. True if it ate. */
+export async function recover(player: Player): Promise<boolean> {
+  for (let ate = false; ; ate = true) {
+    const s = player.now!;
+    const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
+    const meal = s.inventory.find(player.isMeal);
+    const isWaste = meal && now + healsOf(player.world, meal.name) > level;
+    if (!meal || isWaste || health(s) >= RECOVERED) return ate;
+    const left = mealsIn(s);
+    await player.do({ do: 'interact', target: meal.id, option: 'Eat' }, (n) =>
+      mealsIn(n) < left ? 'Eaten.' : null,
+    );
+    if (mealsIn(player.now!) === left) return ate;
+  }
+}
+
 /**
  * Leave the loot in the bank, get food out of it, and eat until the character is well enough to
  * go on.
@@ -157,21 +179,9 @@ async function resupply(
         },
       );
       if (visit.status !== 'done') return visit;
-      const before = mealsIn(player.now!);
-      for (;;) {
-        const s = player.now!;
-        const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
-        const meal = s.inventory.find(player.isMeal);
-        if (!meal || now + healsOf(player.world, meal.name) > level || health(s) >= RECOVERED)
-          break;
-        const left = mealsIn(s);
-        await player.do({ do: 'interact', target: meal.id, option: 'Eat' }, (n) =>
-          mealsIn(n) < left ? 'Eaten.' : null,
-        );
-        if (mealsIn(player.now!) === left) break;
-      }
+      const ate = await recover(player);
       // The places that this made free are filled again.
-      if (mealsIn(player.now!) === before) break;
+      if (!ate) break;
     }
     return done('Ready to go on.');
   } finally {
@@ -270,6 +280,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let isLaden = false;
   /** Something else has begun a fight, and the game allows no other one until it is over. */
   let isBeset = false;
+  /** Whom it fought last, and what had been learned before that. */
+  let round: { id: string; before: number } | null = null;
   /** Set when a visit to the bank did not empty the bag. */
   let keepsAll = false;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -331,18 +343,22 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     const isSought = isPrey(prey);
     let last: NpcSeen = prey;
     const before = learned(s);
-    const outcome = await player.do(
-      { do: 'interact', target: prey.id, option: 'Attack' },
-      (now) => {
-        const seen = now.npcs.find((n) => n.id === prey.id);
-        if (seen) last = seen;
-        return !seen || seen.health === 0 ? 'It is dead.' : null;
-      },
+    // The blow that killed it may have come at the end of the round before.
+    const since = round?.id === prey.id ? round.before : before;
+    round = { id: prey.id, before };
+    const isDead = (now: Snapshot) => {
+      const seen = now.npcs.find((n) => n.id === prey.id);
+      if (seen) last = seen;
+      return !seen || seen.health === 0;
+    };
+    const outcome = await player.do({ do: 'interact', target: prey.id, option: 'Attack' }, (now) =>
+      isDead(now) ? 'It is dead.' : null,
     );
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset) continue;
-    if (outcome.reason === 'It is dead.' && !isSought) continue;
-    if (outcome.reason === 'It is dead.' && learned(player.now!) > before) {
+    if (isDead(player.now!) && !isSought) continue;
+    // Some have something to say about their death, which ends the action too.
+    if (isDead(player.now!) && learned(player.now!) > since) {
       kills++;
       fruitless = waited = trips = 0;
       await player.next();

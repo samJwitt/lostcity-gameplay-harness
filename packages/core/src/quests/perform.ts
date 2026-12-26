@@ -11,8 +11,16 @@ import {
 } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
-import { couldRun, count, turnRunOn, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
-import { fight, freeSlot, TALKS } from '../skills/fight.ts';
+import {
+  couldRun,
+  count,
+  isFull,
+  turnRunOn,
+  words,
+  type Ctx,
+  type SkillEnd,
+} from '../skills/skill.ts';
+import { fight, freeSlot, makeRoom, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -425,6 +433,7 @@ export async function perform(
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const before = memory.open;
+  const had = ((memory.held ??= {})[step.id] ??= player.now!.inventory.map((i) => i.name));
   const isThere =
     before?.step === step.id && before.part < step.do.length && isStillThere(player.now!, before);
   const came = isThere ? cameAbout(player, step.do[before.part]!, before) : false;
@@ -442,6 +451,12 @@ export async function perform(
     // Someone may have to be asked several times until he says what the step is for.
     const isTold = () =>
       isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
+    const { unheard } = step.when;
+    // Whoever is to be fought may have been beaten before now, by a character that hits back.
+    const isBeaten = unheard && !holds({ unheard }, [], player.now!, memory);
+    const isGot = step.done?.has && holds({ has: step.done.has }, [], player.now!, memory);
+    if (doing.kill && (isBeaten || isGot)) continue;
+    if (part > 0 && isBeaten && step.do.some((d) => d.kill)) continue;
     const click = () => void (open.acted = lastMessage(player.now!));
     const isFightNext = step.do[part + 1]?.kill !== undefined;
     // Next to those who attack, going on through a door is better than running off from it.
@@ -450,7 +465,7 @@ export async function perform(
     const worn = doing.wear || doing.remove ? player.now!.worn.map((i) => i.name) : [];
     const deed = doing.feel
       ? feel(ctx, doing.feel, memory)
-      : one(ctx, doing, gets, click, isTold, isFightNext);
+      : one(ctx, doing, gets, had, click, isTold, isFightNext);
     const problem = await deed.finally(() => {
       ctx.hurry = hurry;
     });
@@ -534,10 +549,27 @@ async function push(ctx: Ctx, which: string | number, acted: () => void): Promis
   return null;
 }
 
+/** Put down raw food that came along while something else was wanted: shrimps in the net. */
+export async function clear(player: Player, had: string[], wanted: Record<string, number>) {
+  const isChaff = ({ name }: ItemSlot) =>
+    /^Raw /.test(name) && !had.includes(name) && !(name in wanted);
+  let slot: ItemSlot | undefined;
+  while ((slot = player.now!.inventory.find(isChaff))) {
+    const { id } = slot;
+    const isGone = (s: Snapshot) => !s.inventory.some((i) => i.id === id);
+    await player.do({ do: 'interact', target: id, option: 'Drop' }, (s) =>
+      isGone(s) ? 'Gone.' : null,
+    );
+    if (!isGone(player.now!)) break;
+  }
+  if (isFull(player.now!)) await makeRoom(player);
+}
+
 async function one(
   ctx: Ctx,
   doing: Doing,
   wanted: Record<string, number>,
+  had: string[],
   acted: () => void,
   isTold: () => boolean,
   isFightNext: boolean,
@@ -632,6 +664,7 @@ async function one(
     const used = new Map<string, number>();
     for (let i = 0; i < times && (i === 0 || !isMet()); i++) {
       if (doing.maybe && !isThere(about)) break;
+      if (i > 0 && gets.length > 0 && isFull(player.now!)) await clear(player, had, wanted);
       const before = JSON.stringify(player.now!.inventory);
       const failed = await act(
         ctx,

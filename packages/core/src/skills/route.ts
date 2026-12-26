@@ -28,6 +28,8 @@ const PASSAGE_TRIES = 3;
 const RISKY_TRIES = 15;
 /** Plans that do not bring the character nearer. */
 const MOST_PLANS = 12;
+/** After this many of them, keeping away from creatures only leads round in circles. */
+const MOST_ROUNDS = 6;
 const NEARER = 10;
 /** An attacker makes the character turn round, and the way has to be taken again. */
 const HELD_UP = 40;
@@ -55,7 +57,7 @@ export async function followRoute(
   let least = Infinity;
   let vain = 0;
   let first: number | null = null;
-  const trouble: { last: string } = { last: '' };
+  const trouble: Trouble = { last: '', dodges: true };
   while (vain++ < MOST_PLANS) {
     const { me } = player.now!;
     const who = traveller(player.now!);
@@ -74,6 +76,7 @@ export async function followRoute(
     const doubt = warnOnce(player, `way ${note}`, note ?? null);
     if (doubt) return doubt;
     if (route.cost < least - NEARER) [least, vain] = [route.cost, 0];
+    trouble.dodges = vain < MOST_ROUNDS;
     first ??= Math.max(1, route.steps.length);
     const total = first;
     const arrived = await follow(ctx, route, within, trouble, (left) =>
@@ -110,12 +113,18 @@ function whereOn(steps: RouteStep[], me: Spot): number | null {
   return best;
 }
 
+interface Trouble {
+  last: string;
+  /** Whether to go round creatures that are dangerous. */
+  dodges: boolean;
+}
+
 /** Returns true on arrival, and false when another plan is needed. */
 async function follow(
   ctx: Ctx,
   route: Route,
   within: number,
-  trouble: { last: string },
+  trouble: Trouble,
   report: (left: number) => void,
 ): Promise<boolean> {
   const { player } = ctx;
@@ -173,7 +182,7 @@ async function follow(
     const to = Math.min(at + hop, end);
     const target = steps[to]!;
     const lead = to === end || hop < HOP ? 0 : LEAD;
-    const walked = await stride(ctx, target, (now) => {
+    const isThere = (now: Snapshot) => {
       const reached = whereOn(steps, now.me);
       if (reached !== null) report(last - reached);
       if (end === last && reached !== null && last - reached <= enough) {
@@ -182,7 +191,8 @@ async function follow(
       // By steps, not by distance: the way may wind back past here.
       if (reached === null || to - reached > lead) return false;
       return lead > 0 || sameSpot(target, now.me);
-    });
+    };
+    const walked = await stride(ctx, target, isThere, trouble.dodges);
     const now = player.now!;
     const reached = whereOn(steps, now.me);
     if (reached !== null && reached > furthest) {

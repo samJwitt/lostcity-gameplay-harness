@@ -67,6 +67,8 @@ const condition = z.strictObject({
   written: z.array(z.string().min(4)).optional(),
   /** It has none of these. For parts of a stage that can be done in any order. */
   unwritten: z.array(z.string().min(4)).optional(),
+  /** Fewer meals in the bag than this, while the bank has more, for going out to get them. */
+  meals: z.int().min(1).max(20).optional(),
 });
 export type Condition = z.infer<typeof condition>;
 

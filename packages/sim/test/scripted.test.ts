@@ -8,7 +8,7 @@ function scripted(text: string, more: object = {}) {
   const file = { file: 'x.rs2', text: text.replace(/^ +/gm, '') };
   const library = new Library({ files: (kind: string) => (kind === 'rs2' ? [file] : []) } as never);
   const land = {
-    ...{ library, windows: new Map(), creatures: new Map(), usual: () => '4' },
+    ...{ library, windows: new Map(), vacant: new Set(), creatures: new Map(), usual: () => '4' },
     quests: [{ variable: 'cake' }],
     types: new Map([['opendoor', { key: 'opendoor' }]]),
     itemParam: (item: string) => (item === 'sword' ? 'weapon' : null),

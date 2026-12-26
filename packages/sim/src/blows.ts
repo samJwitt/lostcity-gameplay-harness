@@ -1,72 +1,75 @@
-/** What the game's scripts work with: what is worn, by its key, and the skill levels. */
+import { get, param, type Config } from '@harness/knowledge';
+
+/** How a blow is dealt, by the numbers that the scripts have for it. */
+export const STYLES = ['stab', 'slash', 'crush', 'range', 'magic'] as const;
+export type Style = (typeof STYLES)[number];
+
+/** The level of a skill, and what is added to it by the things worn. */
 export interface Fighter {
   level(skill: string): number;
-  /** Everything that is worn. */
-  worn: string[];
-  /** The skill that the chosen style trains, which it also helps. */
-  style: string;
+  bonus(name: string): number;
+  /** The skill that the way of fighting trains, which it makes better too. */
+  trains: string;
 }
 
-/** A setting of an item or a creature. */
-type Setting = (name: string) => string | undefined;
+/** What levels count for more in a fight, whatever the way of fighting. */
+const ALWAYS = 8;
+const BONUS = 64;
+const USUAL_RATE = 4;
 
-const styles = ['stab', 'slash', 'crush'] as const;
+/** How likely it is that one random number up to the first is above another up to the second. */
+export const chanceToHit = (attack: number, defence: number): number =>
+  attack > defence ? 1 - (defence + 2) / (2 * (attack + 1)) : attack / (2 * (defence + 1));
 
-const roll = (level: number, bonus: number) => level * (bonus + 64);
+/** What combat.rs2 makes of a level: with a bonus of 3 if just this skill is trained. */
+const worth = (who: Fighter, skill: string, bonus: string) =>
+  (who.level(skill) + ALWAYS + (who.trains === skill ? 3 : 0)) * (who.bonus(bonus) + BONUS);
 
-/** Two rolls against each other, as in pvm_hit_roll.rs2 and npc_combat_melee.rs2. */
-const wins = (random: () => number, attack: number, defence: number) =>
-  Math.floor(random() * (attack + 1)) > Math.floor(random() * (defence + 1));
+/** A creature trains nothing, and always gets 1 for that. */
+function beast(config: Config, skill: string, bonus: string): number {
+  const level = Number(get(config, skill) ?? 1);
+  return (level + ALWAYS + 1) * (Number(param(config, bonus) ?? 0) + BONUS);
+}
 
-/** The game's own rules for blows, without prayers. Weapons strike in the style they are best at. */
-export class Blows {
-  readonly #item: (key: string, name: string) => string | undefined;
-  readonly #random: () => number;
+/** The scripts write it as `^slash_style`. */
+const usual = (config: Config): Style =>
+  STYLES.find((style) => param(config, 'damagetype')?.startsWith(`^${style}`)) ?? 'crush';
 
-  constructor(item: (key: string, name: string) => string | undefined, random: () => number) {
-    this.#item = item;
-    this.#random = random;
-  }
+/** How likely a creature is to hit somebody, as in npc_combat.rs2. */
+export function chanceOfBeast(config: Config, who: Fighter, style = usual(config)): number {
+  const attack =
+    style === 'magic'
+      ? beast(config, 'magic', 'magicattack')
+      : style === 'range'
+        ? beast(config, 'ranged', 'rangeattack')
+        : beast(config, 'attack', 'attackbonus');
+  if (style !== 'magic') return chanceToHit(attack, worth(who, 'defence', `${style}defence`));
+  const [magic, defence] = [who.level('magic'), who.level('defence')];
+  const level = Math.floor((7 * magic + 3 * defence) / 10) + ALWAYS;
+  return chanceToHit(attack, level * (who.bonus('magicdefence') + BONUS));
+}
 
-  readonly #bonus = (f: Fighter, name: string) =>
-    f.worn.reduce((sum, key) => sum + Number(this.#item(key, name) ?? 0), 0);
+/** Ticks from one attack to the next, by the setting of a creature or of a weapon. */
+export const rate = (setting: string | undefined): number => Number(setting ?? USUAL_RATE);
 
-  /** The level that counts: styles add 3 to the skill that they train. */
-  readonly #counts = (f: Fighter, skill: string) =>
-    f.level(skill) + 8 + (f.style === skill ? 3 : 0);
-
-  /** Whether a creature hits. Those with spells or arrows are taken to strike as well with them. */
-  isHit(f: Fighter, creature: Setting): boolean {
-    const style = styles[Number(creature('damagetype') ?? 2)] ?? 'crush';
-    const best = Math.max(...['attack', 'ranged', 'magic'].map((n) => Number(creature(n) ?? 1)));
-    return wins(
-      this.#random,
-      roll(best + 9, Number(creature('attackbonus') ?? 0)),
-      roll(this.#counts(f, 'defence'), this.#bonus(f, `${style}defence`)),
-    );
-  }
-
-  /** Whether the character hits a creature. */
-  hits(f: Fighter, creature: Setting): boolean {
-    const [attack, style] = styles
-      .map((s) => [this.#bonus(f, `${s}attack`), s] as const)
-      .reduce((a, b) => (b[0] > a[0] ? b : a));
-    return wins(
-      this.#random,
-      roll(this.#counts(f, 'attack'), attack),
-      roll(Number(creature('defence') ?? 1) + 9, Number(creature(`${style}defence`) ?? 0)),
-    );
-  }
-
-  /** The most that one blow of the character takes. */
-  most(f: Fighter): number {
-    const strength = roll(this.#counts(f, 'strength'), this.#bonus(f, 'strengthbonus'));
-    return Math.floor((strength + 320) / 640);
-  }
-
-  /** Ticks from one blow to the next. */
-  rate(f: Fighter): number {
-    const own = f.worn.map((key) => this.#item(key, 'attackrate')).find((n) => n !== undefined);
-    return Number(own ?? 4);
-  }
+/** How somebody hits a creature: as with the way of fighting that suits the weapon best. */
+export function blow(who: Fighter, config: Config, how: 'melee' | 'range' | 'magic' = 'melee') {
+  // Arrows are shot carefully, which is worth as much as training the skill.
+  const shot = (bonus: string) => (who.level('ranged') + ALWAYS + 3) * (who.bonus(bonus) + BONUS);
+  const chanceBy = (style: Style) => {
+    const defence = beast(config, style === 'magic' ? 'magic' : 'defence', `${style}defence`);
+    const attack =
+      style === 'magic'
+        ? (who.level('magic') + ALWAYS + 1) * (who.bonus('magicattack') + BONUS)
+        : style === 'range'
+          ? shot('rangeattack')
+          : worth(who, 'attack', `${style}attack`);
+    return chanceToHit(attack, defence);
+  };
+  const styles: Style[] = how === 'melee' ? ['stab', 'slash', 'crush'] : [how];
+  const strength = how === 'range' ? shot('rangebonus') : worth(who, 'strength', 'strengthbonus');
+  return {
+    chance: Math.max(...styles.map(chanceBy)),
+    most: Math.floor((strength + 320) / 640),
+  };
 }

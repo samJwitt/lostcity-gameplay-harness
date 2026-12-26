@@ -25,12 +25,12 @@ import {
   willDo,
   type QuestMemory,
 } from '../quests/guide.ts';
-import { finishTalk, perform } from '../quests/perform.ts';
+import { clear, finishTalk, perform } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { freeSlot, makeRoom } from './fight.ts';
+import { freeSlot, isHarmless, makeRoom, recover } from './fight.ts';
 import { wearOption } from './gear.ts';
 import {
   blocked,
@@ -124,6 +124,40 @@ async function lookUp(
   return { stage: { ...stage, at }, memory };
 }
 
+/** Whether something attacks in this stage or a later one. */
+const isRisky = (guide: Guide, at: number[]) =>
+  guide.steps.some(
+    ({ when, danger, meals, do: all }) =>
+      Math.max(...[when.stage ?? Infinity].flat()) >= Math.min(...at) &&
+      (danger !== undefined || meals !== undefined || all.some((doing) => doing.kill)),
+  );
+
+/**
+ * What a visit to the bank also brings, to save the way back: what later steps take, and food for
+ * the rest of the room.
+ */
+function takeAlong(
+  player: Player,
+  later: { item: string; count: number }[],
+  holds: string[],
+  room: number,
+  food: string | null,
+): { item: string; amount: number }[] {
+  const takes: { item: string; amount: number }[] = [];
+  let left = room;
+  for (const { item, count } of later) {
+    if (!holds.some(willDo(item))) continue;
+    const slots = player.world?.stacks(item) ? 1 : count;
+    if (slots > left) continue;
+    left -= slots;
+    takes.push({ item, amount: count });
+  }
+  const inBank = Object.fromEntries(holds.map((name) => [name, 1]));
+  const meal = food === null ? null : findFood(player.world, inBank, food);
+  if (meal && left > 0) takes.push({ item: meal, amount: left });
+  return takes;
+}
+
 /** Get what is missing out of the bank. Returns why that is not possible, or null. */
 async function fetch(
   ctx: Ctx,
@@ -131,6 +165,7 @@ async function fetch(
   step: GuideStep,
   needs: Record<string, number>,
   at: number[],
+  food: string | null,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
   const later = () =>
@@ -154,12 +189,9 @@ async function fetch(
       (i) => isTight && !kept.has(i.name),
       (holds) => {
         const wanted = Object.entries(missing()).map(([item, amount]) => ({ item, amount }));
-        // What later steps take comes along, if there is room, to save the way back.
-        let room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;
-        for (const { item, count } of later().filter(({ isLater }) => !isLater)) {
-          room -= player.world?.stacks(item) ? 1 : count;
-          if (room >= 0) wanted.push({ item, amount: count });
-        }
+        const room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;
+        const soon = later().filter(({ isLater }) => !isLater);
+        wanted.push(...takeAlong(player, soon, holds, room, isRisky(guide, at) ? food : null));
         return wanted.flatMap(({ item, amount }) => {
           const found = holds.includes(item) ? item : holds.find(willDo(item));
           return found === undefined ? [] : [{ item: found, amount }];
@@ -178,15 +210,20 @@ async function fetch(
   );
 }
 
-/** Everything that the steps of a guide handle, and what ships and tolls take on the way. */
-const keepFor = (guide: Guide) => [
+/**
+ * Everything that the steps of a guide handle from this stage on, and what ships and tolls take on
+ * the way.
+ */
+const keepFor = (guide: Guide, at: number[] = [0]) => [
   'Coins',
-  ...guide.steps.flatMap((s) => [
-    ...Object.keys(s.needs ?? {}),
-    ...Object.keys(s.when.has ?? {}),
-    ...Object.keys(s.done?.has ?? {}),
-    ...s.do.flatMap((d) => [d.use, d.wear].filter((name) => name !== undefined)),
-  ]),
+  ...guide.steps
+    .filter(({ when }) => Math.max(...[when.stage ?? Infinity].flat()) >= Math.min(...at))
+    .flatMap((s) => [
+      ...Object.keys(s.needs ?? {}),
+      ...Object.keys(s.when.has ?? {}),
+      ...Object.keys(s.done?.has ?? {}),
+      ...s.do.flatMap((d) => [d.use, d.wear].filter((name) => name !== undefined)),
+    ]),
 ];
 
 /** Coins for the way there and back, when a ship or a toll asks for some and the bank has them. */
@@ -218,21 +255,25 @@ export interface QuestArgs {
   food?: string | null;
 }
 
-/** Fill the bag up with food for a fight, but leave some room. */
+/** The least that must be in the bag: as many meals, or as many as there is room for. */
+type Meals = number | 'full';
+
+/** Fill the bag up with food for a fight if there is less than the least, but leave some room. */
 async function takeFood(
   ctx: Ctx,
   wanted: string,
-  kept: Set<string>,
-  few: number,
-  isFar: boolean,
+  guide: Guide,
+  at: number[],
+  least: Meals,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
+  const kept = new Set(keepFor(guide, at));
   const room = () => INVENTORY_SIZE - player.now!.inventory.length - SPARE;
   const count = () => player.now!.inventory.filter(player.isMeal).length;
   const meals = count();
-  if ((meals >= few && !isFar) || (meals > 0 && room() <= 0)) return null;
+  if ((least !== 'full' && meals >= least) || (meals > 0 && room() <= 0)) return null;
   const none = () =>
-    isFar && count() === 0
+    least === 'full' && count() === 0
       ? blocked(
           `Next in the guide is a place that nobody comes back from for more food, with fights. There is no ${wanted} in the bag or in the bank. Name other food, or none to go without.`,
         )
@@ -240,17 +281,22 @@ async function takeFood(
   if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return none();
   // Some places cannot be left for it, or only for good.
   if (!player.world?.nearestBank(player.now!.me, traveller(player.now!))) return null;
-  const end = await useBank(
-    ctx,
-    (i) => !kept.has(i.name) && !isTool(i.name),
-    // On the first visit, nobody knows yet what else is in the bank.
-    (holds) => {
-      const inBank = Object.fromEntries(holds.map((name) => [name, 1]));
-      const item = findFood(player.world, inBank, wanted);
-      return item && room() > 0 ? [{ item, amount: room() }] : [];
-    },
-  );
-  return end.status === 'done' ? none() : end;
+  for (let round = 0; round < 2; round++) {
+    const end = await useBank(
+      ctx,
+      (i) => !kept.has(i.name) && !isTool(i.name),
+      // On the first visit, nobody knows yet what else is in the bank.
+      (holds) => {
+        const all = itemsToGet(guide, at, player.now!, player.bank);
+        const later = all.filter(({ isLater }) => !isLater);
+        return takeAlong(player, later, holds, room(), wanted);
+      },
+    );
+    if (end.status !== 'done') return end;
+    // The places that eating made free are filled again.
+    if (!(await recover(player))) break;
+  }
+  return none();
 }
 
 /** Leave all in the bank but food, what the step takes, and what this quest has given. */
@@ -383,6 +429,7 @@ async function follow(
         return blocked(`${quest.name} cannot be begun yet. It takes ${missing.join(' and ')}.`);
       }
     }
+    memory.hasMeals = food !== null && findFood(world, player.bank, food) !== null;
     const step = nextStep(guide, stage.at, player.now!, memory, world);
     next(step?.id ?? null);
     if (!step) {
@@ -405,7 +452,7 @@ async function follow(
         .map(({ item, count }) => [item, count] as const);
       isPacked = all.length === 0 || canComeBack(player);
       if (all.length > 0 && isPacked) {
-        await fetch(ctx, guide, step, Object.fromEntries(all), stage.at);
+        await fetch(ctx, guide, step, Object.fromEntries(all), stage.at, food);
         continue;
       }
     }
@@ -417,13 +464,13 @@ async function follow(
       ),
     );
     if (!isHalfDone && Object.keys(stored).length > 0) {
-      const end = await fetch(ctx, guide, step, stored, stage.at);
+      const end = await fetch(ctx, guide, step, stored, stage.at, food);
       if (end) return { ...end, reason: `${end.reason}${told()}` };
       continue;
     }
     const refused = isHalfDone
       ? null
-      : await fetch(ctx, guide, step, needsOf(step, player.now!), stage.at);
+      : await fetch(ctx, guide, step, needsOf(step, player.now!), stage.at, food);
     if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
     if (step.arms && !isHalfDone) {
       const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory);
@@ -433,20 +480,23 @@ async function follow(
       const failed = await emptyBag(ctx, guide, step);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
-    if (food && (step.danger || step.meals || step.do.some((d) => d.kill))) {
-      const few = step.meals ?? FEW_MEALS;
-      const isFar = step.danger === 'far';
-      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), few, isFar);
+    const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
+    if (food && (step.danger || step.meals || isFight)) {
+      const least = step.danger === 'far' ? 'full' : (step.meals ?? FEW_MEALS);
+      const failed = await takeFood(ctx, food, guide, stage.at, least);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     const free = () => INVENTORY_SIZE - player.now!.inventory.length;
+    const getsSomething = Object.keys(gets).length > 0;
+    const held = memory.held?.[step.id];
+    if (held && getsSomething && free() === 0) await clear(player, held, gets);
     while (step.room && free() < step.room && (await makeRoom(player)));
     if (step.room && free() < step.room) {
       return blocked(
         `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. Put away what is not needed.${told()}`,
       );
     }
-    if (Object.keys(gets).length > 0 && !(await freeSlot(player))) {
+    if (getsSomething && !(await freeSlot(player))) {
       return blocked(
         `Next in the guide: ${describeStep(step)}. The bag is full, so there is no room for ${list(gets)}. Put away what is not needed.${told()}`,
       );

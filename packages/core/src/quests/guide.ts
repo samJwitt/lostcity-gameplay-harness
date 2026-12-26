@@ -28,8 +28,12 @@ export interface QuestMemory {
   laid?: string[] | undefined;
   /** Lanes that have held or given way. The ground stays the same for the whole quest. */
   lanes?: Record<string, boolean> | undefined;
+  /** Whether the bank has some of the food that was chosen, if that is known. */
+  hasMeals?: boolean | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
+  /** What the bag held before each step that brings something was first begun. */
+  held?: Record<string, string[]> | undefined;
 }
 
 export interface OpenStep {
@@ -163,6 +167,9 @@ export function holds(
   if (c.written && !c.written.every(isWritten)) return false;
   if (c.unwritten?.some(isWritten)) return false;
   if (c.after?.some((id) => !memory.after.includes(id))) return false;
+  if (c.meals !== undefined && !(memory.hasMeals && s.inventory.filter(isFood).length < c.meals)) {
+    return false;
+  }
   // Last, because it takes the longest to find out.
   if (!c.reach && !c.cut_off) return true;
   if (!world) return false;

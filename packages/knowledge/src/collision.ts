@@ -149,8 +149,11 @@ export class Collision {
     return true;
   }
 
-  /** The tiles next to a piece of scenery from which it can be used. */
-  *around(it: Scenery): Generator<{ x: number; z: number }> {
+  /**
+   * The tiles next to a piece of scenery from which it can be used. The game may have put a
+   * character where nobody can walk to, and that will do too.
+   */
+  *around(it: Scenery, me?: { x: number; z: number }): Generator<{ x: number; z: number }> {
     const { level, x, z, shape, angle, type } = it;
     const { width, length } = size(it);
     const closed =
@@ -163,7 +166,7 @@ export class Collision {
       tx >= x && tx < x + width && tz >= z && tz < z + length;
     for (let tx = x - 1; tx <= x + width; tx++) {
       for (let tz = z - 1; tz <= z + length; tz++) {
-        if (!this.canStand(level, tx, tz)) continue;
+        if (!this.canStand(level, tx, tz) && !(tx === me?.x && tz === me.z)) continue;
         if (inside(tx, tz)) {
           yield { x: tx, z: tz };
           continue;

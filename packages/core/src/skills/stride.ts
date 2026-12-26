@@ -12,9 +12,11 @@ export function stride(
   { player }: Ctx,
   goal: Tile,
   enough: (s: Snapshot) => boolean,
+  dodges = true,
 ): Promise<Outcome> {
   const s = player.now!;
-  const before = inTheWay(s);
+  const watch = (now: Snapshot) => (dodges ? inTheWay(now) : []);
+  const before = watch(s);
   const known = new Set(before.map((n) => n.id));
   const avoid = toAvoid(before);
   return player.do(
@@ -22,7 +24,7 @@ export function stride(
     // Go on before standing still, so that the walk does not pause at every stretch.
     (now) => {
       if (enough(now)) return 'Arrived.';
-      const seen = inTheWay(now);
+      const seen = watch(now);
       if (seen.some((n) => !known.has(n.id))) return LOOK;
       const ticks = now.tick - s.tick;
       if (seen.length > 0 && ticks >= LOOK_TICKS) return LOOK;

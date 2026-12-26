@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journalText, Library, parseGuide, type Host, type Value } from '../src/index.ts';
+import { journalText, Library, pagesOf, parseGuide, type Host, type Value } from '../src/index.ts';
 
 const library = (text: string, constants = '') =>
   new Library({
@@ -80,6 +80,21 @@ describe('scripts of the game', () => {
         () => 0,
       );
     expect(at(1)).toBe('I should find an egg.');
+  });
+
+  it('write each page of a journal that looks at single bits', () => {
+    const has = (n: number, text: string) =>
+      `if (testbit(%seen, ${n}) = 1) { $text = append($text, "${text}"); }`;
+    const journal = library(`
+      [if_button,questlist:cook]
+      def_string $text = "I looked.";
+      ${has(3, ' An egg.')} else { ${has(7, ' No hen.')} }
+      ~quest_journal("Cook", $text);`);
+    const none = () => 0;
+    const pages = pagesOf((bit) => journalText(journal, 'cook', none, none, bit));
+    expect(new Set(pages)).toEqual(
+      new Set(['I looked.', 'I looked. An egg.', 'I looked. No hen.']),
+    );
   });
 });
 

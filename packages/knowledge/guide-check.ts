@@ -43,6 +43,11 @@ export interface Findings {
   alike: string[];
 }
 
+type Things = ReturnType<typeof readWorld>['types'];
+type Thing = Things extends Map<unknown, infer T> ? T : never;
+
+type Piece = Spot & { type: Thing };
+
 /** What the scripts put at places of their own with a command, and where that is. */
 function placed(library: Library, command: 'loc_add' | 'obj_add'): (Spot & { key: string })[] {
   return [...library.names()].flatMap((name) =>
@@ -54,6 +59,39 @@ function placed(library: Library, command: 'loc_add' | 'obj_add'): (Spot & { key
       const spot = typeof at === 'string' && /^\d+(_\d+){4}$/.test(at) ? parseCoord(at) : at;
       return spot && typeof spot === 'object' && 'level' in spot ? [{ ...spot, key: key! }] : [];
     }),
+  );
+}
+
+/** What stands there after the scripts have changed something: a mound that has been dug up. */
+function changed(library: Library, types: Things, scenery: readonly Piece[]): Piece[] {
+  const triggers = new Map<string, string[]>();
+  for (const name of library.names()) {
+    const [, about] = /^oploc\w,(\w+)$/.exec(name) ?? [];
+    if (about) triggers.set(about, [...(triggers.get(about) ?? []), name]);
+  }
+  const known = new Map<string, Thing[]>();
+  const becomes = (first: Thing): Thing[] => {
+    const all = known.get(first.key) ?? [first];
+    if (known.has(first.key)) return all;
+    // It may turn into something that turns into something else.
+    for (const { key, category } of all) {
+      const names = [key, `_${category}`].flatMap((k) => triggers.get(k) ?? []);
+      for (const name of new Set(names.flatMap((n) => [...library.reach(n)]))) {
+        // Its own script may hand on what it becomes, such as the chest that is open.
+        const word = names.includes(name) ? /[(,] *(\w+)/g : /\bloc_change\((\w+)/g;
+        for (const [, next] of library.source(name).matchAll(word)) {
+          const type = types.get(next!);
+          if (type?.name && !all.includes(type)) all.push(type);
+        }
+      }
+    }
+    known.set(first.key, all);
+    return all;
+  };
+  return scenery.flatMap((it) =>
+    becomes(it.type)
+      .slice(1)
+      .map((type) => ({ ...it, type })),
   );
 }
 
@@ -102,20 +140,8 @@ export function checkGuides(
     const type = world.types.get(key);
     return type ? [{ ...spot, type }] : [];
   });
-  /** What things are turned into when they are used, such as a closed chest into an open one. */
-  const turns = new Map<string, typeof types>();
-  for (const name of library.names()) {
-    const [, key] = /^oploc\w,(\w+)$/.exec(name) ?? [];
-    if (!key || !world.types.has(key)) continue;
-    const others = [...library.source(name).matchAll(/[(,] *(\w+)/g)].flatMap(
-      ([, word]) => world.types.get(word!) ?? [],
-    );
-    turns.set(key, [...(turns.get(key) ?? []), ...others]);
-  }
-  const turned = world.scenery.flatMap((s) =>
-    (turns.get(s.type.key) ?? []).map((type) => ({ ...s, type })),
-  );
-  const scenery = [...world.scenery, ...built, ...turned];
+  const fixed: Piece[] = [...world.scenery, ...built];
+  const scenery = [...fixed, ...changed(library, world.types, fixed)];
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const spells = new Set<string>();

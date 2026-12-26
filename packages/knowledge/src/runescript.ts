@@ -8,7 +8,7 @@ export type Value = number | string | boolean | null | Coord;
 export type Wait =
   | { kind: 'page'; who: string; text: string }
   | { kind: 'choice'; title: string; choices: string[] }
-  /** Without `free`, the player can do nothing else meanwhile. */
+  /** Free: the player may turn to something else meanwhile, which ends the script. */
   | { kind: 'ticks'; ticks: number; free?: boolean };
 
 /** A script that is being run. It gives back control whenever it waits. */
@@ -408,6 +408,8 @@ function pure(name: string, args: Value[]): Value | undefined {
       return String(a ?? '').toLowerCase();
     case 'string_length':
       return String(a ?? '').length;
+    case 'compare':
+      return a === b ? 0 : String(a) < String(b) ? -1 : 1;
     case 'string_indexof_char':
       return String(a ?? '').indexOf(String(b ?? ''));
     case 'string_indexof_string':

@@ -49,6 +49,47 @@ function play(options: Partial<GameOptions> = {}) {
 }
 
 describe('the simulated game', () => {
+  it('shoots from afar with a bow, as long as there are arrows', async () => {
+    const more = `
+[bow]
+name=Bow
+wearpos=righthand
+category=weapon_bow
+param=attackrange,7
+param=rangeattack,60
+[arrow]
+name=Arrow
+wearpos=quiver
+stackable=yes
+category=arrows
+param=rangebonus,7`;
+    const armed = new Land({
+      list: (folder) => [...files.list(folder), ...(folder === 'scripts' ? ['bow.obj'] : [])],
+      read: (folder, file) => (file === 'bow.obj' ? more : files.read(folder, file)),
+    });
+    const game = new Game(armed, {
+      ...{ start: at(3225, 3226), danger: false, openDoors: 0, random: () => 0.4 },
+      items: ['Bow', 'Arrow', 'Arrow'],
+    });
+    for (const { id } of [...game.look().inventory].reverse()) {
+      await game.act({ do: 'interact', target: id, option: 'Wield' });
+    }
+    expect(game.look().worn.map((i) => [i.name, i.count])).toEqual([
+      ['Arrow', 2],
+      ['Bow', 1],
+    ]);
+    const start = game.me;
+    const ogre = game.look().npcs.find((n) => n.name === 'Ogre')!;
+    const gap = Math.max(Math.abs(ogre.x - start.x), Math.abs(ogre.z - start.z));
+    expect(gap).toBeGreaterThan(1);
+    await game.act({ do: 'interact', target: ogre.id, option: 'Attack' });
+    for (let i = 0; i < 30; i++) await game.snapshot();
+    const said = game.look().messages.map((m) => m.text);
+    expect(said).toContain('There is no ammo left in your quiver.');
+    expect(game.me).toEqual(start);
+    expect(game.look().worn.map((i) => i.name)).toEqual(['Bow']);
+  });
+
   it('stops at walls and lets through at doors', async () => {
     // Nobody else opens a door with this luck.
     const { game, run } = play({ random: () => 0.5 });

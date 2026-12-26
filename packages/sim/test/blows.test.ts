@@ -1,37 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { Blows, type Fighter } from '../src/blows.ts';
+import { blow, chanceOfBeast, chanceToHit, type Fighter } from '../src/blows.ts';
 
-const items: Record<string, Record<string, string>> = {
-  sword: { slashattack: '8', strengthbonus: '10', attackrate: '5' },
-  mail: { slashdefence: '65', crushdefence: '20' },
-};
-const fighter = (level: number, ...worn: string[]): Fighter => ({
-  ...{ level: () => level, worn, style: 'attack' },
+const fighter = (level: number, bonuses: Record<string, number> = {}): Fighter => ({
+  level: () => level,
+  bonus: (name) => bonuses[name] ?? 0,
+  trains: 'strength',
 });
-/** How often something happens, over an even spread of luck. */
-const share = (happens: (blows: Blows) => boolean) => {
-  let n = 0;
-  const random = () => (n = (n * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-  const blows = new Blows((key, name) => items[key]?.[name], random);
-  return Array.from({ length: 4000 }, () => happens(blows)).filter(Boolean).length / 4000;
-};
-const paladin = (name: string) =>
-  ({ attack: '54', defence: '54', slashdefence: '84', damagetype: '1' })[name];
+const beast = (...lines: [string, string][]) => ({ name: 'ogre', file: '', lines });
 
-describe('blows', () => {
-  it('fall less often on whoever is good at defence, and wears something', () => {
-    const hit = (f: Fighter) => share((b) => b.isHit(f, paladin));
-    expect(hit(fighter(1))).toBeGreaterThan(0.9);
-    // The lower roll against twice the higher one: 63 * 64 against 83 * 64, or 83 * 129.
-    expect(hit(fighter(75))).toBeCloseTo(0.38, 1);
-    expect(hit(fighter(75, 'mail'))).toBeCloseTo(0.19, 1);
+describe('a blow', () => {
+  it('hits as often as one roll of the dice beats the other', () => {
+    expect(chanceToHit(100, 100)).toBeCloseTo(0.495, 3);
+    expect(chanceToHit(300, 100)).toBeCloseTo(0.831, 3);
+    expect(chanceToHit(100, 300)).toBeCloseTo(0.166, 3);
   });
 
-  it('take what the game says for strength and weapon', () => {
-    const blows = new Blows((key, name) => items[key]?.[name], Math.random);
-    expect(blows.most(fighter(75, 'sword'))).toBe(10);
-    expect(blows.most(fighter(1))).toBe(1);
-    expect([blows.rate(fighter(1)), blows.rate(fighter(1, 'sword'))]).toEqual([4, 5]);
-    expect(share((b) => b.hits(fighter(75, 'sword'), paladin))).toBeCloseTo(0.33, 1);
+  it('is as hard as the strength and the arms make it', () => {
+    const weak = beast(['defence', '1']);
+    // (40 + 8 + 3) * 64, and once more with a bonus of 40.
+    expect(blow(fighter(40), weak).most).toBe(5);
+    expect(blow(fighter(40, { strengthbonus: 40 }), weak).most).toBe(8);
+    expect(blow(fighter(40, { slashattack: 50 }), weak).chance).toBeGreaterThan(
+      blow(fighter(40), weak).chance,
+    );
+  });
+
+  it('with an arrow goes by the bow and the arrow, not by strength', () => {
+    const weak = beast(['defence', '1']);
+    const archer = fighter(40, { rangebonus: 7, strengthbonus: 90 });
+    expect(blow(archer, weak, 'range').most).toBe(6);
+    expect(blow(fighter(40, { rangeattack: 60 }), weak, 'range').chance).toBeGreaterThan(
+      blow(archer, weak, 'range').chance,
+    );
+  });
+
+  it('of a creature is kept off by armour against its kind of attack', () => {
+    const ogre = beast(['attack', '50'], ['param', 'damagetype,^slash_style']);
+    const bare = chanceOfBeast(ogre, fighter(40));
+    expect(chanceOfBeast(ogre, fighter(40, { slashdefence: 60 }))).toBeLessThan(bare);
+    expect(chanceOfBeast(ogre, fighter(40, { stabdefence: 60 }))).toBe(bare);
   });
 });

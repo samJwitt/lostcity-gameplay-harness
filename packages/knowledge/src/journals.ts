@@ -3,6 +3,9 @@ import { get, type Content } from './content.ts';
 import { questNames, questVariables } from './quests.ts';
 import type { Host, Library, Value } from './runescript.ts';
 
+/** The most pages to have written for one stage. */
+const MOST_PAGES = 200;
+
 /** What a page of the journal says, without its colours and line ends. */
 export const plainText = (text: string): string =>
   text
@@ -17,6 +20,7 @@ export function journalText(
   key: string,
   read: (variable: string) => Value,
   count: (item: string) => number,
+  bit: (n: number) => boolean = () => false,
 ): string | null {
   let said: string | null = null;
   const host: Host = {
@@ -29,6 +33,7 @@ export function journalText(
       return undefined;
     },
     own(name, args) {
+      if (name === 'command,testbit') return nothing(Number(bit(Number(args[1]))));
       if (name === 'proc,quest_journal') said = plainText(String(args[1] ?? ''));
       else if (!/^proc,(send_quest|music|if_|quest_journal)/.test(name)) return undefined;
       return nothing();
@@ -45,17 +50,36 @@ export function journalText(
 }
 
 // eslint-disable-next-line require-yield
-function* nothing(): Generator<never, Value[], number> {
-  return [];
+function* nothing(...values: Value[]): Generator<never, Value[], number> {
+  return values;
+}
+
+/** Every page that is written for a stage, whatever the bits are that the journal looks at. */
+export function* pagesOf(
+  write: (bit: (n: number) => boolean) => string | null,
+): Generator<string | null> {
+  yield write(() => true);
+  const tried: { n: number; is: boolean }[] = [];
+  for (let i = 0; i < MOST_PAGES; i++) {
+    const asked: typeof tried = [];
+    yield write((n) => {
+      const known = asked.find((b) => b.n === n);
+      if (known) return known.is;
+      asked.push({ n, is: tried[asked.length]?.is ?? false });
+      return asked.at(-1)!.is;
+    });
+    // The next time, the last one that was not set is, and all before it are as they were.
+    while (asked.at(-1)?.is) asked.pop();
+    if (asked.length === 0) return;
+    asked.at(-1)!.is = true;
+    tried.splice(0, Infinity, ...asked);
+  }
 }
 
 const number = (library: Library, text: string): number | null => {
   const value = text.startsWith('^') ? library.constant(text.slice(1)) : Number(text);
   return typeof value === 'number' && Number.isInteger(value) ? value : null;
 };
-
-/** The most pages to have written for one stage. */
-const MOST_PAGES = 200;
 
 /**
  * What a page compares each variable with, but for one, and how these can go together. First comes
@@ -140,7 +164,7 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
         const pages = sides.map((side) => {
           const read = (v: string) => (v === variable ? at : (side.get(v) ?? 0));
           return [0, 100]
-            .map((n) => journalText(library, key, read, () => n))
+            .flatMap((n) => [...pagesOf((bit) => journalText(library, key, read, () => n, bit))])
             .filter((t) => t !== null && t !== '');
         });
         return { at, usual: pages[0] ?? [], pages: new Set(pages.flat() as string[]) };
