@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M5 | **Complete.** The owner decides when a milestone is complete, and has done so for all six. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M6 | **Built, for the owner to judge.** In the simulated game the real model finished eleven free quests from an empty plan. 13 of 65 quests have guides, all free ones. The owner has not yet reviewed them or seen a run on the real server. See [M6](#m6-strategist-and-quests). |
+| M6 | **Built, for the owner to judge.** In the simulated game the real model finished ten or more free quests from an empty plan twice. 13 of 65 quests have guides, all free ones. The owner has not yet reviewed them or seen a run on the real server. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -820,7 +820,14 @@ Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character
 Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
 **Done when** Cook's Assistant and nine more free quests are completed from an empty plan. Then extend to all quests, reviewing guides in batches of ten, with the "Waiting for you" list for owner steps.
 
-**Result so far** (December 26, 2026): in the simulated game, with experience at ten times the normal rate, the real model finished eleven free quests from an empty plan. The tenth was done after about 6 hours of game time, and there were two deaths in the 14.7 hours of the whole run. The quests: Cook's Assistant, Romeo & Juliet, Rune Mysteries, Witch's Potion, Doric's Quest, The Restless Ghost, Goblin Diplomacy, Vampire Slayer, Sheep Shearer, Ernest the Chicken and Imp Catcher. Shield of Arrav came as far as the part that waits for the owner. This is one run with one seed. Runs before it, with bugs that are mended now, finished 4, 6, 8, 5 and 8. Nothing of M6 has been tried on the owner's server.
+**Result so far** (December 26, 2026): in the simulated game, with experience at ten times the normal rate, the real model did this twice, with different seeds.
+
+| Seed | Quests done | The tenth after | Whole run | Deaths |
+| --- | --- | --- | --- | --- |
+| 10 | 11 | about 6 hours | 14.7 hours | 2 |
+| 11 | 12 | about 8 hours | 13.6 hours | 1 |
+
+Hours are game time. The second run finished every quest that has a guide, except for Shield of Arrav, which came as far as the part that waits for the owner in both. The first did not finish The Knight's Sword. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8. Nothing of M6 has been tried on the owner's server.
 
 What those runs taught:
 
@@ -851,7 +858,7 @@ It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one: a recording (so far one, from Tutorial Island), a test in the simulated game, or, if the model chose badly, a situation in the decision set.
-- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after.
+- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after.
 - **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part of Shield of Arrav is taken as done. With `--broken` it breaks each off a dozen times on the way. All three run in CI.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.
 
