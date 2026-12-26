@@ -172,6 +172,8 @@ async function follow(
         trouble.last = problem;
         // Whoever fell may be close by and still have no way back to it.
         if (by.risky && !steps.some((o) => sameSpot(o, player.now!.me))) return false;
+        // From where it fell, the same stretch is new ground again.
+        if (by.risky) [furthest, failures] = [whereOn(steps, player.now!.me) ?? 0, 0];
         if (tried(spotKey(by)) < (by.risky ? RISKY_TRIES : PASSAGE_TRIES)) continue;
         player.markShut(spotKey(by));
         return false;

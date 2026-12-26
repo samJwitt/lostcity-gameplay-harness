@@ -250,6 +250,28 @@ describe('travel with a known world', () => {
     expect(player.shut).toEqual(new Set([spotKey(door)]));
   });
 
+  it('tries a jump again from where it fell, as often as it takes', async () => {
+    const rock = passage({ name: 'Rock', option: 'Jump', moves: true, risky: true });
+    const { world, asked } = atlas(at(3215), (from) => line(from.x, 3215, { 3210: rock }));
+    let falls = 0;
+    const t = fakeBridge(
+      snapshot({
+        ...me(snapshot(), at(3200)),
+        scenery: [thing('l1', 'Rock', ['Jump'], { x: 3210, z: 3218, steps: 9 })],
+      }),
+      (a, s) => {
+        if (a.do === 'walk') return walk(a, s, s.me.x < 3210 ? 3209 : Infinity);
+        if (a.do !== 'interact') return {};
+        return me(s, at(falls++ < 8 ? 3203 : 3210));
+      },
+    );
+    const player = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    expect(await runSkill(player, 'travel', { place: 'Goal' })).toMatchObject({ status: 'done' });
+    expect(interactions(t).length).toBe(9);
+    // One plan was enough.
+    expect([asked.length, player.shut.size]).toEqual([1, 0]);
+  });
+
   it('gives up with the reason when the only door stays closed', async () => {
     const { world } = atlas(at(3260), (from, shut) =>
       shut.size > 0 ? null : line(from.x, 3260, { 3210: passage({}) }),
