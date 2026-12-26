@@ -30,7 +30,11 @@ items:
     how: "3 coins at Wydin's Food Store in Port Sarim; some lie at 3271,3366 south of Varrock"
   - { item: Pink skirt, count: 1, how: "2 coins at Thessalia's in Varrock" }
   - { item: Beer, count: 3, how: '2 coins each at an inn, such as the Blue Moon Inn in Varrock' }
-  - { item: Rope, count: 1, how: '15 coins from Ned in Draynor Village' }
+  - {
+      item: Rope,
+      count: 2,
+      how: '15 coins from Ned in Draynor Village. The second is for when Lady Keli comes back early',
+    }
 skips: { 3: No script ever sets it }
 steps:
   - id: start

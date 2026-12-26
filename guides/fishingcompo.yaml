@@ -64,7 +64,7 @@ steps:
     note: The garlic in the pipe drives the stranger away from the place with the big fish.
     when: { stage: [1, 2], unheard: [You stash the garlic in the pipe.] }
     needs: { Garlic: 1 }
-    do: { use: Garlic, on: Wall Pipe, at: '2637,3446,0' }
+    do: { use: Garlic, on: Wall Pipe, at: '2638,3446,0' }
   - id: pay
     when: { stage: 1 }
     needs: { Coins: 5 }

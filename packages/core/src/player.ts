@@ -108,6 +108,8 @@ export class Player {
   bank: Record<string, number> | null = null;
   /** What is remembered of each quest, by its key. */
   readonly quests = new Map<string, QuestMemory>();
+  /** How far each quest had come when its journal was last read, by its name. */
+  readonly stages: Record<string, number> = {};
   /** What a quest needs, such as a cabbage. It is not eaten. */
   kept: ReadonlySet<string> = new Set();
   /** The way that is being walked, for the owner to see. */
@@ -178,6 +180,7 @@ export class Player {
     }
     if (this.#signal.aborted) throw new NotPlaying('Stopped.');
     if (!after) throw new NotPlaying('The world is not loaded.');
+    if (after.quests) after.quests.at = this.stages;
     this.now = after;
     const events = before ? eventsBetween(before, after) : [];
     this.watch?.(after, events);

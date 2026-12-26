@@ -120,6 +120,7 @@ async function lookUp(
     : { ...freshMemory(at[0]!), heard, laid, lanes, ...(goesOn && { open: before?.open }) };
   memory.journal = stage.text;
   player.quests.set(quest.key, memory);
+  player.stages[quest.name] = memory.at;
   return { stage: { ...stage, at }, memory };
 }
 

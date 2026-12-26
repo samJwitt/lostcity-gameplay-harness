@@ -4,7 +4,8 @@ id: zanaris
 name: Lost City
 requires:
   skills: { crafting: 31, woodcutting: 36 }
-  combat: 70
+  combat: 80
+  food: 12
 minutes: 25
 risks: >-
   The monks let nobody sail to Entrana with weapons or armour. Food and runes may be brought. The

@@ -58,6 +58,8 @@ export interface Use {
   shape: number;
   /** What it turns into when it is opened or closed. */
   next: string | null;
+  /** Whether nobody can stand on a tile. */
+  isBlocked?: (at: Coord) => boolean;
 }
 
 /** What comes of using something. */
@@ -76,6 +78,8 @@ export interface Outcome {
   items: Record<string, number>;
   /** The quests that have to be done. */
   quests: string[];
+  /** For those: the stage from which it is the same as when they are done. */
+  stages: Record<string, number>;
   /** It may fail, more often for whoever is not good at it, or hurts. */
   risky: boolean;
   /** What the game asks at the end of what could be followed: the choices that it offers. */
@@ -229,6 +233,7 @@ class Run {
     levels: {},
     items: {},
     quests: [],
+    stages: {},
     risky: false,
     asks: [],
   };
@@ -303,7 +308,8 @@ class Run {
       throw error;
     } finally {
       this.#isAnew = false;
-      Object.assign(this.outcome, now, { quests: this.outcome.quests });
+      const { quests, stages } = this.outcome;
+      Object.assign(this.outcome, now, { quests, stages });
     }
   }
 
@@ -317,8 +323,11 @@ class Run {
           : (sign === '<' ? at < than : at > than) || (orSame && at === than);
     if (this.#isAnew) return holds(0);
     // If it is the same before the quest, it need not be done.
-    if (holds(0) !== holds(complete) && !this.outcome.quests.includes(quest)) {
-      this.outcome.quests.push(quest);
+    if (holds(0) !== holds(complete)) {
+      if (!this.outcome.quests.includes(quest)) this.outcome.quests.push(quest);
+      let from = complete;
+      while (holds(from - 1) === holds(complete)) from--;
+      this.outcome.stages[quest] = Math.max(this.outcome.stages[quest] ?? 0, from);
     }
     return holds(complete);
   }
@@ -374,6 +383,14 @@ class Run {
         return Number(a) - Number(b);
       case 'modulo':
         return Number(a) % Number(b);
+      case 'multiply':
+        return Number(a) * Number(b);
+      case 'divide':
+        return Math.trunc(Number(a) / Number(b));
+      case 'distance':
+        return Math.max(Math.abs(place(a).x - place(b).x), Math.abs(place(a).z - place(b).z));
+      case 'map_blocked':
+        return this.#use.isBlocked?.(place(a)) ?? (new Missing(name) as unknown as Value);
       case 'p_teleport':
       case 'p_telejump':
       case 'p_walk':
@@ -592,13 +609,17 @@ class Block {
   /** A quest is only needed if the whole comes out otherwise without it. */
   #condition(): boolean {
     const start = this.#at;
-    const { quests } = this.#run.outcome;
+    const { quests, stages } = this.#run.outcome;
     const before = quests.length;
+    const earlier = { ...stages };
     const yes = known(this.#expression()) === true;
     if (quests.length === before) return yes;
     const end = this.#at;
     this.#at = start;
-    if (this.#run.anew(() => this.#expression() === true) === yes) quests.length = before;
+    if (this.#run.anew(() => this.#expression() === true) === yes) {
+      quests.length = before;
+      this.#run.outcome.stages = earlier;
+    }
     this.#at = end;
     return yes;
   }

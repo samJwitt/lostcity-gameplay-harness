@@ -51,6 +51,8 @@ export interface Traveller {
   items: Record<string, number>;
   /** The names of the quests that are done. */
   quests?: readonly string[];
+  /** How far those that are under way have come, by name. */
+  stages?: Readonly<Record<string, number>>;
 }
 
 export interface FoundPlace extends Spot {

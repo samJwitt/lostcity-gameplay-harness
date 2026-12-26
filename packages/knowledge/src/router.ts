@@ -48,12 +48,16 @@ const MOST_DRIVEN = 60_000;
 /** How far beside a goal that nobody can stand on a way may end. */
 const BESIDE = 3;
 
+type Terms = Pick<Link, 'levels' | 'items' | 'quests' | 'stages' | 'unarmed'>;
+
 export const canUse = (
-  { levels, items, quests, unarmed }: Pick<Link, 'levels' | 'items' | 'quests' | 'unarmed'>,
+  { levels, items, quests = [], stages = {}, unarmed }: Terms,
   who: Traveller,
   arms: ReadonlySet<string>,
 ) =>
-  (quests?.every((q) => who.quests?.includes(q)) ?? true) &&
+  quests.every(
+    (q) => who.quests?.includes(q) || (who.stages?.[q] ?? -1) >= (stages[q] ?? Infinity),
+  ) &&
   (!unarmed || !Object.keys(who.items).some((name) => arms.has(name))) &&
   Object.entries(levels).every(([skill, level]) => (who.levels[skill] ?? 1) >= level) &&
   Object.entries(items).every(([item, count]) => (who.items[item] ?? 0) >= count);

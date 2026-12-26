@@ -135,8 +135,11 @@ export interface Snapshot {
     weight: number;
   };
   stats: Record<string, Stat>;
-  /** The quests that are begun and those that are done, by the colours in the game's list. */
-  quests?: { started: string[]; done: string[] };
+  /**
+   * The quests that are begun and those that are done, by the colours in the game's list, and the
+   * stages that were read in the journal.
+   */
+  quests?: { started: string[]; done: string[]; at?: Record<string, number> };
   npcs: NpcSeen[];
   /** Other players: names and places only. There are no actions on players. */
   players: (Tile & { name: string; level: number })[];

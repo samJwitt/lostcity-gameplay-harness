@@ -144,6 +144,14 @@ function* nothing(...values: Value[]): Running {
 /* eslint-enable require-yield */
 
 /** Conversations, quests and all else that the game's own scripts make of a click. */
+/**
+ * What a quest leaves behind apart from its own variable, where a later one needs it: the orbs, the
+ * badges and all else in the wells of the Underground Pass.
+ */
+const LEFT: Record<string, Record<string, number>> = { upass: { ibanmulti: 2 ** 22 - 2 } };
+/** Of all that the game does when a character logs in, what a quest waits for. */
+const LOGIN = ['proc,start_king_messenger_timer'];
+
 export class Scripted implements Host {
   readonly variables = new Map<string, Value>();
   /** What waits for the player, or null. */
@@ -191,7 +199,14 @@ export class Scripted implements Host {
     this.#world = world;
     this.#variables = new RegExp(`%(${land.quests.map((q) => q.variable).join('|')})\\b`);
     for (const quest of land.quests) {
-      if (done.includes(quest.name)) this.variables.set(quest.variable, quest.complete);
+      if (!done.includes(quest.name)) continue;
+      this.variables.set(quest.variable, quest.complete);
+      for (const [name, value] of Object.entries(LEFT[quest.key] ?? {})) {
+        this.variables.set(name, value);
+      }
+    }
+    for (const script of LOGIN.filter(land.library.has)) {
+      this.#queue.push({ script, args: [], at: 0 });
     }
   }
 

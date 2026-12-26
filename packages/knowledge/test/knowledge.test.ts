@@ -14,6 +14,7 @@ import {
 } from '../src/index.ts';
 import { Collision } from '../src/collision.ts';
 import { attackersAt } from '../src/gathering.ts';
+import { canUse } from '../src/router.ts';
 import type { Scenery } from '../src/scenery.ts';
 import { Scripts } from '../src/script.ts';
 import { files } from './world.ts';
@@ -79,6 +80,24 @@ p_teleport(movecoord(coord, 2, 0, 0));`);
     expect(over).toMatchObject({ to: at(11, 5), complete: true, risky: true, items: {} });
   });
 
+  it('works out where a jump ends, and that it needs free ground', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,pit] @jump(divide(-5, 2));
+[label,jump](int $dx)
+def_coord $start = movecoord(loc_coord, multiply($dx, -1), 0, 0);
+if (map_blocked($start) = true | distance(coord, $start) > 1) {
+  return;
+}
+p_teleport(movecoord(loc_coord, $dx, 0, 0));`);
+    const jump = (isBlocked: () => boolean) =>
+      scripts.outcome('oploc1,pit', {
+        ...{ name: 'pit', next: null, at: at(12, 6), loc: at(10, 5), angle: 0, shape: 0 },
+        isBlocked,
+      }).to;
+    expect(jump(() => false)).toEqual(at(8, 5));
+    expect(jump(() => true)).toBeNull();
+  });
+
   it('has all that the journal may say at a stage, but nothing that it says at several', () => {
     const content = openContent(files);
     const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;
@@ -99,6 +118,15 @@ switch_int(%tale) {
       ...{ name: 'shut', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
     });
     expect(outcome).toMatchObject({ to: at(9, 5), quests: ['A Short Tale'] });
+    // Some open before the quest is done.
+    scripts.add(`[oploc1,early]
+if (%tale >= 1) {
+  p_teleport(movecoord(coord, -1, 0, 0));
+}`);
+    const early = scripts.outcome('oploc1,early', {
+      ...{ name: 'early', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(early).toMatchObject({ to: at(9, 5), stages: { 'A Short Tale': 1 } });
     // Some only look for something in the middle of a quest.
     scripts.add(`[oploc1,searched]
 if (%tale >= 1 & %tale < ^tale_complete) {
@@ -258,6 +286,20 @@ describe('routes', () => {
     expect(atlas.missing(at(40, 58), top, who)).toBe('the quest "A Short Tale" done');
     const done = { ...who, quests: ['A Short Tale'] };
     expect(used(atlas.route(at(40, 58), top, done))).toEqual(['Ladder Climb-up']);
+  });
+
+  it('use what a quest opens on the way, from the stage that it asks for', () => {
+    const terms = {
+      levels: {},
+      items: {},
+      quests: ['A Short Tale'],
+      stages: { 'A Short Tale': 2 },
+    };
+    const opens = (more: Partial<Traveller>) => canUse(terms, { ...who, ...more }, new Set());
+    expect(opens({})).toBe(false);
+    expect(opens({ stages: { 'A Short Tale': 1 } })).toBe(false);
+    expect(opens({ stages: { 'A Short Tale': 2 } })).toBe(true);
+    expect(opens({ quests: ['A Short Tale'] })).toBe(true);
   });
 
   it('fly with the gnomes by the button of the place', () => {
