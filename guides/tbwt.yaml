@@ -1,0 +1,290 @@
+id: tbwt
+name: Tai Bwo Wannai Trio
+minutes: 75
+requires:
+  quests: [junglepotion]
+  skills: { cooking: 30, agility: 15, fishing: 5 }
+  combat: 55
+risks: >-
+  the Jogres, of which one has to be killed, are of level 53. The Karambwan that Tiadeche gives
+  away has to be cooked, and with cooking level 30 it burns every second time. He gives only one;
+  another is caught with fishing level 65, or comes from another player. Officers on the ships
+  from Musa Point take Karamjan rum away. Monkeys can only be hit from afar during the quest. In
+  the jungle live tribesmen of level 32 whose hits poison: 11 hitpoints every 18 seconds at first,
+  330 in all, unless a dose of Antipoison ends it, which the general store in Tai Bwo Wannai sells
+items:
+  - item: Coins
+    count: 160
+    how: 'each ship to or from Karamja takes 30, a bottle of rum 27, a Pestle and mortar 4'
+  - { item: Small fishing net, count: 1, how: '5 coins in fishing shops, such as in Port Sarim' }
+  - item: Agility potion(4)
+    count: 1
+    how: made with herblore level 34 from a Toadflax and Toad's legs; it takes four doses in all
+  - item: Iron spear
+    count: 1
+    how: tribesmen and Jogres on Karamja drop one now and then
+  - {
+      item: Shortbow,
+      count: 1,
+      how: 'fletching level 5, or 50 coins in archery shops; any bow does',
+    }
+  - { item: Bronze arrow, count: 100, how: 'fletching level 1, or 1 coin each in archery shops' }
+  - { item: Banana, count: 1, how: 'from the trees at Musa Point, around 2909,3163' }
+steps:
+  - id: start
+    when: { stage: [0, 1, 2] }
+    needs: { Coins: 90, Small fishing net: 1 }
+    do:
+      talk: Timfraku
+      at: 2780,3087,1
+      choose:
+        - I am a roving adventurer.
+        - Trufitus sent me.
+        - Your gratitude is all I deserve.
+        - 'Yes'
+  - id: quiver
+    note: The Bronze arrows take no place in the bag when they are worn.
+    when:
+      stage: 3
+      lacks: &apes [Monkey corpse, Monkey skin, Seaweed sandwich]
+      unheard: &fed [I have given him a seaweed in monkey skin sandwich]
+    needs: { Bronze arrow: 100 }
+    do: { wear: Bronze arrow }
+    done: { wears: [Bronze arrow] }
+  # The bones that Tinsay wants in the end.
+  - id: jogre
+    danger: true
+    when:
+      stage: 3
+      lacks: &bones
+        - Jogre bones
+        - Burnt jogre bones
+        - Pasty jogre bones (burnt)
+        - Marinated j' bones (burnt)
+      unheard: &boned [&boned_text I have given him a burnt Jogre bones marinated in]
+    do: { kill: Jogre, at: '2838,9490,0', loot: [Jogre bones] }
+    done: { has: { Jogre bones: 1 } }
+  # Tamayu, who hunts. He drinks the potion now, and gets the spear later.
+  - id: tamayu_news
+    when: { stage: 3, unheard: [He will only return to the village once he has slain] }
+    do: { talk: Tamayu, at: '2844,3042,0' }
+  - id: tamayu_watch
+    when: { stage: 3, unheard: [He appears to be having difficulty in the hunt] }
+    do: { talk: Tamayu, at: '2844,3042,0', choose: [When will you succeed?, 'Yes'], wait: 30 }
+  - id: tamayu_potion
+    when: { stage: 3, unheard: [I have increased his agility to match] }
+    needs: { Agility potion(4): 1 }
+    do: { use: Agility potion(4), on: Tamayu, at: '2844,3042,0', wait: 6 }
+  # Lubufu, who fishes with a vessel of his own making.
+  - id: bait
+    note: Net Raw karambwanji at 2801,3010,0. Twenty are for Lubufu, one is for the vessel, one for the bones.
+    when:
+      stage: 3
+      lacks: &vessels [Karambwan vessel (empty), Karambwan vessel (loaded)]
+      unheard: [I have given Lubufu 20 Karambwanji, &caught He has successfully caught a Karambwan]
+    needs: { Small fishing net: 1 }
+    do: { interact: Fishing spot, option: Net, at: '2801,3010,0' }
+    done: { has: { Raw karambwanji: 22 } }
+  - id: lubufu_meet
+    when:
+      stage: 3
+      unheard:
+        - the only fisherman who knows the secret
+        - &fond Lubufu is a crochety old fisherman
+        - *caught
+    do: { talk: Lubufu, at: '2770,3169,0', choose: [Who are you?], wait: 14 }
+  - id: lubufu_offer
+    when:
+      stage: 3
+      unheard: [I need to give Lubufu 20 Karambwanji, I have given Lubufu 20 Karambwanji, *caught]
+    do:
+      talk: Lubufu
+      at: 2770,3169,0
+      choose:
+        - You sound like you could do with the help.
+        - I could help collect the bait.
+        - How old are you?
+        - Talk about him...
+  - id: lubufu_bait
+    when: { stage: 3, unheard: [I have given Lubufu 20 Karambwanji, *caught] }
+    needs: { Raw karambwanji: 1 }
+    do: { talk: Lubufu, at: '2770,3169,0' }
+  - id: lubufu_learn
+    note: Ask Lubufu three questions, one in each talk, and become his apprentice.
+    when: { stage: 3, lacks: *vessels, unheard: [&trained I have accepted Lubufu's offer, *caught] }
+    do:
+      talk: Lubufu
+      at: 2770,3169,0
+      times: 3
+      choose: ['Yes!', What do you do with your Karambwan?]
+    done: { has: { Karambwan vessel (empty): 1 } }
+  # A second one is for Tinsay, since Tiadeche keeps the first.
+  - id: lubufu_again
+    when:
+      { stage: 3, lacks: *vessels, unheard: [&drawn retrieved crafting instructions for Tiadeche] }
+    do:
+      talk: Lubufu
+      at: 2770,3169,0
+      choose: ["Actually, I've lost my Karambwan vessel.", '... a shark ate it!']
+    done: { has: { Karambwan vessel (empty): 1 } }
+  - id: mortar
+    when:
+      stage: 3
+      lacks: [Pestle and mortar]
+      unheard: [Tamayu has slain the Shaikahan!, *boned_text]
+    needs: { Coins: 64 }
+    do: { buy: Pestle and mortar, at: '2767,3121,0' }
+    done: { has: { Pestle and mortar: 1 } }
+  - id: load
+    when: { stage: 3, has: { Karambwan vessel (empty): 1, Raw karambwanji: 1 }, unheard: [*caught] }
+    do: { use: Raw karambwanji, on: Karambwan vessel (empty) }
+    done: { has: { Karambwan vessel (loaded): 1 } }
+  - id: tiadeche_news
+    when: { stage: 3, unheard: [He will only return to the village once he has caught, *caught] }
+    do: { talk: Tiadeche, at: '2912,3118,0', choose: [When will you be finished?] }
+  - id: tiadeche_vessel
+    when: { stage: 3, unheard: [*caught] }
+    needs: { Karambwan vessel (loaded): 1 }
+    do:
+      use: Karambwan vessel (loaded)
+      on: Tiadeche
+      at: 2912,3118,0
+      choose: ['Yes']
+      wait: 14
+  # The things for the three are made ready, some of them at a furnace and a range.
+  - id: paste
+    when: { stage: 3, has: { Raw karambwanji: 1, Pestle and mortar: 1 }, unheard: *boned }
+    do: { use: Pestle and mortar, on: Raw karambwanji }
+    done: { has: { Karambwanji paste (raw): 1 } }
+  # The bank next to it has food for the way back through the jungle.
+  - id: burn
+    danger: true
+    when: { stage: 3, has: { Jogre bones: 1 }, unheard: *boned }
+    needs: { Coins: 57 }
+    do: { use: Jogre bones, on: Furnace, at: '2601,3310,0', wait: 6 }
+    done: { has: { Burnt jogre bones: 1 } }
+  - id: smother
+    when: { stage: 3, has: { Burnt jogre bones: 1 }, unheard: *boned }
+    needs: { Karambwanji paste (raw): 1 }
+    do: { use: Karambwanji paste (raw), on: Burnt jogre bones }
+    done: { has: { Pasty jogre bones (burnt): 1 } }
+  - id: marinate
+    when: { stage: 3, has: { Pasty jogre bones (burnt): 1 }, unheard: *boned }
+    do: { use: Pasty jogre bones (burnt), on: Range, at: '2814,3161,0', wait: 6 }
+    done: { has: { Marinated j' bones (burnt): 1 } }
+  - id: cook
+    when: { stage: 3, has: { Raw karambwan: 1 }, unheard: &slain [Tamayu has slain the Shaikahan!] }
+    do: { use: Raw karambwan, on: Range, at: '2814,3161,0', wait: 6 }
+  - id: poison
+    when: { stage: 3, has: { Cooked karambwan (poorly): 1 } }
+    needs: { Pestle and mortar: 1 }
+    do: { use: Pestle and mortar, on: Cooked karambwan (poorly) }
+    done: { has: { Karambwan paste (poisonous): 1 } }
+  - id: burnt_karambwan
+    when:
+      stage: 3
+      lacks:
+        - Raw karambwan
+        - Cooked karambwan (poorly)
+        - Karambwan paste (poisonous)
+        - Iron spear(kp)
+      unheard: [Tamayu has slain the Shaikahan!, I have give him a stronger and Karambwan poisoned]
+    do:
+      owner: >-
+        get a Raw karambwan: from another player, or with fishing level 65 at Lubufu's fishing spot,
+        2770,3169, with a Karambwan vessel and Raw karambwanji in it
+    done: { has: { Raw karambwan: 1 } }
+  - id: slice
+    when:
+      {
+        stage: 3,
+        unheard: &rum [I have given him sliced banana],
+        lacks: [&slices Sliced banana, &mix Karamjan rum (with banana slices)],
+      }
+    needs: { Banana: 1, Iron spear: 1 }
+    do: { use: Iron spear, on: Banana }
+    done: { has: { Sliced banana: 1 } }
+  - id: tip
+    when: { stage: 3, has: { Karambwan paste (poisonous): 1 }, unheard: *slain }
+    needs: { Iron spear: 1 }
+    do: { use: Karambwan paste (poisonous), on: Iron spear }
+    done: { has: { Iron spear(kp): 1 } }
+  - id: rum
+    when: { stage: 3, unheard: *rum, lacks: [Karamjan rum, *mix] }
+    needs: { Coins: 27 }
+    do:
+      talk: Bartender
+      at: 2797,3155,0
+      choose: [A bottle of rum please.]
+    done: { has: { Karamjan rum: 1 } }
+  - id: mix
+    when: { stage: 3, unheard: *rum, has: { Karamjan rum: 1 } }
+    needs: { Sliced banana: 1 }
+    do: { use: Sliced banana, on: Karamjan rum }
+    done: { has: { Karamjan rum (with banana slices): 1 } }
+  # The spear, the hunt, and the monkey that he skins only after it.
+  - id: tamayu_spear
+    when:
+      {
+        stage: 3,
+        unheard:
+          [Tamayu has slain the Shaikahan!, I have give him a stronger and Karambwan poisoned],
+      }
+    needs: { Iron spear(kp): 1 }
+    do: { use: Iron spear(kp), on: Tamayu, at: '2844,3042,0' }
+  - id: tamayu_hunt
+    tries: 10
+    when: { stage: 3, unheard: *slain }
+    do:
+      talk: Tamayu
+      at: 2844,3042,0
+      choose: [Take me on your next hunt for the Shaikahan]
+      wait: 30
+  - id: bow
+    when: { stage: 3, lacks: *apes, unheard: *fed }
+    needs: { Shortbow: 1 }
+    do: { wear: Shortbow }
+    done: { wears: [Shortbow] }
+  - id: monkey
+    when: { stage: 3, lacks: *apes, unheard: *fed }
+    do: { kill: Monkey, at: '2793,2998,0', loot: [Monkey corpse] }
+    done: { has: { Monkey corpse: 1 } }
+  - id: skin
+    when: { stage: 3, has: { Monkey corpse: 1 }, unheard: *fed }
+    do: { use: Monkey corpse, on: Tamayu, at: '2844,3042,0', wait: 6 }
+    done: { has: { Monkey skin: 1 } }
+  - id: seaweed
+    when: { stage: 3, lacks: [Seaweed, Seaweed sandwich], unheard: *fed }
+    do: { take: Seaweed, at: '2771,2995,0' }
+    done: { has: { Seaweed: 1 } }
+  - id: sandwich
+    when: { stage: 3, has: { Monkey skin: 1, Seaweed: 1 }, unheard: *fed }
+    do: { use: Seaweed, on: Monkey skin }
+    done: { has: { Seaweed sandwich: 1 } }
+  # Tinsay, who takes all of it, one after the other.
+  - id: tinsay_news
+    when: { stage: 3, unheard: [He requires banana in Karamja rum, I have given him sliced banana] }
+    do: &tinsay { talk: Tinsay, at: '2764,2976,0', choose: ["I'll be back later."] }
+  - id: tinsay_rum
+    when: { stage: 3, unheard: *rum }
+    needs: { Karamjan rum (with banana slices): 1 }
+    do: { use: Karamjan rum (with banana slices), on: Tinsay, at: '2764,2976,0', wait: 8 }
+  - id: tinsay_sandwich
+    when: { stage: 3, unheard: *fed }
+    needs: { Seaweed sandwich: 1 }
+    do: { use: Seaweed sandwich, on: Tinsay, at: '2764,2976,0', wait: 8 }
+  - id: tinsay_bones
+    when: { stage: 3, unheard: *boned }
+    needs: { Marinated j' bones (burnt): 1 }
+    do: { use: Marinated j' bones (burnt), on: Tinsay, at: '2764,2976,0', wait: 8 }
+  - id: tinsay_vessel
+    when: { stage: 3, lacks: [Crafting manual], has: { Karambwan vessel (empty): 1 } }
+    do: { use: Karambwan vessel (empty), on: Tinsay, at: '2764,2976,0', wait: 6 }
+    done: { has: { Crafting manual: 1 } }
+  - id: tiadeche_manual
+    note: Bring Tiadeche the Crafting manual, or only talk to him if he has it already.
+    when: { stage: 3 }
+    do: { talk: Tiadeche, at: '2912,3118,0' }
+  - id: finish
+    when: { stage: [4, 5] }
+    do: { talk: Timfraku, at: '2780,3087,1', choose: [Oh it was nothing really.] }
