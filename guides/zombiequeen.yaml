@@ -1,0 +1,368 @@
+id: zombiequeen
+name: Shilo Village
+minutes: 90
+requires: { quests: [junglepotion], skills: { agility: 32, crafting: 20 }, combat: 90 }
+risks: >-
+  Undead Ones of level 61 to 73 attack by Mosol Rei and in all three caves; Nazastarool, who has
+  to be beaten three times in a row, is of level 91, 68 and 93; rocks and waterfalls hurt when
+  they are not climbed well. Who dies loses the key, the necklace and the remains, and has to get
+  them once more: a new necklace takes another Bronze wire. In the jungle live tribesmen of level
+  32 whose hits poison: 11 hitpoints every 18 seconds at first, 330 in all, unless a dose of
+  Antipoison ends it, which the general store in Tai Bwo Wannai sells
+items:
+  - { item: Coins, count: 120, how: 'the ship from Port Sarim to Karamja takes 30 each way' }
+  - { item: Spade, count: 1, how: "4 coins at Jiminua's Jungle Store, 2767,3121" }
+  - { item: Rope, count: 1, how: "27 coins at Jiminua's Jungle Store, 2767,3121; 18 elsewhere" }
+  - { item: Candle, count: 1, how: "4 coins at Jiminua's Jungle Store; also in Catherby" }
+  - { item: Tinderbox, count: 1, how: "1 coin at Jiminua's Jungle Store and at general stores" }
+  - { item: Chisel, count: 1, how: "1 coin at Jiminua's Jungle Store and at general stores" }
+  - item: Bronze wire
+    count: 1
+    how: >-
+      made of a Bronze bar with a hammer at an anvil, with smithing level 4; Jiminua sells the bar,
+      12 coins, and the hammer
+  - { item: Bones, count: 3, how: 'from chickens, goblins and most other things that die' }
+skips: { 13: 'the quest goes from 12 to 14' }
+steps:
+  - id: mosol
+    danger: true
+    when: { stage: 0, lacks: [Wampum belt] }
+    needs: { Coins: 60 }
+    do:
+      talk: Mosol Rei
+      at: 2883,2951,0
+      choose:
+        - Why do I need to run?
+        - Rashiliyia? Who is she?
+        - I'll go to see the Shaman.
+        - What can we do?
+        - Yes, I'm sure and I'll take the Wampum belt to Trufitus.
+    done: { has: { Wampum belt: 1 } }
+  - id: belt
+    when: { stage: 0 }
+    needs: { Wampum belt: 1 }
+    do:
+      use: Wampum belt
+      on: Trufitus
+      at: 2809,3086,0
+      choose:
+        - Mosol Rei said something about a legend?
+        - Why was it called Ah Za Rhoon?
+        - I am going to search for Ah Za Rhoon!
+        - Yes, I will seriously look for Ah Za Rhoon and I'd appreciate your help.
+  - id: dig
+    when: { stage: [1, 2, 3] }
+    needs: { Spade: 1 }
+    do: { use: Spade, on: Mound of earth, at: '2921,2999,0', wait: 14 }
+  - id: candle
+    when: { stage: 4, lacks: [Lit candle] }
+    needs: { Candle: 1, Tinderbox: 1 }
+    do: { use: Tinderbox, on: Candle }
+    done: { has: { Lit candle: 1 } }
+  - id: light
+    when: { stage: 4 }
+    needs: { Lit candle: 1 }
+    do:
+      - { interact: Mound of earth, option: Look-at, at: '2921,2999,0', maybe: true }
+      - { use: Lit candle, on: Fissure, at: '2921,2999,0' }
+  - id: rope
+    when: { stage: 5 }
+    needs: { Rope: 1 }
+    do:
+      - { interact: Mound of earth, option: Look-at, at: '2921,2999,0', maybe: true }
+      - { use: Rope, on: Fissure, at: '2921,2999,0' }
+  - id: climb_in
+    danger: true
+    when: { stage: 6 }
+    do:
+      - { interact: Mound of earth, option: Look-at, at: '2921,2999,0', maybe: true }
+      - interact: Fissure
+        option: Search
+        at: 2921,2999,0
+        choose: ["Yes, I'll give it a go!"]
+        wait: 10
+  # Ah Za Rhoon: two scrolls and a corpse, in any order.
+  - id: climb_back
+    danger: true
+    note: Climb into the Fissure at 2921,2999,0 again.
+    when:
+      stage: [7, 8, 9]
+      lacks: [Zadimus corpse, Bone shard, Bone key]
+      away: { at: '2912,9343,0', within: 64 }
+    do: &climb_in
+      - { interact: Mound of earth, option: Look-at, at: '2921,2999,0', maybe: true }
+      - interact: Fissure
+        option: Search
+        at: 2921,2999,0
+        choose: ["Yes, I'll give it a go!"]
+        wait: 10
+  - id: climb_back_for_tattered
+    danger: true
+    note: Climb into the Fissure at 2921,2999,0 again.
+    when:
+      stage: [7, 8]
+      lacks: [Tattered scroll]
+      unheard: ['Bervirius, son of King Danthalas']
+      away: { at: '2912,9343,0', within: 64 }
+    do: *climb_in
+  - id: climb_back_for_crumpled
+    danger: true
+    note: Climb into the Fissure at 2921,2999,0 again.
+    when:
+      stage: [7, 8]
+      lacks: [Crumpled scroll]
+      unheard: ["Rashiliyia's rage went unchecked"]
+      away: { at: '2912,9343,0', within: 64 }
+    do: *climb_in
+  - id: read_tattered
+    when:
+      stage: [7, 8]
+      has: { Tattered scroll: 1 }
+      unheard: ['Bervirius, son of King Danthalas']
+    do: { interact: Tattered scroll, option: Read, choose: [Yes please.] }
+  - id: read_crumpled
+    when:
+      stage: [7, 8]
+      has: { Crumpled scroll: 1 }
+      unheard: ["Rashiliyia's rage went unchecked"]
+    do: { interact: Crumpled scroll, option: Read, choose: [Yes please.] }
+  - id: tattered
+    when:
+      stage: [7, 8]
+      unheard: ['Bervirius, son of King Danthalas']
+      near: { at: '2912,9343,0', within: 64 }
+    do:
+      interact: Loose rocks
+      option: Search
+      at: 2885,9317,0
+      choose: ["Yes, I'm quite sure."]
+    done: { has: { Tattered scroll: 1 } }
+  - id: crumpled
+    when:
+      stage: [7, 8]
+      unheard: ["Rashiliyia's rage went unchecked"]
+      near: { at: '2912,9343,0', within: 64 }
+    do: { interact: Old sacks, option: Search, at: '2939,9285,0' }
+    done: { has: { Crumpled scroll: 1 } }
+  - id: gallows
+    when:
+      stage: [7, 8, 9]
+      lacks: [Bone shard, Bone key]
+      near: { at: '2912,9343,0', within: 64 }
+    do:
+      interact: Ancient gallows
+      option: Search
+      at: 2934,9325,0
+      choose: ['Yes, I may find something else on the corpse.']
+      wait: 6
+    done: { has: { Zadimus corpse: 1 } }
+  - id: bury
+    note: Bury the Zadimus corpse by the statue of Tai Bwo Wannai, at 2796,3088,0.
+    when: { stage: [7, 8, 9], has: { Zadimus corpse: 1 } }
+    do:
+      - { go: true, at: '2796,3088,0', within: 1 }
+      - { interact: Zadimus corpse, option: Bury, wait: 8 }
+    done: { has: { Bone shard: 1 } }
+  # The tomb of Bervirius, on Cairn Isle.
+  - id: cairn
+    when:
+      stage: [8, 9, 10, 11, 12, 14]
+      lacks: [Sword pommel, Bone beads, Beads of the dead, Rashiliya corpse]
+      away: { at: '2783,9375,0', within: 35 }
+    do: &crawl
+      interact: Well stacked rocks
+      option: Search
+      at: 2762,2990,0
+      choose: ['Yes Please, I can think of nothing nicer!']
+      wait: 12
+  - id: pommel
+    when:
+      stage: [9, 10, 11, 12, 14]
+      lacks: [Bone beads, Beads of the dead, Rashiliya corpse]
+      near: { at: '2783,9375,0', within: 35 }
+    do: { interact: Tomb dolmen, option: Search, at: '2766,9364,0' }
+    done: { has: { Sword pommel: 1 } }
+  - id: beads
+    when: { stage: [9, 10, 11, 12, 14], has: { Sword pommel: 1 }, lacks: [Rashiliya corpse] }
+    needs: { Chisel: 1 }
+    do: { use: Chisel, on: Sword pommel }
+    done: { has: { Bone beads: 1 } }
+  - id: necklace
+    when: { stage: [9, 10, 11, 12, 14], has: { Bone beads: 1 }, lacks: [Rashiliya corpse] }
+    needs: { Bronze wire: 1 }
+    do: { use: Bronze wire, on: Bone beads }
+    done: { has: { Beads of the dead: 1 } }
+  # The tomb of Rashiliyia.
+  - id: find_door
+    when: { stage: 9, lacks: [Bone key], unheard: [you see that it has a very strange lock] }
+    do:
+      - { interact: Palm tree, option: Search, at: '2916,3092,0', maybe: true }
+      - { interact: Carved doors, option: Search, at: '2917,3090,0' }
+  - id: carve
+    when: { stage: 9, has: { Bone shard: 1 } }
+    needs: { Chisel: 1 }
+    do: { use: Chisel, on: Bone shard }
+    done: { has: { Bone key: 1 } }
+  - id: unlock
+    danger: 12
+    when: { stage: 9 }
+    needs: { Bone key: 1, Bones: 3 }
+    do:
+      - { interact: Palm tree, option: Search, at: '2916,3092,0', maybe: true }
+      - { use: Bone key, on: Carved doors, at: '2917,3090,0' }
+  - id: wear
+    when: { stage: [10, 11, 12, 14], has: { Beads of the dead: 1 } }
+    do: { wear: Beads of the dead }
+    done: { wears: [Beads of the dead] }
+  - id: enter
+    danger: 12
+    note: Go through the doors behind the Palm tree at 2916,3092,0.
+    when: { stage: [10, 11], away: { at: '2911,9503,0', within: 32 } }
+    needs: { Bones: 3 }
+    do: &enter
+      - { interact: Palm tree, option: Search, at: '2916,3092,0', maybe: true }
+      - { interact: Carved doors, option: Open, at: '2917,3090,0', maybe: true }
+      - { interact: Hillside entrance, option: Enter, at: '2917,3090,0', wait: 8 }
+  - id: enter_again
+    danger: 12
+    note: Go through the doors behind the Palm tree at 2916,3092,0.
+    when: { stage: 12, away: { at: '2911,9503,0', within: 32 } }
+    do: *enter
+  # Each of the three that Nazastarool comes back as stays beaten, so food can be fetched between.
+  - id: refill_room
+    when:
+      stage: [10, 11, 12, 14]
+      meals: 8
+      lacks: [Rashiliya corpse]
+      near: &room { at: '2892,9488,0', within: 7 }
+      cut_off: &outside ['2892,9479,0']
+    do: &leave_room { interact: Tomb doors, option: Open, at: '2892,9480,0' }
+  - id: refill_cave
+    tries: 10
+    when:
+      stage: [10, 11, 12, 14]
+      meals: 8
+      lacks: [Rashiliya corpse]
+      near: &cave [{ at: '2911,9480,0', within: 32 }, { at: '2905,9515,0', within: 15 }]
+    do: &leave_cave { interact: Rocks, option: Climb, at: '2928,9512,0', wait: 8 }
+  - id: refill_gate
+    when:
+      stage: [10, 11, 12, 14]
+      meals: 8
+      lacks: [Rashiliya corpse]
+      near: &ledge { at: '2929,9514,0', within: 2 }
+    do: &gate { interact: Ancient metal gate, option: Open, at: '2928,9516,0' }
+  - id: refill_tomb
+    when:
+      stage: [10, 11, 12, 14]
+      meals: 8
+      has: { Bone key: 1 }
+      lacks: [Rashiliya corpse]
+      near: &hall { at: '2929,9525,0', within: 8 }
+    do: &leave_tomb { use: Bone key, on: Tomb exit, at: '2928,9527,0', wait: 8 }
+  - id: refill_tomb_without
+    when: { stage: [10, 11, 12, 14], meals: 8, lacks: [Rashiliya corpse], near: *hall }
+    do: &leave_without { interact: Tomb exit, option: Open, at: '2928,9527,0', wait: 8 }
+  - id: gate
+    when: { stage: [10, 11, 12], near: *hall }
+    do: *gate
+  - id: rocks
+    when: { stage: [10, 11, 12], near: { at: '2929,9514,0', within: 2 } }
+    do: &rocks { interact: Rocks, option: Climb, at: '2929,9514,0', wait: 8 }
+  - id: doors
+    when: { stage: [10, 11], has: { Bones: 1 }, near: { at: '2911,9480,0', within: 32 } }
+    do: { use: Bones, on: Tomb doors, at: '2892,9480,0', times: 3, wait: 6 }
+  - id: doors_again
+    when:
+      stage: 12
+      near: { at: '2911,9480,0', within: 32 }
+      away: { at: '2892,9490,0', within: 9 }
+    do: { interact: Tomb doors, option: Open, at: '2892,9480,0' }
+  - id: zombie
+    note: Search the Tomb dolmen at 2892,9487,0, and beat Nazastarool, who comes back twice.
+    danger: true
+    when:
+      stage: 12
+      near: { at: '2892,9490,0', within: 9 }
+      unheard: [they reform into a grisly giant skeleton, Zombie Nazastarool attacked me]
+    do:
+      - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
+      - { kill: Nazastarool, at: '2892,9486,0' }
+  - id: skeleton
+    note: Beat Nazastarool as a skeleton. If he is not there, search the Tomb dolmen at 2892,9487,0.
+    danger: true
+    when:
+      stage: 12
+      near: { at: '2892,9490,0', within: 9 }
+      unheard:
+        [
+          you soon face the vengeful ghost of Nazastarool,
+          Nazastarool appeared after this but I managed to slay this,
+        ]
+    do: &fight_on
+      - { kill: Nazastarool, at: '2892,9486,0', maybe: true }
+      - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
+      - { kill: Nazastarool, at: '2892,9486,0' }
+  - id: ghost
+    note: Beat Nazastarool as a ghost. If he is not there, search the Tomb dolmen at 2892,9487,0.
+    danger: true
+    when:
+      stage: 12
+      near: { at: '2892,9490,0', within: 9 }
+      unheard: [May you perish in the fires, after an epic battle I defeated it]
+    do: *fight_on
+  - id: remains
+    when: { stage: 12, near: { at: '2892,9490,0', within: 9 } }
+    do: { interact: Tomb dolmen, option: Search, at: '2892,9487,0' }
+    done: { has: { Rashiliya corpse: 1 } }
+  # If the remains are lost, by dying with them, all three have to be beaten again.
+  - id: enter_for_remains
+    danger: 12
+    note: Go through the doors behind the Palm tree at 2916,3092,0.
+    when: { stage: 14, lacks: [Rashiliya corpse], away: { at: '2911,9503,0', within: 32 } }
+    do: *enter
+  - id: gate_for_remains
+    when: { stage: 14, lacks: [Rashiliya corpse], near: *hall }
+    do: *gate
+  - id: rocks_for_remains
+    when: { stage: 14, lacks: [Rashiliya corpse], near: { at: '2929,9514,0', within: 2 } }
+    do: *rocks
+  - id: doors_for_remains
+    when:
+      stage: 14
+      lacks: [Rashiliya corpse]
+      near: { at: '2911,9480,0', within: 32 }
+      away: { at: '2892,9490,0', within: 9 }
+    do: { interact: Tomb doors, option: Open, at: '2892,9480,0' }
+  - id: remains_again
+    danger: true
+    note: Search the Tomb dolmen at 2892,9487,0, and beat Nazastarool, who comes back twice.
+    when: { stage: 14, lacks: [Rashiliya corpse], near: { at: '2892,9490,0', within: 9 } }
+    do:
+      - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
+      - { kill: Nazastarool, at: '2892,9486,0', loot: [Rashiliya corpse] }
+    done: { has: { Rashiliya corpse: 1 } }
+  - id: leave_room
+    when: { stage: 14, near: *room, cut_off: *outside }
+    do: *leave_room
+  - id: leave_cave
+    tries: 10
+    when: { stage: 14, near: *cave }
+    do: *leave_cave
+  - id: leave_gate
+    when: { stage: 14, near: *ledge }
+    do: *gate
+  - id: leave_tomb
+    note: The way out needs the key from the one who has it, and opens for anybody else.
+    when: { stage: 14, has: { Bone key: 1 }, near: *hall }
+    do: *leave_tomb
+  - id: leave_tomb_without
+    when: { stage: 14, near: *hall }
+    do: *leave_without
+  - id: cairn_again
+    when: { stage: 14, away: { at: '2783,9375,0', within: 35 } }
+    do: *crawl
+  - id: rest
+    when: { stage: 14, near: { at: '2783,9375,0', within: 35 } }
+    needs: { Rashiliya corpse: 1 }
+    do: { use: Rashiliya corpse, on: Tomb dolmen, at: '2766,9364,0', wait: 6 }
