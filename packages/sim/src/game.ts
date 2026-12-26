@@ -135,6 +135,8 @@ interface Slot {
 const QUESTS = { first: 20_000, journal: 8134, page: 8135 };
 /** Things that lie somewhere by themselves are back after so long. */
 const RETURN_TICKS = 100;
+/** Some things are used from anywhere within so many tiles, if they are in sight. */
+const IN_SIGHT = 10;
 /** The numbers that scripts have for what is worn where. */
 const WORN_AT: Record<number, string> = {
   ...{ 0: 'hat', 1: 'back', 2: 'front', 3: 'righthand', 4: 'torso', 5: 'lefthand', 7: 'legs' },
@@ -619,6 +621,7 @@ export class Game implements GameBridge {
     };
   }
 
+  /** Whether nothing hides one place from another. */
   #sees(from: Spot, to: Spot): boolean {
     if (from.level !== to.level) return false;
     const area = { ...this.#base, level: this.me.level };
@@ -633,6 +636,20 @@ export class Game implements GameBridge {
     const { id: kind, name, options, level: fights } = c;
     Object.assign(being, { type, kind, name, options, fights, blow: c.blow });
   }
+
+  /** From where something is used: next to it, or for some things from anywhere in sight of it. */
+  #placeFor(thing: Thing, script: string | null): { at: Tile; steps: number } | null {
+    if (!/^aploc/.test(script ?? '')) return this.#nearest(this.#walls.around(thing));
+    const { level } = this.me;
+    const wide = Array.from({ length: 2 * IN_SIGHT + 1 }, (_, i) => i - IN_SIGHT);
+    const tiles = wide.flatMap((dx) => wide.map((dz) => ({ x: thing.x + dx, z: thing.z + dz })));
+    const fits = tiles.filter((t) => this.#stepsTo(t) !== null);
+    return this.#nearest(fits.filter((t) => this.#sees({ ...t, level }, thing)));
+  }
+
+  /** The script for using something on scenery, or null. */
+  #usedOn = ({ key, category }: SceneryType): string | null =>
+    this.scripted.find('oplocu', key, category) ?? this.scripted.find('aplocu', key, category);
 
   /** Scenery as it looks now. */
   #things(at: Spot, radius: number): Thing[] {
@@ -1390,7 +1407,7 @@ export class Game implements GameBridge {
       const { type } = job.thing;
       const used = this.bag.find((b) => b.name === job.item);
       if (!used) return;
-      const script = this.scripted.find('oplocu', type.key, type.category);
+      const script = this.#usedOn(type);
       const usedSlot = this.bag.indexOf(used);
       const about = { loc: job.thing, used: this.#keyOf(used), usedSlot };
       const at = this.#land.station(job.thing);
@@ -2127,7 +2144,7 @@ export class Game implements GameBridge {
     if (target.startsWith('l')) {
       const thing = this.#thing(target);
       if (!thing) return refuse('stale', 'It is gone.');
-      const free = this.#nearest(this.#walls.around(thing));
+      const free = this.#placeFor(thing, this.#usedOn(thing.type));
       return this.#go(free, { thing, option: '', item: a.name });
     }
     if (target.startsWith('n')) {
@@ -2226,7 +2243,7 @@ export class Game implements GameBridge {
     if (!this.#optionsOf(thing).includes(option)) return refuse('no_option', `No "${option}".`);
     // Inside of the shrine in the maze, nobody can stand, but the last wall leads there.
     const within = far(thing, this.me) === 0 || (inMaze(this.me) && option === 'Touch');
-    const free = this.#nearest(this.#walls.around(thing));
+    const free = this.#placeFor(thing, this.#scriptFor('loc', thing.type.key, option));
     return this.#go(within ? { at: this.me } : free, { thing, option });
   }
 

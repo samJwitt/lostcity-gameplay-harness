@@ -7,9 +7,19 @@ import { Scripted, type Actor, type World } from '../src/scripted.ts';
 function scripted(text: string, more: object = {}) {
   const file = { file: 'x.rs2', text: text.replace(/^ +/gm, '') };
   const library = new Library({ files: (kind: string) => (kind === 'rs2' ? [file] : []) } as never);
-  const parts = { library, windows: new Map(), creatures: new Map(), usual: () => '4' };
-  const land = { ...parts, quests: [{ variable: 'cake' }] } as unknown as Land;
-  const world = { tick: () => 1, ...more } as unknown as World;
+  const land = {
+    ...{ library, windows: new Map(), creatures: new Map(), usual: () => '4' },
+    quests: [{ variable: 'cake' }],
+    types: new Map([['opendoor', { key: 'opendoor' }]]),
+    itemParam: (item: string) => (item === 'sword' ? 'weapon' : null),
+  } as unknown as Land;
+  const world = {
+    tick: () => 1,
+    build: () => {},
+    slot: () => null,
+    worn: (place: number) => (place === 3 ? 'sword' : null),
+    ...more,
+  } as unknown as World;
   return new Scripted(land, world, []);
 }
 
@@ -65,6 +75,27 @@ describe('a script of a character', () => {
     expect(game.wait).toMatchObject({ text: 'Hello.' });
     expect(game.get('missed')).toBe(1);
     game.answer(1);
+    expect(game.get('cake')).toBe(1);
+  });
+});
+
+describe('a script about scenery', () => {
+  it('goes on with what it has added', () => {
+    const game = scripted(`
+      [oplocu,door]
+      loc_add(0_50_50_1_2, opendoor, 1, wall_straight, 5);
+      if (loc_coord = 0_50_50_1_2) {
+        %cake = 1;
+      }`);
+    game.start('oplocu,door', {});
+    expect(game.get('cake')).toBe(1);
+  });
+
+  it('counts what is worn, by kind', () => {
+    const game = scripted(`
+      [oplocu,tomb]
+      %cake = inv_totalcat(worn, weapon);`);
+    game.start('oplocu,tomb', {});
     expect(game.get('cake')).toBe(1);
   });
 });

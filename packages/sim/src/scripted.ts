@@ -724,10 +724,14 @@ export class Scripted implements Host {
         return null;
       }
       case 'inv_totalcat': {
+        const isOfKind = (item: string | null | undefined) =>
+          item && this.#land.itemParam(item, 'category') === b;
+        const slots = Array.from({ length: 28 }, (_, i) => i);
+        if (a === 'worn') return slots.filter((i) => isOfKind(world.worn(i))).length;
         if (a !== 'inv') return 0;
-        const slots = Array.from({ length: 28 }, (_, i) => world.slot(i));
         return slots
-          .filter((s) => s && this.#land.itemParam(s.key, 'category') === b)
+          .map((i) => world.slot(i))
+          .filter((s) => isOfKind(s?.key))
           .reduce((n, s) => n + s!.count, 0);
       }
       case 'oc_category':
@@ -962,7 +966,15 @@ export class Scripted implements Host {
         if (loc) world.become(loc, key, Number(b));
         return null;
       case 'loc_add':
-        if (isSpot(a) && b !== null) world.build(String(b), a, Number(c), Number(args[4]));
+        if (isSpot(a) && b !== null) {
+          const type = this.#land.types.get(String(b));
+          const angle = Number(c);
+          world.build(String(b), a, angle, Number(args[4]));
+          // The scripts go on with what they have added.
+          const shape = args[3] === 'wall_diagonal' ? 9 : args[3] === 'wall_straight' ? 0 : 10;
+          const added = { ...a, key: -1, shape, angle, door: false, next: null };
+          if (type) this.#about = { ...this.#about, loc: { ...added, type } };
+        }
         return null;
       case 'loc_del':
         if (loc) world.become(loc, null, Number(a));

@@ -119,6 +119,8 @@ export function reflexes(ctx: Ctx): Guard {
     if (food && isLow(s, eatBelow) && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });
+      // A meal breaks off what was clicked, and next to an enemy nobody can wait for it.
+      if (ctx.hurry && enemy) player.disturbed = true;
     }
 
     // On the move it is better to go on. Standing still, it would only go on biting.

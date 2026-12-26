@@ -9,6 +9,8 @@ const all: [id: number, key: string, name: string][] = [
   [281, 'sheepbonesb', 'Bones (sheep 2)'],
   [282, 'sheepbonesc', 'Bones (sheep 3)'],
   [283, 'sheepbonesd', 'Bones (sheep 4)'],
+  [293, 'golrie_key_waterfall_quest', 'A key (Golrie)'],
+  [298, 'baxtorian_key_waterfall_quest', 'A key (Baxtorian)'],
   [423, 'mournerkeytw', 'Key (mourners)'],
   [425, 'pigeoncage', 'Pigeon cage (empty)'],
   [426, 'priest_gown', 'Priest gown (top)'],

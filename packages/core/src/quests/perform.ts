@@ -7,7 +7,7 @@ import { make } from '../skills/make.ts';
 import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
-import type { Player, Until } from '../player.ts';
+import { DISTURBED, type Player, type Until } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
 import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
@@ -167,6 +167,8 @@ async function act(
     }
     used.set(found.id, s.tick);
     const outcome = await player.do(how(found.id, found), until);
+    const isBrokenOff = outcome.reason === DISTURBED && doing.into !== undefined;
+    if (isBrokenOff && !isOpenTo(player, player.now!, doing.into!)) continue;
     if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
     // The game may only say something, and that may be all that was to come of it.
     problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
@@ -379,7 +381,12 @@ export async function perform(
       isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
     const click = () => void (open.acted = lastMessage(player.now!));
     const isFightNext = step.do[part + 1]?.kill !== undefined;
-    const problem = await one(ctx, doing, gets, click, isTold, isFightNext);
+    // Next to those who attack, going on through a door is better than running off from it.
+    const { hurry } = ctx;
+    ctx.hurry ||= step.danger !== undefined && !doing.kill;
+    const problem = await one(ctx, doing, gets, click, isTold, isFightNext).finally(() => {
+      ctx.hurry = hurry;
+    });
     if (problem === null) {
       if (part > start) unsure = false;
       continue;

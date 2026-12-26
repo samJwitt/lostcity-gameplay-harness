@@ -4,6 +4,7 @@ import {
   inWilderness,
   type Guide,
   type GuideStep,
+  type ItemSlot,
   type QuestFacts,
   type Snapshot,
   type World,
@@ -29,6 +30,7 @@ import { stageOf, type Stage } from '../quests/stage.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
+import { makeRoom } from './fight.ts';
 import { wearOption } from './gear.ts';
 import {
   blocked,
@@ -143,7 +145,9 @@ async function fetch(
       (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
       0,
     );
-    const isTight = player.now!.inventory.length + slots > INVENTORY_SIZE;
+    // Food is taken anew for a dangerous step, but then with some room left.
+    const most = INVENTORY_SIZE - (step.danger ? SPARE : 0);
+    const isTight = player.now!.inventory.length + slots > most;
     const end = await useBank(
       ctx,
       (i) => isTight && !kept.has(i.name),
@@ -151,7 +155,7 @@ async function fetch(
         const wanted = Object.entries(missing()).map(([item, amount]) => ({ item, amount }));
         // What later steps take comes along, if there is room, to save the way back.
         let room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;
-        for (const { item, count } of later()) {
+        for (const { item, count } of later().filter(({ isLater }) => !isLater)) {
           room -= player.world?.stacks(item) ? 1 : count;
           if (room >= 0) wanted.push({ item, amount: count });
         }
@@ -238,6 +242,17 @@ async function takeFood(
     },
   );
   return end.status === 'done' ? none() : end;
+}
+
+/** Leave all in the bank but food, what the step takes, and what this quest has given. */
+async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const brought = new Set(guide.items.map(({ item }) => item));
+  const own = new Set(keepFor(guide).filter((item) => !brought.has(item)));
+  const isOver = (i: ItemSlot) => !player.isMeal(i) && !own.has(i.name) && !step.needs?.[i.name];
+  if (!player.now!.inventory.some(isOver)) return null;
+  const end = await useBank(ctx, isOver);
+  return end.status === 'done' ? null : end;
 }
 
 /** Leave all weapons and armour in the bank, and remember what was worn. */
@@ -372,7 +387,7 @@ async function follow(
     if (!isPacked && !isHalfDone && !stage.at.includes(0)) {
       isPacked = true;
       const all = itemsToGet(guide, stage.at, player.now!, player.bank)
-        .filter(({ inBank }) => player.bank === null || inBank > 0)
+        .filter(({ inBank, isLater }) => !isLater && (player.bank === null || inBank > 0))
         .map(({ item, count }) => [item, count] as const);
       if (all.length > 0) {
         await fetch(ctx, guide, step, Object.fromEntries(all), stage.at);
@@ -399,9 +414,20 @@ async function follow(
       const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
+    if (step.bag && !isHalfDone) {
+      const failed = await emptyBag(ctx, guide, step);
+      if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
+    }
     if (food && (step.danger || step.do.some((d) => d.kill))) {
       const failed = await takeFood(ctx, food, new Set(keepFor(guide)), step.danger === 'far');
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
+    }
+    const free = () => INVENTORY_SIZE - player.now!.inventory.length;
+    while (step.room && free() < step.room && (await makeRoom(player)));
+    if (step.room && free() < step.room) {
+      return blocked(
+        `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. Put away what is not needed.${told()}`,
+      );
     }
     if (isFull(player.now!) && Object.keys(gets).length > 0) {
       return blocked(

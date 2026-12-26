@@ -155,6 +155,13 @@ const step = z
      * what went there is worn again.
      */
     arms: z.enum(['none', 'back']).optional(),
+    /**
+     * Nobody gets there with most other things either, such as runes and tools. All but food and
+     * what quests give goes to the bank first, and what later steps take is fetched after it.
+     */
+    bag: z.literal('none').optional(),
+    /** So many slots of the bag have to be free, as for a reward. Food makes way for it. */
+    room: z.int().min(1).max(20).optional(),
     /** Luck decides whether it works, so it may fail this often in a row before it is given up. */
     tries: z.int().min(3).max(50).optional(),
     /** What has to be in the bag for it. The bank is asked for what is missing. */

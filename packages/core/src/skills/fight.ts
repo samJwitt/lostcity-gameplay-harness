@@ -72,10 +72,10 @@ async function setStyle({ player }: Ctx, style: FightArgs['style']): Promise<voi
 const mealsIn = (s: Snapshot) => s.inventory.filter(isFood).length;
 
 /** Eat the least of the food in a full bag, or drop it if nothing is there to heal. */
-async function makeRoom(player: Player): Promise<boolean> {
+export async function makeRoom(player: Player): Promise<boolean> {
   const s = player.now!;
   const heals = (i: { name: string }) => healsOf(player.world, i.name);
-  const [meal] = s.inventory.filter(isFood).sort((a, b) => heals(a) - heals(b));
+  const [meal] = s.inventory.filter(player.isMeal).sort((a, b) => heals(a) - heals(b));
   if (!meal) return false;
   const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
   const option = now < level ? 'Eat' : 'Drop';

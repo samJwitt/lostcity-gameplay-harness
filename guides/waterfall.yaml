@@ -1,0 +1,230 @@
+id: waterfall
+name: Waterfall Quest
+minutes: 45
+requires: { combat: 45 }
+risks: >-
+  nothing has to be fought, but much attacks on the way. Hobgoblins (level 28) are in the cave of
+  Golrie; moss giants (level 42) and skeletons in the tomb, where nobody gets in with weapons,
+  armour or runes; fire giants (level 86) and shadow spiders (level 52) under the waterfall. If a
+  rune is missing when the amulet is put on the statue, a boulder does 20 damage
+items:
+  - {
+      item: Rope,
+      count: 1,
+      how: 'about 25 coins at the general stores of Ardougne, or 15 from Ned in Draynor',
+    }
+  - {
+      item: Air rune,
+      count: 6,
+      how: 'the rune shops in Varrock and Port Sarim sell it, for about 4 coins',
+    }
+  - {
+      item: Earth rune,
+      count: 6,
+      how: 'the rune shops in Varrock and Port Sarim sell it, for about 4 coins',
+    }
+  - {
+      item: Water rune,
+      count: 6,
+      how: 'the rune shops in Varrock and Port Sarim sell it, for about 4 coins',
+    }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Almera, at: '2522,3498,0', choose: ['How can I help?'] }
+  - id: raft
+    when: { stage: 1 }
+    do: { interact: Log raft, option: Board, at: '2509,3493,0', wait: 12 }
+  - id: swim
+    note: Swim from the small island. The current carries whoever does to the shore in the south.
+    when: { stage: [2, 3], near: &island { at: '2512,3478,0', within: 5 } }
+    do: { interact: Rock, option: Swim to, at: '2512,3468,0', exact: true, within: 9, wait: 15 }
+  - id: book
+    when: { stage: 2, lacks: [Book on baxtorian] }
+    do: { interact: Bookcase, option: Search, at: '2520,3426,1', exact: true }
+    done: { has: { Book on baxtorian: 1 } }
+  - id: read
+    when: { stage: 2, has: { Book on baxtorian: 1 } }
+    do: { interact: Book on baxtorian, option: Read }
+  - id: golrie_key
+    when: { stage: 3, lacks: ["Glarial's pebble", A key (Golrie)] }
+    danger: true
+    do: &find_key { interact: Crate, option: Search, at: '2548,9565,0', exact: true }
+    done: &found { has: { A key (Golrie): 1 } }
+  - id: golrie
+    when: { stage: 3, lacks: ["Glarial's pebble"] }
+    needs: &golrie_key { A key (Golrie): 1 }
+    danger: true
+    do: &get_pebble
+      - { use: A key (Golrie), on: Door, at: '2515,9575,0', exact: true, into: '2515,9576,0' }
+      - { talk: Golrie, at: '2515,9581,0', wait: 4 }
+    done: &pebble { has: { "Glarial's pebble": 1 } }
+  - id: tomb
+    note: >-
+      Put the pebble in the tombstone. It opens for nobody who has weapons, armour, runes, arrows,
+      logs or some tools with him.
+    when: { stage: 3 }
+    needs: &with_pebble { "Glarial's pebble": 1 }
+    arms: none
+    bag: none
+    danger: true
+    do:
+      &open {
+        use: "Glarial's pebble",
+        on: Tombstone of glarial,
+        at: '2558,3444,0',
+        exact: true,
+        wait: 10,
+      }
+  - id: amulet
+    when:
+      stage: [4, 5, 6, 8]
+      lacks: ["Glarial's amulet"]
+      near: &in_tomb { at: '2542,9828,0', within: 30 }
+    danger: true
+    do:
+      - { interact: Closed chest, option: Open, at: '2530,9844,0', exact: true, maybe: true }
+      - { interact: Open chest, option: Search, at: '2530,9844,0', exact: true }
+    done: { has: { "Glarial's amulet": 1 } }
+  - id: urn
+    when: { stage: [4, 5, 6, 8], lacks: ["Glarial's urn"], near: *in_tomb }
+    danger: true
+    do: { interact: Tomb of glarial, option: Search, at: '2542,9811,0', exact: true, wait: 4 }
+    done: { has: { "Glarial's urn": 1 } }
+  # After a death, all of it can be got again. Under the waterfall, only the statue takes the amulet.
+  - id: key_for_amulet
+    when:
+      stage: [4, 5, 6, 8]
+      lacks: ["Glarial's amulet", "Glarial's pebble", A key (Golrie)]
+      away: &inside
+        - &caves { at: '2580,9888,0', within: 32 }
+        - { at: '2603,9910,0', within: 12 }
+    danger: true
+    do: *find_key
+    done: *found
+  - id: pebble_for_amulet
+    when:
+      stage: [4, 5, 6, 8]
+      lacks: ["Glarial's amulet", "Glarial's pebble"]
+      away: *inside
+    needs: *golrie_key
+    danger: true
+    do: *get_pebble
+    done: *pebble
+  - id: tomb_for_amulet
+    when: { stage: [4, 5, 6, 8], lacks: ["Glarial's amulet"], away: *inside }
+    needs: *with_pebble
+    arms: none
+    bag: none
+    danger: true
+    do: *open
+    done: { near: *in_tomb }
+  - id: key_for_urn
+    when:
+      stage: [4, 5, 6, 8]
+      lacks: ["Glarial's urn", "Glarial's pebble", A key (Golrie)]
+    danger: true
+    do: *find_key
+    done: *found
+  - id: pebble_for_urn
+    when: { stage: [4, 5, 6, 8], lacks: ["Glarial's urn", "Glarial's pebble"] }
+    needs: *golrie_key
+    danger: true
+    do: *get_pebble
+    done: *pebble
+  - id: tomb_for_urn
+    when: { stage: [4, 5, 6, 8], lacks: ["Glarial's urn"] }
+    needs: *with_pebble
+    arms: none
+    bag: none
+    danger: true
+    do: *open
+    done: { near: *in_tomb }
+  - id: down_river
+    when:
+      stage: [4, 5, 6]
+      away: &falls
+        - *island
+        - { at: '2512,3465,0', within: 4 }
+        - *caves
+        - { at: '2603,9910,0', within: 12 }
+    needs: { Rope: 1, Air rune: 6, Earth rune: 6, Water rune: 6 }
+    arms: back
+    danger: far
+    do: { interact: Log raft, option: Board, at: '2509,3493,0', wait: 10 }
+    done: { near: *falls }
+  - id: down_river_again
+    when: { stage: 8, away: *falls }
+    needs: { Rope: 1 }
+    arms: back
+    danger: far
+    do: { interact: Log raft, option: Board, at: '2509,3493,0', wait: 10 }
+    done: { near: *falls }
+  - id: rock
+    when: { stage: [4, 5, 6, 8], near: *island }
+    needs: &rope { Rope: 1 }
+    do: { use: Rope, on: Rock, at: '2512,3468,0', exact: true, within: 9, wait: 16 }
+  - id: tree
+    when: { stage: [4, 5, 6, 8], near: { at: '2513,3469,0', within: 3 } }
+    needs: *rope
+    do: { use: Rope, on: Dead tree, at: '2512,3465,0', exact: true, wait: 4 }
+  - id: ledge
+    when: { stage: [4, 5, 6, 8], near: { at: '2511,3463,0', within: 1 } }
+    needs: { "Glarial's amulet": 1 }
+    do: { interact: Ledge, option: Open, at: '2511,3464,0', exact: true, wait: 5 }
+  - id: treasure
+    when: { stage: 8, near: { at: '2603,9910,0', within: 12 } }
+    needs: { "Glarial's urn": 1 }
+    room: 5
+    do: { use: "Glarial's urn", on: Chalice of eternity, at: '2603,9910,0', exact: true, wait: 6 }
+  - id: key
+    when: { stage: [5, 6, 8], lacks: [A key (Baxtorian)], near: *caves }
+    danger: true
+    do: { interact: Crate, option: Search, at: '2589,9888,0', exact: true }
+    done: { has: { A key (Baxtorian): 1 } }
+  - id: doors
+    when: { stage: [5, 6, 8], near: *caves, away: &room { at: '2566,9910,0', within: 8 } }
+    needs: { A key (Baxtorian): 1 }
+    danger: true
+    do:
+      - { use: A key (Baxtorian), on: Door, at: '2568,9893,0', exact: true, into: '2568,9894,0' }
+      - { use: A key (Baxtorian), on: Door, at: '2566,9901,0', exact: true, wait: 4 }
+  - id: air
+    note: Put an air rune on each of the six pillars.
+    when: { stage: 6, near: *room, has: { Air rune: 1 }, before: [air] }
+    do:
+      - { use: Air rune, on: Pillar, at: '2562,9910,0', exact: true, wait: 2 }
+      - { use: Air rune, on: Pillar, at: '2562,9912,0', exact: true, wait: 2 }
+      - { use: Air rune, on: Pillar, at: '2562,9914,0', exact: true, wait: 2 }
+      - { use: Air rune, on: Pillar, at: '2569,9914,0', exact: true, wait: 2 }
+      - { use: Air rune, on: Pillar, at: '2569,9912,0', exact: true, wait: 2 }
+      - { use: Air rune, on: Pillar, at: '2569,9910,0', exact: true, wait: 2 }
+  - id: earth
+    note: Put an earth rune on each of the six pillars.
+    when: { stage: 6, near: *room, has: { Earth rune: 1 }, before: [earth] }
+    do:
+      - { use: Earth rune, on: Pillar, at: '2569,9910,0', exact: true, wait: 2 }
+      - { use: Earth rune, on: Pillar, at: '2569,9912,0', exact: true, wait: 2 }
+      - { use: Earth rune, on: Pillar, at: '2569,9914,0', exact: true, wait: 2 }
+      - { use: Earth rune, on: Pillar, at: '2562,9914,0', exact: true, wait: 2 }
+      - { use: Earth rune, on: Pillar, at: '2562,9912,0', exact: true, wait: 2 }
+      - { use: Earth rune, on: Pillar, at: '2562,9910,0', exact: true, wait: 2 }
+  - id: water
+    note: Put a water rune on each of the six pillars.
+    when: { stage: 6, near: *room, has: { Water rune: 1 }, before: [water] }
+    do:
+      - { use: Water rune, on: Pillar, at: '2562,9910,0', exact: true, wait: 2 }
+      - { use: Water rune, on: Pillar, at: '2562,9912,0', exact: true, wait: 2 }
+      - { use: Water rune, on: Pillar, at: '2562,9914,0', exact: true, wait: 2 }
+      - { use: Water rune, on: Pillar, at: '2569,9914,0', exact: true, wait: 2 }
+      - { use: Water rune, on: Pillar, at: '2569,9912,0', exact: true, wait: 2 }
+      - { use: Water rune, on: Pillar, at: '2569,9910,0', exact: true, wait: 2 }
+  - id: statue
+    when: { stage: 6, near: *room }
+    needs: { "Glarial's amulet": 1 }
+    do:
+      use: "Glarial's amulet"
+      on: Statue of Glarial
+      at: '2565,9916,0'
+      exact: true
+      wait: 8

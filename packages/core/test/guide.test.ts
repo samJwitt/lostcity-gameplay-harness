@@ -4,6 +4,7 @@ import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/que
 import { finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
+import { makeRoom } from '../src/skills/fight.ts';
 import type { Ctx } from '../src/skills/skill.ts';
 import { Player } from '../src/index.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
@@ -116,10 +117,29 @@ describe('a guide', () => {
 
   it('knows what is still to be brought', () => {
     expect(itemsToGet(guide, [0], having(), { Coins: 2 })).toEqual([
-      { item: 'Coins', count: 5, how: 'work', inBank: 2 },
+      { item: 'Coins', count: 5, how: 'work', inBank: 2, isLater: false },
     ]);
     // The egg is there, so nothing has to be paid any more.
     expect(itemsToGet(guide, [1], having('Egg'), null)).toEqual([]);
+  });
+
+  it('leaves for later what comes after a place that lets nobody in with it', () => {
+    const tomb = guideSchema.parse({
+      ...guide,
+      items: ['Rope', 'Air rune'].map((name) => ({ item: name, count: 1, how: 'a shop' })),
+      steps: [
+        { id: 'well', when: { stage: 0 }, needs: { Rope: 1 }, do: { talk: 'Baker' } },
+        { id: 'tomb', when: { stage: 1 }, bag: 'none', do: { interact: 'Tomb', option: 'Open' } },
+        { id: 'pillar', when: { stage: 2 }, needs: { 'Air rune': 1 }, do: { talk: 'Baker' } },
+      ],
+    });
+    const later = (at: number[]) =>
+      itemsToGet(tomb, at, having(), null).map(({ item, isLater }) => [item, isLater]);
+    expect(later([0])).toEqual([
+      ['Rope', false],
+      ['Air rune', true],
+    ]);
+    expect(later([2])).toEqual([['Air rune', false]]);
   });
 
   it('takes any axe for the cheapest one, but nothing else for something else', () => {
@@ -277,6 +297,24 @@ describe('a guide', () => {
     expect(game.now.npcs[0]!.x).toBe(PEN);
     // Behind it once, and then three steps and the last one.
     expect(actions.map((a) => a.do)).toEqual(['walk', ...Array(4).fill('interact')]);
+  });
+
+  it('uses the key again if a meal came between it and the door', async () => {
+    const use = { use: 'Key', on: 'Door', at: '3105,3095,0', into: '3106,3095,0' };
+    const steps = [{ id: 'door', when: {}, danger: true, do: use }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const start = { ...having('Key'), scenery: [thing('l1', 'Door', ['Open'], { x: 3105 })] };
+    const { bridge, actions } = fakeBridge(start, (_, s) => {
+      player.disturbed = actions.length < 2;
+      return player.disturbed ? {} : { me: { ...s.me, x: 3106, z: 3095 } };
+    });
+    const world = { reaches: () => false, route: () => null } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {}, hurry: false } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    expect(actions.map((a) => a.do)).toEqual(['use', 'use']);
+    expect(ctx.hurry).toBe(false);
   });
 
   it('leaves out an enemy that may be dead already', async () => {
@@ -490,6 +528,19 @@ describe('what a quest needs', () => {
     expect(player.isMeal(cabbage)).toBe(true);
     player.kept = new Set(['Cabbage']);
     expect(player.isMeal(cabbage)).toBe(false);
+  });
+
+  it('does not make way for anything, as other food does', async () => {
+    const food = ['Cabbage', 'Trout'].map((name, i) => item(`i${i}`, name, ['Eat', 'Drop']));
+    const { bridge, actions } = fakeBridge(snapshot({ inventory: food }), (a, s) =>
+      a.do === 'interact' ? { inventory: s.inventory.filter((i) => i.id !== a.target) } : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    player.kept = new Set(['Cabbage']);
+    expect([await makeRoom(player), await makeRoom(player)]).toEqual([true, false]);
+    expect(actions).toMatchObject([{ do: 'interact', target: 'i1' }]);
+    expect(player.now!.inventory.map((i) => i.name)).toEqual(['Cabbage']);
   });
 });
 
