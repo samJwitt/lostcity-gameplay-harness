@@ -18,6 +18,13 @@ items:
       count: 72,
       how: '2 coins each at 2596,3400 or 3013,3225, or from chickens; four for each ogre arrow',
     }
+  - {
+      item: Coins,
+      count: 550,
+      how: 'only for another ogre bow, if the one that Rantz lends is lost; he asks 500 to 550',
+      later: true,
+    }
+skips: { 1: no script ever sets it }
 steps:
   - id: start
     when: { stage: 0 }
@@ -193,57 +200,34 @@ steps:
   - id: show_bird
     when: { stage: 50, has: { Raw chompy: 1 } }
     do: &rantz { talk: Rantz, at: '2630,2981,0' }
+  # Potato, cabbage and doogle leaves are in the scripts too, but `random(1)` never comes to them.
   - id: rantz_wants
-    when: { stage: 55, unheard: [wants potato wiv, wants onion wiv] }
+    when: { stage: 55, unheard: [wants onion wiv] }
     do: *rantz
   - id: bugs_wants
-    when: { stage: 55, unheard: [has to have equa leaves wiv, has to have cabbage wiv] }
+    when: { stage: 55, unheard: [has to have equa] }
     do: { talk: Bugs, at: '2640,9391,0' }
   - id: fycie_wants
-    when: { stage: 55, unheard: [wants tomato wiv, wants doogle leaves wiv] }
+    when: { stage: 55, unheard: [wants tomato wiv] }
     do: { talk: Fycie, at: '2650,9393,0' }
-  - id: potato
-    when: { stage: [55, 60], heard: [wants potato wiv], lacks: [Potato, Seasoned chompy] }
-    danger: true
-    room: 1
-    do: { interact: Potato, option: Pick, at: '2640,2958,0' }
-    done: { has: { Potato: 1 } }
-  - id: cabbage
-    when: { stage: [55, 60], heard: [has to have cabbage wiv], lacks: [Cabbage, Seasoned chompy] }
-    danger: true
-    room: 1
-    do: { interact: Cabbage, option: Pick, at: '2645,2958,0' }
-    done: { has: { Cabbage: 1 } }
-  - id: equa
-    when:
-      {
-        stage: [55, 60],
-        heard: [has to have equa leaves wiv],
-        lacks: [Equa leaves, Seasoned chompy],
-      }
-    danger: true
-    room: 1
-    do: { take: Equa leaves, at: '2639,2952,0' }
-    done: { has: { Equa leaves: 1 } }
   - id: onion
     when: { stage: [55, 60], heard: [wants onion wiv], lacks: [Onion, Seasoned chompy] }
     danger: true
     room: 1
     do: { interact: Onion, option: Pick, at: '2586,2966,0' }
     done: { has: { Onion: 1 } }
+  - id: equa
+    when: { stage: [55, 60], heard: [has to have equa], lacks: [Equa leaves, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { take: Equa leaves, at: '2639,2952,0' }
+    done: { has: { Equa leaves: 1 } }
   - id: tomato
     when: { stage: [55, 60], heard: [wants tomato wiv], lacks: [Tomato, Seasoned chompy] }
     danger: true
     room: 1
     do: { take: Tomato, at: '2584,2966,0' }
     done: { has: { Tomato: 1 } }
-  - id: doogle
-    when:
-      { stage: [55, 60], heard: [wants doogle leaves wiv], lacks: [Doogle leaves, Seasoned chompy] }
-    danger: true
-    room: 1
-    do: { take: Doogle leaves, at: '2562,2973,0' }
-    done: { has: { Doogle leaves: 1 } }
   - id: cook
     note: >-
       Cook the chompy bird on the spit-roast at 2630,2990. At cooking 30 one in seven burns, with all

@@ -346,7 +346,9 @@ export function checkGuides(
             ]
           : []),
       ];
-      if (wanted && !options.some((o) => o && plain(o) === plain(wanted))) {
+      // Ogres have "Talk" where others have "Talk-to".
+      const isMeant = (o: string) => plain(o) === plain(wanted!) || (!!d.talk && o === 'Talk');
+      if (wanted && !options.some((o) => o && isMeant(o))) {
         wrong.push(`"${about}" has no option "${wanted}"`);
       }
       keys.push(
