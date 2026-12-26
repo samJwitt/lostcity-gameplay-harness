@@ -45,7 +45,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { blow, chanceOfBeast, rate, STYLES, type Fighter, type Style } from './blows.ts';
+import { blow, chanceOfBeast, guard, rate, STYLES, type Fighter, type Style } from './blows.ts';
 import { Scripted, WORN_SLOTS, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
@@ -190,7 +190,8 @@ interface Being extends Spot {
   calmUntil: number;
 }
 
-type Job = { option: string } & (
+/** `within` is how near a script wants the character to come. */
+type Job = { option: string; within?: number } & (
   | { thing: Thing; item?: string }
   | { being: Being; item?: string; spell?: Aimed }
   | { loot: string }
@@ -319,6 +320,8 @@ export class Game implements GameBridge {
   #steps: Int32Array | null = null;
   #path: Tile[] = [];
   #job: Job | null = null;
+  /** What the script that has just begun came from. */
+  #meant: Job | null = null;
   #talk: Talk | null = null;
   #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | 'furnace' | 'lamp' | null = null;
   /** The skill that is picked for a lamp. */
@@ -562,9 +565,11 @@ export class Game implements GameBridge {
         return name === undefined ? null : land.item(name).key;
       },
       bare: () => WORN_SLOTS - this.worn.length,
+      wear: (slot) => this.#wear(slot),
       unwear: (item) => {
         const i = this.worn.indexOf(land.nameOf(item));
-        if (i >= 0) this.worn.splice(i, 1);
+        if (i >= 0) this.#quiver.delete(this.worn.splice(i, 1)[0]!);
+        this.#arm();
       },
       level: (skill, isNow) =>
         isNow && skill === 'hitpoints' ? this.hp : skill in this.#xp ? this.level(skill) : 1,
@@ -620,6 +625,7 @@ export class Game implements GameBridge {
         if (most !== 0) this.#hurt(being, most ?? usual, how === 'blow' ? undefined : how);
       },
       isHitBy: (actor, style) => this.#isHitBy(beingOf(actor), STYLES[style]),
+      defends: (style) => guard(this.#fighter, STYLES[style] ?? 'crush'),
       isAngry: (actor) => beingOf(actor).angry,
       calm: (actor) => {
         beingOf(actor).angry = false;
@@ -652,6 +658,20 @@ export class Game implements GameBridge {
         else if (item !== null) this.give(land.nameOf(item), Math.max(1, count), item);
       },
       sees: (from, to) => this.#sees(from, to),
+      goNearer: (within) => {
+        if (this.#meant && 'being' in this.#meant) this.#job = { ...this.#meant, within };
+      },
+      headsFor: (actor) => {
+        const being = beingOf(actor);
+        const { rounds, goal, level } = being;
+        const { stops = [], next = 0 } = rounds ?? {};
+        // At a corner it only turns once it moves on.
+        const isTurning = stops.some(
+          (s, i) => (i + 1) % stops.length === next && far(s, being) === 0,
+        );
+        const { x, z } = goal ?? (isTurning ? being : (stops[next] ?? being));
+        return { x, z, level };
+      },
       things: (at, radius) => this.#things(at, radius),
       become: (thing, type, ticks) => {
         // Doors that open for a moment let only this character through.
@@ -747,8 +767,10 @@ export class Game implements GameBridge {
   /** Let the game's own script do it, if it has one that is about a quest, or if it must. */
   #scripts(script: string | null, about: About, isLast = false): boolean {
     if (!script || !(isLast || this.scripted.isOfQuest(script))) return false;
+    this.#meant = this.#job;
     this.#job = null;
     this.scripted.start(script, about);
+    this.#meant = null;
     return true;
   }
 
@@ -863,7 +885,7 @@ export class Game implements GameBridge {
     const n = type && option !== 'Attack' && this.#land.entry(type.config, option, 'op');
     const script = n && this.scripted.find(`apnpc${n}`, b.type, type.category);
     if (!script || !this.scripted.isOfQuest(script)) return false;
-    return far(b, this.me) <= HAIL && this.#sees(this.me, b);
+    return far(b, this.me) <= (this.#job?.within ?? HAIL) && this.#sees(this.me, b);
   }
 
   /** Set out for a tile. False if there is no way. */
@@ -1714,7 +1736,7 @@ export class Game implements GameBridge {
       if (this.#sprung('Whirlpool', b)) this.#break(/fishing net$/i, null);
       return;
     }
-    if (option === 'Pick') {
+    if (option === 'Pick' && b.name === 'Strange plant') {
       this.#job = null;
       if (this.tick - b.since < PLANT_TICKS) {
         this.#say("The fruit isn't ready to be picked yet...");
@@ -2538,20 +2560,8 @@ export class Game implements GameBridge {
       it.name = doses > 1 ? it.name.replace(/\d\)$/, `${doses - 1})`) : 'Vial';
       return ok;
     } else if (/^(Wield|Wear|Equip|Hold)$/.test(option)) {
-      const place = this.#wearpos(it.name);
-      const i = this.worn.findIndex((w) => this.#wearpos(w) === place);
-      const [before] = i >= 0 ? this.worn.splice(i, 1, it.name) : [];
-      const had = before === undefined ? 0 : this.#wornCount(before);
-      if (before !== undefined) this.#quiver.delete(before);
-      const isMore = before === it.name && this.#land.item(it.name).stacks;
-      if (it.count > 1 || isMore) this.#quiver.set(it.name, it.count + (isMore ? had : 0));
-      if (before === undefined) this.worn.push(it.name);
-      this.#arm();
-      if (before !== undefined && !isMore) {
-        // What was in its place goes where it was.
-        Object.assign(it, { name: before, count: had, key: undefined });
-        return ok;
-      }
+      this.#wear(index);
+      return ok;
     } else {
       this.#scripts(script, about, true);
       return ok;
@@ -2581,6 +2591,24 @@ export class Game implements GameBridge {
     const style = this.#weapon('damagetype') ?? '^crush_style';
     const number = this.#land.library.constant(style.replace('^', ''));
     if (number !== undefined) this.scripted.variables.set('damagetype', number);
+  }
+
+  /** Put on what is in a slot of the bag. */
+  #wear(index: number): void {
+    const it = this.bag[index];
+    if (!it?.count) return;
+    const place = this.#wearpos(it.name);
+    const i = this.worn.findIndex((w) => this.#wearpos(w) === place);
+    const [before] = i >= 0 ? this.worn.splice(i, 1, it.name) : [];
+    const had = before === undefined ? 0 : this.#wornCount(before);
+    if (before !== undefined) this.#quiver.delete(before);
+    const isMore = before === it.name && this.#land.item(it.name).stacks;
+    if (it.count > 1 || isMore) this.#quiver.set(it.name, it.count + (isMore ? had : 0));
+    if (before === undefined) this.worn.push(it.name);
+    this.#arm();
+    // What was in its place goes where it was. An empty slot stays until the next tick.
+    if (before === undefined || isMore) it.count = 0;
+    else Object.assign(it, { name: before, count: had, key: undefined });
   }
 
   #takeOff(index: number): ActResult {

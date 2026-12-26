@@ -180,6 +180,24 @@ describe('a guide', () => {
     expect(air?.isLater).toBe(true);
   });
 
+  it('leaves room for food, and fetches things only at the step that says so', () => {
+    const { steps, ...rest } = guide;
+    const feast = guideSchema.parse({
+      ...{ ...rest, items: ['Rope', 'Egg'].map((name) => ({ item: name, count: 1, how: 'shop' })) },
+      steps: [
+        { ...steps[0], when: { stage: 0 }, needs: { Rope: 1 } },
+        { id: 'cook', when: { stage: 1 }, bag: 'later', needs: { Egg: 1 }, do: { talk: 'Baker' } },
+      ],
+    });
+    const later = (at: number[]) =>
+      itemsToGet(feast, at, having(), null).map(({ item, isLater }) => [item, isLater]);
+    expect(later([0])).toEqual([
+      ['Rope', false],
+      ['Egg', true],
+    ]);
+    expect(later([1])).toEqual([['Egg', false]]);
+  });
+
   it('takes any axe for the cheapest one, but nothing else for something else', () => {
     const chop = guideSchema.parse({
       ...guide,
@@ -346,6 +364,60 @@ describe('a guide', () => {
     expect(game.now.me.x).toBe(3104);
     // On the third tile, after three ticks, she can still not be within three of it.
     expect(set).toEqual([3111]);
+  });
+
+  it('slips past guards who go rounds, once it knows where they will be', async () => {
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'sneak',
+          when: {},
+          do: { go: true, at: '3104,3095,0', unseen: { by: 'Guard', ahead: 1 } },
+        },
+      ],
+    });
+    // He goes up and down across the way, so that somebody on it is seen now and then.
+    const lane = [3092, 3093, 3094, 3095, 3096, 3097, 3096, 3095, 3094, 3093];
+    const guard = (tick: number) =>
+      npc('n1', 'Guard', [], { x: 3102, z: lane[tick % lane.length]! });
+    let caught = 0;
+    const { bridge, game } = fakeBridge(
+      snapshot({ npcs: [guard(0)] }),
+      (action, s) =>
+        action.do === 'walk' ? { me: { ...s.me, x: action.x, z: action.z, running: false } } : {},
+      (s) => {
+        const [now, next] = [guard(s.tick), guard(s.tick + 1)];
+        if (s.me.x === now.x && [now.z, next.z].includes(s.me.z)) caught++;
+        return { npcs: [now] };
+      },
+    );
+    const world = {
+      reaches: () => true,
+      route: (_: Spot, to: Spot) => ({ steps: [to], short: 0 }),
+    } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect([game.now.me.x, caught]).toEqual([3104, 0]);
+  });
+
+  it('types a number when the game asks for one', async () => {
+    const { bridge, actions } = fakeBridge(
+      snapshot(),
+      (action) => (action.do === 'amount' ? { asksAmount: false } : {}),
+      (s) => (s.tick === 4 ? { asksAmount: true } : {}),
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'bet', when: {}, do: { enter: 101 } }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(actions).toEqual([{ do: 'amount', value: 101 }]);
   });
 
   it('drives an animal from behind, until the game takes it on', async () => {

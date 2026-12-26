@@ -1,0 +1,263 @@
+id: eadgar
+name: Eadgar's Ruse
+minutes: 75
+requires:
+  {
+    quests: [druid, death, troll],
+    skills: { herblore: 31, agility: 15 },
+    combat: 90,
+    gear: Adamant,
+    food: 12,
+  }
+risks: >-
+  Trolls of level 69 to 71 attack whoever comes near, whatever the level, in the stronghold and in
+  front of it, and Troll Generals of level 113 hit up to 38 on its top floor. If Mad Eadgar has not
+  been freed yet, the sleeping guard Berry (level 71, 90 hitpoints, hits up to 14) has to be beaten
+  for the key. The guards of the storeroom knock out whoever they see, for up to 6 hitpoints.
+  Climbing hurts whoever slips
+items:
+  - { item: Coins, count: 12, how: 'the price of the climbing boots at Tenzing, 2820,3556' }
+  - {
+      item: Pineapple chunks,
+      count: 1,
+      how: 'a pineapple cut with a knife; pineapples cost 1 coin at 2448,3509,1',
+    }
+  - { item: Vodka, count: 1, how: '5 coins at 2493,3488,1 in the Tree Gnome Stronghold' }
+  - { item: Logs, count: 1, how: 'cut from any ordinary tree with an axe' }
+  - { item: Grain, count: 10, how: 'picked from the wheat of any field' }
+  - { item: Raw chicken, count: 5, how: 'dropped by chickens, one each' }
+  - { item: Ranarr weed, count: 1, how: 'an identified herb, which takes herblore 25 to identify' }
+  - { item: Vial of water, count: 1, how: '2 coins at 2613,3294; or an empty vial, filled' }
+  - { item: Pestle and mortar, count: 1, how: "4 coins at Jatix's in Taverley, 2899,3427" }
+steps:
+  - id: chunks
+    note: >-
+      Ask Parroty Pete at the zoo of Ardougne about his parrots, and soak the pineapple in the vodka.
+    when: { stage: [0, 10, 15, 20, 25, 30], lacks: [Alco-chunks, Drunk parrot] }
+    needs: { Pineapple chunks: 1, Vodka: 1 }
+    do:
+      - { talk: Parroty Pete, at: '2611,3285,0', choose: [When did you add it?] }
+      - { talk: Parroty Pete, at: '2611,3285,0', choose: [What do you feed them?] }
+      - { use: Vodka, on: Pineapple chunks }
+    done: { has: { Alco-chunks: 1 } }
+  - id: parrot
+    when: { stage: [0, 10, 15, 20, 25, 30], lacks: [Drunk parrot] }
+    needs: { Alco-chunks: 1 }
+    do: { use: Alco-chunks, on: Aviary Hatch, at: '2611,3287,0' }
+    done: { has: { Drunk parrot: 1 } }
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Sanfew
+      at: '2897,3426,1'
+      choose: ['Have you any more work for me, to help reclaim the circle?', I'll do it.]
+  - id: boots
+    when:
+      stage: [10, 15, 20, 25, 30, 50, 60, 70, 80, 85, 86, 87, 90, 100]
+      lacks: [Climbing boots, Goutweed]
+    danger: far
+    needs: { Coins: 12 }
+    do:
+      talk: Tenzing
+      at: '2820,3556,0'
+      choose: [Can I buy some Climbing boots?, 'OK, sounds good.', 'Nothing, thanks!']
+    done: { has: { Climbing boots: 1 } }
+  - id: ask
+    note: >-
+      Go in by the secret door below the stronghold, and see whether Mad Eadgar still sits in his
+      cell. Whoever has freed him before is told so.
+    when:
+      {
+        stage: [10, 15, 20, 25],
+        unheard: [Talk to me at my home, "It's on the guard's belt", "I'm off back home"],
+      }
+    danger: far
+    do:
+      - &shoes { wear: Climbing boots }
+      - { talk: Eadgar, at: '2829,10083,0', within: 4 }
+  - id: berry
+    when:
+      stage: [10, 15, 20, 25]
+      heard: ["It's on the guard's belt"]
+      unheard: ["I'm off back home"]
+      lacks: [Cell key 2]
+    danger: true
+    do: [*shoes, { kill: Berry, at: '2832,10083,0', loot: [Cell key 2] }]
+    done: { has: { Cell key 2: 1 } }
+  - id: free
+    when:
+      stage: [10, 15, 20, 25]
+      heard: ["It's on the guard's belt"]
+      unheard: ["I'm off back home"]
+    danger: true
+    do: [*shoes, { interact: Cell Door, option: Unlock, at: '2832,10082,0', exact: true }]
+  - id: cook
+    when: { stage: [10, 15] }
+    danger: true
+    do: [*shoes, { talk: Burntmeat, at: '2844,10057,1' }]
+  - id: thistle
+    note: Pick a thistle that grows around the cave of Mad Eadgar.
+    when:
+      stage: [20, 25, 80]
+      lacks: [Troll thistle, Dried thistle, Ground thistle, Troll potion]
+    danger: true
+    do: [*shoes, { interact: Thistle, option: Pick, at: '2891,3676,0', within: 12 }]
+    done: { has: { Troll thistle: 1 } }
+  - id: plan
+    note: Tell Mad Eadgar in his cave at 2892,3672 what the cook wants, and show him the parrot.
+    when: { stage: [20, 25] }
+    danger: true
+    do: &visit
+      - *shoes
+      - &cave
+        interact: Cave Entrance
+        option: Enter
+        at: '2892,3672,0'
+        into: '2893,10074,2'
+      - { talk: Eadgar, at: '2890,10086,2', choose: [More, 'No thanks, Eadgar.'] }
+  - id: show
+    when: { stage: 30 }
+    danger: true
+    needs: { Drunk parrot: 1 }
+    do: *visit
+  - id: parrot_again
+    note: Mad Eadgar has caught the parrot if it was lost, and gives it back.
+    when: { stage: 50, lacks: [Drunk parrot] }
+    danger: true
+    room: 1
+    do: *visit
+    done: { has: { Drunk parrot: 1 } }
+  - id: hide
+    when: { stage: 50 }
+    danger: true
+    needs: { Drunk parrot: 1 }
+    do: [*shoes, { use: Drunk parrot, on: Rack, at: '2828,10096,0' }]
+  - id: hidden
+    when: { stage: 60 }
+    danger: true
+    do: *visit
+  - id: robe
+    note: >-
+      Fetch what Mad Eadgar wants and what the potion takes, and ask Tegid, who does his laundry at
+      2913,3417, for a dirty robe.
+    when: { stage: 70, written: [Some Dirty Clothes], lacks: [Dirty robe] }
+    bag: later
+    needs:
+      Logs: 1
+      Grain: 10
+      Raw chicken: 5
+      Ranarr weed: 1
+      Vial of water: 1
+      Pestle and mortar: 1
+    meals: 5
+    do:
+      talk: Tegid
+      at: '2913,3417,0'
+      choose: ["Sanfew won't be happy..."]
+    done: { has: { Dirty robe: 1 } }
+  - id: dry
+    note: Dry the thistle at the fire in Tenzing's house.
+    when: { stage: 70, has: { Troll thistle: 1 } }
+    do: &dry { use: Troll thistle, on: Fire, at: '2820,3555,0' }
+    done: { has: { Dried thistle: 1 } }
+  - id: grind
+    when: { stage: [70, 80], has: { Dried thistle: 1 } }
+    needs: { Pestle and mortar: 1 }
+    do: { use: Pestle and mortar, on: Dried thistle }
+    done: { has: { Ground thistle: 1 } }
+  - id: clothes
+    note: Bring it all to Mad Eadgar.
+    when: { stage: 70, written: [Some Dirty Clothes, Logs, sheaves of grains] }
+    danger: true
+    needs: { Dirty robe: 1, Logs: 1, Grain: 10, Raw chicken: 5 }
+    do: *visit
+  - id: clothes_only
+    when: { stage: 70, written: [Some Dirty Clothes] }
+    danger: true
+    needs: { Dirty robe: 1 }
+    do: *visit
+  - id: rest
+    note: Bring Mad Eadgar what he still wants of the logs, the grain and the chickens.
+    when: { stage: 70 }
+    danger: true
+    needs: { Logs: 1, Grain: 10, Raw chicken: 5 }
+    do: *visit
+  - id: dry_again
+    note: Dry the thistle at the fire of the trolls in front of the stronghold.
+    when: { stage: 80, has: { Troll thistle: 1 } }
+    danger: true
+    do: { use: Troll thistle, on: Fire, at: '2851,3684,0' }
+    done: { has: { Dried thistle: 1 } }
+  - id: potion
+    when: { stage: 80, lacks: [Troll potion] }
+    needs: { Ground thistle: 1, Ranarr weed: 1, Vial of water: 1 }
+    do:
+      - { use: Ranarr weed, on: Vial of water }
+      - { use: Ground thistle, on: Unfinished potion }
+    done: { has: { Troll potion: 1 } }
+  - id: give_potion
+    when: { stage: 80 }
+    danger: true
+    meals: 1
+    needs: { Troll potion: 1 }
+    do: *visit
+  - id: parrot_back
+    when: { stage: 85 }
+    danger: true
+    meals: 3
+    room: 1
+    do: [*shoes, { interact: Rack, option: Search, at: '2828,10096,0' }]
+  - id: fake_man
+    when: { stage: 86 }
+    danger: true
+    meals: 3
+    room: 1
+    do: *visit
+  - id: fake_man_again
+    when: { stage: 87, lacks: [Fake man] }
+    danger: true
+    meals: 3
+    do: *visit
+    done: { has: { Fake man: 1 } }
+  - id: stew
+    when: { stage: 87 }
+    danger: true
+    meals: 3
+    needs: { Fake man: 1 }
+    do: [*shoes, { talk: Burntmeat, at: '2844,10057,1', choose: ["I'll be going now."] }]
+  - id: key
+    when: { stage: 90, lacks: [Storeroom key] }
+    danger: true
+    meals: 3
+    room: 1
+    do:
+      - { interact: Kitchen Drawers, option: Open, at: '2852,10049,1', maybe: true }
+      - { interact: Kitchen Drawers, option: Search, at: '2852,10049,1' }
+    done: { has: { Storeroom key: 1 } }
+  - id: storeroom
+    when: { stage: 90 }
+    danger: true
+    meals: 1
+    needs: { Storeroom key: 1 }
+    do: { interact: Storeroom Door, option: Open, at: '2869,10085,0' }
+  - id: goutweed
+    note: >-
+      Slip past the guards of the storeroom to the crate of goutweed at 2856,10074. They see two
+      steps ahead, and knock out whoever they see. So does the guard who sleeps next to the crate,
+      but only once the goutweed is taken.
+    when: { stage: 100, lacks: [Goutweed] }
+    danger: true
+    meals: 1
+    room: 1
+    tries: 12
+    do:
+      - *shoes
+      - { interact: Storeroom Door, option: Open, at: '2869,10085,0', into: '2865,10088,0' }
+      - { go: true, at: '2861,10092,0', within: 0 }
+      - { go: true, at: '2856,10075,0', unseen: { by: Guard, ahead: 2 } }
+      - { interact: Goutweed Crate, option: Search, at: '2856,10074,0', exact: true }
+    done: { has: { Goutweed: 1 } }
+  - id: finish
+    when: { stage: 100 }
+    needs: { Goutweed: 1 }
+    do: { talk: Sanfew, at: '2897,3426,1' }

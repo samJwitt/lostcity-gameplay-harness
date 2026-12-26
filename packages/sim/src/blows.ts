@@ -35,6 +35,14 @@ function beast(config: Config, skill: string, bonus: string): number {
 const usual = (config: Config): Style =>
   STYLES.find((style) => param(config, 'damagetype')?.startsWith(`^${style}`)) ?? 'crush';
 
+/** The number that a creature has to beat to hit somebody, as `pvm_defence_roll` has it. */
+export function guard(who: Fighter, style: Style): number {
+  if (style !== 'magic') return worth(who, 'defence', `${style}defence`);
+  const [magic, defence] = [who.level('magic'), who.level('defence')];
+  const level = Math.floor((7 * magic + 3 * defence) / 10) + ALWAYS;
+  return level * (who.bonus('magicdefence') + BONUS);
+}
+
 /** How likely a creature is to hit somebody, as in npc_combat.rs2, npc_combat_ranged.rs2 and so on. */
 export function chanceOfBeast(config: Config, who: Fighter, style = usual(config)): number {
   const attack =
@@ -44,11 +52,7 @@ export function chanceOfBeast(config: Config, who: Fighter, style = usual(config
         ? beast(config, 'ranged', 'rangeattack')
         : beast(config, 'attack', 'attackbonus');
   // Arrows are kept off by armour against the usual way of fighting of whoever shoots them.
-  const by = style === 'range' ? usual(config) : style;
-  if (style !== 'magic') return chanceToHit(attack, worth(who, 'defence', `${by}defence`));
-  const [magic, defence] = [who.level('magic'), who.level('defence')];
-  const level = Math.floor((7 * magic + 3 * defence) / 10) + ALWAYS;
-  return chanceToHit(attack, level * (who.bonus('magicdefence') + BONUS));
+  return chanceToHit(attack, guard(who, style === 'range' ? usual(config) : style));
 }
 
 /** Ticks from one attack to the next, by the setting of a creature or of a weapon. */

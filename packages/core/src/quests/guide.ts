@@ -292,10 +292,11 @@ export function itemsToGet(
       !(done?.has && Object.entries(done.has).every(isThere)),
   );
   const needed = (item: string) => ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0), 0);
-  // What only comes after a place that nobody gets into with it stays in the bank until then.
-  const bare = ahead.findIndex((step) => step.bag === 'none');
-  const isLater = (item: string) =>
-    bare >= 0 && !ahead.slice(0, bare + 1).some((step) => step.needs?.[item]);
+  // What only comes after a place that nobody gets into with it stays in the bank until then, and
+  // so does what would take the room of food.
+  const bare = ahead.findIndex((step) => step.bag);
+  const before = ahead.slice(0, bare + (ahead[bare]?.bag === 'none' ? 1 : 0));
+  const isLater = (item: string) => bare > 0 && !before.some((step) => step.needs?.[item]);
   return guide.items
     .map(({ item, count, how, later = false }) => ({
       ...{ item, how, count: Math.min(count, needed(item)) - countOf(has, item) },

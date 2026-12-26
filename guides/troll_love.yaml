@@ -1,0 +1,185 @@
+id: troll_love
+name: Troll Romance
+minutes: 60
+requires: { quests: [troll], skills: { agility: 28 }, combat: 100, gear: Adamant, food: 14 }
+risks: >-
+  Arrg (level 113, 140 hitpoints, hits up to 38, also with rocks from afar) has to be beaten. The way
+  to the flowers leads through a cave of about twenty Ice Trolls (level 120 to 124) and past ice
+  wolves (level 96 and 132). They and the trolls of the stronghold (level 69 to 113) attack whoever
+  comes near, whatever the level. Climbing hurts whoever slips
+items:
+  - { item: Coins, count: 12, how: 'the price of the climbing boots at Tenzing, 2820,3556' }
+  - {
+      item: Maple logs,
+      count: 1,
+      how: 'cut from a maple tree with an axe, which takes woodcutting 45',
+    }
+  - { item: Iron bar, count: 1, how: 'smelted, which takes smithing 15' }
+  - { item: Rope, count: 1, how: '23 coins at 2613,3294, or lying at 2785,3279' }
+  - { item: Bucket of wax, count: 1, how: 'made of a bucket at the bee hives of 2760,3443' }
+  - { item: Swamp tar, count: 1, how: 'lying in the swamp south of Lumbridge, 3171,3177' }
+  - { item: Cake tin, count: 1, how: '13 coins at 2803,3430, or lying at 3141,3452,1' }
+steps:
+  - id: boots
+    note: >-
+      Take all that the sled needs along, and buy climbing boots from Tenzing at 2820,3556. No bank
+      is on the way from him to Dunstan, who makes the sled later.
+    when: { stage: [0, 5], lacks: [Climbing boots] }
+    danger: far
+    needs:
+      Coins: 12
+      Maple logs: 1
+      Iron bar: 1
+      Rope: 1
+      Bucket of wax: 1
+      Swamp tar: 1
+      Cake tin: 1
+    do: &boots
+      talk: Tenzing
+      at: '2820,3556,0'
+      choose: [Can I buy some Climbing boots?, 'OK, sounds good.', 'Nothing, thanks!']
+    done: { has: { Climbing boots: 1 } }
+  - id: boots_again
+    when: { stage: [25, 30, 35, 40], lacks: [Climbing boots] }
+    danger: far
+    needs: { Coins: 12 }
+    do: *boots
+    done: { has: { Climbing boots: 1 } }
+  - id: start
+    when: { stage: 0 }
+    danger: true
+    do:
+      - &shoes { wear: Climbing boots }
+      - talk: Ug
+        at: '2827,10064,1'
+        choose:
+          - Awww, you poor troll. What seems to be the problem?
+          - Don't worry now, I'll see what I can do.
+  - id: aga
+    when: { stage: 5 }
+    danger: true
+    meals: 1
+    do:
+      talk: Aga
+      at: '2828,10104,1'
+      choose: ["So... how's your... um... love life?", "Errr... I've got to go."]
+  - id: tenzing
+    when: { stage: 10 }
+    do:
+      talk: Tenzing
+      at: '2820,3556,0'
+      choose: [Do you know where I can find Trollweiss?, 'What would I need to make such a sled?']
+  - id: dunstan
+    when: { stage: 15 }
+    do: { talk: Dunstan, at: '2919,3574,0', choose: [I need a sled!!, 'Yes.'] }
+  - id: sled
+    when: { stage: 20 }
+    needs: { Maple logs: 1, Iron bar: 1, Rope: 1 }
+    do: { talk: Dunstan, at: '2919,3574,0', choose: [What else do I need?, See you!] }
+  - id: sled_again
+    when: { stage: 22, lacks: [Sled] }
+    needs: { Maple logs: 1, Iron bar: 1, Rope: 1 }
+    do:
+      {
+        talk: Dunstan,
+        at: '2919,3574,0',
+        choose: ["I've lost my sled.", What else do I need?, See you!],
+      }
+    done: { has: { Sled: 1 } }
+  - id: wax
+    when: { stage: 22, lacks: [Wax] }
+    needs: { Bucket of wax: 1, Swamp tar: 1, Cake tin: 1 }
+    do: { use: Swamp tar, on: Bucket of wax }
+    done: { has: { Wax: 1 } }
+  - id: waxing
+    when: { stage: 22 }
+    needs: { Sled: 1, Wax: 1 }
+    do: { use: Sled, on: Wax }
+  - id: sled_lost
+    note: One slide in 250 ends in a crash. Another sled lies at 2804,3785, near the flowers.
+    when:
+      stage: [25, 30]
+      lacks: [Sled (waxed)]
+      near: { at: '2790,3785,0', within: 20 }
+    room: 1
+    do: { take: Sled (waxed), at: '2804,3785,0' }
+    done: { has: { Sled (waxed): 1 } }
+  - id: another_sled
+    when: { stage: [25, 30], lacks: [Sled (waxed), Sled, Trollweiss] }
+    needs: { Maple logs: 1, Iron bar: 1, Rope: 1 }
+    do:
+      talk: Dunstan
+      at: '2919,3574,0'
+      choose: [Can you make me another sled?, What else do I need?, See you!]
+    done: { has: { Sled: 1 } }
+  - id: more_wax
+    when: { stage: [25, 30], lacks: [Sled (waxed), Wax, Trollweiss] }
+    needs: { Bucket of wax: 1, Swamp tar: 1, Cake tin: 1 }
+    do: { use: Swamp tar, on: Bucket of wax }
+    done: { has: { Wax: 1 } }
+  - id: waxing_again
+    when: { stage: [25, 30], lacks: [Sled (waxed), Trollweiss] }
+    needs: { Sled: 1, Wax: 1 }
+    do: { use: Sled, on: Wax }
+    done: { has: { Sled (waxed): 1 } }
+  - id: flowers
+    note: >-
+      Go through the cave of the Ice Trolls, whose entrance is at 2820,3743, to the slope at
+      2772,3835. Slide down it with the sled in hand, and pick a Trollweiss at 2780,3783.
+    when: { stage: 25 }
+    danger: true
+    meals: 10
+    room: 1
+    needs: { Sled (waxed): 1, Climbing boots: 1 }
+    do:
+      - *shoes
+      - { go: true, at: '2778,3869,0' }
+      - { wear: Sled (waxed) }
+      - { interact: slope, option: Slide, at: '2772,3835,0', wait: 40 }
+      - { interact: Rare Flowers, option: Pick, at: '2780,3783,0' }
+  - id: more_flowers
+    note: Pick another Trollweiss, on the plateau that only the sled gets to.
+    when: { stage: 30, lacks: [Trollweiss] }
+    danger: true
+    room: 1
+    needs: { Sled (waxed): 1, Climbing boots: 1 }
+    do:
+      - *shoes
+      - { go: true, at: '2778,3869,0' }
+      - { wear: Sled (waxed) }
+      - { interact: slope, option: Slide, at: '2772,3835,0', wait: 40 }
+      - { interact: Rare Flowers, option: Pick, at: '2780,3783,0' }
+    done: { has: { Trollweiss: 1 } }
+  - id: down
+    note: Slide down the other slope at 2785,3771 to the tunnel that leads out to 2730,3713.
+    when: { stage: 30, near: { at: '2784,3785,0', within: 30 } }
+    do:
+      - { wear: Sled (waxed) }
+      - { interact: slope, option: Slide, at: '2785,3771,0', wait: 40 }
+      - { interact: Tunnel, option: Enter, at: '2795,3717,0' }
+  - id: give
+    when: { stage: 30 }
+    danger: true
+    arms: back
+    needs: { Trollweiss: 1, Climbing boots: 1 }
+    do: [*shoes, { talk: Ug, at: '2827,10064,1' }]
+  - id: arrg
+    note: >-
+      Challenge Arrg at 2828,10095,1, and beat him. He comes along to the arena south of the
+      stronghold for it.
+    when: { stage: 35 }
+    danger: true
+    meals: 8
+    arms: back
+    needs: { Climbing boots: 1 }
+    do:
+      - *shoes
+      - { talk: Arrg, at: '2828,10095,1', choose: [I am here to kill you!] }
+      - { kill: Arrg }
+  - id: finish
+    when: { stage: 40 }
+    danger: true
+    meals: 2
+    room: 7
+    needs: { Climbing boots: 1 }
+    do: [*shoes, { talk: Ug, at: '2827,10064,1' }]

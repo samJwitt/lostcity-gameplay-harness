@@ -11,6 +11,8 @@ function scripted(text: string, more: object = {}) {
     ...{ library, windows: new Map(), vacant: new Set(), creatures: new Map(), usual: () => '4' },
     quests: [{ variable: 'cake' }],
     types: new Map([['opendoor', { key: 'opendoor' }]]),
+    nameOf: (item: string) => item,
+    item: (name: string) => ({ stacks: name === 'coins' }),
     itemParam: (item: string) => (item === 'sword' ? 'weapon' : null),
   } as unknown as Land;
   const world = {
@@ -149,6 +151,39 @@ describe('a script about scenery', () => {
     const more = { hurt: (n: number) => taken.push(n) };
     scripted('[oploc1,log]\ndamage(uid, 1, 6);', more).start('oploc1,log', {});
     expect(taken).toEqual([6]);
+  });
+
+  it('asks for a number, and goes on with it', () => {
+    const game = scripted(`
+      [oplocu,table]
+      p_countdialog;
+      %cake = last_int;`);
+    game.start('oplocu,table', {});
+    expect(game.wait).toMatchObject({ kind: 'number' });
+    game.answer(101);
+    expect([game.wait, game.get('cake')]).toEqual([null, 101]);
+  });
+
+  it('works out shares, and how much does not fit into the bag', () => {
+    const game = scripted(
+      `
+      [oplocu,crate]
+      %cake = scale(200, 100, 7);
+      %left = inv_itemspace2(inv, sword, 3, 28);
+      %coins = inv_itemspace2(inv, coins, 100, 28);`,
+      { free: () => 1, count: () => 0 },
+    );
+    game.start('oplocu,crate', {});
+    expect(['cake', 'left', 'coins'].map((name) => game.get(name))).toEqual([14, 2, 0]);
+  });
+
+  it('lets the player begin again from nearer', () => {
+    const near: number[] = [];
+    const game = scripted('[apnpc1,hermit]\np_aprange(4);\nreturn;', {
+      goNearer: (within: number) => near.push(within),
+    });
+    game.start('apnpc1,hermit', {});
+    expect([near, game.wait]).toEqual([[4], null]);
   });
 
   it('counts what is worn, by kind', () => {

@@ -47,6 +47,8 @@ export interface World {
   worn(slot: number): string | null;
   /** How many slots for what is worn are empty. */
   bare(): number;
+  /** Wears what is in a slot of the bag. What was worn there comes into that slot. */
+  wear(slot: number): void;
   /** What was worn is used up. */
   unwear(item: string): void;
   level(skill: string, isNow: boolean): number;
@@ -76,6 +78,8 @@ export interface World {
   hit(actor: Actor, how: 'blow' | 'range' | 'magic', most?: number): void;
   /** Whether an attack hits the player: by its weapon in three ways, by arrows, or by magic. */
   isHitBy(actor: Actor, style: number): boolean;
+  /** How well the player is guarded against a style of fighting, by its number. */
+  defends(style: number): number;
   isAngry(actor: Actor): boolean;
   /** It leaves the character alone. */
   calm(actor: Actor): void;
@@ -83,6 +87,10 @@ export interface World {
   send(actor: Actor, to: Spot, isAtOnce: boolean): void;
   /** Whether nothing stands in the way of looking from one place to the other. */
   sees(from: Spot, to: Spot): boolean;
+  /** The player goes on to whom he has turned to, until so near, and then begins again. */
+  goNearer(within: number): void;
+  /** Where a character is walking to, or where it stands. */
+  headsFor(actor: Actor): Spot;
   /** Whether something stands there, so that nobody can. */
   isBlocked(at: Spot): boolean;
   /** Something that lies there. */
@@ -158,9 +166,12 @@ function* nothing(...values: Value[]): Running {
 /** Conversations, quests and all else that the game's own scripts make of a click. */
 /**
  * What a quest leaves behind apart from its own variable, where a later one needs it: the orbs, the
- * badges and all else in the wells of the Underground Pass.
+ * badges and all else in the wells of the Underground Pass, and the secret way up Death Plateau.
  */
-const LEFT: Record<string, Record<string, number>> = { upass: { ibanmulti: 2 ** 22 - 2 } };
+const LEFT: Record<string, Record<string, number>> = {
+  upass: { ibanmulti: 2 ** 22 - 2 },
+  death: { death_map: 8 },
+};
 /** Of all that the game does when a character logs in, what a quest waits for. */
 const LOGIN = ['proc,start_king_messenger_timer'];
 
@@ -606,12 +617,17 @@ export class Scripted implements Host {
         return this.#hitting('magic', Number(b), Number(args[2] ?? this.#mostOf(a)));
       case 'proc,npc_player_hit_roll':
         return nothing(this.#about.npc ? this.#world.isHitBy(this.#about.npc, Number(a)) : false);
+      case 'proc,pvm_defence_roll':
+        return nothing(this.#world.defends(Number(a)));
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
       case 'proc,npc_check_notcombat':
       case 'proc,npc_check_notcombat_self':
         return nothing(true);
+      case 'proc,equip':
+        this.#world.wear(Number(a));
+        return nothing();
       case 'proc,damage_self':
         this.#world.hurt(Number(a));
         return nothing();
@@ -824,7 +840,9 @@ export class Scripted implements Host {
         if (a === 'worn') world.unwear(String(b));
         return null;
       case 'inv_itemspace':
-        return world.free() >= Number(c);
+        return this.#overflow(String(b), Number(c)) === 0;
+      case 'inv_itemspace2':
+        return this.#overflow(String(b), Number(c));
       case 'inv_getobj':
         return a === 'worn'
           ? world.worn(Number(b))
@@ -836,7 +854,16 @@ export class Scripted implements Host {
       case 'inv_size':
         return a === 'worn' ? WORN_SLOTS : 28;
       case 'inv_getnum':
+        if (a === 'worn') {
+          const item = world.worn(Number(b));
+          return item === null ? 0 : world.count('worn', item);
+        }
         return a === 'inv' ? (world.slot(Number(b))?.count ?? 0) : 0;
+      case 'inv_moveitem':
+        if (a === 'inv') world.take(String(c), Number(args[3]));
+        if (a === 'worn') world.unwear(String(c));
+        if (b === 'inv') world.give(String(c), Number(args[3]));
+        return null;
       case 'inv_delslot':
         if (a === 'inv') world.putSlot(Number(b), null, 0);
         return null;
@@ -891,7 +918,7 @@ export class Scripted implements Host {
         return points >= Math.floor(world.random() * 256);
       }
       case 'scale':
-        return Math.trunc((Number(a) * Number(b)) / Number(c));
+        return Math.trunc((Number(a) * Number(c)) / Number(b));
       case 'abs':
         return Math.abs(Number(a));
       case 'pow':
@@ -980,9 +1007,9 @@ export class Scripted implements Host {
           key,
         );
       case 'npc_stat':
-        return a === 'hitpoints' ? (npc?.hp ?? 0) : 1;
+        return a === 'hitpoints' ? (npc?.hp ?? 0) : this.#statOf(npc, String(a));
       case 'npc_basestat':
-        return a === 'hitpoints' ? (npc?.most ?? 0) : 1;
+        return a === 'hitpoints' ? (npc?.most ?? 0) : this.#statOf(npc, String(a));
       case 'npc_statheal':
         if (npc && a === 'hitpoints') {
           const more = Number(b) + (npc.most * Number(c)) / 100;
@@ -1064,6 +1091,8 @@ export class Scripted implements Host {
         if (found) this.#about = { ...this.#about, npc: found };
         return found !== undefined;
       }
+      case 'npc_destination':
+        return npc ? world.headsFor(npc) : null;
       case 'huntall': {
         const me = world.me();
         // The last number asks for a clear view.
@@ -1204,7 +1233,9 @@ export class Scripted implements Host {
       case 'hint_coord':
       case 'hint_npc':
       case 'npc_sethuntmode':
+        return null;
       case 'p_aprange':
+        world.goNearer(Number(a));
         return null;
       default:
         // A word without anything in brackets is only a name.
@@ -1224,6 +1255,19 @@ export class Scripted implements Host {
   ): string | undefined {
     const line = config?.lines.find(([k, v]) => k === 'param' && v.startsWith(`${name},`));
     return line?.[1].slice(name.length + 1);
+  }
+
+  /** How many of them do not fit into the bag. */
+  #overflow(item: string, count: number): number {
+    const free = this.#world.free();
+    if (!this.#land.item(this.#land.nameOf(item)).stacks) return Math.max(0, count - free);
+    return free > 0 || this.#world.count('inv', item) > 0 ? 0 : count;
+  }
+
+  /** A skill of a creature. */
+  #statOf(npc: Actor | null | undefined, skill: string): number {
+    const lines = npc && this.#land.creatures.get(npc.type)?.config.lines;
+    return Number(lines?.find(([key]) => key === skill)?.[1] ?? 1);
   }
 
   /** The text of a setting as scripts have it. */

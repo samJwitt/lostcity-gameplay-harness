@@ -30,6 +30,7 @@ import { DISTURBED, type Player, type Until } from '../player.ts';
 import { byOpenWays, traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
 import { hasSaid, holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
+import { Rounds, slipBy } from './rounds.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -53,6 +54,10 @@ const THROWN = 12;
 const FALL_TICKS = 6;
 /** Whoever goes a round is back within this time. */
 const WATCH_TICKS = 200;
+/** A way past guards takes no longer than this, with all the waiting on it. */
+const SLIP_TICKS = 80;
+/** So many tiles in one tick. */
+const RUN = 2;
 
 const plain = (text: string) =>
   text
@@ -347,6 +352,71 @@ async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<P
     ctx.patient = false;
   }
   return `${by} does not go away.`;
+}
+
+/**
+ * Go somewhere past guards who only see what is right in front of them. They go rounds, so they are
+ * watched until it is known where each will be. Then there is a way, or a moment to wait for.
+ */
+async function passGuards(ctx: Ctx, goal: Spot, by: string, ahead: number): Promise<Problem> {
+  const { player } = ctx;
+  const { world } = player;
+  if (!world) return 'The map is not known.';
+  if (couldRun(player.now!)) await turnRunOn(player);
+  const rounds = new Rounds();
+  const steps = new Map<string, Spot[]>();
+  const next = ({ x, z }: { x: number; z: number }) => {
+    const at = { x, z, level: goal.level };
+    const known = steps.get(spotKey(at));
+    if (known) return known;
+    const who = traveller(player.now!);
+    const all = [-1, 0, 1]
+      .flatMap((dx) => [-1, 0, 1].map((dz) => ({ ...at, x: x + dx, z: z + dz })))
+      .filter((to) => spotKey(to) !== spotKey(at) && world.reaches(at, to, who))
+      .filter((to) => {
+        const way = world.route(at, to, who);
+        return way?.short === 0 && way.steps.length === 1 && !way.steps[0]!.by;
+      });
+    steps.set(spotKey(at), all);
+    return all;
+  };
+  let last = player.now!.me;
+  let isOff = false;
+  ctx.patient = true;
+  try {
+    for (let waited = 0; waited < WATCH_TICKS; waited++) {
+      const { me, npcs, tick } = player.now!;
+      if (isAt(player.now!, goal)) return null;
+      if (me.level !== last.level || distance(me, last) > 2 * RUN) {
+        return `${by} saw it, and put it out.`;
+      }
+      last = me;
+      const guards = npcs.filter(named(by));
+      rounds.see(tick, guards);
+      // On the way it is worse to stop than to meet someone new.
+      isOff ||= rounds.known().length > 0 && rounds.areKnown();
+      if (isOff) {
+        // It may arrive a tick later than it thinks.
+        const all = rounds.known();
+        const seen = Array.from(
+          { length: SLIP_TICKS + 2 },
+          (_, t) => new Set(all.flatMap((id) => rounds.sees(id, tick + t, ahead))),
+        );
+        const isSeen = ({ x, z }: { x: number; z: number }, t: number) =>
+          [t, t + 1].some((n) => seen[n]!.has(`${x},${z}`));
+        const speed = me.running && me.energy > 0 ? 2 : 1;
+        const [to] = slipBy(me, goal, { next, isSeen, speed, ticks: SLIP_TICKS }) ?? [];
+        if (to && (to.x !== me.x || to.z !== me.z)) {
+          await player.send({ do: 'walk', x: to.x, z: to.z });
+        }
+      }
+      ctx.progress(null, `Slipping past ${by}`);
+      await player.next();
+    }
+  } finally {
+    ctx.patient = false;
+  }
+  return `There is no moment to get past ${by}.`;
 }
 
 const isAt = ({ me }: Snapshot, { x, z, level }: Spot) =>
@@ -712,7 +782,10 @@ async function one(
     return talkOn(ctx, choose, wait);
   }
   if (doing.unseen && doing.at) {
-    return slip(ctx, doing.at, doing.unseen.by, doing.unseen.within);
+    const { by, within, ahead } = doing.unseen;
+    return within === undefined
+      ? passGuards(ctx, doing.at, by, ahead!)
+      : slip(ctx, doing.at, by, within);
   }
   if (doing.drive) return drive(ctx, doing);
   const about = talk ?? interact ?? on ?? null;

@@ -155,10 +155,20 @@ const doing = z
     /** What to say when asked, as the game words it. With `kill`: who asks when it is beaten. */
     choose: z.array(z.string()).optional(),
     /**
-     * With `go`: set out only once this character cannot come so near on the way, however it
-     * walks. For short stretches from one hiding place to the next.
+     * With `go`: set out only once this character cannot come `within` so many tiles on the way,
+     * however it walks. For short stretches from one hiding place to the next. Or else slip past
+     * all who have this name, go rounds, and only see so many tiles `ahead`.
      */
-    unseen: z.strictObject({ by: z.string(), within: z.int().min(1).max(10) }).optional(),
+    unseen: z
+      .strictObject({
+        by: z.string(),
+        within: z.int().min(1).max(10).optional(),
+        ahead: z.int().min(1).max(5).optional(),
+      })
+      .refine(({ within, ahead }) => (within === undefined) !== (ahead === undefined), {
+        error: 'Either within or ahead is needed.',
+      })
+      .optional(),
     /**
      * With `go`: over ground that gives way everywhere but on one lane, another one for each
      * player. For each stretch, all lanes that it could be. What has held or given way is
@@ -217,8 +227,10 @@ const step = z
     /**
      * Nobody gets there with most other things either, such as runes and tools. All but food and
      * what quests give goes to the bank first, and what later steps take is fetched after it.
+     * Later: what this step and those after it take stays in the bank until now, so that there is
+     * more room for food before.
      */
-    bag: z.literal('none').optional(),
+    bag: z.enum(['none', 'later']).optional(),
     /** So many slots of the bag have to be free, as for a reward. Food makes way for it. */
     room: z.int().min(1).max(20).optional(),
     /** Luck decides whether it works, so it may fail this often in a row before it is given up. */
