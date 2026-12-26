@@ -295,10 +295,6 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const { item, x, z, level } of sources) put('source', item, x, z, level);
   const some = new Set(sources.map((s) => s.item));
   for (const r of resources) if (some.has(r.item)) put('resource', JSON.stringify(r));
-  const banks = places.filter((p) => p.bank);
-  for (const site of findSites(resources, sources, banks, data.hunters, router))
-    put('site', JSON.stringify(site));
-
   const stations: Source[] = made.stationKinds.flatMap(({ kind, npc, ids }) =>
     npc
       ? spawns
@@ -323,6 +319,11 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const homes = foes
     .filter((s) => router.nearReached(s, 2) !== null)
     .map(({ creature, x, z, level }) => ({ item: foeKey(creature), x, z, level }));
+
+  // From here on, the ways from each bank are measured.
+  const banks = places.filter((p) => p.bank);
+  for (const site of findSites(resources, sources, banks, data.hunters, router))
+    put('site', JSON.stringify(site));
   const prey = [...byFoe.keys()].map((item) => ({ item }));
   for (const { item, ...site } of findSites(prey, homes, banks, data.hunters, router, 2)) {
     const all = byFoe.get(item)!.map((s) => s.creature);

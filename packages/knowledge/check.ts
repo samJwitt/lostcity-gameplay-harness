@@ -141,10 +141,17 @@ for (const [skill, least] of Object.entries(skills)) {
   if (count < least) problems.push(`Only ${count} things for ${skill} are known`);
 }
 const sites = atlas.workplaces(lumbridge, beginner);
+const veteran = { ...beginner, quests: atlas.quests.map((q) => q.name) };
+const allSites = atlas.workplaces(lumbridge, veteran);
 for (const r of atlas.resources) {
+  // Some are only in lands that a quest opens.
+  if (!allSites.some((w) => w.item === r.item)) {
+    problems.push(`There is no place for ${r.item} that can be got to`);
+  }
   const all = sites.filter((w) => w.item === r.item);
-  if (all.length === 0) problems.push(`There is no place for ${r.item} that can be got to`);
-  if (all.every((w) => w.bank === null)) problems.push(`No place for ${r.item} is near a bank`);
+  if (all.length > 0 && all.every((w) => w.bank === null)) {
+    problems.push(`No place for ${r.item} is near a bank`);
+  }
 }
 /** The hand-written names have to be where they say. */
 const mines = places.filter((p) => p.name.endsWith(' mine'));

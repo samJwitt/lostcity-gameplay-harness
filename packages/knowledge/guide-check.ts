@@ -239,9 +239,12 @@ export function checkGuides(
       const things = who
         ? []
         : scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));
-      // Some come only when they are called, and are nowhere on the map.
+      // Some come only when they are called, or grow by a spell, and are nowhere on the map.
       const isCalled =
-        people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name);
+        (people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name)) ||
+        (!who &&
+          [...world.types.values()].some((t) => plain(t.name ?? '') === name) &&
+          !scenery.some((s) => plain(s.type.name ?? '') === name));
       const isItem = !who && items.has(name) && things.length === 0 && living.length === 0;
       if (living.length + things.length === 0 && !isCalled && !isItem && !isDriven) {
         wrong.push(`there is no "${about}" there`);
