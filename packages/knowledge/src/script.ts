@@ -440,7 +440,8 @@ class Run {
 /** What only shows something: a text, or how the character stands and walks. */
 const PAGE = /^~(mesbox|objbox|doubleobjbox|chatplayer|chatnpc\w*|(\w+_)?bas(_\w+)?)$/;
 /** Commands for pictures and sounds. */
-const SHOWS = /^(mes|say|anim|loc_anim|npc_anim|npc_say|spotanim_\w+|sound_synth|facesquare)$/;
+const SHOWS =
+  /^(mes|say|anim|loc_anim|npc_anim|npc_say|spotanim_\w+|sound_synth|facesquare|if_close)$/;
 const CHOICE = /^~p_choice(\d)(_header)?$/;
 const LEADS = /^@multi(\d)$/;
 
@@ -597,7 +598,7 @@ class Block {
     this.#need(';');
   }
 
-  /** Whether an `if` only shows or sounds something. Then its condition is jumped over. */
+  /** Whether an `if` only shows, says or sounds something. Then its condition is jumped over. */
   #isIdle(): boolean {
     const start = this.#at;
     // What is looked for is something else than what is used.
@@ -611,7 +612,8 @@ class Block {
     const isBlock = this.#take('{');
     let is = true;
     do {
-      is &&= SHOWS.test(this.#peek()) || (isOther && /^loc_(change|add)$/.test(this.#peek()));
+      const next = this.#peek();
+      is &&= SHOWS.test(next) || PAGE.test(next) || (isOther && /^loc_(change|add)$/.test(next));
       if (is) this.#skip();
     } while (is && isBlock && this.#peek() !== '}');
     if (isBlock) this.#at++;

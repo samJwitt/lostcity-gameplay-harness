@@ -1,0 +1,102 @@
+# From quests/quest_itgronigen and skill_crafting (glass).
+id: itgronigen
+name: Observatory Quest
+requires: { combat: 35 }
+minutes: 20
+risks: >-
+  A Goblin guard (level 42, 43 hitpoints) attacks whoever goes through the Keep gate in the cavern
+  below the Observatory. Three of the chests there hold nothing but a Dungeon spider, whose bite
+  poisons; the guide only opens the one with the key
+items:
+  - item: Plank
+    count: 3
+    how: >-
+      four lie at the Barbarian Outpost, around 2554,3574,0, and one in a cellar north of Yanille
+  - { item: Bronze bar, count: 1, how: smelted from Tin ore and Copper ore at any furnace }
+  - item: Molten glass
+    count: 1
+    how: >-
+      made at a furnace from a Bucket of sand and Soda ash, at any level of Crafting. Soda ash is
+      Seaweed that was burnt on a range
+skips:
+  '8': the quest is complete, and the assistant has given a Jug of wine for it
+steps:
+  - id: start
+    when: { stage: 0 }
+    needs: { Plank: 3, Bronze bar: 1, Molten glass: 1 }
+    do:
+      talk: Observatory professor
+      at: '2438,3186,0'
+      choose:
+        - I'd like to have a look through that telescope.
+        - Sounds interesting, what can I do for you?
+  - id: planks
+    when: { stage: 1 }
+    needs: { Plank: 3 }
+    do: &professor { talk: Observatory professor, at: '2438,3186,0' }
+  - id: bronze
+    when: { stage: 2 }
+    needs: { Bronze bar: 1 }
+    do: *professor
+  - id: glass
+    when: { stage: 3 }
+    needs: { Molten glass: 1 }
+    do: *professor
+  - id: key
+    note: Open the chest in the south-east of the cavern below the reception, and take the Keep key
+    when:
+      stage: &mould [4, 5]
+      lacks: [Lens mould, Lens, Keep key]
+      unheard: [The gate unlocks]
+      cut_off: &kitchen ['2390,9456,0']
+    danger: true
+    do:
+      - { interact: Chest, option: Open, at: '2428,9419,0', exact: true, maybe: true }
+      - { interact: Chest, option: Search, at: '2428,9419,0', exact: true }
+    done: { has: { Keep key: 1 } }
+  - id: unlock
+    when: { stage: *mould, has: { Keep key: 1 }, lacks: [Lens mould, Lens], cut_off: *kitchen }
+    danger: true
+    do:
+      use: Keep key
+      on: Keep gate
+      at: '2391,9457,0'
+      into: '2390,9456,0'
+  - id: gate
+    when: { stage: *mould, lacks: [Lens mould, Lens], cut_off: *kitchen }
+    danger: true
+    do: { interact: Keep gate, option: Open, at: '2391,9457,0', into: '2390,9456,0' }
+  - id: mould
+    when: { stage: *mould, lacks: [Lens mould, Lens] }
+    danger: true
+    do: { interact: Sack, option: Search, at: '2389,9454,0', exact: true }
+    done: { has: { Lens mould: 1 } }
+  - id: out
+    note: Leave the room of the goblins by the Keep gate, which opens for anyone from within
+    when: { near: { at: '2391,9454,0', within: 6 }, cut_off: ['2391,9459,0'] }
+    danger: true
+    do: { interact: Keep gate, option: Open, at: '2391,9457,0', into: '2391,9459,0' }
+  - id: bring
+    when: { stage: 4 }
+    needs: { Lens mould: 1 }
+    room: 1
+    do: *professor
+  - id: lens
+    when: { stage: 5, lacks: [Lens] }
+    needs: { Lens mould: 1, Molten glass: 1 }
+    do: { use: Molten glass, on: Lens mould }
+    done: { has: { Lens: 1 } }
+  - id: give
+    when: { stage: 5 }
+    needs: { Lens: 1 }
+    do: *professor
+  - id: telescope
+    note: Go through the cavern to the Observatory, and look through the telescope with the professor
+    when: { stage: 6 }
+    danger: true
+    room: 4
+    do:
+      interact: Telescope
+      option: Use
+      at: '2440,3157,0'
+      choose: [I can see a constellation.]

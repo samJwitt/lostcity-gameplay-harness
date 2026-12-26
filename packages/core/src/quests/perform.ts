@@ -12,6 +12,7 @@ import {
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
 import {
+  closeWindow,
   couldRun,
   count,
   isFull,
@@ -76,7 +77,13 @@ async function converse(
   for (let page = 0; page < MOST_PAGES;) {
     const { dialogue } = player.now!;
     if (!dialogue) {
-      if (++silent > pause) return null;
+      if (++silent > pause) {
+        // What is still to be asked may wait until the window has been looked at.
+        if (!player.now!.window || wanted.every((w) => said.has(w))) return null;
+        await closeWindow(player);
+        if (player.now!.window) return null;
+        silent = 0;
+      }
       ctx.patient = true;
       await player.next();
       ctx.patient = false;

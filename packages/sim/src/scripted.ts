@@ -976,7 +976,10 @@ export class Scripted implements Host {
       case 'npc_find':
       case 'npc_findexact': {
         const within = name === 'npc_find' ? Number(c) : 0;
-        const [found] = this.#near(a).filter((n) => n.type === b && far(n, a as Spot) <= within);
+        // The last number asks for a clear view.
+        const [found] = this.#near(a)
+          .filter((n) => n.type === b && far(n, a as Spot) <= within)
+          .filter((n) => name !== 'npc_find' || !Number(args[3]) || world.sees(a as Spot, n));
         if (found) this.#about = { ...this.#about, npc: found };
         return found !== undefined;
       }

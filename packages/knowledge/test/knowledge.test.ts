@@ -176,6 +176,21 @@ if (%tale_side = 2 & %tale >= 1) { $text = "I have lost it."; }
     ]);
   });
 
+  it('does not take a warning for a locked door', () => {
+    const scripts = new Scripts(openContent(files));
+    scripts.add(`[oploc1,hatch]
+if (%tale < ^tale_complete) {
+  ~chatnpc("Take care down there.");
+  ~chatplayer("I will.");
+  if_close;
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const outcome = scripts.outcome('oploc1,hatch', {
+      ...{ name: 'hatch', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(outcome).toMatchObject({ to: at(9, 5), quests: [] });
+  });
+
   it('knows which quest opens a door that asks how far it is', () => {
     const scripts = new Scripts(openContent(files));
     scripts.add(`[oploc1,shut]

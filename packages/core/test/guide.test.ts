@@ -245,6 +245,31 @@ describe('a guide', () => {
     expect(talks).toBe(3);
   });
 
+  it('closes the window that a question waits behind', async () => {
+    const looking = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'look', when: {} },
+          do: { interact: 'Telescope', option: 'Use', choose: ['I see stars.'] },
+        },
+      ],
+    });
+    const view = { design: false, buttons: [], component: 1, text: ['The sky'], items: [] };
+    const asks = { text: [], choices: ['I see nothing.', 'I see stars.'], canContinue: false };
+    const start = snapshot({ scenery: [thing('l1', 'Telescope', ['Use'], { steps: 1 })] });
+    const { bridge, actions } = fakeBridge(start, (action) => {
+      if (action.do === 'interact') return { window: view };
+      if (action.do === 'close') return { window: null, dialogue: asks };
+      return { dialogue: null };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, looking.steps[0]!, freshMemory(1))).toBeNull();
+    expect(actions.at(-1)).toMatchObject({ do: 'choose', option: 2 });
+  });
+
   it('gives an answer that was not given yet first, where a talk goes round', async () => {
     const asking = guideSchema.parse({
       ...guide,

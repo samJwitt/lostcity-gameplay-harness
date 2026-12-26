@@ -173,8 +173,10 @@ describe('gather', () => {
   });
 
   /** Puts a bank booth in view, with a bank behind it that works. */
-  function withBank(t: ReturnType<typeof fakeBridge>, holds: string[] = []) {
-    const booth = thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
+  function withBank(t: ReturnType<typeof fakeBridge>, holds: string[] = [], isChest = false) {
+    const booth = isChest
+      ? thing('l50', 'Bank chest', ['Use'], { steps: 2 })
+      : thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
     let inside = holds;
     const show = (s: Snapshot): Snapshot => {
       const named = (id: string, name: string, option: string) => item(id, name, [option]);
@@ -190,7 +192,7 @@ describe('gather', () => {
       const find = (all: ItemSlot[] = []) => all.find((i) => 'target' in a && i.id === a.target);
       const [bagged, banked] = [find(s.side?.items), find(s.window?.items)];
       if (a.do === 'close') t.game.now = { ...s, window: null, side: null };
-      else if (a.do === 'interact' && a.option === 'Use-quickly') t.game.now = show(s);
+      else if (a.do === 'interact' && /^Use/.test(a.option)) t.game.now = show(s);
       else if (bagged) {
         inside = [...inside, bagged.name];
         const inventory = s.inventory.filter((i) => i.name !== bagged.name);
@@ -208,10 +210,13 @@ describe('gather', () => {
     return () => inside;
   }
 
-  it('banks all but its tool and food, the last load too', async () => {
+  it.each([
+    ['', false],
+    [', in a chest', true],
+  ])('banks all but its tool and food, the last load too%s', async (_, isChest) => {
     const bread = item('i7', 'Bread', ['Eat', 'Drop']);
     const t = mine({ inventory: [pick, item('i6', 'Bronze axe'), bread] });
-    const inside = withBank(t);
+    const inside = withBank(t, [], isChest);
     const until = { ...never, count: 14 };
     const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
     const p = player(t);
