@@ -1,0 +1,194 @@
+id: mcannon
+name: Dwarf Cannon
+minutes: 40
+requires: { combat: 20, advised: { crafting: 30 } }
+risks: >-
+  whoever fails to mend a railing is cut for a tenth of the hitpoints, 3 at most, and that happens
+  often at low crafting. Goblins (level 2 to 13) stand around, and giant bats (level 27, 32
+  hitpoints, hit up to 3) and dungeon rats (level 12) attack in the goblins' cave and north of the
+  camp
+steps:
+  - id: start
+    when: { stage: 0 }
+    room: 6
+    do: &chief { talk: Dwarf Commander, at: '2571,3463,0', choose: ["Yeah, I'd love to help."] }
+  - id: more_railings
+    when: { stage: 1, lacks: [Railing], unwritten: [I have repaired all the broken railings] }
+    do: *chief
+    done: { has: { Railing: 1 } }
+  - id: rail1
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail1] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2556,3475,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: rail2
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail2] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2558,3472,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: rail3
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail3] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2557,3464,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: rail4
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail4] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2559,3462,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: rail5
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail5] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2564,3460,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: rail6
+    when: { stage: 1, unwritten: [I have repaired all the broken railings], before: [rail6] }
+    danger: true
+    meals: 2
+    do:
+      interact: Railing
+      option: Inspect
+      at: '2572,3460,0'
+      exact: true
+      choose: [Try to replace the railing.]
+      says: You have already fixed this railing.
+      times: 40
+      wait: 7
+  - id: railings_done
+    when: { stage: 1, written: [I have repaired all the broken railings] }
+    do: *chief
+  - id: remains
+    when: { stage: 2, lacks: [Dwarf remains] }
+    do: { take: Dwarf remains, at: '2567,3444,2' }
+    done: { has: { Dwarf remains: 1 } }
+  - id: tell_of_remains
+    when: { stage: 2 }
+    needs: { Dwarf remains: 1 }
+    do: *chief
+  - id: cave
+    note: Enter the goblins' cave at 2622,3392.
+    when: { stage: 3 }
+    danger: true
+    do: { interact: Cave Entrance, option: Enter, at: '2622,3392,0' }
+  - id: child
+    note: Untie the dwarf's child in the crate at 2571,9850, in the north-west of the cave.
+    when: { stage: 4 }
+    danger: true
+    tries: 5
+    do:
+      - { interact: Crate, option: Search, at: '2571,9850,0', exact: true, wait: 8 }
+      - { talk: Dwarf youngster, at: '2571,9851,0', maybe: true }
+  - id: back
+    when: { stage: 5 }
+    do: { talk: Dwarf Commander, at: '2571,3463,0', choose: ["Ok, I'll see what I can do."] }
+  - id: toolkit
+    when: { stage: [6, 7], lacks: [Tool kit] }
+    do: *chief
+    done: { has: { Tool kit: 1 } }
+  - id: pipe
+    when: { stage: [6, 7], before: [pipe] }
+    needs: { Tool kit: 1 }
+    do:
+      interact: Broken MultiCannon
+      option: Inspect
+      at: '2577,3461,0'
+      choose: [Pipe]
+      says: "You've already fixed this part of the cannon."
+      times: 60
+      wait: 9
+  - id: barrel
+    when: { stage: [6, 7], before: [barrel] }
+    needs: { Tool kit: 1 }
+    do:
+      interact: Broken MultiCannon
+      option: Inspect
+      at: '2577,3461,0'
+      choose: [Barrel]
+      says: "You've already fixed this part of the cannon."
+      times: 60
+      wait: 9
+  - id: axle
+    when: { stage: [6, 7], before: [axle] }
+    needs: { Tool kit: 1 }
+    do:
+      interact: Broken MultiCannon
+      option: Inspect
+      at: '2577,3461,0'
+      choose: [Axle]
+      says: "You've already fixed this part of the cannon."
+      times: 60
+      wait: 9
+  - id: shaft
+    note: >-
+      Mend the shaft, and look at the cannon again until it is in order. The commander takes it from
+      there.
+    when: { stage: [6, 7], before: [shaft] }
+    needs: { Tool kit: 1 }
+    do:
+      interact: Broken MultiCannon
+      option: Inspect
+      at: '2577,3461,0'
+      choose: [Shaft]
+      says: "It's a strange dwarf contraption."
+      times: 60
+      wait: 9
+  - id: mended
+    when: { stage: 8 }
+    do: { talk: Dwarf Commander, at: '2571,3463,0', choose: ['Ok then, just for you!'] }
+  - id: engineer
+    note: Ask Nulodion at 3011,3453, south of Ice Mountain, for the mould and the notes.
+    when: { stage: 9 }
+    room: 2
+    do: &nulodion { talk: Nulodion, at: '3011,3453,0' }
+  - id: notes_again
+    when: { stage: 10, lacks: [Nulodion's notes.] }
+    do: *nulodion
+    done: { has: { Nulodion's notes.: 1 } }
+  - id: mould_again
+    when: { stage: 10, lacks: [Ammo mould] }
+    do: *nulodion
+    done: { has: { Ammo mould: 1 } }
+  - id: finish
+    when: { stage: 10 }
+    needs: { Ammo mould: 1, Nulodion's notes.: 1 }
+    do: { talk: Dwarf Commander, at: '2571,3463,0' }

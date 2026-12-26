@@ -127,6 +127,15 @@ function sidesOf(
     if (name === but || bit === null) continue;
     known.set(name!, (known.get(name!) ?? new Set([0])).add(2 ** bit));
   }
+  // Others hold a number in some of their bits.
+  const word = '(\\^\\w+|\\d+)';
+  const range = `getbit_range\\(%(\\w+), *${word}, *${word}\\) *([<>]=?|[=!]) *${word}`;
+  for (const [, name, first, , sign, text] of source.matchAll(new RegExp(range, 'g'))) {
+    const [from, value] = [number(library, first!), number(library, text!)];
+    if (name === but || from === null || value === null) continue;
+    const other = sign === '>' ? value + 1 : value;
+    known.set(name!, (known.get(name!) ?? new Set([0])).add(other * 2 ** from));
+  }
   for (const [, name] of source.matchAll(/%(\w+)/g)) {
     if (name !== but && !known.has(name!)) known.set(name!, new Set([0, ...elsewhere(name!)]));
   }

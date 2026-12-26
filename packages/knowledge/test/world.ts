@@ -465,6 +465,9 @@ if (%tale = 1) {
   if (%tale_egg = 1) {
     $text = "I have hidden the egg in a crate, and now it is on a ship.";
   }
+  if (getbit_range(%tale_fences, 5, 10) = 63) {
+    $text = "I have mended all of the fences.";
+  }
 }
 ~quest_journal("A Short Tale", $text);
 

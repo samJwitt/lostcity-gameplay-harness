@@ -155,6 +155,7 @@ if (inzone(0_50_50_4_4, 0_50_50_6_6, coord) = true) {
     const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;
     expect(tale.stages.find((s) => s.at === 1)!.texts).toEqual([
       'The cook wants an egg. I should look for one in the woods.',
+      'I have mended all of the fences.',
       'I have hidden the egg in a crate, and now it is on a ship.',
     ]);
   });
