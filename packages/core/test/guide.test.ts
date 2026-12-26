@@ -403,6 +403,31 @@ describe('a guide', () => {
     expect(talks).toBe(3);
   });
 
+  it('leaves to the model what the guide leaves to it, and goes on after that', async () => {
+    const reward = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'reward', when: {}, do: { talk: 'Boy', decide: ['Magic', 'Prayer'] } }],
+    });
+    const asks = { text: ['Which skill?'], choices: ['Prayer', 'Magic'], canContinue: false };
+    const says = { text: ['So be it.'], choices: [], canContinue: true };
+    const { bridge } = fakeBridge(snapshot({ npcs: [npc('n1', 'Boy', ['Talk-to'])] }), (action) => {
+      if (action.do === 'interact') return { dialogue: asks };
+      return { dialogue: action.do === 'choose' ? says : null };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const memory = freshMemory(1);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, reward.steps[0]!, memory)).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringContaining('for you to decide: 1. Prayer 2. Magic') as string,
+    });
+    expect(await finishTalk(ctx, reward, memory)).toMatchObject({ status: 'blocked' });
+    await player.do({ do: 'choose', option: 2 });
+    expect(await finishTalk(ctx, reward, memory)).toBeNull();
+    expect(player.now!.dialogue).toBeNull();
+  });
+
   it('closes the window that a question waits behind', async () => {
     const looking = guideSchema.parse({
       ...guide,
@@ -702,6 +727,27 @@ describe('a guide', () => {
     expect(await perform(ctx, steps[0]!, memory)).toBeNull();
     expect(player.now!.worn).toEqual([]);
     expect(memory.laid).toEqual(['Helmet', 'Sword']);
+  });
+
+  it('changes clothes without waiting for the end of a fight around it', async () => {
+    const hat = item('i1', 'Hat', ['Wear']);
+    const { bridge, game } = fakeBridge(
+      snapshot({ inventory: [hat], worn: [item('w1', 'Boots', ['Remove'])] }),
+      (a) => ('option' in a && a.option === 'Wear' ? { inventory: [], worn: [hat] } : { worn: [] }),
+      // It hits back all the time.
+      (s) => ({ me: { ...s.me, animating: true } }),
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'dress', when: {}, do: [{ remove: 'Boots' }, { wear: 'Hat' }] }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const { tick } = game.now;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(player.now!.worn).toEqual([hat]);
+    expect(game.now.tick - tick).toBeLessThan(6);
   });
 
   it('knows when food runs short, and how good it has to be', () => {

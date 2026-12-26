@@ -1440,3 +1440,56 @@ it('brings what it had fetched back to the bank, if a step needs the room', asyn
   const options = t.actions.flatMap((a) => ('option' in a ? [a.option] : []));
   expect(options.slice(0, 3)).toEqual(['Use-quickly', 'Deposit All', 'Open']);
 });
+
+it('leaves weapons and armour in the bank, but not the clothes that the step takes', async () => {
+  const name = 'Pete in the Mine';
+  const world = {
+    ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    isArms: () => true,
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [
+          {
+            ...{ id: 'mine', when: { has: { 'Slave boots': 1 } }, needs: { 'Desert boots': 1 } },
+            ...{ arms: 'none', do: { interact: 'Crate', option: 'Open' } },
+          },
+        ],
+      }),
+    ],
+  } as unknown as World;
+  const names = ['Slave boots', 'Dagger', 'Desert boots'];
+  const both = ['Deposit 1', 'Deposit All'];
+  const window = {
+    ...{ component: 1, design: false, text: ['The Bank of RuneScape'], buttons: [] },
+    items: [item('b0', 'Coins', ['Withdraw 1'])],
+  };
+  const side = {
+    ...{ component: 2, design: false, text: [], buttons: [] },
+    items: names.map((n, i) => item(`s${i}`, n, both)),
+  };
+  const without = <T extends { name: string }>(all: T[]) => all.filter((i) => i.name !== 'Dagger');
+  const t = fakeBridge(
+    snapshot({
+      quests: { started: [], done: [] },
+      inventory: names.map((n, i) => item(`i${i}`, n)),
+      scenery: [
+        thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 }),
+        thing('l2', 'Crate', ['Open'], { steps: 1 }),
+      ],
+    }),
+    (a, s) => {
+      if (a.do === 'close') return { window: null, side: null };
+      if (a.do !== 'interact') return {};
+      if (a.target === 'l1') return { window, side };
+      if (a.option !== 'Deposit All') return {};
+      return { inventory: without(s.inventory), side: { ...side, items: without(side.items) } };
+    },
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  await runSkill(one, 'quest_step', { quest: name, food: null });
+  const taken = t.actions.flatMap((a) => ('option' in a && 'target' in a ? [a.target] : []));
+  expect(taken.slice(0, 3)).toEqual(['l1', 's1', 'l2']);
+});

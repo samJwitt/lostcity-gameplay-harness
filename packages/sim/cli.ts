@@ -333,6 +333,11 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       // The harness did not see that, so it has to look again.
       player.bank = null;
     }
+    // The model gives the answers that the guide leaves to it.
+    const theirs = guide.steps.find((s) => s.id === end!.step)?.do.flatMap((d) => d.decide ?? []);
+    const choices = player.now!.dialogue?.choices ?? [];
+    const answer = 1 + Math.floor(random() * choices.length);
+    if (theirs?.includes(choices[answer - 1]!)) await player.do({ do: 'choose', option: answer });
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
     if (own) friend = FRIENDS[`${guide.id} ${own.id}`];

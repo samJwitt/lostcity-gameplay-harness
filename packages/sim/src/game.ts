@@ -782,7 +782,13 @@ export class Game implements GameBridge {
         this.#built.push({ type, ...spot, ...rest } as Thing & { until: number });
       },
       shop: (actor, own) => this.#visitShop(beingOf(actor), own),
+      bank: () => this.#openBank(),
     };
+  }
+
+  #openBank(): void {
+    this.#window = 'bank';
+    this.#asNotes = false;
   }
 
   /** Whether nothing stands in the way of looking. Known only for the character's own level. */
@@ -2106,8 +2112,7 @@ export class Game implements GameBridge {
       this.me = { ...this.me, x: this.me.x + 1 };
       this.#steps = null;
     } else if (/^bank/i.test(t.type.name ?? '')) {
-      this.#window = 'bank';
-      this.#asNotes = false;
+      this.#openBank();
     } else if (script && !t.door && isWall(t)) {
       // Not everyone is let through, so its own script has the say.
       this.#scripts(script, { loc: t }, true);

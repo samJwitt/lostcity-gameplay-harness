@@ -329,7 +329,6 @@ describe('a script about scenery', () => {
         me: () => ({ x: 3200, z: 3200, level: 0 }),
         random: () => (i = (i + 0.37) % 1),
         isBlocked: () => isBlocked,
-        sees: () => true,
       },
     );
     for (let n = 0; n < 9; n++) {
@@ -339,6 +338,37 @@ describe('a script about scenery', () => {
     isBlocked = true;
     game.start('oploc1,bush', {});
     expect(game.get('cake')).toBe(0);
+  });
+
+  it('finds a tile to walk to, or one in sight, as the script asks', () => {
+    const asked: string[] = [];
+    const no = (what: string) => () => (asked.push(what), false);
+    const game = scripted(
+      `
+      [oploc1,bush]
+      %cake = distance(coord, map_findsquare(coord, 1, 3, 0));
+      [oploc2,bush]
+      %cake = distance(coord, map_findsquare(coord, 1, 3, 1));`,
+      {
+        me: () => ({ x: 3200, z: 3200, level: 0 }),
+        random: () => 0.9,
+        isBlocked: () => false,
+        leads: no('walk'),
+        sees: no('sight'),
+      },
+    );
+    game.start('oploc1,bush', {});
+    expect([new Set(asked), game.get('cake')]).toEqual([new Set(['walk']), 0]);
+    asked.length = 0;
+    game.start('oploc2,bush', {});
+    expect([new Set(asked), game.get('cake')]).toEqual([new Set(['sight']), 0]);
+  });
+
+  it('opens the bank from a chest that is one', () => {
+    let opened = 0;
+    const game = scripted('[oploc1,chest]\n@openbank;', { bank: () => void opened++ });
+    game.start('oploc1,chest', {});
+    expect(opened).toBe(1);
   });
 
   it('lets the player begin again from nearer', () => {

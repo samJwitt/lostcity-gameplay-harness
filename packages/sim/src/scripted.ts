@@ -121,6 +121,7 @@ export interface World {
   build(type: string, at: Spot, angle: number, ticks: number): void;
   /** With what the script says of the shop: stock, what it pays and asks, by how much, and title. */
   shop(actor: Actor, own?: string[]): void;
+  bank(): void;
 }
 
 /** A script that is waiting without keeping the player from anything. */
@@ -724,6 +725,9 @@ export class Scripted implements Host {
       case 'proc,openshop_activenpc':
       case 'proc,openshop':
         if (this.#about.npc) this.#world.shop(this.#about.npc, args.map(String));
+        return nothing();
+      case 'label,openbank':
+        this.#world.bank();
         return nothing();
       case 'proc,npc_default_damage':
         if (this.#about.npc) this.#about.npc.hp -= Number(a);

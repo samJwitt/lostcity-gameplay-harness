@@ -540,13 +540,16 @@ function findPlaces(
   }
   const banks: Spot[] = [];
   for (const it of scenery) {
-    if (!/^bank (booth|chest)$/i.test(it.type.name ?? '')) continue;
+    if (!/^(bank (booth|chest)|shantay chest)$/i.test(it.type.name ?? '')) continue;
     if (!it.type.options.some((o) => o && /^(use|bank|open)/i.test(o))) continue;
     if (banks.some((b) => b.level === it.level && far(b, it) < ONE_BANK)) continue;
     const at = [...walls.around(it)]
       .map((t) => ({ ...t, level: it.level }))
       .find((t) => router.isReached(t));
-    if (at) banks.push(at);
+    // It is not in a town, so it goes by the name of its owner.
+    const [owner] = /^shantay/i.exec(it.type.name!) ?? [];
+    if (at && owner) places.push({ ...at, name: `${owner} bank`, ...OF_A_BANK });
+    else if (at) banks.push(at);
   }
   const near = banks.map((b) => {
     const [label] = labels
@@ -566,10 +569,12 @@ function findPlaces(
           ? ' north'
           : ' south';
     const name = `${label.name}${shares ? side : ''} bank`;
-    places.push({ x, z, level, name, bank: true, town: false, outside: false });
+    places.push({ x, z, level, name, ...OF_A_BANK });
   }
   return places;
 }
+
+const OF_A_BANK = { bank: true, town: false, outside: false };
 
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));

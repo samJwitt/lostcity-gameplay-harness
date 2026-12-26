@@ -15,6 +15,7 @@ import {
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
 import {
+  blocked,
   closeWindow,
   couldRun,
   count,
@@ -92,13 +93,14 @@ type Problem = string | null;
 /** Follow a talk to its end, with the answers of the guide. */
 async function converse(
   ctx: Ctx,
-  choose: string[],
+  { choose = [], decide = [] }: Pick<Doing, 'choose' | 'decide'>,
   pause: number,
   answered: () => void = () => {},
   foe?: string,
-): Promise<Problem> {
+): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const wanted = choose.map(plain);
+  const theirs = decide.map(plain);
   const said = new Set<string>();
   let silent = 0;
   for (let page = 0; page < MOST_PAGES;) {
@@ -129,6 +131,11 @@ async function converse(
       const answer = open.find((w) => !said.has(w)) ?? open[0];
       if (answer === undefined) {
         const list = dialogue.choices.map((c, i) => `${i + 1}. ${c}`).join(' ');
+        if (theirs.some((w) => offered.includes(w))) {
+          return blocked(
+            `The game asks something that is for you to decide: ${list} Give an answer, then ask for quest_step again.`,
+          );
+        }
         return `The game asks something that the guide has no answer for: ${list}`;
       }
       said.add(answer);
@@ -409,7 +416,7 @@ async function kill(
       // The guide knows where there are more.
       if (fought.reason === NO_ARROWS || fought.reason === NO_FOOD) return null;
       if (choose) {
-        const failed = await converse(ctx, choose, PAUSE_TICKS, () => void (isAnswered = true));
+        const failed = await converse(ctx, { choose }, PAUSE_TICKS, () => void (isAnswered = true));
         if (failed) return failed;
       }
       // The game may only have told of a new level.
@@ -835,17 +842,17 @@ async function shakeOff(ctx: Ctx): Promise<void> {
 /** Read on whatever a click has led to. A foe that it calls up is not run away from. */
 async function talkOn(
   ctx: Ctx,
-  choose: string[],
+  answers: Pick<Doing, 'choose' | 'decide'>,
   wait: number,
   foe?: string,
   pause = PAUSE_TICKS,
-): Promise<Problem> {
+): Promise<SkillEnd | Problem> {
   const { hurry } = ctx;
   // It is soon over, so nobody has to be fought or fled from for it.
   ctx.ownDialogue = ctx.hurry = true;
   ctx.fighting = foe !== undefined;
   try {
-    return await converse(ctx, choose, Math.max(pause, wait), undefined, foe);
+    return await converse(ctx, answers, Math.max(pause, wait), undefined, foe);
   } finally {
     ctx.ownDialogue = false;
     ctx.hurry = hurry;
@@ -856,13 +863,20 @@ async function talkOn(
  * Go on with the talk of a step that was broken off in the middle of it. Begun afresh it may cost
  * again what was given away before.
  */
-export async function finishTalk(ctx: Ctx, guide: Guide, memory: QuestMemory): Promise<void> {
+export async function finishTalk(
+  ctx: Ctx,
+  guide: Guide,
+  memory: QuestMemory,
+): Promise<SkillEnd | null> {
   const { open } = memory;
   const { dialogue } = await ctx.player.state();
   const doing = guide.steps.find((step) => step.id === open?.step)?.do[open!.part];
-  if (!dialogue || !doing || open!.acted === null || !isStillThere(ctx.player.now!, open!)) return;
-  const failed = await talkOn(ctx, doing.choose ?? [], doing.wait ?? 0);
+  if (!dialogue || !doing || open!.acted === null || !isStillThere(ctx.player.now!, open!)) {
+    return null;
+  }
+  const failed = await talkOn(ctx, doing, doing.wait ?? 0);
   if (failed === null) memory.open = { ...open!, part: open!.part + 1, acted: null };
+  return typeof failed === 'string' ? null : failed;
 }
 
 /** Press a button in the window that is open, or in a tab. */
@@ -978,7 +992,10 @@ async function one(
       const slot = player.now!.worn.find((i) => i.name === name);
       if (!slot) continue;
       if (!(await freeSlot(player))) return `There is no room in the bag to take off ${name}.`;
-      const outcome = await player.do({ do: 'interact', target: slot.id, option: 'Remove' });
+      const outcome = await player.do(
+        { do: 'interact', target: slot.id, option: 'Remove' },
+        (now) => (now.worn.some((i) => i.name === name) ? null : 'Taken off.'),
+      );
       if (outcome.status !== 'ok') return `${name} cannot be taken off: ${outcome.reason}`;
     }
     return null;
@@ -991,7 +1008,7 @@ async function one(
       // What the window shows goes on by itself, so the beat has to be right.
       while (i < times - 1 && player.now!.tick < next) await player.next();
     }
-    return talkOn(ctx, choose, wait);
+    return talkOn(ctx, doing, wait);
   }
   if (doing.enter !== undefined) {
     for (let i = 0; i < Math.max(PAUSE_TICKS, wait) && !player.now!.asksAmount; i++) {
@@ -1002,7 +1019,7 @@ async function one(
     await player.do({ do: 'amount', value: doing.enter }, (now) =>
       now.asksAmount ? null : 'Said.',
     );
-    return talkOn(ctx, choose, wait);
+    return talkOn(ctx, doing, wait);
   }
   if (doing.slide) return slide(ctx, doing.slide);
   if (doing.unseen && doing.at) {
@@ -1047,7 +1064,7 @@ async function one(
     // Whoever comes next is not run away from either.
     ctx.fighting = foe !== undefined;
     // Broken off for want of food: whoever still fights has nothing to say.
-    return failed ?? (wait > 0 && !isFought(player.now!) ? talkOn(ctx, choose, wait) : null);
+    return failed ?? (wait > 0 && !isFought(player.now!) ? talkOn(ctx, doing, wait) : null);
   }
   if (doing.take) {
     let failed: Problem;
@@ -1059,7 +1076,7 @@ async function one(
     acted();
     const outcome = await player.do({ do: 'cast', spell: cast, target: null });
     if (outcome.status === 'failed') return outcome.reason;
-    return talkOn(ctx, choose, wait);
+    return talkOn(ctx, doing, wait);
   }
   if (!about) {
     // Nothing to do but to wait there, for something that may be heard.
@@ -1110,7 +1127,7 @@ async function one(
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
       // The same talk follows at once, so its end need not be waited for.
       const isAgain = talk !== undefined && doing.times !== undefined && i < times - 1;
-      const stopped = await talkOn(ctx, choose, wait, foe, isAgain ? 1 : undefined);
+      const stopped = await talkOn(ctx, doing, wait, foe, isAgain ? 1 : undefined);
       ctx.ownDialogue = true;
       if (stopped) return stopped;
       if (isSaid()) return null;

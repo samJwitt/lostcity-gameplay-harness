@@ -200,6 +200,11 @@ const doing = z
     /** What to say when asked, as the game words it. With `kill`: who asks when it is beaten. */
     choose: z.array(z.string()).optional(),
     /**
+     * Answers of which one is for whoever plays to give, such as which skill to train as a reward.
+     * The talk stops there, and goes on once it is given.
+     */
+    decide: z.array(z.string()).min(2).optional(),
+    /**
      * With `go`: set out only once none of these characters can come so near on the way, however
      * they walk. For short stretches from one hiding place to the next. On rounds that leave no
      * such moment: as soon as one of them has walked from the one place straight to the other. Or

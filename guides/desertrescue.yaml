@@ -1,0 +1,573 @@
+# From quests/quest_desertrescue and areas/area_desert (heat, Shantay Pass).
+id: desertrescue
+name: The Tourist Trap
+minutes: 50
+requires:
+  skills: { fletching: 10, smithing: 20 }
+  combat: 45
+  gear: Steel
+  advised: { thieving: 30 }
+risks: >-
+  In the desert the heat takes a drink from a waterskin every 90 seconds, or every 50 in armour, and
+  later in desert clothes. Without water it takes 1 to 10 hitpoints. It does nothing in the mining
+  camp and at the Bedabin. The Mercenary Captain (level 47, 80 hitpoints, hits up to 5) is fought
+  before the camp. In the camp and its mine guards put everyone in a cell who wears armour or holds a
+  weapon other than a pickaxe. The lock of the slave's chains is picked with thieving, about one time
+  in ten at level 1 and one in three at 30; after the third failure a guard near by puts the
+  character in a cell. Bending the bar of its window takes strength, and climbing out over the rocks
+  costs 7 hitpoints when it fails, which agility makes rarer. Whoever dies with the metal key or the
+  slave's clothes has to get them again
+items:
+  - {
+      item: Shantay pass,
+      count: 4,
+      how: '5 coins each from Shantay at 3304,3123; each way into the desert takes one',
+      later: true,
+    }
+  - {
+      item: Waterskin(4),
+      count: 4,
+      how: '30 coins each from Shantay at 3304,3123, for four drinks',
+      later: true,
+    }
+  - { item: Desert shirt, count: 1, how: '40 coins from Shantay at 3304,3123', later: true }
+  - { item: Desert robe, count: 1, how: '40 coins from Shantay at 3304,3123', later: true }
+  - { item: Desert boots, count: 1, how: '20 coins from Shantay at 3304,3123', later: true }
+  - {
+      item: Bronze bar,
+      count: 10,
+      how: '8 coins each from Shantay at 3304,3123, or one copper and one tin ore; at smithing 20 three of five are wasted',
+      later: true,
+    }
+  - {
+      item: Feather,
+      count: 120,
+      how: '2 coins each from Shantay at 3304,3123, or from chickens; each try takes ten, and at fletching 10 two of three fail',
+      later: true,
+    }
+  - {
+      item: Hammer,
+      count: 1,
+      how: '1 coin from Shantay at 3304,3123, or at 3214,3246',
+      later: true,
+    }
+steps:
+  # Out of the cell in the camp, over the rocks behind it.
+  - id: cell
+    when: { near: { at: '3286,3035,0', within: 3 }, reach: ['3285,3034,0'] }
+    tries: 10
+    do:
+      {
+        interact: Window,
+        option: Search,
+        at: '3284,3032,0',
+        exact: true,
+        choose: ["Yes, I'll bend the bar.", "Yes, I'll bend the bar again."],
+      }
+  - id: last_rock
+    when: { near: { at: '3275,3040,0', within: 1 } }
+    do: { interact: Rock, option: Climb down, at: '3274,3039,0', exact: true, wait: 6 }
+  - id: third_rock
+    when: { near: { at: '3277,3039,0', within: 1 } }
+    tries: 20
+    do: { interact: Rock, option: Climb-to, at: '3276,3040,0', exact: true, wait: 6 }
+  - id: second_rock
+    when: { near: { at: '3279,3038,0', within: 1 } }
+    tries: 20
+    do: { interact: Rock, option: Climb-to, at: '3278,3039,0', exact: true, wait: 6 }
+  - id: first_rock
+    when:
+      {
+        near:
+          [
+            { at: '3282,3037,0', within: 1 },
+            { at: '3282,3034,0', within: 1 },
+            { at: '3283,3032,0', within: 0 },
+          ],
+      }
+    tries: 20
+    do:
+      {
+        interact: Rock,
+        option: Climb-to,
+        at: '3280,3038,0',
+        exact: true,
+        choose: ["Yes, I'll give it a try."],
+        wait: 6,
+      }
+
+  - id: enter
+    when:
+      stage: 0
+      away: &desert
+        - { at: '3190,3016,0', within: 100 }
+        - { at: '3300,3016,0', within: 100 }
+        - { at: '3289,3034,1', within: 8 }
+        - { at: '3295,9440,0', within: 40 }
+    needs: { Shantay pass: 3, Waterskin(4): 4 }
+    do: { go: true, at: '3304,3113,0', within: 3 }
+  - id: enter_with_tools
+    note: Go back into the desert with all that the camp and the dart take, lost with a death.
+    when: { stage: &for_the_nomads [11, 12, 13, 14, 15], away: *desert, lacks: [Hammer] }
+    needs:
+      {
+        Shantay pass: 2,
+        Waterskin(4): 2,
+        Desert shirt: 1,
+        Desert robe: 1,
+        Desert boots: 1,
+        Bronze bar: 8,
+        Feather: 100,
+        Hammer: 1,
+      }
+    do: { go: true, at: '3304,3113,0', within: 3 }
+  - id: enter_again
+    when:
+      {
+        stage:
+          &all_along [
+            1,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+          ],
+        away: *desert,
+      }
+    needs: { Shantay pass: 2, Waterskin(4): 2 }
+    do: { go: true, at: '3304,3113,0', within: 3 }
+  - id: start
+    when: { stage: 0 }
+    do:
+      {
+        talk: Irena,
+        at: &irena '3303,3113,0',
+        choose:
+          [
+            "What's the matter?",
+            Is there a reward if I get her back?,
+            "Okay Irena, calm down. I'll get your daughter back for you.",
+          ],
+      }
+  - id: captain
+    when: { stage: [1, 3] }
+    danger: true
+    do: &beat_the_captain
+      - {
+          talk: Mercenary Captain,
+          at: &captain '3270,3029,0',
+          choose:
+            [
+              Wow! A real captain!,
+              "I'd love to work for a tough guy like you!",
+              "Can't I do something for a strong Captain like you?",
+              "Sorry Sir, I don't think I can do that.",
+              "It's a funny captain who can't fight his own battles!",
+            ],
+        }
+      - { kill: Mercenary Captain, at: *captain, wait: 4 }
+
+  # Ana is free.
+  - id: reward
+    when: { stage: [27, 28] }
+    do: &home { talk: Irena, at: *irena, decide: [Fletching., Agility., Smithing., Thieving] }
+  - id: home
+    note: >-
+      Bring Ana to her mother, Irena. She raises two of fletching, agility, smithing and thieving by
+      46500 experience each.
+    when:
+      stage: &with_ana [19, 20, 21, 22, 23, 24, 25, 26]
+      has: { Ana in a barrel: 1 }
+      away: &camp_and_mine
+        - &camp { at: '3289,3027,0', within: 15 }
+        - &office { at: '3289,3034,1', within: 8 }
+        - &mine { at: '3295,9440,0', within: 40 }
+    do: *home
+
+  # The mine: its entrance, the caves behind the guards, and beyond the mine cart.
+  - id: ask_the_guard
+    when: { stage: 9, near: &entrance { at: '3258,9436,0', within: 24 } }
+    do:
+      {
+        talk: Mercenary,
+        at: &cave_guard '3279,9415,0',
+        choose:
+          [
+            "I'd like to mine in a different area.",
+            "Yes sir, you're quite right sir.",
+            'Yes sir, we understand each other perfectly.',
+          ],
+      }
+  - id: give_pineapple
+    when: { stage: 16, near: *entrance, has: { Tenti pineapple: 1 } }
+    do: { use: Tenti pineapple, on: Mercenary, at: *cave_guard }
+  - id: out_of_the_mine
+    when: { stage: [8, 9, 10, 11, 12, 13, 14, 15, 16], near: *entrance }
+    do:
+      &mine_exit {
+        interact: Mine door entrance,
+        option: Open,
+        at: '3278,9426,0',
+        into: '3301,3035,0',
+      }
+  - id: up_to_the_winch
+    when:
+      stage: *with_ana
+      near: *entrance
+      heard: &on_the_lift ["hope this barrel isn't urgent"]
+    do: *mine_exit
+  - id: into_the_cave
+    when: { stage: &inside [17, 18, 19, 20, 21, 22, 23, 24, 25, 26], near: *entrance }
+    do: { interact: Mine cave, option: Walk through, at: '3281,9415,0', into: '3286,9415,0' }
+  - id: lift
+    when:
+      { stage: *with_ana, near: *mine, reach: &caves ['3286,9415,0'], has: { Ana in a barrel: 1 } }
+    do:
+      {
+        interact: Winch bucket,
+        option: Use,
+        at: '3292,9423,0',
+        choose: [Yes please., I said you were very gregarious!],
+      }
+  - id: out_of_the_cave
+    when: { stage: *with_ana, near: *mine, reach: *caves, heard: *on_the_lift }
+    do: { interact: Mine cave, option: Walk through, at: '3283,9415,0', into: '3280,9415,0' }
+  - id: barrel
+    note: Search the barrels at the mine cart, for Ana if she came down in it, or else for an empty one.
+    when:
+      { stage: *inside, near: *mine, reach: *caves, lacks: &no_barrel [Barrel, Ana in a barrel] }
+    any: true
+    room: 1
+    do:
+      - {
+          interact: Barrel,
+          option: Search,
+          at: '3304,9416,0',
+          exact: true,
+          choose: ['Yeah, cool!'],
+        }
+      - {
+          interact: Barrel,
+          option: Search,
+          at: '3303,9418,0',
+          exact: true,
+          choose: ['Yeah, cool!'],
+        }
+      - {
+          interact: Barrel,
+          option: Search,
+          at: '3303,9415,0',
+          exact: true,
+          choose: ['Yeah, cool!'],
+        }
+    done: { any: [Barrel, Ana in a barrel] }
+  - id: down_in_the_cart
+    when: { stage: *inside, near: *mine, reach: *caves }
+    tries: 12
+    do:
+      {
+        interact: Mine Cart,
+        option: Search,
+        at: '3303,9417,0',
+        choose: ['Yes, of course.'],
+        into: '3319,9431,0',
+      }
+  - id: ana_into_the_cart
+    when:
+      { stage: *with_ana, near: *mine, reach: &depths ['3319,9431,0'], has: { Ana in a barrel: 1 } }
+    do: { use: Ana in a barrel, on: Mine Cart, at: '3318,9430,0', wait: 6 }
+  - id: catch
+    when: { stage: *inside, near: *mine, reach: *depths, has: { Barrel: 1 } }
+    do: { use: Barrel, on: Ana, at: '3302,9466,0', wait: 4 }
+    done: { has: { Ana in a barrel: 1 } }
+    forget: &ways_of_ana
+      - "hope this barrel isn't urgent"
+      - You see a barrel coming to the surface
+      - This was the last barrel to go on the cart
+      - "you'd better jump in the cart then"
+  - id: up_in_the_cart
+    when: { stage: *inside, near: *mine, reach: *depths }
+    tries: 12
+    do:
+      {
+        interact: Mine Cart,
+        option: Search,
+        at: '3318,9430,0',
+        choose: ['Yes, of course.'],
+        into: '3302,9417,0',
+      }
+
+  # Ana goes up and out.
+  - id: ride
+    when:
+      { stage: *with_ana, near: *camp, heard: &rescue_ready ["you'd better jump in the cart then"] }
+    room: 1
+    do:
+      {
+        interact: Mine Cart,
+        option: Search,
+        at: &cart '3287,3023,0',
+        choose: ["Yes, I'll get on."],
+        wait: 6,
+      }
+    forget: *ways_of_ana
+  - id: driver
+    when:
+      {
+        stage: *with_ana,
+        near: *camp,
+        heard: &on_the_cart [This was the last barrel to go on the cart],
+      }
+    do:
+      {
+        talk: Mine cart driver,
+        at: '3287,3022,0',
+        choose:
+          [
+            Nice cart.,
+            "One wagon wheel says to the other, 'I'll see you around'.",
+            "'One good turn deserves another'",
+            'Fired... no, shot perhaps!',
+            In for a penny in for a pound.,
+            "Well, you see, it's like this...",
+            'Prison riot in ten minutes, get your cart out of here!',
+            "You can't leave me here, I'll get killed!",
+          ],
+      }
+  - id: ana_onto_the_cart
+    when: { stage: *with_ana, near: *camp, has: { Ana in a barrel: 1 } }
+    do: { use: Ana in a barrel, on: Mine Cart, at: *cart }
+  - id: from_the_winch
+    when:
+      { stage: *with_ana, near: *camp, heard: &pulled_up [You see a barrel coming to the surface] }
+    room: 1
+    do: { interact: Barrel, option: Search, at: '3278,3017,0', exact: true }
+    done: { has: { Ana in a barrel: 1 } }
+    forget: ["hope this barrel isn't urgent", You see a barrel coming to the surface]
+  - id: winch
+    when: { stage: *with_ana, near: *camp, heard: *on_the_lift }
+    do: { interact: Winch, option: Use, at: '3279,3017,0', wait: 8 }
+
+  # The camp.
+  - id: plans
+    note: >-
+      Search the bookcase upstairs, talk to Captain Siad about sailing until he does not look any
+      more, and open the chest.
+    when:
+      stage: *for_the_nomads
+      near: [*camp, *office]
+      has: { Bedobin key: 1 }
+      lacks: &no_plans [Technical plans, Prototype dart tip, Prototype dart]
+    room: 1
+    do:
+      - { interact: Bookcase, option: Search, at: '3284,3032,1', exact: true }
+      - {
+          talk: Captain Siad,
+          at: '3291,3032,1',
+          choose:
+            [
+              I wanted to have a chat?,
+              You seem to have a lot of books!,
+              "So, you're interested in sailing?",
+              I could tell by the cut of your jib.,
+            ],
+        }
+      - { interact: Chest, option: Open, at: '3292,3033,1' }
+    done: { has: { Technical plans: 1 } }
+  - id: gate_key
+    note: Take the key to the gate from the desk of Captain Siad, upstairs in the camp.
+    when: { stage: *all_along, near: [*camp, *office], lacks: [Metal key] }
+    room: 2
+    do: { interact: "Captain Siad's Desk", option: Search, at: '3290,3033,1' }
+    done: { has: { Metal key: 1 } }
+  - id: out_of_the_camp
+    note: >-
+      Take off all of the slave's clothes, since the guards let nobody out in any of them, and leave
+      the camp by its gate.
+    when: { stage: [10, 11, 12, 13, 14, 15], near: [*camp, *office] }
+    room: 3
+    do: &leave
+      - { remove: "Slaves' shirt" }
+      - { remove: Slave robe }
+      - { remove: Slave boots }
+      - { interact: Gate, option: Open, at: '3273,3028,0', into: *captain }
+  - id: out_without_pineapple
+    note: Leave the camp for another pineapple of the Bedabin.
+    when: { stage: 16, near: [*camp, *office], lacks: [Tenti pineapple] }
+    room: 3
+    do: *leave
+  - id: slave
+    note: >-
+      Pick the lock of a slave's chains and trade desert clothes for his. The third failure brings the
+      guards.
+    when:
+      {
+        stage: [5, 6, 7],
+        near: [*camp, *office],
+        has: &desert_clothes { Desert shirt: 1, Desert robe: 1, Desert boots: 1 },
+      }
+    tries: 20
+    do:
+      {
+        talk: Male slave,
+        at: &a_slave '3302,3030,0',
+        choose:
+          [
+            "I've just arrived.",
+            'Oh yes, that sounds interesting.',
+            "What's that then?",
+            I can try to undo them for you.,
+            "It's funny you should say that...",
+            "Yeah, okay, let's give it a go.",
+            "Yeah I'll give it another go.",
+            "Yes, I'll trade.",
+          ],
+      }
+  - id: slave_again
+    when:
+      {
+        stage: &dressed [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
+        near: [*camp, *office],
+        lacks: ["Slaves' shirt"],
+        has: *desert_clothes,
+      }
+    do: { talk: Male slave, at: *a_slave, choose: ["Yes, I'll trade."] }
+  - id: mine
+    note: Go down into the mine in the clothes of a slave.
+    when:
+      {
+        stage: *dressed,
+        near: [*camp, *office],
+        has: &slave_clothes { "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 },
+      }
+    do:
+      - { wear: "Slaves' shirt" }
+      - { wear: Slave robe }
+      - { wear: Slave boots }
+      - { interact: Mine door entrance, option: Open, at: '3301,3036,0', into: '3278,9427,0' }
+  - id: out_without_clothes
+    note: Leave the camp for desert clothes, which a slave trades for his.
+    when: { stage: *all_along, near: [*camp, *office] }
+    room: 3
+    do: *leave
+
+  # The Bedabin.
+  - id: ask_shabim
+    when: { stage: 10 }
+    room: 1
+    do:
+      {
+        talk: Al Shabim,
+        at: &shabim '3171,3028,0',
+        choose: [I am looking for a pineapple., "Yes, I'm interested."],
+      }
+  - id: lost
+    when:
+      {
+        stage: *for_the_nomads,
+        lacks: [Bedobin key, Technical plans, Prototype dart tip, Prototype dart],
+      }
+    room: 1
+    do:
+      {
+        talk: Al Shabim,
+        at: *shabim,
+        choose: ["I've lost the key!", "I've lost the key and the plans!"],
+      }
+    done: { has: { Bedobin key: 1 } }
+  - id: show_plans
+    when: { stage: 12, has: { Technical plans: 1 } }
+    needs: { Bronze bar: 8, Feather: 100, Hammer: 1 }
+    do:
+      {
+        talk: Al Shabim,
+        at: *shabim,
+        choose: ["Yes, I'm very interested.", "Yes, I'm kind of curious."],
+      }
+  - id: show_dart
+    when: { stage: &weapon [13, 14, 15], has: { Prototype dart: 1 } }
+    room: 2
+    do:
+      - { interact: Tent door, option: Walk-through, at: &tent '3169,3046,0', into: '3169,3045,0' }
+      - { talk: Al Shabim, at: *shabim }
+  - id: out_with_the_tip
+    when: { stage: *weapon, reach: &in_the_tent ['3171,3047,0'], has: { Prototype dart tip: 1 } }
+    do:
+      &out_of_the_tent { interact: Tent door, option: Walk-through, at: *tent, into: '3169,3045,0' }
+  - id: out_for_bars
+    when: { stage: *weapon, reach: *in_the_tent, lacks: [Bronze bar] }
+    do: *out_of_the_tent
+  - id: feathers
+    when: { stage: *weapon, has: { Prototype dart tip: 1 } }
+    needs: { Feather: 10 }
+    tries: 20
+    do: { use: Feather, on: Prototype dart tip }
+    done: { has: { Prototype dart: 1 } }
+  - id: forge
+    when: { stage: *weapon, has: { Technical plans: 1 } }
+    needs: { Bronze bar: 1, Hammer: 1 }
+    tries: 20
+    do:
+      - { interact: Tent door, option: Walk-through, at: *tent, into: '3170,3047,0' }
+      - {
+          use: Bronze bar,
+          on: An experimental anvil,
+          at: '3171,3048,0',
+          choose: ["Yes, I'd like to try."],
+          wait: 14,
+        }
+    done: { has: { Prototype dart tip: 1 } }
+  - id: another_pineapple
+    when: { stage: 16, lacks: [Tenti pineapple] }
+    room: 1
+    do: { talk: Al Shabim, at: *shabim, choose: [I am looking for a pineapple.] }
+    done: { has: { Tenti pineapple: 1 } }
+
+  # Before the gate of the camp.
+  - id: captain_again
+    note: >-
+      Another metal key for the gate comes only from the Mercenary Captain, who fights once he is
+      provoked, or from the desk of Captain Siad in the camp.
+    when: { stage: *all_along, lacks: [Metal key] }
+    danger: true
+    arms: back
+    do: *beat_the_captain
+    done: { has: { Metal key: 1 } }
+  - id: into_the_camp
+    when: { stage: [4, 5, 6, 7, 8, 9, 10, 11], lacks: ["Slaves' shirt"] }
+    danger: true
+    arms: none
+    needs:
+      { Desert shirt: 1, Desert robe: 1, Desert boots: 1, Bronze bar: 10, Feather: 120, Hammer: 1 }
+    do: { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
+  - id: back_for_clothes
+    when: { stage: *all_along, lacks: ["Slaves' shirt"] }
+    needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
+    do: &unarmed_into_the_camp
+      - { remove: true }
+      - { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
+  - id: back_into_the_camp
+    when: { stage: *all_along, has: *slave_clothes }
+    do: *unarmed_into_the_camp

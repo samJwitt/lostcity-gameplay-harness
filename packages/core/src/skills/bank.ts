@@ -25,7 +25,10 @@ const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.
 /** Where the bank can be opened. In some places it is a chest. */
 const booth = (s: Snapshot) =>
   s.scenery.find(
-    (l) => /^bank (booth|chest)$/i.test(l.name) && l.steps !== null && l.options.length > 0,
+    (l) =>
+      /^(bank (booth|chest)|shantay chest)$/i.test(l.name) &&
+      l.steps !== null &&
+      l.options.length > 0,
   );
 
 async function open(ctx: Ctx, to?: Spot): Promise<SkillEnd | null> {

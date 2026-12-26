@@ -405,10 +405,18 @@ async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillE
   return end.status === 'done' ? null : end;
 }
 
-/** Leave all weapons and armour in the bank, and remember what was worn. */
-async function layDown(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> {
+/**
+ * Leave all weapons and armour in the bank but what the step itself takes, such as clothes to hide
+ * in, and remember what was worn.
+ */
+async function layDown(
+  ctx: Ctx,
+  memory: QuestMemory,
+  { needs, when }: GuideStep,
+): Promise<SkillEnd | null> {
   const { player } = ctx;
-  const isArms = (i: { name: string }) => player.world!.isArms(i.name);
+  const own = { ...needs, ...when.has };
+  const isArms = (i: { name: string }) => player.world!.isArms(i.name) && !(i.name in own);
   for (let visit = 0; visit < 2; visit++) {
     const { worn, inventory } = player.now!;
     const arms = worn.filter(isArms).map((i) => i.name);
@@ -479,8 +487,9 @@ async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
     // What it was in the middle of may still go on around it.
     const begun = guide?.steps.find((step) => step.id === memory?.open?.step);
     ctx.fighting = begun?.danger === 'endure';
-    if (guide && memory) await finishTalk(ctx, guide, memory);
-    const end = await follow(ctx, args, (step) => void (at = step));
+    const asked = guide && memory ? await finishTalk(ctx, guide, memory) : null;
+    if (asked) at = memory!.open!.step;
+    const end = asked ?? (await follow(ctx, args, (step) => void (at = step)));
     return { ...end, step: at };
   } finally {
     player.kept = new Set();
@@ -616,7 +625,7 @@ async function follow(
       : await fetch(ctx, guide, step, needsOf(step, player.now!), step.wants ?? {}, stage.at, food);
     if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
     if (step.arms && !isHalfDone) {
-      const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory);
+      const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory, step);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (step.bag === 'none' && !isHalfDone) {
