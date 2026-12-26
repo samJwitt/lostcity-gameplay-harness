@@ -193,7 +193,7 @@ steps:
     needs: { Ground thistle: 1, Ranarr weed: 1, Vial of water: 1 }
     do:
       - { use: Ranarr weed, on: Vial of water }
-      - { use: Ground thistle, on: Unfinished potion }
+      - { use: Ground thistle, on: Unfinished potion (ranarr) }
     done: { has: { Troll potion: 1 } }
   - id: give_potion
     when: { stage: 80 }
