@@ -78,6 +78,8 @@ export interface GroundSpawn extends Spot {
 const zoneOf = (level: number, x: number, z: number) => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
 const linkKey = ({ x, z, level }: Spot, option: string) => `${x},${z},${level},${option}`;
 
+const GRAMS: Record<string, number> = { g: 1, oz: 28.3495, lb: 453.592, kg: 1000 };
+
 /** What does not change in the world: the map, who lives where, and what leads where. */
 export class Land {
   readonly spawns: readonly (Spot & { creature: Creature })[];
@@ -88,6 +90,8 @@ export class Land {
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
   readonly teleports: readonly Teleport[];
+  /** The chance to get ore at a swing, of 256, at the lowest and at the highest level, by rock. */
+  readonly rocks: ReadonlyMap<string, [low: number, high: number]>;
   /** The spells that are cast on something. */
   readonly aimed: readonly Aimed[];
   /** The windows by their names in the scripts, with all their parts. */
@@ -148,6 +152,13 @@ export class Land {
     this.foods = readFoods(content);
     this.teleports = readTeleports(content);
     this.aimed = readAimed(content);
+    const ores = [...content.configs('dbrow').values()].map((c) => {
+      const data = c.lines.filter(([k]) => k === 'data').map(([, v]) => v.split(','));
+      const [, low, high] = data.find(([name]) => name === 'rock_successchance') ?? [];
+      const keys = data.filter(([name]) => name === 'rock').map(([, key]) => key!);
+      return low && high ? keys.map((key) => [key, [Number(low), Number(high)]] as const) : [];
+    });
+    this.rocks = new Map(ores.flat().map(([key, [low = 0, high = 0]]) => [key, [low, high]]));
     const ids = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
     this.windows = new Map(
       content.files('if').map(({ file, text }) => {
@@ -217,6 +228,15 @@ export class Land {
     const config = this.#objs.get(key);
     return config && (param(config, name) ?? get(config, name));
   };
+
+  /** What an item weighs, in grams. Some are lighter while they are worn. */
+  weightOf(name: string, isWorn = false): number {
+    const { key } = this.item(name);
+    const text =
+      (isWorn && this.itemParam(`${key}worn`, 'weight')) || this.itemParam(key, 'weight');
+    const [, n = '0', unit = 'g'] = /^(-?[\d.]+)(g|oz|lb|kg)$/.exec(text ?? '') ?? [];
+    return Math.trunc(Number(n) * GRAMS[unit]!);
+  }
 
   /** A setting of one of the groups of settings that scripts keep. */
   struct(key: string, name: string): string | undefined {

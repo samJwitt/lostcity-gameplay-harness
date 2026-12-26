@@ -202,7 +202,9 @@ async function begin(ctx: Ctx, r: Recipe, work: Work, wanted: number): Promise<b
   }
   const { window, dialogue } = player.now!;
   // What is shown in the window can be clicked itself.
-  const shown = window?.items.find((i) => i.name === r.product && i.options.some(isMake));
+  const shown = window?.items.find(
+    (i) => i.name === (how.shown ?? r.product) && i.options.some(isMake),
+  );
   if (shown) {
     const n = step(wanted, possible);
     const option =

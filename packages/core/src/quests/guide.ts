@@ -32,6 +32,10 @@ export interface QuestMemory {
   lanes?: Record<string, boolean> | undefined;
   /** Whether the bank has some of the food that was chosen, if that is known. */
   hasMeals?: boolean | undefined;
+  /** The last message with each of the texts that a click is repeated for. */
+  said?: Record<string, number> | undefined;
+  /** Food came along to the last step that takes some. */
+  fed?: boolean | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
   /** What the bag held before each step that brings something was first begun. */
@@ -50,10 +54,19 @@ export interface OpenStep {
 
 export const freshMemory = (at: number): QuestMemory => ({ at, after: [], failed: {} });
 
+/** Whether the game has said a text of a step since the message with that number. */
+export const hasSaid = ({ said }: QuestMemory, text: string, since: number) =>
+  (said?.[text] ?? -1) > since;
+
 const spoken = (text: string) => text.toLowerCase().replace(/[^a-z\d]+/g, ' ');
 
 /** Remember what is said now, of the texts that some step asks about. */
 export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
+  for (const text of new Set(guide.steps.flatMap((step) => step.do.flatMap((d) => d.says ?? [])))) {
+    // In a fight a message is soon gone from the list, so it is kept here.
+    const last = s.messages.findLast((m) => spoken(m.text).includes(spoken(text).trim()));
+    if (last) (memory.said ??= {})[text] = last.seq;
+  }
   const asked = guide.steps.flatMap(({ when, done }) =>
     [when, done].flatMap((c) => [...(c?.heard ?? []), ...(c?.unheard ?? [])]),
   );
@@ -150,6 +163,8 @@ export function lacking(needs: Record<string, number>, s: Snapshot): Record<stri
   );
 }
 
+const isHungry = (s: Snapshot, { fed }: QuestMemory) => !!fed && !s.inventory.some(isFood);
+
 export function holds(
   c: Condition,
   at: number[],
@@ -180,6 +195,7 @@ export function holds(
   if (c.meals !== undefined && !(memory.hasMeals && s.inventory.filter(isFood).length < c.meals)) {
     return false;
   }
+  if (c.hungry !== undefined && c.hungry !== isHungry(s, memory)) return false;
   // Last, because it takes the longest to find out.
   if (!c.reach && !c.cut_off) return true;
   if (!world) return false;
@@ -199,9 +215,11 @@ export const isStillThere = ({ me }: Snapshot, { from }: OpenStep): boolean =>
   me.level === from.level && distance(me, from) <= STILL_THERE;
 
 /** The step that was broken off in the middle, if the character is still about there. */
-export function halfDone(guide: Guide, s: Snapshot, { open }: QuestMemory): GuideStep | null {
+export function halfDone(guide: Guide, s: Snapshot, memory: QuestMemory): GuideStep | null {
+  const { open } = memory;
   if (!open || open.part === 0 || !isStillThere(s, open)) return null;
-  return guide.steps.find((step) => step.id === open.step && open.part < step.do.length) ?? null;
+  const step = guide.steps.find(({ id, do: { length } }) => id === open.step && open.part < length);
+  return step && !(step.when.hungry === false && isHungry(s, memory)) ? step : null;
 }
 
 /**

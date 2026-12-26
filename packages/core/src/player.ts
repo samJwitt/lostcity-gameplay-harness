@@ -279,6 +279,10 @@ export class Player {
       }
       const enough = until(now, news);
       if (enough !== null) return { status: 'ok', reason: enough, events };
+      // Whoever is attacked fights on by itself, so it would not come to rest.
+      const isOn = ({ ground }: Snapshot) =>
+        'target' in action && ground.some((g) => g.id === action.target);
+      if (isOn(before) && !isOn(now)) return { status: 'ok', reason: 'It is gone.', events };
       const said = news.find((e) => e.type === 'message' && refusal.test(e.text));
       if (said?.type === 'message') return { status: 'failed', reason: said.text, events };
 

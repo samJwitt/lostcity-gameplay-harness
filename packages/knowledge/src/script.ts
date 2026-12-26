@@ -80,6 +80,8 @@ export interface Outcome {
   quests: string[];
   /** For those: the stage from which it is the same as when they are done. */
   stages: Record<string, number>;
+  /** The stages of a quest on the way that a script has other words for than for everyone else. */
+  shut: Record<string, number[]>;
   /** It may fail, more often for whoever is not good at it, or hurts. */
   risky: boolean;
   /** What the game asks at the end of what could be followed: the choices that it offers. */
@@ -234,6 +236,7 @@ class Run {
     items: {},
     quests: [],
     stages: {},
+    shut: {},
     risky: false,
     asks: [],
   };
@@ -253,6 +256,10 @@ class Run {
     this.#use = use;
     this.#answers = [...answers];
   }
+
+  /** Whether something unknown stands for something, and not for nothing. */
+  isThere = (name: string): boolean =>
+    name === 'loc_param' || (/^\w+$/.test(name) && !this.#scripts.has(`command,${name}`));
 
   /** What comes of the next answer, given all choices with what they stand for. */
   choose(args: Value[]): Value {
@@ -333,11 +340,12 @@ class Run {
   }
 
   /** Whether a comparison holds for a character that has what it takes. */
-  assume({ what, name }: Need, sign: string, orSame: boolean, than: number): boolean {
+  assume({ what, name }: Need, sign: string, orSame: boolean, than: number): Value {
     const least = sign === '<' ? than + (orSame ? 1 : 0) : sign === '=' && than === 0 ? 1 : null;
     const enough = sign === '>' && what === 'levels' ? than + (orSame ? 0 : 1) : null;
     const need = least ?? enough;
-    if (need === null || !name) throw new Unknown(name);
+    // It may not matter, if the condition holds without it.
+    if (need === null || !name) return new Missing(name) as unknown as Value;
     this.outcome[what][name] = Math.max(this.outcome[what][name] ?? 0, need);
     return least === null;
   }
@@ -644,12 +652,17 @@ class Block {
     this.#need('{');
     let found = false;
     let other: number | null = null;
+    const named: number[] = [];
     while (!this.#take('}')) {
       this.#need('case');
       let hit = false;
       do {
         if (this.#take('default')) other = this.#at;
-        else if (isIt(this.#expression())) hit = true;
+        else {
+          const each = this.#expression();
+          named.push(Number(each));
+          if (isIt(each)) hit = true;
+        }
       } while (this.#take(','));
       if (other === this.#at) other = this.#at + 1;
       this.#need(':');
@@ -659,6 +672,11 @@ class Block {
       found ||= hit;
     }
     if (found || other === null) return;
+    if (value instanceof Progress) {
+      const { shut } = this.#run.outcome;
+      const { quest } = value as Progress;
+      shut[quest] = [...(shut[quest] ?? []), ...named];
+    }
     const end = this.#at;
     this.#at = other;
     while (this.#peek() !== 'case' && this.#peek() !== '}') this.#statement(true);
@@ -668,10 +686,26 @@ class Block {
   #expression(): Value {
     let left = this.#compare();
     for (;;) {
-      if (this.#take('&')) left = decide(left, this.#compare(), false);
-      else if (this.#take('|')) left = decide(left, this.#compare(), true);
+      if (this.#take('&')) left = this.#join(left, false);
+      else if (this.#take('|')) left = this.#join(left, true);
       else return left;
     }
+  }
+
+  /**
+   * The other side of "and" or "or". Beside something that is settled or unknown, nobody is assumed
+   * to bring something for it.
+   */
+  #join(left: Value, settles: boolean): Value {
+    const { outcome } = this.#run;
+    const [levels, items] = [{ ...outcome.levels }, { ...outcome.items }];
+    const needs = () => JSON.stringify([outcome.levels, outcome.items]);
+    const before = needs();
+    const right = this.#compare();
+    const isOpen = left !== settles && !(left instanceof Missing);
+    if (isOpen || needs() === before) return decide(left, right, settles);
+    Object.assign(outcome, { levels, items });
+    return left;
   }
 
   #compare(): Value {
@@ -688,9 +722,10 @@ class Block {
     const right = typeof left === 'string' && other instanceof Missing ? word(other) : other;
     if (right instanceof Missing) return right;
     known(right);
-    // Sounds and the like: whatever is asked for is there.
-    if (left instanceof Missing && word(left) === 'loc_param' && right === null)
+    // Sounds and the like: whatever is asked for or named is there.
+    if (left instanceof Missing && right === null && this.#run.isThere(word(left))) {
       return sign === '!';
+    }
     if (left instanceof Missing) return left;
     if (left instanceof Progress) {
       return this.#run.done(left as Progress, sign, orSame, Number(right));

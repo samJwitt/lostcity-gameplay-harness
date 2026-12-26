@@ -143,7 +143,15 @@ function open(options: GameOptions, signal = new AbortController().signal) {
     game.act = async (action) => {
       const result = await act(action);
       const { x, z, level } = game.me;
-      console.log(game.tick, `${x},${z},${level}`, JSON.stringify(action), JSON.stringify(result));
+      const eats = game.bag.filter((b) => land.foods[b.name]).length;
+      const at = `${x},${z},${level}`;
+      console.log(
+        game.tick,
+        at,
+        `hp ${game.hp}, ${eats} meals`,
+        JSON.stringify(action),
+        JSON.stringify(result),
+      );
       return result;
     };
   }

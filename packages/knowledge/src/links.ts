@@ -19,6 +19,8 @@ export interface Link {
   quests?: string[];
   /** The stages from which such a quest will do, where that is before its end. */
   stages?: Record<string, number>;
+  /** The stages of a quest at which it lets nobody through who has come so far. */
+  shut?: Record<string, number[]>;
   /** No weapons or armour may be carried. */
   unarmed?: true;
   /** An item to use on it, which is kept, instead of the option. */
@@ -97,7 +99,7 @@ function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome
     '',
     {
       ...{ to: null, complete: true, opens: false, becomes: null },
-      ...{ levels: {}, items: {}, quests: [], stages: {}, risky: false, asks: [] },
+      ...{ levels: {}, items: {}, quests: [], stages: {}, shut: {}, risky: false, asks: [] },
     },
   ];
 }
@@ -155,7 +157,7 @@ export function* findLinks(
         for (const [answers, first] of replies(trigger, use, scripts)) {
           const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
           const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
-          const { to, levels, items, quests, stages, risky } = through;
+          const { to, levels, items, quests, stages, shut, risky } = through;
           if (!to || !canLand(walls, it, through)) continue;
           if (to.level === level && to.x === from.x && to.z === from.z) continue;
           const link: Link = {
@@ -169,6 +171,7 @@ export function* findLinks(
             },
             use: { ...loc, name: type.name ?? '', option: then, npc: false },
             ...(quests.length > 0 && { quests, stages }),
+            ...(Object.keys(shut).length > 0 && { shut }),
             ...(risky && { risky }),
           };
           if (answers.length > 0) asked.push(link);

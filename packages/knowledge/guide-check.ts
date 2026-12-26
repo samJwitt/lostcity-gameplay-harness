@@ -214,7 +214,9 @@ export function checkGuides(
       else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
     }
     const off = d.remove === true ? undefined : d.remove;
-    for (const item of [d.use, d.take, d.wear, off, d.make, d.buy, ...(d.loot ?? [])]) {
+    const bow = d.by && 'bow' in d.by ? [d.by.bow, d.by.arrows] : [];
+    const handled = [d.use, d.take, d.wear, off, d.make, d.buy];
+    for (const item of [...handled, ...(d.loot ?? []), ...bow]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
@@ -240,7 +242,10 @@ export function checkGuides(
       wrong.push(`nobody can stand at ${d.into.x},${d.into.z},${d.into.level}`);
     }
     if (d.press !== undefined && !buttons.has(d.press)) wrong.push(`no window has "${d.press}"`);
-    if (d.cast && !spells.has(plain(d.cast))) wrong.push(`there is no spell "${d.cast}"`);
+    for (const spell of [d.cast ?? [], Array.isArray(d.by) ? d.by : []].flat()) {
+      if (!spells.has(plain(spell))) wrong.push(`there is no spell "${spell}"`);
+    }
+    if (d.says && !isSaid(d.says)) wrong.push(`nobody ever says "${d.says}"`);
     if (d.unseen && !creatures.some((c) => plain(c.name) === plain(d.unseen!.by))) {
       wrong.push(`there is no "${d.unseen.by}" to hide from`);
     }
@@ -286,7 +291,10 @@ export function checkGuides(
         wrong.push(`"${about}" has no option "${wanted}"`);
       }
       keys.push(
-        ...(living.length > 0 ? living.map((s) => s.creature.key) : people.map((c) => c.key)),
+        ...(living.length > 0 ? living.map((s) => s.creature) : people).flatMap((c) => [
+          c.key,
+          `_${c.category}`,
+        ]),
       );
       keys.push(...things.flatMap((t) => [t.type.key, `_${t.type.category}`]));
       if (isItem) keys.push(...itemKeys(about));

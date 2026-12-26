@@ -217,10 +217,13 @@ export function readRecipes(content: Content): Recipe[] {
     const read = (key: string) => param(s, key);
     const product = read('product');
     const common = { level: read('levelrequired'), xp: read('productexp'), product };
+    // The windows only have ordinary gold in them, which stands for the 'perfect' kind too.
+    const usual = product?.replace(/^perfect_/, '') ?? '';
+    const isPerfect = usual !== product;
     if (s.name.startsWith('smelting_') && product) {
       const ore = read('ingredient');
       const second = read('ingredient_secondary');
-      const buttons = window('smelting', product);
+      const buttons = window('smelting', usual);
       add({
         ...{ skill: 'smithing', ...common, stations: ['furnace'] },
         from: [
@@ -233,7 +236,7 @@ export function readRecipes(content: Content): Recipe[] {
         chance: product === 'iron_bar' ? { furnace: [127, 127] } : null,
         how: { ...on(ore, null), option: 'Smelt', ...(buttons && { buttons }) },
       });
-    } else if (s.file.endsWith('jewellery.struct') && product && !product.startsWith('perfect_')) {
+    } else if (s.file.endsWith('jewellery.struct') && product) {
       const mould = read('mould') ?? mouldFor(product);
       if (read('mould')) {
         const letter = { nostringsnake: 'a', nostringstar: 'b' }[product];
@@ -245,10 +248,12 @@ export function readRecipes(content: Content): Recipe[] {
         });
       } else if (mould) {
         const gem = read('gem');
+        const bar = isPerfect ? 'perfect_gold_bar' : 'gold_bar';
+        const shown = isPerfect ? name(usual) : undefined;
         add({
           ...{ skill: 'crafting', ...common, tools: [mould] },
-          from: [['gold_bar', 1], ...(gem ? [[gem, 1] as [string, number]] : [])],
-          ...{ stations: ['furnace'], how: on('gold_bar', null) },
+          from: [[bar, 1], ...(gem ? [[gem, 1] as [string, number]] : [])],
+          ...{ stations: ['furnace'], how: { ...on(bar, null), ...(shown && { shown }) } },
         });
       }
       const strung = read('strung');

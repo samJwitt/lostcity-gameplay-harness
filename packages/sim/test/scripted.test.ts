@@ -70,6 +70,25 @@ describe('a script of a character', () => {
     expect([taken, hits]).toEqual([[7], ['blow']]);
   });
 
+  it('waits between two spells, and hits as hard as the script says', () => {
+    const hits: unknown[] = [];
+    let tick = 1;
+    const more = {
+      tick: () => tick,
+      hit: (_: unknown, how: string, most: number) => hits.push([tick, how, most]),
+    };
+    const game = scripted(
+      `
+      [ai_applayer2,mage]
+      ~npc_cast_spell_with_forced_max_hit(fire_dart, 4, 8);`,
+      more,
+    );
+    const mage = { key: 1, type: 'mage' } as unknown as Actor;
+    for (; tick < 9; tick++) game.fight(mage, 'ai_applayer2,mage');
+    expect(hits.length).toBeLessThan(4);
+    expect(hits[0]).toEqual([1, 'magic', 8]);
+  });
+
   it('does not take him out of a talk', () => {
     const game = scripted(text);
     game.start('opnpc1,baker', {});
@@ -82,6 +101,19 @@ describe('a script of a character', () => {
 });
 
 describe('a script about scenery', () => {
+  it('shows that the character does something, which may be all that comes of it', () => {
+    let shown = 0;
+    const game = scripted(
+      `
+      [oploc1,lever]
+      anim(null, 0);
+      anim(human_leverdown, 0);`,
+      { animate: () => shown++ },
+    );
+    game.start('oploc1,lever', {});
+    expect(shown).toBe(1);
+  });
+
   it('goes on with what it has added', () => {
     const game = scripted(`
       [oplocu,door]

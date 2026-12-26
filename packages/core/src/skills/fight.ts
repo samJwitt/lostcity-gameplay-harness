@@ -14,6 +14,7 @@ import {
   INVENTORY_SIZE,
   isFull,
   warnOnce,
+  words,
   type Ctx,
   type Skill,
   type SkillEnd,
@@ -33,6 +34,13 @@ export interface FightArgs {
   loot?: string[] | null;
   /** With so many of them in the bag, no more is picked up. */
   most?: Record<string, number>;
+  /** With magic: the spells, each until it has hit. Without them, whatever is set to be cast. */
+  spells?: string[] | null;
+  /**
+   * For a guide, which knows how to go on: with a bow, shoot as fast as it goes. With a bow or with
+   * spells, stop when the food is eaten up, with the arrows picked up.
+   */
+  forGuide?: boolean;
   /** It has something to say before it dies, which ends the fight. */
   talks?: boolean;
   until: UntilArgs;
@@ -40,6 +48,8 @@ export interface FightArgs {
 
 const AREA = 25;
 const WAIT_TICKS = 50;
+/** So long whoever is in view gets to come out before the character goes in. */
+const DOOR_TICKS = 10;
 const FRUITLESS = 8;
 /** Turns for one heap of loot, those that make room for it too. */
 const MOST_LOOT = 8;
@@ -57,6 +67,11 @@ const HURT = 0.6;
 const VAIN_TRIPS = 2;
 /** How a fight ends that somebody stops with words. */
 export const TALKS = 'There is something to be said.';
+/** How a fight with a bow ends when nothing is left to shoot with. */
+export const NO_ARROWS = 'There are no arrows left.';
+export const NO_FOOD = 'The food is eaten up.';
+/** A spell takes this long to hit, and the next one waits for it. */
+const SPELL_TICKS = 4;
 /** Hits of this much need no food. */
 const HARMLESS = 1;
 
@@ -67,14 +82,14 @@ export function isHarmless(world: World, npc: string): boolean {
 }
 
 /** The button for a way of fighting. Numbers are the game's own: 0 accurate, 1 aggressive. */
-async function setStyle({ player }: Ctx, style: FightArgs['style']): Promise<void> {
-  if (style === 'ranged' || style === 'magic') return;
+async function setStyle({ player }: Ctx, { style, forGuide }: FightArgs): Promise<void> {
+  if ((style === 'ranged' && !forGuide) || style === 'magic') return;
   if (!player.now!.openTabs.includes('combat')) return;
   await player.send({ do: 'tab', tab: 'combat' });
   await player.next();
   const buttons = (player.now!.side?.buttons ?? []).filter((b) => b.kind === 'select' && b.sets);
   const last = Math.max(...buttons.map((b) => b.sets!.value));
-  const value = { attack: 0, strength: 1, defence: last }[style];
+  const value = { attack: 0, strength: 1, defence: last, ranged: 1 }[style];
   const button = buttons.find((b) => b.sets!.value === value);
   if (button) await player.send({ do: 'press', component: button.component });
   await player.next();
@@ -111,6 +126,38 @@ export async function freeSlot(player: Player): Promise<boolean> {
   return !isFull(player.now!);
 }
 
+/** Something to shoot with, or to throw. */
+const isAmmo = (i: { name: string }) =>
+  / (arrow|bolt|dart|knife|javelin)s?( ?\(p\))?$|^bolts/i.test(i.name) && !/headless/i.test(i.name);
+
+/** See that there is something in the quiver: from the bag, or from the ground. */
+async function refill({ player }: Ctx, last: string | null): Promise<boolean> {
+  const before = () => player.now!.worn.some(isAmmo);
+  if (before()) return true;
+  const isLast = await gather(player, last);
+  const slot = player.now!.inventory.find((i) => isLast(i) && i.options.includes('Wield'));
+  if (slot) {
+    await player.do({ do: 'interact', target: slot.id, option: 'Wield' }, () =>
+      before() ? 'Wielded.' : null,
+    );
+  }
+  return before();
+}
+
+/** Pick up the arrows that were shot. Returns which these are. */
+async function gather(player: Player, last: string | null) {
+  const isLast = (i: { name: string }) => (last === null ? isAmmo(i) : i.name === last);
+  for (let i = 0; i < MOST_LOOT; i++) {
+    const s = player.now!;
+    const [shot] = s.ground
+      .filter((g) => isLast(g) && g.steps !== null)
+      .sort((a, b) => a.steps! - b.steps!);
+    if (!shot || (isFull(s) && count(s, shot.name) === 0)) break;
+    await player.do({ do: 'interact', target: shot.id, option: 'Take' });
+  }
+  return isLast;
+}
+
 /** Pick up what is wanted. Returns whether the bag is full of loot now, without any food in it. */
 async function loot(
   { player }: Ctx,
@@ -140,14 +187,14 @@ async function loot(
   return isNews && isFull(player.now!) && mealsIn(player.now!) === 0;
 }
 
-/** Eat until the character is well enough to go on, if that wastes no food. True if it ate. */
-export async function recover(player: Player): Promise<boolean> {
+/** Eat until so much of the health is back, if that wastes no food. True if it ate. */
+export async function recover(player: Player, enough = RECOVERED): Promise<boolean> {
   for (let ate = false; ; ate = true) {
     const s = player.now!;
     const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
     const meal = s.inventory.find(player.isMeal);
     const isWaste = meal && now + healsOf(player.world, meal.name) > level;
-    if (!meal || isWaste || health(s) >= RECOVERED) return ate;
+    if (!meal || isWaste || health(s) >= enough) return ate;
     const left = mealsIn(s);
     await player.do({ do: 'interact', target: meal.id, option: 'Eat' }, (n) =>
       mealsIn(n) < left ? 'Eaten.' : null,
@@ -185,9 +232,8 @@ async function resupply(
         },
       );
       if (visit.status !== 'done') return visit;
-      const ate = await recover(player);
       // The places that this made free are filled again.
-      if (!ate) break;
+      if (!(await recover(player))) break;
     }
     return done('Ready to go on.');
   } finally {
@@ -276,9 +322,13 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { x, z, level } = player.now!.me;
   const base = { name: 'the fighting place', x, z, level };
   ctx.fighting = true;
-  await setStyle(ctx, style);
+  await setStyle(ctx, args);
   const isCalled = named(npc);
   const isPrey = (n: NpcSeen) => isCalled(n) && n.level === (args.level ?? n.level);
+  const isFed = mealsIn(player.now!) > 0;
+  const isFromAfar = style === 'ranged' || style === 'magic';
+  const isSpent = (s: Snapshot) =>
+    isFromAfar && !!args.forGuide && isFed && mealsIn(s) === 0 && health(s) < HURT;
   const learned = (s: Snapshot) => Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
   let kills = 0;
   let waited = 0;
@@ -295,6 +345,9 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const opened = new Set<string>();
   /** Set when a visit to the bank did not empty the bag. */
   let keepsAll = false;
+  let ammo: string | null = null;
+  /** The spells for which there are runes, the one whose turn it is first. */
+  let spells = style === 'magic' ? [...(args.spells ?? [])] : [];
   const visitBank = async (): Promise<SkillEnd | null> => {
     const visit = await resupply(ctx, food, style);
     if (visit.status !== 'done') return visit;
@@ -354,13 +407,24 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         continue;
       }
       if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be reached here.`);
-      if (distance(s.me, base) > 6) await travelTo(ctx, base, 4);
+      // It may have gone into a house, and a door has closed behind it.
+      if (shut && waited % DOOR_TICKS === 0) {
+        await travelTo(ctx, { name: npc, x: shut.x, z: shut.z, level: s.me.level }, 0);
+      } else if (distance(s.me, base) > 6) await travelTo(ctx, base, 4);
       ctx.patient = true;
       await player.next();
       ctx.patient = false;
       continue;
     }
     const isSought = isPrey(prey);
+    if (isSpent(s)) {
+      if (style === 'ranged') await gather(player, ammo);
+      return done(NO_FOOD);
+    }
+    if (style === 'ranged') {
+      ammo = s.worn.find(isAmmo)?.name ?? ammo;
+      if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
+    }
     let last: NpcSeen = prey;
     const before = learned(s);
     // The blow that killed it may have come at the end of the round before.
@@ -371,12 +435,34 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (seen) last = seen;
       return !seen || seen.health === 0;
     };
-    const outcome = await player.do({ do: 'interact', target: prey.id, option: 'Attack' }, (now) =>
-      isDead(now) ? 'It is dead.' : null,
+    // The runes are for whom it was sent to fight, not for whoever comes between.
+    const [spell] = isSought ? spells : [];
+    let castAt = Infinity;
+    const outcome = await player.do(
+      spell
+        ? { do: 'cast', spell, target: prey.id }
+        : { do: 'interact', target: prey.id, option: 'Attack' },
+      (now) => {
+        if (isDead(now)) return 'It is dead.';
+        if (isSpent(now)) return 'No food is left.';
+        if (!spell) return null;
+        if (learned(now) > before) castAt = Math.min(castAt, now.tick);
+        return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
+      },
     );
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset) continue;
     if (isDead(player.now!) && !isSought) continue;
+    if (spell) {
+      const hurt = (at: Snapshot) => at.stats['hitpoints']?.xp ?? 0;
+      const rest = spells.slice(1);
+      const said = [outcome.reason, ...words(outcome.events)].join(' ');
+      if (/not have enough .*runes/i.test(said)) {
+        spells = rest;
+        continue;
+      }
+      if (hurt(player.now!) > hurt(s)) spells = [...rest, spell];
+    }
     // Some have something to say about their death, which ends the action too.
     if (isDead(player.now!) && learned(player.now!) > since) {
       kills++;
@@ -384,6 +470,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       fruitless = waited = trips = 0;
       await player.next();
       await player.next();
+      // To pick something up would close what it says at its end.
+      if (args.talks && player.now!.dialogue) return done(TALKS);
       isLaden = await loot(ctx, last, args);
     } else if (learned(player.now!) === before && ++fruitless >= FRUITLESS) {
       return { status: 'stuck', reason: `Attacking ${npc} has no effect. ${outcome.reason}` };

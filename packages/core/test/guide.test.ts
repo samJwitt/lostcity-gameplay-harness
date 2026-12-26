@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { callItem, guideSchema, type QuestFacts, type Spot, type World } from '@harness/protocol';
+import {
+  callItem,
+  guideSchema,
+  type ItemSlot,
+  type QuestFacts,
+  type Snapshot,
+  type Spot,
+  type World,
+} from '@harness/protocol';
 import {
   belowAdvice,
   findQuest,
@@ -14,6 +22,7 @@ import { clear, finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { makeRoom } from '../src/skills/fight.ts';
+import { keepFor } from '../src/skills/quest-step.ts';
 import type { Ctx } from '../src/skills/skill.ts';
 import { Player } from '../src/index.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
@@ -725,6 +734,209 @@ describe('a click of a step', () => {
     const ctx = await ctxOf(bridge);
     expect(await perform(ctx, start(), freshMemory(1))).toBeNull();
     expect(game.now.tick).toBeLessThan(20);
+  });
+});
+
+describe('a lever', () => {
+  const pull = { interact: 'Lever', option: 'Pull', says: 'is now up' };
+  const [step] = guideSchema.parse({ ...guide, steps: [{ id: 'pull', when: {}, do: pull }] }).steps;
+
+  /** One that goes up and down in turn, and tells so. */
+  const pulled = async (isUp: boolean, fights: boolean) => {
+    let up = isUp;
+    let blow = 0;
+    const { bridge, actions } = fakeBridge(
+      snapshot({ scenery: [thing('l1', 'Lever', ['Pull'])] }),
+      (_, { messages }) => {
+        up = !up;
+        const text = `The lever is now ${up ? 'up' : 'down'}.`;
+        return { messages: [...messages, { seq: messages.length + 1, text }] };
+      },
+      // Whoever is attacked never comes to rest.
+      ({ me }) => (fights ? { me: { ...me, animating: blow++ % 2 === 0 } } : {}),
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    const memory = freshMemory(1);
+    player.listen = (s) => listen({ ...guide, steps: [step!] }, s, memory);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, memory)).toBeNull();
+    return [actions.length, up];
+  };
+
+  it('is pulled until the game says that it is where it should be', async () => {
+    expect(await pulled(false, false)).toEqual([1, true]);
+    expect(await pulled(true, false)).toEqual([2, true]);
+  });
+
+  it('is not pulled back down in the middle of a fight', async () => {
+    expect(await pulled(false, true)).toEqual([1, true]);
+  });
+});
+
+describe('a way that the map does not know of', () => {
+  it('is walked if it is in view, as after a web was cut', async () => {
+    const { bridge, game } = fakeBridge(snapshot(), (a, s) =>
+      a.do === 'walk' ? { me: { ...s.me, x: a.x, z: a.z } } : {},
+    );
+    const world = { route: () => null, missing: () => null } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map() } as unknown as Ctx;
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'out', when: {}, do: { go: true, at: '3104,3095,0', within: 0 } }],
+    });
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.me).toMatchObject({ x: 3104, z: 3095 });
+  });
+});
+
+describe('a step in which luck decides', () => {
+  const chest = (x: number) => ({
+    ...{ interact: 'Chest', option: 'Search', at: `${x},3095,0`, exact: true },
+  });
+  const [step] = guideSchema.parse({
+    ...guide,
+    steps: [
+      {
+        ...{ id: 'search', any: true, when: { lacks: ['Egg'], hungry: false } },
+        do: [chest(3101), chest(3103), chest(3105)],
+        done: { has: { Key: 3 } },
+      },
+    ],
+  }).steps;
+
+  /** The chests are searched one after the other. What comes of each search is told by its number. */
+  const search = async (comes: (n: number) => Partial<Snapshot>) => {
+    const scenery = [3101, 3105].map((x) => ({ ...thing(`l${x}`, 'Chest', ['Search']), x }));
+    const { bridge, actions } = fakeBridge(snapshot({ scenery }), (a) =>
+      a.do === 'interact' ? comes(actions.length) : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const problem = await perform(ctx, step!, { ...freshMemory(1), fed: true });
+    return [problem, actions.flatMap((a) => (a.do === 'interact' ? [a.target] : []))];
+  };
+  const bread = item('i9', 'Bread', ['Eat']);
+  const keys = (n: number) => ({ inventory: [bread, item('i0', 'Key', [], n)] });
+
+  it('passes over what fails, and goes round until it has enough', async () => {
+    const [problem, searched] = await search(keys);
+    expect(problem).toBeNull();
+    expect(searched).toEqual(['l3101', 'l3105', 'l3101']);
+  });
+
+  it('stops when it is not its time any more, such as without food', async () => {
+    const [, searched] = await search((n) => (n < 2 ? keys(1) : { inventory: [] }));
+    expect(searched).toEqual(['l3101', 'l3105']);
+  });
+});
+
+describe('hunger', () => {
+  const { steps } = guideSchema.parse({
+    ...guide,
+    steps: [
+      { id: 'out', when: { hungry: true }, do: { go: true } },
+      { id: 'fight', when: { hungry: false }, do: [{ go: true }, { kill: 'Ogre' }] },
+    ],
+  });
+  const hunger = { ...guide, steps };
+  const next = (memory: object, ...food: string[]) => {
+    const inventory = food.map((name, i) => item(`i${i}`, name, ['Eat']));
+    return nextStep(hunger, [1], snapshot({ inventory }), { ...freshMemory(1), ...memory })?.id;
+  };
+
+  it('is only felt by those who had food with them', () => {
+    expect(next({})).toBe('fight');
+    expect(next({ fed: true }, 'Bread')).toBe('fight');
+    expect(next({ fed: true })).toBe('out');
+  });
+
+  it('is a reason not to go on with a step that was broken off', () => {
+    const open = { step: 'fight', part: 1, acted: null, from: snapshot().me };
+    expect(next({ open, fed: true }, 'Bread')).toBe('fight');
+    expect(next({ open, fed: true })).toBe('out');
+  });
+});
+
+describe('a fight with a bow', () => {
+  it('puts the bow in the hand for it, and then the sword again', async () => {
+    const names = ['Sword', 'Bow', 'Ice arrows'];
+    const all = names.map((name, i) => item(`i${i}`, name, ['Wield']));
+    const [sword, bow, arrows] = all as [ItemSlot, ItemSlot, ItemSlot];
+    const ogre = npc('n1', 'Ogre', ['Attack'], { level: 5, health: 1 });
+    const held: string[] = [];
+    const { bridge } = fakeBridge(
+      snapshot({ worn: [sword], inventory: [bow, arrows], npcs: [ogre] }),
+      (a, s) => {
+        if (a.do !== 'interact') return {};
+        if (a.option === 'Attack') {
+          held.push(...s.worn.map((i) => i.name));
+          const stats = { ...s.stats, ranged: { level: 1, now: 1, xp: 40 } };
+          return { stats, npcs: [{ ...ogre, health: 0 }] };
+        }
+        const put = s.inventory.find((i) => i.id === a.target)!;
+        const isArrow = (i: ItemSlot) => i.name === 'Ice arrows';
+        const [off, on] = [true, false].map((goes) =>
+          s.worn.filter((i) => (isArrow(i) === isArrow(put)) === goes),
+        );
+        const rest = s.inventory.filter((i) => i.id !== a.target);
+        return { worn: [...on!, put], inventory: [...rest, ...off!] };
+      },
+    );
+    const by = { bow: 'Bow', arrows: 'Ice arrows' };
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'fight', when: {}, do: { kill: 'Ogre', by } }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, fled: new Map(), progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(held.sort()).toEqual(['Bow', 'Ice arrows']);
+    expect(player.now!.worn.map((i) => i.name)).toContain('Sword');
+  });
+});
+
+describe('what is used on something', () => {
+  it('finds it in the bag first, though there is the like of it in the room', async () => {
+    const inventory = [item('i0', 'Tinderbox'), item('i1', 'Candle')];
+    const scenery = [thing('l1', 'Candle', ['Take'])];
+    const { bridge, actions } = fakeBridge(snapshot({ inventory, scenery }), () => ({}));
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'light', when: {}, do: { use: 'Tinderbox', on: 'Candle' } }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    await perform({ player, progress: () => {} } as unknown as Ctx, steps[0]!, freshMemory(1));
+    expect(actions[0]).toEqual({ do: 'use', item: 'i0', target: 'i1' });
+  });
+});
+
+describe('what a guide keeps', () => {
+  it('is what the steps from here on handle, so that the rest is only food', () => {
+    const at = (stage: number, item: string) => ({
+      ...guide.steps[0]!,
+      when: { stage },
+      needs: { [item]: 1 },
+    });
+    const salad = { ...guide, steps: [at(1, 'Swordfish'), at(2, 'Egg')] };
+    expect(keepFor(salad, [1])).toEqual(expect.arrayContaining(['Swordfish', 'Egg']));
+    expect(keepFor(salad, [2])).not.toContain('Swordfish');
+  });
+});
+
+describe('a light step', () => {
+  it('leaves behind what only the other steps handle', () => {
+    const [, buy, , give] = guide.steps;
+    expect(keepFor(guide, [0], buy)).toEqual(expect.arrayContaining(['Coins', 'Egg']));
+    expect(keepFor(guide, [0], { ...buy!, needs: {}, done: undefined, light: true })).toEqual([
+      'Coins',
+    ]);
+    expect(keepFor(guide, [0], { ...give!, light: true })).toEqual(['Coins', 'Egg']);
   });
 });
 

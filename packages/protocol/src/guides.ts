@@ -71,6 +71,11 @@ const condition = z.strictObject({
   unwritten: z.array(z.string().min(4)).optional(),
   /** Fewer meals in the bag than this, while the bank has more, for going out to get them. */
   meals: z.int().min(1).max(20).optional(),
+  /**
+   * Whether the food that came along is eaten up. For the way out to where there is more. Whoever
+   * has none in the bank either, or plays without any, does not count as hungry.
+   */
+  hungry: z.boolean().optional(),
 });
 export type Condition = z.infer<typeof condition>;
 
@@ -120,6 +125,14 @@ const doing = z
     option: z.string().optional(),
     /** What to use or cast it on. */
     on: z.string().optional(),
+    /**
+     * How to fight, with `kill`: with a bow, which is put away again afterwards, or with these
+     * spells, the next one as soon as one has hit. Without it, and when the runes are used up, with
+     * what is in the hand.
+     */
+    by: z
+      .union([z.strictObject({ bow: z.string(), arrows: z.string() }), z.array(z.string()).min(1)])
+      .optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),
     /** With `kill`: only those of this combat level, where others have the same name. */
@@ -150,6 +163,8 @@ const doing = z
      * remembered.
      */
     feel: z.array(z.array(lane).min(2)).min(1).optional(),
+    /** Do it again until the game says this, as with a lever that goes up and down. */
+    says: z.string().min(4).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
     /**
@@ -177,14 +192,21 @@ const step = z
     when: condition,
     /**
      * Something attacks there, so food is taken along. Steps with a fight always take some. Far:
-     * nobody comes back from there for more, so the bag is filled up with it first.
+     * nobody comes back from there for more, so the bag is filled up with it first. Endure: nobody
+     * is hit back or run away from while there is food, as that would only take longer.
      */
-    danger: z.union([z.literal(true), z.literal('far')]).optional(),
+    danger: z.union([z.literal(true), z.literal('far'), z.literal('endure')]).optional(),
     /**
      * With fewer meals than this, food is fetched first: after it, no bank is in reach for long.
      * None: it is not fetched for this step, where the way to a bank does not lead back.
      */
     meals: z.int().min(0).max(20).optional(),
+    /**
+     * Only what the step itself takes comes along, with food and tools. The rest waits in the bank,
+     * safe from death. A number is the most that all of it may weigh, in kilograms: whoever carries
+     * more than that puts food and tools away as well.
+     */
+    light: z.union([z.literal(true), z.number()]).optional(),
     /**
      * Weapons and armour. None: they go to the bank first, since nobody gets there with them. Back:
      * what went there, or into the bag for the sake of the guide, is worn again.
@@ -199,6 +221,11 @@ const step = z
     room: z.int().min(1).max(20).optional(),
     /** Luck decides whether it works, so it may fail this often in a row before it is given up. */
     tries: z.int().min(3).max(50).optional(),
+    /**
+     * Luck decides which of its parts does it, such as one chest of many. It ends as soon as the
+     * step is done, and goes through them again until it is.
+     */
+    any: z.literal(true).optional(),
     /** What has to be in the bag for it. The bank is asked for what is missing. */
     needs: amounts.optional(),
     /** One thing, or several that only make sense in one go, such as a riddle of levers. */

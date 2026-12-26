@@ -78,6 +78,19 @@ describe('Player', () => {
     expect(left).toBeLessThanOrEqual(-2);
   });
 
+  it('has taken something once it is gone, though the character fights on', async () => {
+    const bones = { ...item('g1', 'Bones', ['Take']), x: 3101, z: 3095, steps: 1 };
+    const { bridge } = fakeBridge(
+      snapshot({ ground: [bones] }),
+      () => ({ ground: [], inventory: [item('i0', 'Bones')] }),
+      ({ me, tick }) => ({ me: { ...me, animating: tick % 2 === 0 } }),
+    );
+    const player = new Player(bridge, running());
+    const outcome = await player.do({ do: 'interact', target: 'g1', option: 'Take' });
+    expect(outcome).toMatchObject({ status: 'ok', reason: 'It is gone.' });
+    expect(player.now!.tick).toBeLessThan(5);
+  });
+
   it('fails when the game says no', async () => {
     const t = fakeBridge(snapshot(), () => ({
       messages: [{ seq: 1, text: "I can't reach that!" }],

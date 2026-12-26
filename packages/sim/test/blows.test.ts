@@ -27,7 +27,7 @@ describe('a blow', () => {
 
   it('with an arrow goes by the bow and the arrow, not by strength', () => {
     const weak = beast(['defence', '1']);
-    const archer = fighter(40, { rangebonus: 7, strengthbonus: 90 });
+    const archer = { ...fighter(40, { rangebonus: 7, strengthbonus: 90 }), trains: 'ranged' };
     expect(blow(archer, weak, 'range').most).toBe(6);
     expect(blow(fighter(40, { rangeattack: 60 }), weak, 'range').chance).toBeGreaterThan(
       blow(archer, weak, 'range').chance,
@@ -39,5 +39,21 @@ describe('a blow', () => {
     const bare = chanceOfBeast(ogre, fighter(40));
     expect(chanceOfBeast(ogre, fighter(40, { slashdefence: 60 }))).toBeLessThan(bare);
     expect(chanceOfBeast(ogre, fighter(40, { stabdefence: 60 }))).toBe(bare);
+  });
+
+  it('of a creature by magic is kept off by magic', () => {
+    const mage = beast(['magic', '62']);
+    const wise = { ...fighter(1), level: (skill: string) => (skill === 'magic' ? 75 : 1) };
+    expect(chanceOfBeast(mage, fighter(1), 'magic')).toBeGreaterThan(0.9);
+    expect(chanceOfBeast(mage, wise, 'magic')).toBeLessThan(0.65);
+  });
+
+  it('with an arrow is better when it is shot carefully', () => {
+    const warrior = beast(['defence', '78'], ['param', 'rangedefence,35']);
+    const archer = fighter(40, { rangeattack: 47, rangebonus: 16 });
+    // 48 * 111 against 87 * 99, half of what is below the higher roll.
+    expect(blow(archer, warrior, 'range').chance).toBeCloseTo(0.31, 2);
+    const careful = { ...archer, trains: 'ranged' };
+    expect(blow(careful, warrior, 'range').chance).toBeCloseTo(0.33, 2);
   });
 });

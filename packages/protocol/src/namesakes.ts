@@ -30,8 +30,9 @@ const all: [id: number, key: string, name: string][] = [
   [598, 'unlitarrow', 'Bronze fire arrows (unlit)'],
   [758, 'phoenixkey1', 'Key (Phoenix hideout)'],
   [759, 'phoenixkey2', 'Key (weapon store)'],
-  [779, 'avan_crest', "Crest part (Avan's)"],
-  [780, 'caleb_crest', "Crest part (Caleb's)"],
+  // The scripts have the names of these two the wrong way round.
+  [779, 'avan_crest', "Crest part (Caleb's)"],
+  [780, 'caleb_crest', "Crest part (Avan's)"],
   [781, 'johnathon_crest', "Crest part (Johnathon's)"],
   [942, 'litarrow', 'Bronze fire arrows (lit)'],
   [1033, 'zamrobebottom', 'Zamorak robe (bottom)'],

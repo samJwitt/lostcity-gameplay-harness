@@ -42,6 +42,8 @@ export interface World {
   give(item: string, count: number): void;
   take(item: string, count: number): void;
   free(): number;
+  /** What all that is carried and worn weighs, in grams. */
+  weight(): number;
   worn(slot: number): string | null;
   /** How many slots for what is worn are empty. */
   bare(): number;
@@ -62,10 +64,15 @@ export interface World {
   /** Puts a character there, which leaves after so many ticks. */
   add(type: string, at: Spot, ticks: number): Actor | null;
   remove(actor: Actor): void;
+  /** It has died. */
+  bury(actor: Actor): void;
   change(actor: Actor, type: string, ticks: number): void;
   attack(actor: Actor): void;
-  /** It hits the player with its weapon, or with a spell or an arrow, if it does not miss. */
-  hit(actor: Actor, how: 'blow' | 'range' | 'magic'): void;
+  /**
+   * It hits the player with its weapon, or with a spell or an arrow, if it does not miss, and takes
+   * so much at most.
+   */
+  hit(actor: Actor, how: 'blow' | 'range' | 'magic', most?: number): void;
   /** Whether an attack hits the player: by its weapon in three ways, by arrows, or by magic. */
   isHitBy(actor: Actor, style: number): boolean;
   isAngry(actor: Actor): boolean;
@@ -455,11 +462,12 @@ export class Scripted implements Host {
   readonly #configOf = (type: string, key: string) =>
     this.#land.creatures.get(type)?.config.lines.find(([k]) => k === key)?.[1];
 
-  /** Whether the scripts let a creature be fought now. They say why not. */
-  mayAttack(npc: Actor): boolean {
-    if (!this.#land.library.has('proc,npc_is_attackable')) return true;
+  /** Whether the scripts let a creature be fought now, with a spell or without. They say why not. */
+  mayAttack(npc: Actor, withSpell = false): boolean {
+    const script = `proc,npc_is_attackable${withSpell ? '_opt' : ''}`;
+    if (!this.#land.library.has(script)) return true;
     let may = true;
-    this.atOnce('proc,npc_is_attackable', { npc }, [], ([is]) => void (may = is !== false));
+    this.atOnce(script, { npc }, [], ([is]) => void (may = is !== false));
     return may;
   }
 
@@ -566,10 +574,7 @@ export class Scripted implements Host {
         this.window = { name: 'journal', text: [plain(a), ...wrap(plain(b)).slice(0, PAGE)] };
         return nothing();
       case 'proc,npc_death':
-        if (this.#about.npc) {
-          this.#about.npc.hp = 0;
-          this.#world.remove(this.#about.npc);
-        }
+        if (this.#about.npc) this.#world.bury(this.#about.npc);
         return nothing();
       case 'proc,openshop_activenpc':
       case 'proc,openshop':
@@ -590,7 +595,7 @@ export class Scripted implements Host {
         return this.#hitting('range');
       case 'proc,npc_cast_spell':
       case 'proc,npc_cast_spell_with_forced_max_hit':
-        return this.#hitting('magic');
+        return this.#hitting('magic', Number(b), Number(args[2] ?? this.#mostOf(a)));
       case 'proc,npc_player_hit_roll':
         return nothing(this.#about.npc ? this.#world.isHitBy(this.#about.npc, Number(a)) : false);
       case 'proc,trail_checkmediumdrop':
@@ -611,13 +616,23 @@ export class Scripted implements Host {
   }
 
   /** A character attacks in a usual way, and has to wait for the next time. */
-  #hitting(how: 'blow' | 'range' | 'magic'): Running {
+  #hitting(how: 'blow' | 'range' | 'magic', every?: number, most?: number): Running {
     const { npc } = this.#about;
     if (!npc) return nothing();
-    const rate = Number(this.command('npc_param', ['attackrate']) ?? 4);
+    // Spells and arrows are not let off before their time, whatever the creature's own script does.
+    const next = Number(npc.own?.get('npc_action_delay') ?? 0);
+    if (how !== 'blow' && next > this.#world.tick()) return nothing();
+    const rate = every ?? Number(this.command('npc_param', ['attackrate']) ?? 4);
     this.set('npc_action_delay', this.#world.tick() + rate);
-    this.#world.hit(npc, how);
+    this.#world.hit(npc, how, most);
     return nothing();
+  }
+
+  /** The most that a spell takes. */
+  #mostOf(spell: Value | undefined): number {
+    const { tables } = this.#land;
+    const [row] = tables.rowsWith('magic_spell_table:spell', spell ?? null);
+    return Number(row && tables.entries(row, 'magic_spell_table:maxhit')[0]?.[0]) || 0;
   }
 
   /** A character attacks as its own script says. False if it did not get to it. */
@@ -778,6 +793,8 @@ export class Scripted implements Host {
         return a === 'inv' || a === 'bank' || a === 'worn' ? world.count(a, String(b)) : 0;
       case 'inv_freespace':
         return a === 'worn' ? world.bare() : world.free();
+      case 'weight':
+        return world.weight();
       case 'inv_add':
         if (a === 'inv') world.give(String(b), Number(c));
         return null;

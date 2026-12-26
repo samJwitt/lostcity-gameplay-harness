@@ -84,6 +84,26 @@ p_teleport(movecoord(coord, 2, 0, 0));`);
     expect(over).toMatchObject({ to: at(11, 5), complete: true, risky: true, items: {} });
   });
 
+  it('lets through a gate that opens from inside, whatever it asks of those outside', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,gate]
+def_boolean $inside = false;
+if (coordz(coord) > coordz(loc_coord)) {
+  $inside = true;
+}
+if ($inside = true | inv_total(worn, pendant) > 0) {
+  p_teleport(movecoord(loc_coord, 0, 0, -1));
+  return;
+}
+mes("Fear holds you back.");`);
+    const from = (z: number) =>
+      scripts.outcome('oploc1,gate', {
+        ...{ name: 'gate', next: null, at: at(10, z), loc: at(10, 5), angle: 0, shape: 0 },
+      });
+    expect(from(6)).toMatchObject({ to: at(10, 4), complete: true, items: {} });
+    expect(from(4)).toMatchObject({ to: null, complete: false });
+  });
+
   it('works out where a jump ends, and that it needs free ground', () => {
     const scripts = new Scripts({ files: () => [] });
     scripts.add(`[oploc1,pit] @jump(divide(-5, 2));
@@ -202,6 +222,25 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
       ...{ name: 'double', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
     });
     expect(outcome).toMatchObject({ to: at(9, 5), complete: true });
+  });
+
+  it('knows at which stages of a quest a door is shut that is open else', () => {
+    const scripts = new Scripts(openContent(files));
+    scripts.add(`[oploc1,arena]
+switch_int(%tale) {
+  case 2, 3 : mes("Stay a little longer.");
+  case default : p_teleport(movecoord(coord, -1, 0, 0));
+}`);
+    const outcome = scripts.outcome('oploc1,arena', {
+      ...{ name: 'arena', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    const { levels, items, shut } = outcome;
+    expect(outcome).toMatchObject({ to: at(9, 5), quests: [], shut: { 'A Short Tale': [2, 3] } });
+    const opens = (more: Partial<Traveller>) =>
+      canUse({ levels, items, shut }, { ...who, ...more }, new Set());
+    expect(opens({})).toBe(true);
+    expect(opens({ stages: { 'A Short Tale': 2 } })).toBe(false);
+    expect(opens({ quests: ['A Short Tale'], stages: { 'A Short Tale': 2 } })).toBe(true);
   });
 
   it('knows what fire takes, with and without the shield against it', () => {

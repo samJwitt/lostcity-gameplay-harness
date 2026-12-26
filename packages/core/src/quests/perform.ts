@@ -20,7 +20,7 @@ import {
   type Ctx,
   type SkillEnd,
 } from '../skills/skill.ts';
-import { fight, freeSlot, makeRoom, TALKS } from '../skills/fight.ts';
+import { fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -28,7 +28,7 @@ import { doorTowards } from '../tutorial.ts';
 import { DISTURBED, type Player, type Until } from '../player.ts';
 import { byOpenWays, traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
-import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
+import { hasSaid, holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -161,6 +161,11 @@ async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Pr
     player.forgetShut();
     end = await travelTo(ctx, goal, within);
   }
+  if (doing.go && !isThere(player.now!) && distance(player.now!.me, goal) <= IN_VIEW) {
+    // The map does not know of what was just cut or cleared away, but the game does.
+    await player.do({ do: 'walk', x: goal.x, z: goal.z, near: true });
+    if (isThere(player.now!)) return null;
+  }
   return end.status === 'done' ? null : end.reason;
 }
 
@@ -181,7 +186,9 @@ async function act(
   let problem = `${name} is not in view.`;
   for (let i = 0; i < TRIES; i++) {
     const s = player.now!;
-    const found = target(s, name, doing, used) ?? (doing.at ? undefined : inBag(s, name, used));
+    // One thing is used on another in the bag, though there may be the like of it in the room.
+    const own = doing.at ? undefined : inBag(s, name, used);
+    const found = (doing.use && own) ?? target(s, name, doing, used) ?? own;
     if (!found) {
       await player.next();
       continue;
@@ -245,7 +252,7 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at, level, times = 1, choose }: Doing,
+  { loot, at, by, level, times = 1, choose }: Doing,
   wanted: Record<string, number>,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
@@ -259,7 +266,9 @@ async function kill(
   // What trains the least comes first.
   const styles = ['attack', 'strength', 'defence'] as const;
   const xp = (skill: string) => player.now!.stats[skill]?.xp ?? 0;
-  const style = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
+  const byHand = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
+  const style = by === undefined ? byHand : Array.isArray(by) ? 'magic' : 'ranged';
+  const spells = Array.isArray(by) ? by : null;
   const area = at ? `${at.x},${at.z},${at.level}` : null;
   const until = { count: loot ? 1 : times, level: null, minutes: HUNT_MINUTES };
   const { ownDialogue } = ctx;
@@ -270,10 +279,18 @@ async function kill(
     try {
       const fought = await fight.run(ctx, {
         ...({ npc, level, area, style, food: null, until } as const),
-        ...{ loot: loot ?? null, most: wanted, talks: choose !== undefined },
+        ...{
+          loot: loot ?? null,
+          most: wanted,
+          talks: choose !== undefined,
+          spells,
+          forGuide: true,
+        },
       } as never);
       ctx.fighting = false;
       if (fought.status !== 'done') return fought;
+      // The guide knows where there are more.
+      if (fought.reason === NO_ARROWS || fought.reason === NO_FOOD) return null;
       if (choose) {
         const failed = await converse(ctx, choose, PAUSE_TICKS, () => void (isAnswered = true));
         if (failed) return failed;
@@ -391,6 +408,8 @@ async function buy(
   return bought.status === 'done' ? null : bought;
 }
 
+/** Through all the places where something may be. */
+const MOST_ROUNDS = 20;
 const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
 /** Whether there is a way from here to a tile, as the map has it. */
@@ -413,13 +432,14 @@ function isThrough(player: Player, into: Spot): Until {
 }
 
 /** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
-function cameAbout(player: Player, doing: Doing, open: OpenStep) {
-  const { talk, option, use, on, interact, take, into } = doing;
+function cameAbout(player: Player, doing: Doing, open: OpenStep, memory: QuestMemory) {
+  const { talk, option, use, on, interact, take, into, says } = doing;
   if (into) return isOpenTo(player, player.now!, into);
   if (open.acted === null) return false;
   const s = player.now!;
   if (take) return count(s, take) > 0;
   const said = s.messages.filter((m) => m.seq > open.acted!);
+  if (says) return hasSaid(memory, says, open.acted);
   if (option === 'Pull') return said.some((m) => /you pull/i.test(m.text));
   if (talk || !/\b(door|gate)\b/i.test(interact ?? on ?? '') || !(use || option === 'Open')) {
     return null;
@@ -428,6 +448,42 @@ function cameAbout(player: Player, doing: Doing, open: OpenStep) {
   if (!player.world) return null;
   const back = player.world.route(s.me, open.from, byOpenWays(s));
   return back === null || back.short > 0;
+}
+
+/** Put something on. Returns why that did not work, or null. */
+async function putOn({ player }: Ctx, name: string): Promise<string | null> {
+  const does = willDo(name);
+  if (player.now!.worn.some((i) => does(i.name))) return null;
+  const slot = inBag(player.now!, name) ?? player.now!.inventory.find((i) => does(i.name));
+  const how = slot && wearOption(slot);
+  if (!how) return `${name} is not in the bag, or cannot be worn.`;
+  await player.do({ do: 'interact', target: slot.id, option: how });
+  return null;
+}
+
+/** Whether someone fights the character. */
+const isFought = ({ npcs }: Snapshot) =>
+  npcs.some((n) => n.target === 'me' && n.level > 0 && n.health !== 0);
+
+/** Fight with a bow, and then with what was in the hands before. */
+async function shoot(
+  ctx: Ctx,
+  { bow, arrows }: { bow: string; arrows: string },
+  fight: () => Promise<SkillEnd | Problem>,
+): Promise<SkillEnd | Problem> {
+  const before = ctx.player.now!.worn.map((i) => i.name);
+  const failed = (await putOn(ctx, bow)) ?? (await putOn(ctx, arrows));
+  if (failed) return failed;
+  try {
+    return await fight();
+  } finally {
+    const s = ctx.player.now!;
+    // In a fight broken off the character goes on hitting back, and with other arms maybe in vain.
+    const back = isFought(s)
+      ? []
+      : before.filter((name) => s.inventory.some((i) => i.name === name));
+    for (const name of back) await putOn(ctx, name);
+  }
 }
 
 /**
@@ -444,10 +500,12 @@ export async function perform(
   const had = ((memory.held ??= {})[step.id] ??= player.now!.inventory.map((i) => i.name));
   const isThere =
     before?.step === step.id && before.part < step.do.length && isStillThere(player.now!, before);
-  const came = isThere ? cameAbout(player, step.do[before.part]!, before) : false;
+  const came = isThere ? cameAbout(player, step.do[before.part]!, before, memory) : false;
   const start = isThere ? before.part + (came === true ? 1 : 0) : 0;
   let unsure = came === null;
   let mayRestart = start > 0;
+  let rounds = 0;
+  let vain = 0;
   for (let part = start; part < step.do.length; part++) {
     const doing = step.do[part]!;
     const { x, z, level } = player.now!.me;
@@ -455,7 +513,8 @@ export async function perform(
     memory.open = open;
     // Of several things, each is done once, and the whole is done again if that did not do it.
     const isLast = part === step.do.length - 1;
-    const gets = isLast || doing.kill || doing.make || doing.buy ? (step.done?.has ?? {}) : {};
+    const isUntil = (isLast && !step.any) || doing.kill || doing.make || doing.buy;
+    const gets = isUntil ? (step.done?.has ?? {}) : {};
     // Someone may have to be asked several times until he says what the step is for.
     const isTold = () =>
       isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
@@ -467,22 +526,31 @@ export async function perform(
     if (part > 0 && isBeaten && step.do.some((d) => d.kill)) continue;
     const click = () => void (open.acted = lastMessage(player.now!));
     const isFightNext = step.do[part + 1]?.kill !== undefined;
-    const came = () => cameAbout(player, doing, open);
+    const came = () => cameAbout(player, doing, open, memory);
     // Next to those who attack, going on through a door is better than running off from it.
     const { hurry } = ctx;
     ctx.hurry ||= step.danger !== undefined && !doing.kill;
-    const worn = doing.wear || doing.remove ? player.now!.worn.map((i) => i.name) : [];
+    const isChange = doing.wear || doing.remove || doing.by;
+    const worn = isChange ? player.now!.worn.map((i) => i.name) : [];
     const deed = doing.feel
       ? feel(ctx, doing.feel, memory)
-      : one(ctx, doing, gets, had, click, isTold, isFightNext, came);
+      : one(ctx, doing, gets, had, click, isTold, isFightNext, came, memory);
     const problem = await deed.finally(() => {
       ctx.hurry = hurry;
     });
     // What had to make room is worn again when the guide says so.
     const off = worn.filter((name) => !player.now!.worn.some((i) => i.name === name));
     if (off.length > 0) memory.laid = [...new Set([...(memory.laid ?? []), ...off])];
-    if (problem === null) {
+    // With luck, it does not matter which part does it, as long as not all of them fail.
+    const isPassed = step.any && typeof problem === 'string' && ++vain < step.do.length;
+    if (problem === null) vain = 0;
+    if (problem === null || isPassed) {
       if (part > start) unsure = false;
+      if (step.any && step.done && holds(step.done, [], player.now!, memory)) break;
+      // The food may be eaten up, or a fall may have led somewhere else.
+      const still = { ...step.when, stage: undefined };
+      if (step.any && !holds(still, [], player.now!, memory, player.world ?? undefined)) break;
+      if (step.any && isLast && ++rounds < MOST_ROUNDS) part = -1;
       continue;
     }
     // What was called up before the step was broken off may be gone by now.
@@ -583,6 +651,7 @@ async function one(
   isTold: () => boolean,
   isFightNext: boolean,
   came: () => boolean | null,
+  memory: QuestMemory,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
@@ -591,16 +660,9 @@ async function one(
   const gets = Object.entries(wanted);
   const isMet = () =>
     isTold() || (gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n));
-  const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : 1);
-  if (wear) {
-    const does = willDo(wear);
-    if (player.now!.worn.some((i) => does(i.name))) return null;
-    const slot = inBag(player.now!, wear) ?? player.now!.inventory.find((i) => does(i.name));
-    const how = slot && wearOption(slot);
-    if (!how) return `${wear} is not in the bag, or cannot be worn.`;
-    await player.do({ do: 'interact', target: slot.id, option: how });
-    return null;
-  }
+  const { says } = doing;
+  const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : says ? TRIES : 1);
+  if (wear) return putOn(ctx, wear);
   if (remove) {
     const isMeant = (i: ItemSlot) => remove === true || plain(i.name) === plain(remove);
     for (const { name } of player.now!.worn.filter(isMeant)) {
@@ -642,10 +704,13 @@ async function one(
   }
   if (doing.buy) return buy(ctx, doing.buy, doing.at, wanted[doing.buy] ?? 1);
   if (doing.kill) {
-    const failed = await kill(ctx, doing.kill, doing, wanted);
+    const { by } = doing;
+    const begin = () => kill(ctx, doing.kill!, doing, wanted);
+    const failed = await (by && 'bow' in by ? shoot(ctx, by, begin) : begin());
     // Whoever comes next is not run away from either.
     ctx.fighting = isFightNext;
-    return failed ?? (wait > 0 ? talkOn(ctx, choose, wait) : null);
+    // Broken off for want of food: whoever still fights has nothing to say.
+    return failed ?? (wait > 0 && !isFought(player.now!) ? talkOn(ctx, choose, wait) : null);
   }
   if (doing.take) {
     let failed: Problem;
@@ -673,9 +738,6 @@ async function one(
     let vain = 0;
     const used = new Map<string, number>();
     const isMetAlready = isMet();
-    const until: Until = into
-      ? isThrough(player, into)
-      : () => (!isMetAlready && isMet() ? 'Got it.' : null);
     // A door may have stayed shut because of a fight, or because luck decides.
     const isOver = (i: number) =>
       into ? i >= TRIES || isOpenTo(player, player.now!, into) : i >= times || isMet();
@@ -683,6 +745,10 @@ async function one(
       if (doing.maybe && !isThere(about)) break;
       if (i > 0 && gets.length > 0 && isFull(player.now!)) await clear(player, had, wanted);
       const before = JSON.stringify(player.now!.inventory);
+      const since = lastMessage(player.now!);
+      const isSaid = () => says !== undefined && hasSaid(memory, says, since);
+      const isDone = () => isSaid() || (!isMetAlready && !doing.times && isMet());
+      const until: Until = into ? isThrough(player, into) : () => (isDone() ? 'Done.' : null);
       const failed = await act(
         ctx,
         about,
@@ -703,13 +769,14 @@ async function one(
       const stopped = await talkOn(ctx, choose, wait);
       ctx.ownDialogue = true;
       if (stopped) return stopped;
+      if (isSaid()) return null;
       if (gets.length > 0 && !doing.times) {
         if (JSON.stringify(player.now!.inventory) !== before) vain = 0;
         else if (++vain >= VAIN) return `It does not bring ${gets.map(([n]) => n).join(', ')}.`;
       }
       if (use && !toUse(player.now!, use)) break;
     }
-    return null;
+    return says ? `The game does not say "${says}".` : null;
   } finally {
     ctx.ownDialogue = false;
   }

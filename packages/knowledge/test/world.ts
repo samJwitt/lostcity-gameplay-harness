@@ -95,7 +95,7 @@ export const files = filesFrom(
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker',
       'pack/obj.pack':
-        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2',
+        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow',
       'pack/interface.pack':
         '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25',
       'scripts/questlist.if': `
@@ -111,7 +111,27 @@ type=text
 buttontype=normal
 text=The Grand Tree
 `,
+      'scripts/interface/magic.if': `
+[air_dart]
+type=graphic
+buttontype=target
+actiontarget=npc
+action=Air Dart
+[earth_dart]
+type=graphic
+buttontype=target
+actiontarget=npc
+action=Earth Dart
+[wind_strike]
+type=graphic
+buttontype=target
+actiontarget=npc
+action=Wind Strike
+`,
       'scripts/all.constant': `
+^air_dart = 1
+^earth_dart = 2
+^wind_strike = 3
 ^tale_complete = 5
 ^grandtree_complete = 9
 ^ta_quir_priw = 0_50_50_10_52
@@ -282,12 +302,20 @@ data=levelrequired,1
 data=runesrequired,airrune,1
 data=experience,55
 data=maxhit,2
-`,
-      'scripts/book/magic.if': `
-[wind_strike]
-buttontype=target
-action=Wind Strike
-actiontarget=npc
+[air_dart_spell]
+table=magic_spell_table
+data=spell,^air_dart
+data=levelrequired,1
+data=runesrequired,airrune,1
+data=experience,55
+data=maxhit,2
+[earth_dart_spell]
+table=magic_spell_table
+data=spell,^earth_dart
+data=levelrequired,1
+data=runesrequired,earthrune,1
+data=experience,95
+data=maxhit,4
 `,
       'scripts/all.obj': `
 [gem]
@@ -346,6 +374,21 @@ stackable=yes
 [antipoison2]
 name=Antipoison(2)
 iop1=Drink
+[bow]
+name=Shortbow
+weight=1kg
+iop2=Wield
+wearpos=righthand
+category=weapon_bow
+param=damagetype,^ranged_style
+param=attackrange,7
+param=attackrate,4
+[arrow]
+name=Bronze arrow
+stackable=yes
+iop2=Wield
+wearpos=quiver
+param=rangebonus,7
 `,
       'scripts/all.struct': `
 [smithing_bronze_bar]

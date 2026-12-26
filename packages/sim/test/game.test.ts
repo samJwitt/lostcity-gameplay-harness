@@ -141,6 +141,13 @@ param=rangebonus,7`;
     expect(game.loot).toHaveLength(2);
   });
 
+  it('piles up what stacks, and nothing else', () => {
+    const { game } = play();
+    for (const name of ['Bronze arrow', 'Bones', 'Bronze arrow', 'Bones']) game.drop(name, 2);
+    const piles = game.loot.map(({ name, count }) => `${count} ${name}`);
+    expect(piles).toEqual(['4 Bronze arrow', '2 Bones', '2 Bones']);
+  });
+
   it('keeps things in the bank', async () => {
     const { game, run } = play({ start: at(3248, 3248), items: ['Pot', 'Pot', 'Bucket'] });
     const withdraw = [{ item: 'Coins', amount: 7 }];
@@ -331,6 +338,41 @@ param=rangebonus,7`;
       expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
       expect(report.xp['attack']).toBeGreaterThan(300);
       expect(report.xp['strength']).toBeUndefined();
+    });
+
+    it('shoots from afar, and picks the arrows up again', async () => {
+      const { game, run } = fighter({ items: ['Shortbow', 'Bronze arrow'], danger: false });
+      game.give('Bronze arrow', 3);
+      game.gain('ranged', 200_000);
+      await run('equip', { items: ['Shortbow', 'Bronze arrow'] });
+      expect(game.worn).toEqual(expect.arrayContaining(['Shortbow', 'Bronze arrow']));
+      expect((await game.snapshot()).me.weight).toBe(1);
+      const long = { ...until, count: 300 };
+      const report = await run('fight', { ...fight, style: 'ranged', until: long });
+      // One of five breaks, so four are good for some twenty shots.
+      expect(report).toMatchObject({ status: 'done', reason: 'There are no arrows left.' });
+      expect(report.xp['ranged']).toBeGreaterThan(50);
+      expect(report.xp['attack']).toBeUndefined();
+      expect([game.has('Bronze arrow'), game.worn]).toEqual([0, ['Shortbow']]);
+    });
+
+    it('casts each spell until it has hit, and fights by hand without runes', async () => {
+      const { game, run } = fighter({ items: ['Air rune', 'Earth rune'], danger: false });
+      game.give('Air rune', 5);
+      game.give('Earth rune', 5);
+      game.gain('magic', 1_000_000);
+      const cast: string[] = [];
+      const act = game.act.bind(game);
+      game.act = (a) => {
+        if (a.do === 'cast') cast.push(a.spell);
+        return act(a);
+      };
+      const spells = ['Air Dart', 'Earth Dart'];
+      const report = await run('fight', { ...fight, style: 'magic', spells });
+      expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+      expect(new Set(cast)).toEqual(new Set(spells));
+      expect(cast[0]).toBe('Air Dart');
+      expect([game.has('Air rune'), game.has('Earth rune')]).toEqual([0, 0]);
     });
 
     it('gets food out of the bank first, and again when it is eaten up', async () => {

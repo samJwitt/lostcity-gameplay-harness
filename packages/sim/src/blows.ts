@@ -35,7 +35,7 @@ function beast(config: Config, skill: string, bonus: string): number {
 const usual = (config: Config): Style =>
   STYLES.find((style) => param(config, 'damagetype')?.startsWith(`^${style}`)) ?? 'crush';
 
-/** How likely a creature is to hit somebody, as in npc_combat.rs2. */
+/** How likely a creature is to hit somebody, as in npc_combat.rs2, npc_combat_ranged.rs2 and so on. */
 export function chanceOfBeast(config: Config, who: Fighter, style = usual(config)): number {
   const attack =
     style === 'magic'
@@ -43,7 +43,9 @@ export function chanceOfBeast(config: Config, who: Fighter, style = usual(config
       : style === 'range'
         ? beast(config, 'ranged', 'rangeattack')
         : beast(config, 'attack', 'attackbonus');
-  if (style !== 'magic') return chanceToHit(attack, worth(who, 'defence', `${style}defence`));
+  // Arrows are kept off by armour against the usual way of fighting of whoever shoots them.
+  const by = style === 'range' ? usual(config) : style;
+  if (style !== 'magic') return chanceToHit(attack, worth(who, 'defence', `${by}defence`));
   const [magic, defence] = [who.level('magic'), who.level('defence')];
   const level = Math.floor((7 * magic + 3 * defence) / 10) + ALWAYS;
   return chanceToHit(attack, level * (who.bonus('magicdefence') + BONUS));
@@ -54,8 +56,7 @@ export const rate = (setting: string | undefined): number => Number(setting ?? U
 
 /** How somebody hits a creature: as with the way of fighting that suits the weapon best. */
 export function blow(who: Fighter, config: Config, how: 'melee' | 'range' | 'magic' = 'melee') {
-  // Arrows are shot carefully, which is worth as much as training the skill.
-  const shot = (bonus: string) => (who.level('ranged') + ALWAYS + 3) * (who.bonus(bonus) + BONUS);
+  const shot = (bonus: string) => worth(who, 'ranged', bonus);
   const chanceBy = (style: Style) => {
     const defence = beast(config, style === 'magic' ? 'magic' : 'defence', `${style}defence`);
     const attack =

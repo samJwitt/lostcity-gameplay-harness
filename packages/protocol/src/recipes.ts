@@ -14,6 +14,8 @@ export interface Method {
    * product in it.
    */
   buttons?: { 1?: number; 5?: number; 10?: number; x?: number };
+  /** What the window shows for it, if that is not the product. */
+  shown?: string;
 }
 
 /** Something that can be cooked, smithed, crafted, mixed or lit. */
