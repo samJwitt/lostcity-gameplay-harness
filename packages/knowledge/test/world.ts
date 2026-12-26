@@ -362,6 +362,16 @@ if (%some_quest < 5) {
 }
 loc_del(100);
 
+[if_button,questlist:tale]
+def_string $text = "I can start this quest by speaking to the cook.";
+if (%tale = 1) {
+  $text = "The cook wants an egg. I should look for one in the woods.";
+  if (%tale_egg = 1) {
+    $text = "I have hidden the egg in a crate, and now it is on a ship.";
+  }
+}
+~quest_journal("A Short Tale", $text);
+
 [proc,update_questlist]
 ~send_quest_progress_colour(questlist:tale, %tale, ^tale_complete);
 ~send_quest_progress_colour(questlist:grandtree, %grandtree, ^grandtree_complete);

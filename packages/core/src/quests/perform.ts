@@ -4,6 +4,7 @@ import { wearOption } from '../skills/gear.ts';
 import { couldRun, count, turnRunOn, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
 import { fight, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
+import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import type { Player } from '../player.ts';
@@ -282,6 +283,25 @@ async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<P
   return `${by} does not go away.`;
 }
 
+/** Buy what is still wanted at the shop nearest to where the guide says. */
+async function buy(
+  ctx: Ctx,
+  item: string,
+  at: Spot | undefined,
+  wanted: number,
+): Promise<SkillEnd | Problem> {
+  const { player } = ctx;
+  const here = at ?? player.now!.me;
+  const [shop] = (player.world?.shops(here, traveller(player.now!)) ?? []).filter((p) =>
+    p.sells.some((g) => named(item)({ name: g.item })),
+  );
+  if (!shop) return `No shop that can be got to sells ${item}.`;
+  const amount = wanted - count(player.now!, item);
+  if (amount <= 0) return null;
+  const bought = await trade(ctx, shop, { buy: [{ item, amount }], sell: [] });
+  return bought.status === 'done' ? null : bought;
+}
+
 const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
 /** Whether there is a way from here to a tile, as the map has it. */
@@ -332,7 +352,7 @@ export async function perform(
     memory.open = open;
     // Of several things, each is done once, and the whole is done again if that did not do it.
     const isLast = part === step.do.length - 1;
-    const gets = isLast || doing.kill || doing.make ? (step.done?.has ?? {}) : {};
+    const gets = isLast || doing.kill || doing.make || doing.buy ? (step.done?.has ?? {}) : {};
     // Someone may have to be asked several times until he says what the step is for.
     const isTold = () =>
       isLast && !!step.done?.heard && holds({ heard: step.done.heard }, [], player.now!, memory);
@@ -465,6 +485,7 @@ async function one(
     const made = await make.run(ctx, args);
     return made.status === 'done' ? null : made;
   }
+  if (doing.buy) return buy(ctx, doing.buy, doing.at, wanted[doing.buy] ?? 1);
   if (doing.kill) {
     const failed = await kill(ctx, doing.kill, doing, wanted);
     // Whoever comes next is not run away from either.

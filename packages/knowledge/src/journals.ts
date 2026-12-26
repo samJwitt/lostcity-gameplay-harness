@@ -54,6 +54,29 @@ const number = (library: Library, text: string): number | null => {
   return typeof value === 'number' && Number.isInteger(value) ? value : null;
 };
 
+/** The most pages to have written for one stage. */
+const MOST_PAGES = 200;
+
+/**
+ * What a page compares each variable with, but for one, and how these can go together. First comes
+ * how all are at the beginning.
+ */
+function sidesOf(library: Library, key: string, but: string): Map<string, number>[] {
+  const known = new Map<string, Set<number>>();
+  const source = library.source(`if_button,questlist:${key}`);
+  for (const [, name, text] of source.matchAll(/%(\w+)\s*(?:[<>]=?|[=!])\s*(\^\w+|\d+)/g)) {
+    const value = number(library, text!);
+    if (name === but || value === null) continue;
+    known.set(name!, (known.get(name!) ?? new Set([0])).add(value));
+  }
+  let all = [new Map<string, number>()];
+  for (const [name, values] of known) {
+    if (all.length * values.size > MOST_PAGES) continue;
+    all = all.flatMap((side) => [...values].map((v) => new Map([...side, [name, v]])));
+  }
+  return all;
+}
+
 /**
  * All quests of the game's list: what tells how far each of them is, and what it gives. The
  * journal's texts are found by having the game's own scripts write them for every stage.
@@ -87,13 +110,24 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
         if (value !== null && value >= 0 && value <= complete) values.add(value);
       }
     }
-    const stages: JournalStage[] = [];
-    for (const at of [...values].sort((a, b) => a - b)) {
-      const read = (v: string) => (v === variable ? at : 0);
-      const texts = [0, 100].map((n) => journalText(library, key, read, () => n));
-      const said = [...new Set(texts.filter((t) => t !== null && t !== ''))] as string[];
-      if (said.length > 0) stages.push({ at, texts: said });
-    }
+    const sides = sidesOf(library, key, variable);
+    const all = [...values]
+      .sort((a, b) => a - b)
+      .map((at) => {
+        const pages = sides.map((side) => {
+          const read = (v: string) => (v === variable ? at : (side.get(v) ?? 0));
+          return [0, 100]
+            .map((n) => journalText(library, key, read, () => n))
+            .filter((t) => t !== null && t !== '');
+        });
+        return { at, usual: pages[0] ?? [], pages: new Set(pages.flat() as string[]) };
+      });
+    // What only depends on other things says nothing about the stage.
+    const isOwn = (text: string) => all.filter(({ pages }) => pages.has(text)).length === 1;
+    const stages: JournalStage[] = all.flatMap(({ at, usual, pages }) => {
+      const texts = [...pages].filter((t) => usual.includes(t) || isOwn(t));
+      return texts.length > 0 ? [{ at, texts }] : [];
+    });
     const ends = scripts.filter((s) => library.source(s).includes(`questlist:${key},`));
     const end = ends.find((s) => /~send_quest_complete2?\(/.test(library.source(s))) ?? '';
     const source = library.source(end);

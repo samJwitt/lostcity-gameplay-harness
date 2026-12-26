@@ -65,6 +65,8 @@ const actions = {
   take: z.string(),
   /** Fight until as many of these are dead, or until what is wanted has been picked up. */
   kill: z.string(),
+  /** Buy as many as `done` asks for, or one, at the shop nearest to `at`. */
+  buy: z.string(),
   /** Make something from what is in the bag, at the nearest place for it. */
   make: z.string(),
   /** Press a button in the open window: by its text, or by its number if it shows none. */

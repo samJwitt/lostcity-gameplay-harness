@@ -310,6 +310,40 @@ describe('a step that was broken off', () => {
   });
 });
 
+describe('buying', () => {
+  it('is done at the shop that has it, for as many as are still missing', async () => {
+    const shop = {
+      ...{ name: 'Wines', x: 3104, z: 3095, level: 0, keepers: ['Zambo'], option: 'Trade' },
+      ...{ answers: [], sells: [{ item: 'Rum', price: 30, count: 3 }], general: false },
+    };
+    const start = snapshot({
+      npcs: [npc('n1', 'Zambo', ['Trade'], { steps: 1 })],
+      inventory: [item('i0', 'Coins', [], 60), item('i1', 'Rum')],
+    });
+    const { bridge, actions } = fakeBridge(start, (a) => {
+      if (a.do === 'close') return { window: null };
+      if (a.do !== 'interact') return {};
+      if (a.option === 'Trade') {
+        const items = [item('b0', 'Rum', ['Value', 'Buy 1'])];
+        return { window: { ...{ items, text: [], buttons: [] }, design: false } } as never;
+      }
+      return { inventory: [item('i0', 'Coins', [], 30), item('i1', 'Rum'), item('i2', 'Rum')] };
+    });
+    const other = { ...shop, name: 'Eggs', sells: [{ item: 'Egg', price: 1, count: 3 }] };
+    const world = { shops: () => [other, shop], route: () => null } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const steps = [{ id: 'rum', when: {}, do: { buy: 'Rum' }, done: { has: { Rum: 2 } } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const ctx = { player, progress: () => {}, heard: [] } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    expect(actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []))).toEqual([
+      'Trade',
+      'Buy 1',
+    ]);
+  });
+});
+
 describe('a talk that was broken off', () => {
   it('goes on where it was, with the answers of its step', async () => {
     const page = (text: string, ...choices: string[]) => ({

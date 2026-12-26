@@ -42,6 +42,8 @@ const all: [id: number, key: string, name: string][] = [
   [2836, 'trail_clue_medium_riddle003_key', 'Key (clue 3)'],
   [2838, 'trail_clue_medium_riddle004_key', 'Key (clue 4)'],
   [2840, 'trail_clue_medium_riddle005_key', 'Key (clue 5)'],
+  [3164, 'tbwt_sliced_banana_in_karamja_rum', 'Karamjan rum (with banana slices)'],
+  [3165, 'tbwt_banana_in_karamja_rum', 'Karamjan rum (with a banana)'],
   [3606, 'trail_clue_medium_riddle007_key', 'Key (clue 7)'],
   [3608, 'trail_clue_medium_riddle008_key', 'Key (clue 8)'],
 ];

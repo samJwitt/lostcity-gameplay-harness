@@ -186,7 +186,7 @@ export const nextStep = (
   null;
 
 function describeDoing(doing: Doing): string {
-  const { talk, interact, option, use, on, take, kill, wear, make, at, owner, choose, loot } =
+  const { talk, interact, option, use, on, take, kill, wear, make, buy, at, owner, choose, loot } =
     doing;
   const { press, cast, remove } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
@@ -198,6 +198,7 @@ function describeDoing(doing: Doing): string {
   if (take) return `Take ${take}${where}`;
   if (kill) return `Kill ${kill}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
   if (wear) return `Wear ${wear}`;
+  if (buy) return `Buy ${buy}${where}`;
   if (make) return `Make ${make}`;
   if (press !== undefined) return `Press ${press}`;
   if (cast) return `Cast ${cast}${on ? ` on ${on}` : ''}${where}`;

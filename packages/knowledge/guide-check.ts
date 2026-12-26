@@ -136,12 +136,17 @@ export function checkGuides(
       if (short === Infinity) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
       else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
     }
-    for (const item of [d.use, d.take, d.wear, d.remove, d.make, ...(d.loot ?? [])]) {
+    for (const item of [d.use, d.take, d.wear, d.remove, d.make, d.buy, ...(d.loot ?? [])]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
       wrong.push(`no "${d.take}" lies there`);
     }
+    const isSold = () =>
+      atlas
+        .shops(at ?? LUMBRIDGE, expert)
+        .some((shop) => isNear(shop) && shop.sells.some((g) => plain(g.item) === plain(d.buy!)));
+    if (d.buy && !isSold()) wrong.push(`no shop there sells "${d.buy}"`);
     if (d.into && atlas.route(d.into, d.into, expert)?.short !== 0) {
       wrong.push(`nobody can stand at ${d.into.x},${d.into.z},${d.into.level}`);
     }

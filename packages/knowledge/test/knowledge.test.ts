@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
-import { Atlas, buildKnowledge, isCurrent, openContent, readWorld } from '../src/index.ts';
+import {
+  Atlas,
+  buildKnowledge,
+  isCurrent,
+  Library,
+  openContent,
+  readQuests,
+  readWorld,
+} from '../src/index.ts';
 import { Collision } from '../src/collision.ts';
 import { attackersAt } from '../src/gathering.ts';
 import type { Scenery } from '../src/scenery.ts';
@@ -51,6 +59,15 @@ p_teleport(movecoord(coord, -2, 0, 0));`);
       });
     expect(from(11)).toMatchObject({ to: at(9, 5), complete: true });
     expect(from(9)).toMatchObject({ to: null, complete: false });
+  });
+
+  it('has all that the journal may say at a stage, but nothing that it says at several', () => {
+    const content = openContent(files);
+    const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;
+    expect(tale.stages.find((s) => s.at === 1)!.texts).toEqual([
+      'The cook wants an egg. I should look for one in the woods.',
+      'I have hidden the egg in a crate, and now it is on a ship.',
+    ]);
   });
 
   it('gives ladders, trapdoors and ships as links', () => {
