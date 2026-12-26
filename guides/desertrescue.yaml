@@ -448,20 +448,11 @@ steps:
             "Yes, I'll trade.",
           ],
       }
-  - id: slave_again
-    when:
-      {
-        stage: &dressed [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
-        near: [*camp, *office],
-        lacks: ["Slaves' shirt"],
-        has: *desert_clothes,
-      }
-    do: { talk: Male slave, at: *a_slave, choose: ["Yes, I'll trade."] }
   - id: mine
     note: Go down into the mine in the clothes of a slave.
     when:
       {
-        stage: *dressed,
+        stage: &dressed [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
         near: [*camp, *office],
         has: &slave_clothes { "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 },
       }
@@ -471,6 +462,9 @@ steps:
       - { wear: Slave robe }
       - { wear: Slave boots }
       - { interact: Mine door entrance, option: Open, at: '3301,3036,0', into: '3278,9427,0' }
+  - id: slave_again
+    when: { stage: *dressed, near: [*camp, *office], has: *desert_clothes }
+    do: { talk: Male slave, at: *a_slave, choose: ["Yes, I'll trade."] }
   - id: out_without_clothes
     note: Leave the camp for desert clothes, which a slave trades for his.
     when: { stage: *all_along, near: [*camp, *office] }
@@ -572,18 +566,19 @@ steps:
     arms: none
     needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
     do: { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
-  - id: back_for_clothes
-    when: { stage: *all_along, lacks: ["Slaves' shirt"] }
-    needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
-    do: &unarmed_into_the_camp
-      - { remove: true }
-      - { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
   - id: back_into_the_mine
     note: Go back into the camp, for the mine and Ana
     when: { stage: [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], has: *slave_clothes }
     danger: true
     meals: 5
-    do: *unarmed_into_the_camp
+    do: &unarmed_into_the_camp
+      - { remove: true }
+      - { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
   - id: back_into_the_camp
     when: { stage: *all_along, has: *slave_clothes }
+    do: *unarmed_into_the_camp
+  - id: back_for_clothes
+    note: Go back into the camp with desert clothes, as a death may leave only a part of the slave's.
+    when: { stage: *all_along }
+    needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
     do: *unarmed_into_the_camp
