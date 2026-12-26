@@ -414,6 +414,29 @@ export function* hollows(content: Content, all: Scenery[], walls: Collision): Ge
   }
 }
 
+/**
+ * Out of the lighthouse of Horror from the Deep while it is without light. Whoever reads the
+ * scripts takes the quest as done, when both lead somewhere else.
+ */
+export function* darkLighthouse(all: Scenery[]): Generator<Link> {
+  const ways = [
+    { key: 'horror_ladder_base', at: '1_39_72_23_10', from: '1_39_72_22_10', to: '0_38_71_14_60' },
+    {
+      ...{ key: 'horror_lighthouse_doorway', at: '0_38_71_13_52' },
+      ...{ from: '0_38_71_13_52', to: '0_39_56_13_51' },
+    },
+  ];
+  for (const { key, at, from, to } of ways) {
+    const { level, x, z } = parseCoord(at);
+    const it = all.find((s) => s.type.key === key && s.level === level && s.x === x && s.z === z);
+    if (!it) continue;
+    const { name, options } = it.type;
+    const use = { level, x, z, name: name ?? '', option: options[0] ?? '', npc: false };
+    const rest = { use, answers: [], cost: 6, levels: {}, items: {} };
+    yield { from: parseCoord(from), to: parseCoord(to), ...rest };
+  }
+}
+
 const HOT =
   'It leads into the desert. Without a full waterskin the heat takes hitpoints every one or two minutes, more so in armour. Shantay sells waterskins, which are filled at a fountain or sink.';
 

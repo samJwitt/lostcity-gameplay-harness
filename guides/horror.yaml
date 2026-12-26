@@ -1,0 +1,268 @@
+# From quests/quest_horror, with areas/area_barbarian_outpost and the bar crawl of its guard.
+#
+# The lighthouse is there twice: once on the coast, and once more far from everything, where it is
+# still without light. Its door leads from the first into the second during the quest.
+id: horror
+name: Horror from the Deep
+minutes: 75
+requires:
+  # Fire strike, the last of the spells that it takes, needs Magic 13, and Fire bolt 35.
+  skills: { agility: 35, magic: 13 }
+  advised: { magic: 35 }
+  combat: 85
+  skilled: { combat: 50, skills: { prayer: 40 } }
+  food: 12
+risks: >-
+  Two creatures of level 100 with 120 hitpoints come straight after one another in the cave under the
+  lighthouse. The first only hits from the side, for up to 9. The second, the Dagannoth mother, shoots
+  twice at a time for up to 12 each. Protect from Missiles stops that, and 40 points last for about
+  200 ticks. A Prayer potion, made with Herblore 38, gives points back. Only one kind of attack hurts
+  her at a time, another one every 30 ticks: spells of air, of water, blows, spells of earth, of fire,
+  then arrows. Strikes do 2 to 8, and bolts 9 to 12, which makes the fight about half as long. Armour
+  of metal makes spells miss more often. She cannot get to 2513,4650,0. The ladder out of the cave is
+  open all the time. She is gone for whoever climbs it or is more than 17 tiles away, and comes back
+  unhurt after a talk with Jossik. The broken bridge on the way costs up to 5 hitpoints when somebody
+  slips. Nobody gets to the lighthouse but by jumps over a causeway. With Agility 35 two of three
+  jumps fail there, with 60 two of five, and each costs up to 10 hitpoints.
+items:
+  - { item: Coins, count: 268, how: '208 for the ten drinks and 60 for two ships' }
+  - item: Plank
+    count: 2
+    how: 'four lie in the Barbarian Outpost, as at 2553,3575,0'
+  - { item: Nails, count: 8, how: 'smithed from Steel bars, two from each, with Smithing 34' }
+  - { item: Hammer, count: 1, how: '1 coin at a general store' }
+  - { item: Swamp tar, count: 1, how: 'lies in the Lumbridge Swamp, as at 3164,3187,0' }
+  - { item: Tinderbox, count: 1, how: '1 coin at any general store' }
+  - item: Molten glass
+    count: 1
+    how: 'from a Bucket of sand and Soda ash (burnt seaweed) at a furnace, with Crafting 1'
+  - { item: Fire rune, count: 300, how: 'about 4 coins at rune shops' }
+  - { item: Water rune, count: 45, how: 'about 4 coins at rune shops' }
+  - { item: Earth rune, count: 85, how: 'about 4 coins at rune shops' }
+  - { item: Air rune, count: 260, how: 'about 4 coins at rune shops' }
+  - { item: Mind rune, count: 150, how: 'about 3 coins at rune shops' }
+  - item: Chaos rune
+    count: 40
+    how: 'about 90 coins at rune shops, for bolts, which hurt far more than strikes'
+  - item: Bronze dagger
+    count: 1
+    how: 'about 10 coins at sword shops, or from one Bronze bar. The wall keeps it'
+  - { item: Bronze arrow, count: 1, how: 'about 1 coin at archery shops. The wall keeps it' }
+  - item: Prayer potion(3)
+    count: 1
+    how: 'made with Herblore 38 from a Ranarr weed and Snape grass. Only an aid'
+steps:
+  # Nobody gets to her but over the causeway, where the tide takes hitpoints.
+  - id: start
+    when: { stage: 0 }
+    meals: 6
+    needs: { Coins: 268 }
+    do:
+      talk: Larrissa
+      at: &door '2508,3635,0'
+      choose:
+        - With what?
+        - But how can I help?
+        - Okay, I'll help!
+        - I'll see what I can do
+
+  # The key is with her cousin, inside of the Barbarian Outpost.
+  - part: barcrawl
+    when:
+      stage: 1
+      lacks: [&key Lighthouse key]
+      unheard: [&unlocked You unlock the Lighthouse front door]
+  - id: key
+    note: Go into the outpost by the gate at 2545,3569,0 and through the pipe to the course
+    when: { stage: 1, lacks: [*key], unheard: [*unlocked] }
+    room: 1
+    do:
+      - &gate { interact: Gate, option: Open, at: '2545,3569,0', exact: true, within: 2, wait: 4 }
+      - { talk: Gunnjorn, at: '2540,3548,0' }
+    done: { has: { Lighthouse key: 1 } }
+  - id: out
+    when: { stage: 1, near: { at: '2548,3557,0', within: 16 }, cut_off: ['2543,3569,0'] }
+    do: *gate
+
+  # Two planks over the broken bridge, one from each side.
+  - id: west_plank
+    when:
+      stage: 1
+      unheard:
+        - &half You create half a makeshift walkway
+        - &walkway You have now made a makeshift walkway
+    needs: { Plank: 2, Nails: 8, Hammer: 1 }
+    do: { use: Plank, on: Broken bridge, at: &west '2596,3608,0', exact: true, within: 0 }
+    done: { heard: [*half] }
+  - id: jump
+    note: Whoever slips gets across all the same, for up to 5 hitpoints
+    when:
+      stage: 1
+      unheard: [*walkway]
+      away: &beyond { at: '2602,3608,0', within: 4 }
+    do: { interact: Broken bridge, option: Cross, at: *west, exact: true, within: 0, wait: 4 }
+  - id: east_plank
+    when: { stage: 1, unheard: [*walkway], near: *beyond }
+    needs: { Plank: 1, Nails: 4, Hammer: 1 }
+    do: { use: Plank, on: Broken bridge, at: &east '2598,3608,0', exact: true, within: 0 }
+    done: { heard: [*walkway] }
+  - id: back
+    when: { stage: 1, near: *beyond }
+    do: { interact: Broken bridge, option: Cross, at: *east, exact: true, within: 0, wait: 6 }
+
+  - id: unlock
+    when: { stage: 1, has: { Lighthouse key: 1 }, unheard: [*unlocked] }
+    do: { interact: Doorway, option: Walk-through, at: &outside '2509,3636,0', exact: true }
+    done: { heard: [*unlocked] }
+  - id: enter
+    when:
+      stage: [1, 2, 3, 4, 5]
+      cut_off: [&hall '2446,4603,0', &wall '2515,4626,1', &cave '2515,4632,0']
+    do: { interact: Doorway, option: Walk-through, at: *outside, exact: true, within: 1, wait: 4 }
+
+  # Its light.
+  - id: tar
+    when: { stage: [2, 3], unwritten: [I have re-tarred the lighthouse torch] }
+    needs: { Swamp tar: 1 }
+    do: { use: Swamp tar, on: &light Lighting mechanism, at: &top '2443,4599,2' }
+  - id: torch
+    when: { stage: [2, 3], unwritten: [I have relit the lighthouse torch] }
+    needs: { Tinderbox: 1 }
+    do: { use: Tinderbox, on: *light, at: *top }
+  - id: lens
+    when: { stage: [2, 3], unwritten: [I have fixed the lighthouse lens] }
+    needs: { Molten glass: 1 }
+    do: { use: Molten glass, on: *light, at: *top, wait: 3 }
+
+  # Down to the caves.
+  - id: ladder
+    when: { stage: 4, reach: [*hall], cut_off: [*wall, *cave] }
+    meals: 9
+    needs:
+      {
+        Mind rune: 140,
+        Air rune: 240,
+        Water rune: 30,
+        Earth rune: 60,
+        Fire rune: 260,
+        Chaos rune: 30,
+      }
+    wants: { Prayer potion(3): 1 }
+    do: &down { interact: Iron ladder, option: Climb, at: '2445,4604,0', exact: true, wait: 4 }
+  # The first one is dead, and only the mother is left.
+  - id: ladder_again
+    when: { stage: 5, reach: [*hall], cut_off: [*wall, *cave] }
+    meals: 9
+    needs:
+      { Mind rune: 30, Air rune: 90, Water rune: 25, Earth rune: 40, Fire rune: 50, Chaos rune: 30 }
+    do: *down
+  - id: fire
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place a fire rune into the slot in the wall',
+          'There is no space to put a fire rune into the wall',
+        ]
+    needs: { Fire rune: 1 }
+    do: { use: Fire rune, on: Strange wall, at: &slot '2514,4627,1', exact: true, choose: ['Yes'] }
+  - id: water
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place a water rune into the slot in the wall',
+          'There is no space to put a water rune into the wall',
+        ]
+    needs: { Water rune: 1 }
+    do: { use: Water rune, on: Strange wall, at: *slot, exact: true, choose: ['Yes'] }
+  - id: earth
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place an earth rune into the slot in the wall',
+          'There is no space to put an earth rune into the wall',
+        ]
+    needs: { Earth rune: 1 }
+    do: { use: Earth rune, on: Strange wall, at: *slot, exact: true, choose: ['Yes'] }
+  - id: air
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place an air rune into the slot in the wall',
+          'There is no space to put an air rune into the wall',
+        ]
+    needs: { Air rune: 1 }
+    do: { use: Air rune, on: Strange wall, at: *slot, exact: true, choose: ['Yes'] }
+  - id: sword
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place a sword into the slot in the wall',
+          'There is no space to put a weapon into the wall',
+        ]
+    needs: { Bronze dagger: 1 }
+    do: { use: Bronze dagger, on: Strange wall, at: *slot, exact: true, choose: ['Yes'] }
+  - id: arrow
+    when:
+      stage: [4, 5]
+      reach: [*wall]
+      cut_off: [*cave]
+      unheard:
+        [
+          'You place an arrow into the slot in the wall',
+          'There is no space to put an arrow into the wall',
+        ]
+    needs: { Bronze arrow: 1 }
+    do: { use: Bronze arrow, on: Strange wall, at: *slot, exact: true, choose: ['Yes'] }
+  - id: wall_door
+    when: { stage: [4, 5], reach: [*wall], cut_off: [*cave] }
+    do: { interact: Strange wall, option: Open, at: '2516,4627,1', exact: true, wait: 3 }
+  - id: jossik
+    when: { stage: 4 }
+    needs: { Fire rune: 3, Mind rune: 1, Air rune: 2 }
+    do:
+      - { talk: Jossik, at: &cough '2518,4633,0', wait: 12 }
+      - kill: Dagannoth
+        level: 100
+        at: '2510,4642,0'
+        by: { cast: [Fire strike] }
+        from: &post '2513,4650,0'
+        pray: Protect from Melee
+        wait: 12
+      # What hurts her changes every 30 ticks, always in this order. She begins with white, and
+      # nothing is said of it.
+      - &mother
+        kill: Dagannoth mother
+        at: '2520,4646,0'
+        by:
+          cast: &air [Wind bolt, Wind strike]
+          turns:
+            changes to white: *air
+            changes to blue: [Water bolt, Water strike]
+            changes to orange: []
+            changes to brown: [Earth bolt, Earth strike]
+            changes to red: [Fire bolt, Fire strike]
+            changes to green: []
+        from: *post
+        pray: Protect from Missiles
+  - id: mother
+    note: Talk to Jossik if she is not there. She goes away from whoever is more than 17 tiles off
+    when: { stage: 5 }
+    needs: { Air rune: 2, Water rune: 2, Earth rune: 3, Fire rune: 4 }
+    do:
+      - { talk: Jossik, at: *cough, maybe: true, wait: 12 }
+      - *mother

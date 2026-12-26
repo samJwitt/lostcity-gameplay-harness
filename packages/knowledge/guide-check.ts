@@ -283,8 +283,12 @@ export function checkGuides(
       if (!spells.has(plain(spell))) wrong.push(`there is no spell "${spell}"`);
     }
     if (d.by && 'cast' in d.by) {
-      for (const spell of d.by.cast) {
+      const { cast, turns = {} } = d.by;
+      for (const spell of [cast, ...Object.values(turns)].flat()) {
         if (!atlas.spells[spell]) wrong.push(`there is no spell "${spell}" for fighting`);
+      }
+      for (const text of Object.keys(turns)) {
+        if (!isSaid(text)) wrong.push(`nobody ever says "${text}"`);
       }
     }
     for (const prayer of d.pray ?? []) {
@@ -302,7 +306,9 @@ export function checkGuides(
     const about = who ?? d.interact ?? d.drive ?? d.seek ?? d.on;
     if (about) {
       const name = plain(about);
-      const people = creatures.filter((c) => plain(c.name) === name);
+      const isMeant = (c: Creature) =>
+        plain(c.name) === name && (d.level === undefined || c.level === d.level);
+      const people = creatures.filter(isMeant);
       const living = spawns.filter((s) => plain(s.creature.name) === name && isNear(s));
       const things = who
         ? []
@@ -431,9 +437,10 @@ export function checkGuides(
   return { problems, alike };
 
   /** Why a tile is no good for fighting from, or null. */
-  function exposed({ kill, by, at }: Doing, from: Spot): string | null {
+  function exposed({ kill, by, at, level, pray }: Doing, from: Spot): string | null {
     if (atlas.route(from, from, expert)?.short !== 0) return 'nobody can stand there';
-    const isMeant = (c: Creature) => plain(c.name) === plain(kill!);
+    const isMeant = (c: Creature) =>
+      plain(c.name) === plain(kill!) && (level === undefined || c.level === level);
     const living = spawns.filter((s) => isMeant(s.creature) && s.level === from.level);
     // Scripts may put somebody somewhere else than the map does, and then the guide says where.
     // Whoever comes like that goes for the character at once.
@@ -443,7 +450,9 @@ export function checkGuides(
     const homes = [...living, ...called].filter((s) => far(s, from) <= maxRange(s.creature));
     const isShooter = ({ creature: { key, category } }: { creature: Creature }) =>
       [key, `_${category}`].some((k) => library.has(`ai_applayer2,${k}`));
-    if (homes.some(isShooter)) return `${kill} attacks from afar`;
+    // A prayer against that makes the place as good as for the others.
+    const isWarded = pray?.some((name) => !name.endsWith('Melee')) ?? false;
+    if (!isWarded && homes.some(isShooter)) return `${kill} attacks from afar`;
     const ground = { walls: world.open, screens: world.screens };
     const reach = by && 'bow' in by ? BOW_RANGE : SPELL_RANGE;
     const found = homes.flatMap(
