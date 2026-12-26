@@ -34,7 +34,7 @@ import { readAimed } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 15;
+export const SCHEMA = 16;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -125,7 +125,13 @@ export function readWorld(content: Content) {
     }
     for (const { id, level, x, z } of square.npcs) {
       const creature = npcs.get(id);
-      if (creature) spawns.push({ creature, level, x: x0 + x, z: z0 + z });
+      if (!creature) continue;
+      spawns.push({ creature, level, x: x0 + x, z: z0 + z });
+      for (let i = 0; i < creature.bars ** 2; i++) {
+        const [dx, dz] = [i % creature.bars, Math.floor(i / creature.bars)];
+        closed.block(level, x0 + x + dx, z0 + z + dz);
+        open.block(level, x0 + x + dx, z0 + z + dz);
+      }
     }
     for (const { id, level, x, z } of square.items) {
       ground.push({ id, level, x: x0 + x, z: z0 + z });
@@ -156,6 +162,7 @@ export function readWorld(content: Content) {
   ].map((l) => ({
     ...l,
     ...(l.with && { with: itemName(l.with) }),
+    ...(l.breaks && { breaks: l.breaks.map(itemName) }),
     items: Object.fromEntries(Object.entries(l.items).map(([k, n]) => [itemName(k), n])),
   }));
   const hunters: Hunter[] = spawns

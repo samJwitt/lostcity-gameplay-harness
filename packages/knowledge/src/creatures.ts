@@ -12,14 +12,29 @@ export interface Creature {
   /** What to choose to have it open its shop, and what has to be done before. */
   opens: (OpenedShop & { option: string; answers: string[] }) | null;
   category: string | null;
-  /** Attacks first, from how many tiles away, and whether it does so from afar. */
-  hunts: { range: number; always: boolean; afar: boolean } | null;
+  /**
+   * Attacks first, from how many tiles away, and whether from there. Some spare whoever wears a
+   * thing of some kind.
+   */
+  hunts: {
+    range: number;
+    always: boolean;
+    afar: boolean;
+    spares: string | null;
+    /** It also turns on whoever is being fought already. */
+    joins: boolean;
+  } | null;
   /** The most that one attack takes, in hitpoints. A guess if it fights in a way of its own. */
   hit: number;
   /** The most that a blow of it takes, without its spells and arrows. */
   blow: number;
   /** The most that one attack takes from whoever wears the shield against its fire. */
   shielded: number | null;
+  /**
+   * How many tiles wide it stands in the way for good, as a guard that lets by whoever talks to it
+   * does. 0 for all that move, or can be fought or pushed.
+   */
+  bars: number;
   /** How badly its attacks poison. */
   poison: number;
   config: Config;
@@ -93,10 +108,22 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       hit: Math.max(blow, fire?.bare ?? guess),
       blow,
       shielded: fire && Math.max(blow, fire.shielded),
+      bars:
+        get(config, 'moverestrict') === 'nomove' &&
+        get(config, 'blockwalk') === 'all' &&
+        options.every((o) => /^talk-to$/i.test(o))
+          ? Number(get(config, 'size') ?? 1)
+          : 0,
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && (options.includes('Attack') || scripts.fightsOwnWay(key, category))
-          ? { range, always: !minds, afar: get(mode, 'find_newmode') === 'applayer2' }
+          ? {
+              range,
+              always: !minds,
+              afar: get(mode, 'find_newmode') === 'applayer2',
+              joins: get(mode, 'check_notcombat') === undefined,
+              spares: /^worn,(\w+),<1$/.exec(get(mode, 'check_invcat') ?? '')?.[1] ?? null,
+            }
           : null,
       config,
     });

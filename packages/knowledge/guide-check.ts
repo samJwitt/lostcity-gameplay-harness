@@ -15,6 +15,7 @@ import {
   judge,
   maxRange,
   parseConfigs,
+  readTeleports,
   type Atlas,
   type Content,
   type Creature,
@@ -178,7 +179,8 @@ export function checkGuides(
   const scenery = [...fixed, ...changed(library, world.types, fixed)];
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
-  const spells = new Set<string>();
+  // The buttons of teleports have no text.
+  const spells = new Set(readTeleports(content).map((t) => plain(t.spell)));
   /** What can be pressed: the numbers of buttons, and their texts. */
   const buttons = new Set<string | number>();
   for (const { file, text } of content.files('if')) {
@@ -299,8 +301,10 @@ export function checkGuides(
       if (why) wrong.push(`${spot.x},${spot.z},${spot.level} is no safe place: ${why}`);
     }
     if (d.says && !isSaid(d.says)) wrong.push(`nobody ever says "${d.says}"`);
-    if (d.unseen && !creatures.some((c) => plain(c.name) === plain(d.unseen!.by))) {
-      wrong.push(`there is no "${d.unseen.by}" to hide from`);
+    for (const by of d.unseen?.by ?? []) {
+      if (!creatures.some((c) => plain(c.name) === plain(by))) {
+        wrong.push(`there is no "${by}" to hide from`);
+      }
     }
     const who = d.talk ?? d.kill;
     const about = who ?? d.interact ?? d.drive ?? d.seek ?? d.on;

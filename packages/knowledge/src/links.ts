@@ -23,6 +23,8 @@ export interface Link {
   shut?: Record<string, number[]>;
   /** No weapons or armour may be carried. */
   unarmed?: true;
+  /** Magic takes the character there, which does no good to these. Nobody who carries one goes. */
+  breaks?: string[];
   /** An item to use on it, which is kept, instead of the option. */
   with?: string;
   /** It hurts, or it may fail and then has to be tried again from wherever that has led to. */

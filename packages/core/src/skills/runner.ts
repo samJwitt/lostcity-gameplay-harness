@@ -17,6 +17,7 @@ import {
   couldRun,
   Interrupted,
   Stuck,
+  strikeBack,
   turnRunOn,
   type Ctx,
   type Met,
@@ -103,6 +104,7 @@ export async function runSkill(
       fighting: false,
       prey: null,
       loses: false,
+      steadfast: false,
       comesBack: false,
       hurry: false,
       goal: null,
@@ -134,6 +136,7 @@ export async function runSkill(
       if (couldRun(player.now!) && !isFought) await turnRunOn(player);
       // They are left from a fight that was broken off.
       if (!isFought) await stopPraying(player);
+      if (name !== 'quest_step') await strikeBack(player, true);
       // Before going to the bank too, or it would be put away.
       const busy = player.now!.window ?? player.now!.dialogue;
       if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);

@@ -100,6 +100,8 @@ export function isHarmless(world: World, npc: string): boolean {
 /** How far spells go, and arrows from any bow. */
 const SPELL_RANGE = 10;
 const BOW_RANGE = 7;
+/** The longest reach of a blow. */
+const REACH = 2;
 /** Whoever is not in sight from where the character stands is shot at from anywhere after this. */
 const LURE_TICKS = 25;
 
@@ -444,6 +446,20 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const posts = args.from ?? [];
   let post = 0;
   let isHurt = false;
+  // Against blows, the prayer is only for when somebody has got there all the same.
+  const isShotAt = prayers.some((name) => !name.endsWith('Melee'));
+  const isWithin = ({ me, npcs }: Snapshot, tiles: number) =>
+    npcs.some((n) => isPrey(n) && distance(nearestTile(n, me), me) <= tiles);
+  let wasThere = false;
+  /**
+   * Whoever shoots or casts spells comes no nearer than it takes for that. If hitting back has led
+   * the character away from the place, there is nothing to go back for until they do.
+   */
+  const isHeld = (s: Snapshot) =>
+    isShotAt &&
+    wasThere &&
+    !isWithin(s, REACH) &&
+    s.npcs.some((n) => isPrey(n) && n.target === 'me');
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -500,25 +516,30 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     const at = isAfar ? posts[post] : undefined;
     const hp = s.stats['hitpoints']?.now ?? 0;
     if (at) {
-      const isNear = s.npcs.some((n) => isPrey(n) && distance(nearestTile(n, s.me), s.me) <= 1);
       // Whoever has got here all the same may not find the way to the next place.
-      if (stood && isPost(at, s) && isNear && hp < stood.hp) {
+      if (stood && isPost(at, s) && isWithin(s, 1) && hp < stood.hp) {
         post = (post + 1) % posts.length;
         stood = null;
         if (posts.length > 1) continue;
       }
-      if (!isPost(at, s)) {
+      if (!isPost(at, s) && !isHeld(s)) {
         stood = null;
+        // They hit it on the way there as well.
+        const ward = prayers.find((name) => canPray(player, name));
+        if (ward && isShotAt && s.npcs.some((n) => isPrey(n) && n.target === 'me')) {
+          await pray(player, ward);
+        }
         const there = await takePost(ctx, at);
         if (there.status !== 'done') return there;
         ctx.fighting = true;
         continue;
       }
+      wasThere ||= isPost(at, s);
       stood ??= { at: s.tick, hp };
       stood.hp = hp;
     }
     // Whoever stands there waits for somebody to shoot at, but not for ever.
-    const isPatient = at !== undefined && s.tick < stood!.at + LURE_TICKS;
+    const isPatient = at !== undefined && !isHeld(s) && s.tick < stood!.at + LURE_TICKS;
     const isAimable = (n: NpcSeen) => !isPatient || isInSight(player, n, range);
     const [prey] = s.npcs
       .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
@@ -563,8 +584,6 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       ammo = s.worn.find(isAmmo)?.name ?? ammo;
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
-    // Out of reach, one against blows is only for when somebody has got there all the same.
-    const isShotAt = prayers.some((name) => !name.endsWith('Melee'));
     const isWarded = !at || isHurt || isShotAt;
     const isDry = () => isWarded && vain < MOST_VAIN && couldDrink(player, prayers);
     if (isDry()) {
@@ -619,7 +638,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
           prayer++;
           return 'That prayer does not help.';
         }
-        if (at && isSought && !isPost(at, now) && !isLured) return 'That led away from the place.';
+        const isTooNear = isShotAt && isWithin(now, REACH);
+        if (at && isSought && !isPost(at, now) && !isHeld(now) && (!isLured || isTooNear)) {
+          return 'That led away from the place.';
+        }
         if (!spell) return null;
         takeTurn(now);
         if (casts && !turn.cast.includes(casts)) return 'Another spell is needed now.';

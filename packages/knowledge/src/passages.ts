@@ -221,6 +221,12 @@ export function* crewLinks(
     return value === undefined ? undefined : around(parseCoord(value), walls)[0];
   };
   const quests = questNames(content);
+  // The part of the script of all teleports that looks into the bag.
+  const checks = content
+    .files('rs2')
+    .map(({ text }) => /\[proc,post_tele_checks\]([^]*?)(?=\n\[|$)/.exec(text)?.[1])
+    .find((body) => body !== undefined);
+  const breaks = [...(checks ?? '').matchAll(/inv_del\(inv, (\w+)/g)].map(([, item]) => item!);
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const flights = Object.keys(fields).flatMap((from): Crew[] => {
     const home = place(from);
@@ -266,7 +272,7 @@ export function* crewLinks(
       const { level, x, z, type } = it;
       const use = { level, x, z, name: type.name ?? '', option: 'Talk-to', npc: false };
       const beside = [...walls.around(it)].map((at) => ({ level, ...at }));
-      yield* links(crew, use, beside);
+      for (const link of links(crew, use, beside)) yield { ...link, breaks };
     }
   }
 }

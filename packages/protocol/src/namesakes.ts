@@ -131,9 +131,34 @@ const all: [id: number, key: string, name: string][] = [
   [3219, 'regicide_barrel_lid_fused', 'Barrel bomb (fused)'],
   [3222, 'regicide_barrel_naphtha_sulphar_mix', 'Naphtha mix (sulphur)'],
   [3223, 'regicide_barrel_naphtha_quicklime_mix', 'Naphtha mix (quicklime)'],
+  [3179, 'mm_small_ninja_monkey_bones', 'Monkey bones (small ninja monkey)'],
+  [3180, 'mm_medium_ninja_monkey_bones', 'Monkey bones (medium ninja monkey)'],
+  [3181, 'mm_normal_gorilla_monkey_bones', 'Monkey bones (gorilla)'],
+  [3182, 'mm_bearded_gorilla_monkey_bones', 'Monkey bones (bearded gorilla)'],
+  [3183, 'mm_normal_monkey_bones', 'Monkey bones (Karamja monkey)'],
+  [3185, 'mm_small_zombie_monkey_bones', 'Monkey bones (small zombie monkey)'],
+  [3186, 'mm_large_zombie_monkey_bones', 'Monkey bones (large zombie monkey)'],
   [3406, 'ashesvial', 'Unfinished potion (ashes)'],
   [3606, 'trail_clue_medium_riddle007_key', 'Key (clue 7)'],
   [3608, 'trail_clue_medium_riddle008_key', 'Key (clue 8)'],
+  // The tiles of the puzzle in the hangar of Monkey Madness, in the order that they belong in.
+  ...Array.from({ length: 24 }, (_, i): [number, string, string] => {
+    const n = i + 1;
+    return [
+      3902 + 2 * n,
+      `reinitialisation_${String(n).padStart(2, '0')}`,
+      `Sliding button (${n})`,
+    ];
+  }),
+  [4022, 'mm_amulet_of_monkey_speak_without_string', "M'speak amulet (unstrung)"],
+  [4024, 'mm_monkey_greegree_for_small_ninja_monkey', 'Monkey greegree (small ninja monkey)'],
+  [4025, 'mm_monkey_greegree_for_medium_ninja_monkey', 'Monkey greegree (medium ninja monkey)'],
+  [4026, 'mm_monkey_greegree_for_normal_gorilla', 'Monkey greegree (gorilla)'],
+  [4027, 'mm_monkey_greegree_for_bearded_gorilla', 'Monkey greegree (bearded gorilla)'],
+  [4028, 'mm_monkey_greegree_for_ancient_monkey_skull', 'Monkey greegree (ancient monkey)'],
+  [4029, 'mm_monkey_greegree_for_small_zombie_monkey', 'Monkey greegree (small zombie monkey)'],
+  [4030, 'mm_monkey_greegree_for_large_zombie_monkey', 'Monkey greegree (large zombie monkey)'],
+  [4031, 'mm_monkey_greegree_for_normal_monkey', 'Monkey greegree (Karamja monkey)'],
   [4084, 'trollromance_toboggon_waxed', 'Sled (waxed)'],
 ];
 

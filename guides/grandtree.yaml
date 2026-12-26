@@ -9,6 +9,12 @@ risks: >-
   whoever has not
 items:
   - { item: Coins, count: 30, how: 'for the ship from Karamja to Ardougne' }
+skips:
+  1: the game never sets it
+  2: the game never sets it
+  3: the game never sets it
+  4: the game never sets it
+  5: the game never sets it
 steps:
   - id: start
     note: King Narnode leads down into the roots of the tree, and back up.

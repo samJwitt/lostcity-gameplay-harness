@@ -112,6 +112,10 @@ export class Player {
   readonly stages: Record<string, number> = {};
   /** What a quest needs, such as a cabbage. It is not eaten. */
   kept: ReadonlySet<string> = new Set();
+  /** What was put on because a quest asked for it. */
+  readonly meant = new Set<string>();
+  /** Whether the character strikes back by itself when it is attacked, as it does at first. */
+  strikesBack = true;
   /** The way that is being walked, for the owner to see. */
   route: Overlay['route'] = [];
   #target: { id: string; name: string; x: number; z: number } | null = null;

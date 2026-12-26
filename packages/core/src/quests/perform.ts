@@ -19,6 +19,7 @@ import {
   couldRun,
   count,
   isFull,
+  strikeBack,
   turnRunOn,
   words,
   type Ctx,
@@ -43,6 +44,7 @@ import {
   type OpenStep,
   type QuestMemory,
 } from './guide.ts';
+import { solveSliding } from './sliding.ts';
 import { Rounds, slipBy } from './rounds.ts';
 import { seek } from './seek.ts';
 
@@ -80,6 +82,8 @@ const plain = (text: string) =>
     .toLowerCase()
     .replace(/[^a-z\d]+/g, ' ')
     .trim();
+
+type Unseen = NonNullable<Doing['unseen']>;
 
 /** Returns why it did not work, or null. */
 type Problem = string | null;
@@ -249,9 +253,10 @@ async function act(
     used.set(found.id, s.tick);
     const isWork = doing.maybe && doing.times !== undefined && 'steps' in found;
     const spent: Until = isWork ? isSpent(found, doing) : () => null;
+    const isDone: Until = 'steps' in found ? () => null : isDoneUnderAttack(s);
     const outcome = await player.do(
       how(found.id, found),
-      (now, news) => until(now, news) ?? spent(now, news),
+      (now, news) => until(now, news) ?? spent(now, news) ?? isDone(now, news),
     );
     // A fight came in between, and the door is still shut.
     if (outcome.reason === DISTURBED && came() === false) continue;
@@ -294,8 +299,13 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 }
 
 /** Whether there is what it takes to fight so, or else it is done by hand. */
-const isAble = (player: Player, by: Doing['by']): boolean =>
-  by !== undefined && (!('cast' in by) || by.cast.some((spell) => canCast(player, spell)));
+const isAble = (player: Player, by: Doing['by']): boolean => {
+  if (by === undefined) return false;
+  const { worn, inventory } = player.now!;
+  const has = (name: string) => [...worn, ...inventory].some((i) => i.name === name);
+  if ('bow' in by) return has(by.bow) && has(by.arrows);
+  return !('cast' in by) || by.cast.some((spell) => canCast(player, spell));
+};
 
 const canFightFrom = (player: Player, { by, from }: Pick<Doing, 'by' | 'from'>) =>
   from !== undefined && isAble(player, by);
@@ -328,7 +338,7 @@ async function kill(
   const spells = Array.isArray(by) ? by : null;
   const cast = by && 'cast' in by && isAble(player, by) ? by.cast : null;
   const turns = (cast && by && 'cast' in by && by.turns) || null;
-  const isShot = by !== undefined && 'bow' in by;
+  const isShot = by !== undefined && 'bow' in by && isAble(player, by);
   const style = isShot ? 'ranged' : spells || cast ? 'magic' : byHand;
   // By hand, there is nothing to be had from standing behind something.
   const posts = canFightFrom(player, { by, from }) ? from! : null;
@@ -375,9 +385,18 @@ async function kill(
  * Go somewhere past a character who must not come near. It is waited for until it is so far away
  * that it could not get there in time, even if it came straight at the way.
  */
-async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<Problem> {
+async function slip(ctx: Ctx, goal: Spot, { by, within, past }: Unseen): Promise<Problem> {
   const { player } = ctx;
   const isThere = (s: Snapshot) => s.me.level === goal.level && distance(s.me, goal) === 0;
+  const names = by.join(' and ');
+  // When each of them was last where the stretch begins that it has to walk first.
+  const began = new Map<string, number>();
+  const hasPassed = (n: NpcSeen, tick: number) => {
+    const { from, to } = past!;
+    if (distance(n, from) === 0) began.set(n.id, tick);
+    const since = tick - (began.get(n.id) ?? -Infinity);
+    return since > 0 && since <= 2 * distance(from, to) && distance(n, to) <= 1;
+  };
   // To be told to run would stop it on the way.
   if (couldRun(player.now!)) await turnRunOn(player);
   for (let waited = 0; waited < WATCH_TICKS; waited++) {
@@ -385,33 +404,37 @@ async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<P
     if (isThere(s)) return null;
     const way = player.world?.route(s.me, goal, traveller(s));
     if (!way || way.short > 0) return `There is no way to ${goal.x},${goal.z},${goal.level}.`;
-    const watcher = s.npcs.find(named(by));
+    const watchers = s.npcs.filter((n) => by.some((name) => named(name)(n)));
     // The last tile is a hiding place.
-    const isClear = way.steps.slice(0, -1).every((tile, i) => {
-      const ticks = i + 1;
-      const far = watcher ? distance(watcher, tile) : IN_VIEW - ticks;
-      return far - ticks - 1 > within;
-    });
+    const isClear = past
+      ? watchers.map((n) => hasPassed(n, s.tick)).includes(true)
+      : way.steps.slice(0, -1).every((tile, i) => {
+          const ticks = i + 1;
+          const away = watchers.map((n) => distance(n, tile));
+          const far = away.length > 0 ? Math.min(...away) : IN_VIEW - ticks;
+          return far - ticks - 1 > within!;
+        });
     if (isClear) {
       const { x, z } = goal;
       for (let i = 0; i < TRIES && !isThere(player.now!); i++) {
         await player.do({ do: 'walk', x, z }, (now) => (isThere(now) ? 'Arrived.' : null));
       }
-      return isThere(player.now!) ? null : `${by} may have come in the way.`;
+      return isThere(player.now!) ? null : `${names} may have come in the way.`;
     }
-    ctx.progress(null, `Waiting for ${by} to go away`);
+    ctx.progress(null, `Waiting for ${names} to go away`);
     ctx.patient = true;
     await player.next();
     ctx.patient = false;
   }
-  return `${by} does not go away.`;
+  return `${names} does not go away.`;
 }
 
 /**
  * Go somewhere past guards who only see what is right in front of them. They go rounds, so they are
  * watched until it is known where each will be. Then there is a way, or a moment to wait for.
  */
-async function passGuards(ctx: Ctx, goal: Spot, by: string, ahead: number): Promise<Problem> {
+async function passGuards(ctx: Ctx, goal: Spot, { by, ahead }: Unseen): Promise<Problem> {
+  const names = by.join(' and ');
   const { player } = ctx;
   const { world } = player;
   if (!world) return 'The map is not known.';
@@ -441,10 +464,10 @@ async function passGuards(ctx: Ctx, goal: Spot, by: string, ahead: number): Prom
       const { me, npcs, tick } = player.now!;
       if (isAt(player.now!, goal)) return null;
       if (me.level !== last.level || distance(me, last) > 2 * RUN) {
-        return `${by} saw it, and put it out.`;
+        return `${names} saw it, and put it out.`;
       }
       last = me;
-      const guards = npcs.filter(named(by));
+      const guards = npcs.filter((n) => by.some((name) => named(name)(n)));
       rounds.see(tick, guards);
       // On the way it is worse to stop than to meet someone new.
       isOff ||= rounds.known().length > 0 && rounds.areKnown();
@@ -453,7 +476,7 @@ async function passGuards(ctx: Ctx, goal: Spot, by: string, ahead: number): Prom
         const all = rounds.known();
         const seen = Array.from(
           { length: SLIP_TICKS + 2 },
-          (_, t) => new Set(all.flatMap((id) => rounds.sees(id, tick + t, ahead))),
+          (_, t) => new Set(all.flatMap((id) => rounds.sees(id, tick + t, ahead!))),
         );
         const isSeen = ({ x, z }: { x: number; z: number }, t: number) =>
           [t, t + 1].some((n) => seen[n]!.has(`${x},${z}`));
@@ -463,13 +486,13 @@ async function passGuards(ctx: Ctx, goal: Spot, by: string, ahead: number): Prom
           await player.send({ do: 'walk', x: to.x, z: to.z });
         }
       }
-      ctx.progress(null, `Slipping past ${by}`);
+      ctx.progress(null, `Slipping past ${names}`);
       await player.next();
     }
   } finally {
     ctx.patient = false;
   }
-  return `There is no moment to get past ${by}.`;
+  return `There is no moment to get past ${names}.`;
 }
 
 const isAt = ({ me }: Snapshot, { x, z, level }: Spot) =>
@@ -565,6 +588,15 @@ function isThrough(player: Player, into: Spot): Until {
   };
 }
 
+/** What was done with the bag is done. While something attacks, nobody comes to rest. */
+function isDoneUnderAttack({ inventory, worn }: Snapshot): Until {
+  const before = JSON.stringify([inventory, worn]);
+  return (now) => {
+    const isAttacked = now.npcs.some((n) => n.target === 'me');
+    return isAttacked && JSON.stringify([now.inventory, now.worn]) !== before ? 'Done.' : null;
+  };
+}
+
 /** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
 function cameAbout(player: Player, doing: Doing, open: OpenStep, memory: QuestMemory) {
   const { talk, option, use, on, interact, take, into, says } = doing;
@@ -591,8 +623,15 @@ async function putOn({ player }: Ctx, name: string): Promise<string | null> {
   const slot = inBag(player.now!, name) ?? player.now!.inventory.find((i) => does(i.name));
   const how = slot && wearOption(slot);
   if (!how) return `${name} is not in the bag, or cannot be worn.`;
-  await player.do({ do: 'interact', target: slot.id, option: how });
-  return null;
+  player.meant.add(slot.name);
+  // Some things cannot be put on right after a fight.
+  for (let i = 0; i < TRIES; i++) {
+    const isOn = isDoneUnderAttack(player.now!);
+    const worn = await player.do({ do: 'interact', target: slot.id, option: how }, isOn);
+    if (worn.status === 'ok') return null;
+    for (let t = 0; t < PAUSE_TICKS; t++) await player.next();
+  }
+  return player.now!.worn.some((i) => does(i.name)) ? null : `${name} cannot be put on now.`;
 }
 
 /** Whether someone fights the character. */
@@ -630,6 +669,7 @@ export async function perform(
   memory: QuestMemory,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
+  await strikeBack(player, !step.do.some((d) => d.unseen || (d.go && d.wait)));
   const before = memory.open;
   const had = ((memory.held ??= {})[step.id] ??= player.now!.inventory.map((i) => i.name));
   const isThere =
@@ -830,6 +870,43 @@ export async function clear(player: Player, had: string[], wanted: Record<string
   if (isFull(player.now!)) await makeRoom(player);
 }
 
+/** Put a sliding puzzle in the open window in order. The window closes when that is done. */
+async function slide(ctx: Ctx, tile: string): Promise<Problem> {
+  const { player } = ctx;
+  const read = (s: Snapshot) => {
+    const at = (id: string) => Number(id.split('_').at(-1));
+    const tiles = (s.window?.items ?? []).filter((i) => i.name.startsWith(`${tile} (`));
+    const frame = Array.from({ length: tiles.length + 1 }, (_, slot) => {
+      const found = tiles.find((i) => at(i.id) === slot);
+      return found ? Number(/\((\d+)\)$/.exec(found.name)?.[1]) : null;
+    });
+    return { tiles, frame, idOf: (slot: number) => tiles.find((i) => at(i.id) === slot)?.id };
+  };
+  for (let i = 0; i < PAUSE_TICKS && !player.now!.window; i++) await player.next();
+  let failures = 0;
+  while (failures < TRIES) {
+    const { tiles, frame } = read(player.now!);
+    if (tiles.length === 0) return `No window with "${tile}" is open.`;
+    const clicks = solveSliding(frame, Math.sqrt(frame.length));
+    if (!clicks) return 'The puzzle cannot be solved.';
+    let moved = 0;
+    for (const slot of clicks) {
+      const id = read(player.now!).idOf(slot);
+      const option = tiles[0]!.options[0] ?? '';
+      if (!id) break;
+      const over = await player.do({ do: 'interact', target: id, option }, (s) =>
+        s.window && read(s).idOf(slot) !== undefined ? null : 'Moved.',
+      );
+      if (!player.now!.window) return null;
+      if (over.status !== 'ok') break;
+      moved++;
+      ctx.progress(moved / clicks.length, 'Solving the puzzle');
+    }
+    if (moved === 0) failures++;
+  }
+  return 'The tiles do not move.';
+}
+
 async function one(
   ctx: Ctx,
   doing: Doing,
@@ -883,11 +960,10 @@ async function one(
     );
     return talkOn(ctx, choose, wait);
   }
+  if (doing.slide) return slide(ctx, doing.slide);
   if (doing.unseen && doing.at) {
-    const { by, within, ahead } = doing.unseen;
-    return within === undefined
-      ? passGuards(ctx, doing.at, by, ahead!)
-      : slip(ctx, doing.at, by, within);
+    const pass = doing.unseen.ahead === undefined ? slip : passGuards;
+    return pass(ctx, doing.at, doing.unseen);
   }
   if (doing.drive) return drive(ctx, doing);
   if (doing.seek) return seek(ctx, doing);
@@ -901,7 +977,12 @@ async function one(
   // Whoever fights from out of reach goes straight there, and not to the enemy.
   const [post] = canFightFrom(player, doing) ? doing.from! : [];
   if (doing.pray) await fillUp(ctx, doing.pray, post ?? doing.at);
+  const { fighting } = ctx;
+  // Whoever is to stay there whatever attacks, is not driven off on the way either.
+  ctx.steadfast = doing.go !== undefined && wait > 0;
+  if (ctx.steadfast) ctx.fighting = true;
   const problem = await approach(ctx, about, post ? { ...doing, at: post } : doing);
+  ctx.fighting = fighting;
   if (problem) return problem;
   if (isVain()) return null;
   if (doing.make) {
@@ -917,7 +998,8 @@ async function one(
     const since = lastMessage(player.now!);
     const isOver = () => (says ? hasSaid(memory, says, since) : isTold());
     const begin = () => kill(ctx, doing.kill!, doing, wanted, isOver);
-    const failed = await (by && 'bow' in by ? shoot(ctx, by, begin) : begin());
+    const isShot = by && 'bow' in by && isAble(player, by);
+    const failed = await (isShot ? shoot(ctx, by, begin) : begin());
     // Whoever comes next is not run away from either.
     ctx.fighting = foe !== undefined;
     // Broken off for want of food: whoever still fights has nothing to say.
@@ -937,11 +1019,15 @@ async function one(
   }
   if (!about) {
     // Nothing to do but to wait there, for something that may be heard.
+    const { me } = player.now!;
+    const isCarriedOff = (s: Snapshot) => s.me.level !== me.level || distance(s.me, me) > THROWN;
+    ctx.patient = ctx.fighting = true;
     for (let i = 0; i < wait * (doing.times ?? 1) && !isMet(); i++) {
-      ctx.patient = true;
+      if (isCarriedOff(player.now!)) break;
       await player.next();
-      ctx.patient = false;
     }
+    ctx.patient = ctx.steadfast = false;
+    ctx.fighting = fighting;
     return null;
   }
   if (ctx.hurry && choose.length > 0) await shakeOff(ctx);

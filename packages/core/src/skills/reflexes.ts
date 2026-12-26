@@ -202,6 +202,7 @@ export function reflexes(ctx: Ctx): Guard {
       s.inventory,
       s.dialogue,
       s.window?.text,
+      s.window?.items,
       s.tab,
     ]);
     same = now === before && !ctx.patient && !s.me.animating ? same + 1 : 0;
@@ -227,6 +228,7 @@ export function reflexes(ctx: Ctx): Guard {
   }
 
   function mustFlee(s: Snapshot, enemy: NpcSeen, food: boolean): boolean {
+    if (ctx.steadfast) return false;
     if (ctx.hurry && !ctx.fighting && isPassable(s, enemy)) return false;
     // Whoever is behind bars, and has not hurt it from there, does no harm.
     const isShutIn = enemy.steps === null && !ctx.met.has(enemy.name);

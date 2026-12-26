@@ -241,7 +241,7 @@ const LONGEST_GO = 250;
 /** Nobody new to the game walks past dark wizards unharmed, and that is not what is tested. */
 const FIT = 25;
 /** Enough for the longest of them. */
-const FOOD = 60;
+const FOOD = 100;
 
 /** What a friend goes on doing in the game after a step for the owner, by quest and step. */
 const FRIENDS: Record<string, (game: Game) => void> = {
@@ -259,7 +259,7 @@ const mealThatHeals = (least: number): string =>
 
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
-  const { skills, advised, food: heals, gear = 'Iron' } = guide.requires;
+  const { skills, advised, food: heals, gear } = guide.requires;
   // From out of reach or with a prayer, where the guide knows such a way, unless told not to.
   const skilled = values.hand ? undefined : guide.requires.skilled;
   const combat = Number(values.combat ?? (skilled ?? guide.requires).combat);
@@ -290,8 +290,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     levels: { ...fights, ...skills, ...advised, ...skilled?.skills },
     bank: { ...Object.fromEntries(brought.map((i) => [i.item, i.count])), [food]: FOOD },
   });
-  // Everyone wears something, and some places let nobody in with it.
-  const arms = [`${gear} longsword`, `${gear} platebody`];
+  // Everyone wears something, and some places let nobody in with it. More of it spoils spells.
+  const kinds = ['longsword', 'platebody'];
+  if (gear) kinds.push('platelegs', 'full helm', 'kiteshield');
+  const arms = kinds.map((kind) => `${gear ?? 'Iron'} ${kind}`);
   game.worn.push(...arms);
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   const random = numbers(seed + 1);

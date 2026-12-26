@@ -498,6 +498,28 @@ describe('routes', () => {
     expect(opens({ quests: ['A Short Tale'] })).toBe(true);
   });
 
+  it('do not use magic that would break what is carried', () => {
+    const terms = { levels: {}, items: {}, breaks: ['Vase'] };
+    const opens = (items: Record<string, number>) => canUse(terms, { ...who, items }, new Set());
+    expect([opens({}), opens({ Vase: 0 }), opens({ Vase: 1 })]).toEqual([true, true, false]);
+  });
+
+  it('lead round those who stand in the way and never leave', () => {
+    const settings = ['moverestrict=nomove', 'blockwalk=all', 'size=2'];
+    const standing = (more: string[]) => {
+      const read = (folder: string, file: string) => {
+        const text = files.read(folder, file);
+        return file === 'all.npc'
+          ? text.replace('name=Seaman Lorris', ['name=Seaman Lorris', ...more].join('\n'))
+          : text;
+      };
+      const { closed } = readWorld(openContent({ ...files, read }));
+      return [at(60, 30), at(61, 31), at(62, 30)].map((t) => closed.canStand(0, t.x, t.z));
+    };
+    expect(standing([])).toEqual([true, true, true]);
+    expect(standing(settings)).toEqual([false, false, true]);
+  });
+
   it('fly with the gnomes by the button of the place', () => {
     const field = { x: 46 * 64 + 30, z: 49 * 64 + 30, level: 0 };
     const done = { ...who, quests: ['The Grand Tree'] };
@@ -615,7 +637,7 @@ describe('places', () => {
 [dog]
 name=Dog
 op2=Attack
-huntmode=fierce
+huntmode=fair
 huntrange=5
 [ghost]
 name=Ghost
@@ -634,15 +656,21 @@ huntrange=2
 type=player
 find_newmode=opplayer2
 check_nottoostrong=off
+[fair]
+type=player
+find_newmode=opplayer2
+check_nottoostrong=off
+check_notcombat=%lastcombat
 `,
       ],
     ]);
     const scripts = new Scripts({ files: () => [] });
     scripts.add('[ai_opplayer2,ghost]\nnpc_say("Boo!");');
     const hunts = [...creatures(openContent(filesFrom(all)), scripts).values()].map((c) => c.hunts);
-    expect(hunts).toEqual([
-      { range: 5, always: true, afar: false },
-      { range: 2, always: true, afar: false },
+    expect(hunts).toMatchObject([
+      { range: 5, always: true, afar: false, joins: false },
+      // It does not ask whether someone is being fought already.
+      { range: 2, always: true, afar: false, joins: true },
       null,
     ]);
   });

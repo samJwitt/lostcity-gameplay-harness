@@ -64,6 +64,8 @@ const UNREACHED = 0x7fffffff;
 const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
 const BAG = 28;
 const RUN = { variable: 173, component: 153 };
+/** The buttons for striking back, and for not doing so. */
+const PASSIVE = { variable: 172, components: [150, 151] };
 /** The buttons for the ways of fighting, and what each trains. */
 const STYLE = {
   variable: 43,
@@ -198,6 +200,8 @@ interface Being extends Spot {
   crew: Link[];
   angry: boolean;
   mode?: string | undefined;
+  /** The other character that its mode is about. */
+  foe?: Actor | undefined;
   /** Where a script has sent it. */
   goal?: Tile | null;
   /** The places that it walks to one after the other, how long it stays at each, and the next. */
@@ -382,6 +386,7 @@ export class Game implements GameBridge {
   #sails: { link: Link; at: number } | null = null;
   #tab: Tab = 'inventory';
   #running = false;
+  #strikesBack = true;
   #style = STYLE.buttons[1]!;
   #nextBlow = 0;
   /** Slots of the bag that the script that runs has emptied. */
@@ -653,7 +658,11 @@ export class Game implements GameBridge {
         this.#animates = this.tick + ANIMATION_TICKS;
       },
       drop: (item, count, at, ticks) => this.drop(land.nameOf(item), count, at, item, ticks),
-      actors: () => this.#beings.filter((b) => b.back <= this.tick && b.type !== ''),
+      actors: (at) => {
+        const isAway = at !== undefined && far(at, this.me) > SIZE / 2;
+        const all = isAway ? this.#all.filter((b) => far(b, at) <= SIGHT) : this.#beings;
+        return all.filter((b) => b.back <= this.tick && b.type !== '');
+      },
       add: (type, { x, z, level }, ticks) => {
         const c = land.creatures.get(type);
         if (!c) return null;
@@ -686,7 +695,8 @@ export class Game implements GameBridge {
       hit: (actor, how, most) => {
         const being = beingOf(actor);
         const usual = how === 'blow' ? (being.blow ?? being.hit) : being.hit;
-        if (most !== 0) this.#hurt(being, most ?? usual, how === 'blow' ? undefined : how);
+        if (most === 0) return;
+        this.#hurt(being, most ?? usual, how === 'blow' ? undefined : how);
       },
       isHitBy: (actor, style) => this.#isHitBy(beingOf(actor), STYLES[style]),
       defends: (style) => guard(this.#fighter, STYLES[style] ?? 'crush'),
@@ -1189,7 +1199,13 @@ export class Game implements GameBridge {
       const heals = Number((config && get(config, 'regenrate')) ?? HEAL_TICKS);
       if (b.hp < b.most && this.tick % heals === 0) b.hp++;
       if (b.back > 0)
-        Object.assign(b, b.home, { back: 0, hp: b.most, angry: false, mode: undefined });
+        Object.assign(b, b.home, {
+          back: 0,
+          hp: b.most,
+          angry: false,
+          mode: undefined,
+          own: undefined,
+        });
       const away = far(b, this.me);
       if (b.goal && !b.angry) {
         // It does not find a way around anything either.
@@ -1197,6 +1213,7 @@ export class Game implements GameBridge {
         if (!isOnTheWay || (b.x === b.goal.x && b.z === b.goal.z)) b.goal = null;
         continue;
       }
+      if (b.foe && this.#meets(b, b.foe)) continue;
       if (b.mode === 'none' && !b.angry) continue;
       if (b.rounds && !b.angry) {
         const { rounds } = b;
@@ -1231,7 +1248,10 @@ export class Game implements GameBridge {
         if (b.until !== Infinity && !b.type) b.back = Infinity;
       }
       const wants =
-        b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);
+        b.hunts &&
+        away <= b.hunts.range &&
+        !this.#isSpared(b.hunts.spares) &&
+        this.tick > Math.max(b.calmUntil, b.hunts.joins ? 0 : this.#hitUntil);
       if (wants && !b.angry && (b.hunts!.always || this.combatLevel <= b.fights * 2)) {
         b.angry = true;
         b.mode = b.hunts!.afar ? 'applayer2' : 'opplayer2';
@@ -1276,7 +1296,8 @@ export class Game implements GameBridge {
   }
 
   /** Its next step after the character. */
-  #after = (b: Being) => chase(this.#walls, b.level, b, this.me);
+  #after = (b: Being, at: Tile = this.me) =>
+    this.#isFixed(b) ? null : chase(this.#walls, b.level, b, at);
 
   /** Whoever stands on somebody steps to any side. */
   #aside(b: Being) {
@@ -1329,6 +1350,33 @@ export class Game implements GameBridge {
     return this.#sees(this.me, { ...nearestOf(b, this.me), level: b.level });
   }
 
+  /** Characters fight one another as well. False if it has nothing to do with the other one. */
+  #meets(b: Being, foe: Actor): boolean {
+    const other = this.#beings.find((o) => o === foe);
+    const script = this.scripted.find(
+      `ai_${b.mode}`,
+      b.type,
+      this.#land.creatures.get(b.type)?.category,
+    );
+    if (!other || other.back > this.tick || other.hp <= 0 || !script) {
+      Object.assign(b, { mode: undefined, foe: undefined });
+      return false;
+    }
+    const at = { ...nearestOf(other, b), level: b.level };
+    const away = gap(b, at);
+    const isThere = b.mode!.startsWith('ap')
+      ? away > 0 &&
+        away <= this.#reachOf(b) &&
+        this.#sees(at, { ...nearestOf(b, at), level: b.level })
+      : touches(this.#walls, b.level, b, at);
+    if (isThere) this.scripted.meet(b, script, other);
+    else {
+      const next = away === 0 ? this.#aside(b) : this.#after(b, at);
+      if (next) Object.assign(b, next);
+    }
+    return true;
+  }
+
   /** Its own scripts for a fight, side by side and from afar. */
   #ownWays({ type }: Being): { near: string | null; afar: string | null } {
     const find = (on: string) =>
@@ -1353,6 +1401,11 @@ export class Game implements GameBridge {
     return deaths < this.deaths;
   }
 
+  /** Whether something of this kind is worn, for which some leave the character alone. */
+  #isSpared = (kind: string | null): boolean =>
+    kind !== null &&
+    this.worn.some((name) => this.#land.itemParam(this.#land.item(name).key, 'category') === kind);
+
   /** Whether somebody else is at the character, where only one may be. */
   #isTaken(b: Being): boolean {
     const { being, at } = this.#hitBy ?? {};
@@ -1360,8 +1413,15 @@ export class Game implements GameBridge {
     return Boolean(isOther && at! + 8 > this.tick && !this.#land.multi.has(zoneOf(b)));
   }
 
+  /** Some, such as archers at their posts, never leave their tile. */
+  #isFixed = ({ type }: Being): boolean => {
+    const config = this.#land.creatures.get(type)?.config;
+    return config !== undefined && get(config, 'moverestrict') === 'nomove';
+  };
+
   /** One step towards a place, which does not lead around anything. False if there is none. */
   #stepTo(b: Being, goal: Tile): boolean {
+    if (this.#isFixed(b)) return false;
     const to = stepTo(this.#walls, b.level, b, goal, (next) => covers(next, this.me));
     if (to) Object.assign(b, { x: to.x, z: to.z });
     return to !== null;
@@ -1478,7 +1538,7 @@ export class Game implements GameBridge {
 
   /** The character turns on whoever hits it, unless it walks or has set out to do something. */
   #turnOn(b: Being): void {
-    if (this.#path.length > 0 || this.#job || this.scripted.isGoingOn) return;
+    if (!this.#strikesBack || this.#path.length > 0 || this.#job || this.scripted.isGoingOn) return;
     this.#job = { being: b, option: 'Attack' };
   }
 
@@ -2186,7 +2246,11 @@ export class Game implements GameBridge {
     }));
     return {
       ...{ component: parts?.id ?? QUESTS.journal, text: parts?.text ?? text, buttons },
-      ...{ items: [], design: false },
+      items: this.scripted.lying.map(({ part, slot, key, count }) => {
+        const name = this.#land.nameOf(key);
+        return { id: `c${part}_${slot}`, name, count, options: this.#land.heldOptions(key) };
+      }),
+      design: false,
     };
   }
 
@@ -2223,6 +2287,10 @@ export class Game implements GameBridge {
       ...{ component: RUN.component, kind: 'select' as const, text: 'Run' },
       sets: { variable: RUN.variable, value: 1 },
     };
+    const passiveButtons = PASSIVE.components.map((component, value) => ({
+      ...{ component, kind: 'select' as const, text: '' },
+      sets: { variable: PASSIVE.variable, value },
+    }));
     const styleButtons = STYLE.buttons.map(({ component, value, text }) => {
       const sets = { variable: STYLE.variable, value };
       return { component, kind: 'select' as const, text, sets };
@@ -2253,8 +2321,13 @@ export class Game implements GameBridge {
       scenery: this.#scenery(),
       ground,
       inventory: this.#slots('i'),
-      worn: this.worn.map((name, i) => ({
-        ...{ id: `w${i}`, name, count: this.#wornCount(name), options: ['Remove'] },
+      worn: this.worn.map((name) => ({
+        ...{
+          id: `w${this.#slotOf(name)}`,
+          name,
+          count: this.#wornCount(name),
+          options: ['Remove'],
+        },
       })),
       dialogue,
       window: page
@@ -2313,7 +2386,7 @@ export class Game implements GameBridge {
         this.#window === 'bank' || this.#window === 'shop'
           ? window(5063, { items: this.#slots('s') })
           : this.#tab === 'controls'
-            ? window(147, { buttons: [runButton, ...this.#emotes()] })
+            ? window(147, { buttons: [...passiveButtons, runButton, ...this.#emotes()] })
             : this.#tab === 'combat'
               ? window(5855, { buttons: styleButtons })
               : this.#tab === 'prayer'
@@ -2367,7 +2440,11 @@ export class Game implements GameBridge {
           this.#leave();
           this.scripted.start(`if_button,${parts.find((p) => p.id === a.component)!.key}`, {});
         } else if (a.component === RUN.component) this.#running = this.#energy >= 1;
-        else if (STYLE.buttons.some((b) => b.component === a.component)) {
+        else if (PASSIVE.components.includes(a.component)) {
+          this.#strikesBack = a.component === PASSIVE.components[0];
+          this.#path = [];
+          this.#job = null;
+        } else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
         } else if (this.#window === 'bank') {
           this.#asNotes = NOTES.components.indexOf(a.component) === 1;
@@ -2707,6 +2784,15 @@ export class Game implements GameBridge {
       this.#start(recipe, this.#window, Number(option.split(' ')[1] ?? 1));
       return ok;
     }
+    if (kind === 'c') {
+      const [part, slot] = target.slice(1).split('_').map(Number);
+      const it = this.scripted.lying.find((l) => l.part === part && l.slot === slot);
+      if (!it) return refuse('stale', 'It is gone.');
+      const entry = this.#land.heldEntry(it.key, option);
+      if (entry === null) return refuse('no_option', `No "${option}".`);
+      this.scripted.touch(part!, slot!, entry);
+      return ok;
+    }
     if (kind === 'i') return this.#handle(index, option);
     if (kind === 'w') return this.#takeOff(index);
 
@@ -2809,7 +2895,7 @@ export class Game implements GameBridge {
   #wear(index: number): void {
     const it = this.bag[index];
     if (!it?.count) return;
-    const place = this.#wearpos(it.name);
+    const place = this.#land.itemParam(this.#keyOf(it), 'wearpos');
     const i = this.worn.findIndex((w) => this.#wearpos(w) === place);
     const [before] = i >= 0 ? this.worn.splice(i, 1, it.name) : [];
     const had = before === undefined ? 0 : this.#wornCount(before);
@@ -2823,7 +2909,14 @@ export class Game implements GameBridge {
     else Object.assign(it, { name: before, count: had, key: undefined });
   }
 
-  #takeOff(index: number): ActResult {
+  /** The number of the place where something is worn. */
+  #slotOf(name: string): number {
+    const place = this.#wearpos(name);
+    return Number(Object.keys(WORN_AT).find((slot) => WORN_AT[Number(slot)] === place) ?? -1);
+  }
+
+  #takeOff(slot: number): ActResult {
+    const index = this.worn.findIndex((name) => this.#slotOf(name) === slot);
     const name = this.worn[index];
     if (!name) return refuse('stale', 'It is gone.');
     if (!this.give(name, this.#wornCount(name))) return ok;

@@ -3,6 +3,7 @@ import type {
   Doing,
   Guide,
   GuideStep,
+  ItemSlot,
   QuestFacts,
   Snapshot,
   Spot,
@@ -203,6 +204,8 @@ export function holds(
   memory: QuestMemory,
   /** Without it, nothing is known about ways. */
   world?: World,
+  /** What the quest takes, so it is no meal even if it could be eaten. */
+  brought: readonly { item: string }[] = [],
 ): boolean {
   if (c.stage !== undefined && ![c.stage].flat().some((n) => at.includes(n))) return false;
   if (c.has && Object.keys(lacking(c.has, s)).length > 0) return false;
@@ -210,7 +213,8 @@ export function holds(
   if (c.lacks?.some((item) => countOf(has, item) > 0)) return false;
   if (c.any && !c.any.some((item) => countOf(has, item) > 0)) return false;
   if (c.wears && !c.wears.every((item) => s.worn.some((w) => willDo(item)(w.name)))) return false;
-  if (c.meals_below && s.inventory.filter(isFood).length >= c.meals_below) return false;
+  const isMeal = (i: ItemSlot) => isFood(i) && !brought.some(({ item }) => item === i.name);
+  if (c.meals_below && s.inventory.filter(isMeal).length >= c.meals_below) return false;
   const isIn = (areas: NonNullable<Condition['near']>) =>
     [areas].flat().some((a) => s.me.level === a.at.level && distance(s.me, a.at) <= a.within);
   if (c.near && !isIn(c.near)) return false;
@@ -236,8 +240,11 @@ export function holds(
 }
 
 /** Whether nothing is left to do for a step. */
-const isDone = (step: GuideStep, ...now: [number[], Snapshot, QuestMemory, World?]) =>
-  !holds(step.when, ...now) || (step.done !== undefined && holds(step.done, ...now));
+const isDone = (
+  { items }: Guide,
+  step: GuideStep,
+  ...now: [number[], Snapshot, QuestMemory, World | undefined]
+) => !holds(step.when, ...now, items) || (step.done !== undefined && holds(step.done, ...now));
 
 /** Farther from where a step was broken off than this, it is begun afresh. */
 const STILL_THERE = 25;
@@ -265,7 +272,7 @@ export const nextStep = (
   world?: World,
 ): GuideStep | null =>
   halfDone(guide, s, memory) ??
-  guide.steps.find((step) => !isDone(step, at, s, memory, world)) ??
+  guide.steps.find((step) => !isDone(guide, step, at, s, memory, world)) ??
   null;
 
 function describeDoing(doing: Doing): string {
@@ -279,8 +286,10 @@ function describeDoing(doing: Doing): string {
   if (interact) return `${option} ${interact}${where}${says}`;
   if (use) return `Use ${use} on ${on}${where}${says}`;
   if (take) return `Take ${take}${where}`;
-  if (kill)
-    return `Kill ${kill}${level ? ` of level ${level}` : ''}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
+  if (kill) {
+    const which = level ? ` of level ${level}` : '';
+    return `Kill ${kill}${which}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
+  }
   if (drive) return `Drive ${drive}${where} to ${to!.x},${to!.z}, with ${option}`;
   if (seek) return `Go where ${seek} says, with ${option}`;
   if (wear) return `Wear ${wear}`;
@@ -412,7 +421,7 @@ export function describeQuest(
     strain(guide, s) > 0 && `Its fights go well ${fightsFrom(guide)}.`,
     lowOnPoints(world, guide.steps, s),
     guide.requires.gear !== undefined &&
-      `They go well with weapon and body armour of ${guide.requires.gear}, or better.`,
+      `They go well with weapon, shield and full armour of ${guide.requires.gear}, or better.`,
     guide.requires.food !== undefined &&
       `Banks are out of reach for long, so a bag of food only lasts if each meal heals ${guide.requires.food} or more.`,
     unfit.length > 0 && `Its traps and climbs go well from ${unfit}.`,

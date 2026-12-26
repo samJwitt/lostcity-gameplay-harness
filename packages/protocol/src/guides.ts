@@ -42,7 +42,10 @@ const condition = z.strictObject({
   /** At least one of these is in the bag, or worn. */
   any: z.array(z.string()).optional(),
   wears: z.array(z.string()).optional(),
-  /** There are fewer things to eat in the bag than this. For food that is given on the way. */
+  /**
+   * There are fewer things to eat in the bag than this, but for what the quest takes. For food
+   * that is given on the way, or that is worth a long way back.
+   */
   meals_below: z.int().min(1).max(20).optional(),
   /** In this area, or in one of these. */
   near: areas.optional(),
@@ -113,6 +116,8 @@ const actions = {
   press: z.union([z.string(), z.int()]),
   /** Type a number when the game asks for one, such as how much to bet. */
   enter: z.int().min(0),
+  /** Put the tiles of a sliding puzzle in order: the name that they have before their number. */
+  slide: z.string(),
   /** Cast a spell, on what `on` says if it needs that. */
   cast: z.string(),
   /** Take off something that is worn, or everything: `arms: back` puts that on again. */
@@ -191,18 +196,20 @@ const doing = z
     /** What to say when asked, as the game words it. With `kill`: who asks when it is beaten. */
     choose: z.array(z.string()).optional(),
     /**
-     * With `go`: set out only once this character cannot come `within` so many tiles on the way,
-     * however it walks. For short stretches from one hiding place to the next. Or else slip past
-     * all who have this name, go rounds, and only see so many tiles `ahead`.
+     * With `go`: set out only once none of these characters can come so near on the way, however
+     * they walk. For short stretches from one hiding place to the next. On rounds that leave no
+     * such moment: as soon as one of them has walked from the one place straight to the other. Or
+     * else slip past all who have this name, go rounds, and only see so many tiles `ahead`.
      */
     unseen: z
       .strictObject({
-        by: z.string(),
+        by: z.union([z.string(), z.array(z.string()).min(1)]).transform((by) => [by].flat()),
         within: z.int().min(1).max(10).optional(),
+        past: lane.optional(),
         ahead: z.int().min(1).max(5).optional(),
       })
-      .refine(({ within, ahead }) => (within === undefined) !== (ahead === undefined), {
-        error: 'Either within or ahead is needed.',
+      .refine((u) => [u.within, u.past, u.ahead].filter((how) => how !== undefined).length === 1, {
+        error: 'It takes one of `within`, `past` and `ahead`.',
       })
       .optional(),
     /**
@@ -219,14 +226,15 @@ const doing = z
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
     /**
-     * The game goes on by itself for this many ticks after it. With `press` and `times`: from one
-     * press to the next, exactly.
+     * The game goes on by itself for this many ticks after it. With `go`: get there and stay
+     * so long, whatever attacks, or until something has carried the character off. With `press` and
+     * `times`: from one press to the next, exactly.
      */
     wait: z.int().min(1).max(200).optional(),
     /**
      * Do it this often. Without it, a step that is to bring something is done again until there
      * is enough of it. It ends as soon as the step is done by what it has brought, or by what
-     * was heard.
+     * was heard, or once there is a way to what `into` says.
      */
     times: z.int().min(2).max(100).optional(),
     /**
@@ -326,7 +334,7 @@ export const guideSchema = z.strictObject({
       .optional(),
     /** Hitpoints that each meal should heal, where one bag of food has to last for long. */
     food: z.int().min(3).max(20).optional(),
-    /** The metal of weapon and body armour with which its fights go well. */
+    /** The metal of weapon, shield and full armour with which its fights go well. */
     gear: z.enum(['Steel', 'Mithril', 'Adamant', 'Rune']).optional(),
     /** Skills that it can be done without, and the levels at which its traps and climbs go well. */
     advised: z.record(z.string(), z.int().min(2).max(99)).default({}),

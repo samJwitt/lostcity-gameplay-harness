@@ -1,4 +1,4 @@
-import type { Button, GameEvent, Snapshot, Tile, World } from '@harness/protocol';
+import type { Button, GameEvent, Snapshot, Tab, Tile, World } from '@harness/protocol';
 import type { Player } from '../player.ts';
 
 export interface SkillEnd {
@@ -32,6 +32,8 @@ export interface Ctx {
   prey: string | null;
   /** The game wants this fight to be lost, and nobody dies of it. */
   loses: boolean;
+  /** It stays or goes on whatever attacks, because running away leads nowhere. */
+  steadfast: boolean;
   /** This fight goes on after running away, because it gets more food. */
   comesBack: boolean;
   /** Going somewhere: go on past danger while there is health for it. */
@@ -75,22 +77,43 @@ export async function closeWindow(player: Player): Promise<void> {
 
 /** The game variable that the walk and run buttons set. */
 const RUN = 173;
+/** The one of whether the character strikes back by itself. It is 0 if it does. */
+const PASSIVE = 172;
 const RUN_FROM_ENERGY = 30;
 
 /** The game turns running off when the energy is used up, and leaves it off. */
 export const couldRun = (s: Snapshot) =>
   !s.me.running && s.me.energy >= RUN_FROM_ENERGY && s.openTabs.includes('controls') && !s.window;
 
-export async function turnRunOn(player: Player): Promise<void> {
+/** Press the button of a tab that sets a variable of the game. */
+async function setControl(
+  player: Player,
+  variable: number,
+  value: number,
+  on: Tab = 'controls',
+): Promise<void> {
   const { tab } = await player.state();
-  await player.send({ do: 'tab', tab: 'controls' });
+  await player.send({ do: 'tab', tab: on });
   await player.next();
+  // The button of a prayer sets it to 1, or back to 0.
   const button = player.now!.side?.buttons.find(
-    (b) => b.sets?.variable === RUN && b.sets.value === 1,
+    (b) =>
+      b.sets?.variable === variable &&
+      (b.kind === 'toggle' ? (b.on ?? false) !== (value !== 0) : b.sets.value === value),
   );
   if (button) await player.send({ do: 'press', component: button.component });
   if (tab) await player.send({ do: 'tab', tab });
   await player.next();
+}
+
+export const turnRunOn = (player: Player): Promise<void> => setControl(player, RUN, 1);
+
+/** Whoever strikes back runs after the attacker by that, and so out of a hiding place. */
+export async function strikeBack(player: Player, does: boolean): Promise<void> {
+  const s = player.now!;
+  if (player.strikesBack === does || !s.openTabs.includes('controls') || s.window) return;
+  await setControl(player, PASSIVE, does ? 0 : 1);
+  player.strikesBack = does;
 }
 
 const CONFIRM = /^confirm$/i;

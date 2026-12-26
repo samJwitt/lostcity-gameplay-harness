@@ -1,0 +1,736 @@
+id: mm
+name: Monkey Madness
+minutes: 100
+requires:
+  quests: [tree, grandtree]
+  combat: 126
+  skilled: { combat: 90, skills: { ranged: 75, prayer: 50 } }
+  food: 20
+  gear: Rune
+  skills: { magic: 25 }
+risks: >-
+  Archers and guards on Ape Atoll knock humans out, who then wake up in its jail with all that they
+  have, but they can also kill. The arrows are poisoned. The way through the dungeon there has
+  skeletons of level 142, falling rocks and spikes. It takes about 15 meals of 20 hitpoints one way,
+  and is gone twice, so without a teleport nobody has the food to get out again. Whoever dies and
+  loses the amulet needs another gold bar and another ball of wool. The Jungle Demon at the end is of
+  level 195 and has 170 hitpoints. Its spells hit up to 31 from as far as 10 tiles, one every 4
+  ticks, and Protect from Magic, of Prayer 37, brings them to 0. Its blows come only within 2 tiles,
+  and it is too wide for the bridges out of the hall. With Prayer 50 the points last for about
+  270 ticks, and the battle takes 200 to 350 with Ranged 75, a yew shortbow and rune arrows. Two
+  potions of prayer last for the rest of it. A sword takes the character beside the demon, where its
+  blows go on: with the same prayer and potions that was won in about every second try at level 90.
+  Without any prayer a whole bag of food lasts for about 230 ticks, and in tries that was too short
+  even at level 99. Whoever loses keeps what stage the quest is at, and gets
+  another sigil on the atoll
+items:
+  - { item: Gold bar, count: 1, how: 'smelted from gold ore, with Smithing 40' }
+  - { item: Ball of wool, count: 1, how: 'spun from the wool of a sheep' }
+  - {
+      item: Yew shortbow,
+      count: 1,
+      how: 'fletching 65, from yew logs and a bow string. No shop sells one',
+      later: true,
+    }
+  - {
+      item: Rune arrow,
+      count: 150,
+      how: '400 coins or more each in the shop of the Ranging Guild',
+      later: true,
+    }
+  - {
+      item: Prayer potion(3),
+      count: 2,
+      how: 'herblore 38, from a ranarr weed and snape grass. A dose gives 7 points and a quarter of the level',
+      later: true,
+    }
+  - {
+      item: Law rune,
+      count: 3,
+      how: 'for Varrock Teleport, which saves the way back out of the dungeon, twice, and the one home before the battle',
+    }
+  - { item: Air rune, count: 9, how: 'for the same' }
+  - { item: Fire rune, count: 3, how: 'for the same' }
+steps:
+  # What the others are up to is shown on the way. To walk goes on with it if it was broken off.
+  - id: caranock_scene
+    note: To walk goes on with what is shown here.
+    tries: 10
+    when: { near: { at: '2596,4581,0', within: 3 } }
+    do: { go: true, at: '2595,4580,0', within: 0, wait: 30 }
+  - id: waydar_scene
+    note: To walk goes on with what is shown here.
+    tries: 10
+    when: { near: { at: '2671,4572,0', within: 3 } }
+    do: { go: true, at: '2672,4571,0', within: 0, wait: 30 }
+  - id: awowogei_scene
+    note: To walk goes on with what is shown here.
+    tries: 10
+    when: { near: { at: '2671,4579,1', within: 3 } }
+    do: { go: true, at: '2670,4578,1', within: 0, wait: 30 }
+
+  # In the battle that the sigil leads into.
+  # The hall has a bridge on each side. The Jungle Demon is three tiles wide, too wide for them, and
+  # hits only those within two tiles. From two of them it is always in sight, for one half each.
+  - id: fight_west
+    note: >-
+      The Jungle Demon comes after a few words of Garkor. It cannot get onto the bridges, and only
+      its spells reach the one in the west.
+    danger: endure
+    meals: 0
+    when: { stage: 5, near: { at: '2698,9187,1', within: 18 } }
+    do:
+      kill: Jungle Demon
+      at: '2702,9180,1'
+      by: &bow { bow: Yew shortbow, arrows: Rune arrow }
+      from: '2694,9186,1'
+      pray: &ward Protect from Magic
+  - id: fight_east
+    note: The same from the bridge in the east, which is nearer from this half of the hall.
+    danger: endure
+    meals: 0
+    when: { stage: 5, near: &arena { at: '2715,9184,1', within: 31 } }
+    do:
+      kill: Jungle Demon
+      at: '2729,9180,1'
+      by: *bow
+      from: '2737,9187,1'
+      pray: *ward
+  - id: well_fought
+    when: { stage: 6, near: *arena, before: [well_fought] }
+    do: { talk: Garkor }
+  - id: leave_arena
+    note: >-
+      Zooknock sends the character back to the atoll. He is near where it came in, which is in the
+      south-west unless others were there.
+    when: { stage: 6, near: *arena }
+    any: true
+    do:
+      - { talk: Zooknock, at: '2702,9173,1', within: 5, wait: 15 }
+      - { talk: Zooknock, at: '2729,9173,1', within: 5, wait: 15 }
+      - { talk: Zooknock, at: '2700,9202,1', within: 5, wait: 15 }
+      - { talk: Zooknock, at: '2729,9200,1', within: 5, wait: 15 }
+    done: { away: *arena }
+
+  # Off to the jungle, and to the king again.
+  - id: start
+    when: { stage: 0 }
+    do: { talk: King Narnode Shareen, at: &king '2465,3496,0', choose: ['Yes'], wait: 10 }
+  - id: lost_seal
+    note: The Royal Seal is lost, and the King has another copy.
+    when:
+      { stage: [1, 2], lacks: [Gnome royal seal], unwritten: [&flown 'I have investigated the'] }
+    do:
+      talk: King Narnode Shareen
+      at: *king
+      choose: ["I've lost my copy of the Royal Seal...", "I'll be back later."]
+    done: { has: { Gnome royal seal: 1 } }
+  # The journal has no room for more than the headline of what comes on this island.
+  - id: lumdo
+    when:
+      stage: [1, 2]
+      near: &crash { at: '2897,2727,0', within: 25 }
+      written: [&landed Flight Commander Waydar]
+      unheard: [I will not take orders from you, I am under direct orders to remain here]
+    do: { talk: Lumdo, at: &beach_guard '2891,2724,0' }
+  - id: refused
+    note: Tell Waydar that Lumdo stays where he is. He gives him an order.
+    when:
+      stage: [1, 2]
+      near: *crash
+      written: [*landed]
+    do:
+      talk: Waydar
+      at: &pilot '2897,2727,0'
+      choose: [I cannot convince Lumdo to take us to the island...]
+      wait: 60
+  - id: landed
+    when: { stage: [1, 2], near: *crash }
+    do: { talk: Waydar, at: *pilot }
+  - id: briefing
+    when:
+      stage: [1, 2]
+      near: &hangars
+        - &hangar_1 { at: '2392,9890,0', within: 25 }
+        - &hangar_2 { at: '2584,4514,0', within: 25 }
+        - &hangar_3 { at: '2648,4514,0', within: 25 }
+      written: [&ready I have completed reinitialisation]
+      before: [briefing]
+    do: { talk: Daero }
+  - id: take_off
+    when: { stage: [1, 2], near: *hangars, written: [*ready] }
+    do: { talk: Waydar, choose: ['Yes'], wait: 15 }
+  - id: controls
+    note: Put the tiles of the control panel in order. The character comes to the other hangar by it.
+    when: { stage: [1, 2], near: *hangars, written: [I cannot go on the mission until] }
+    do:
+      - { interact: Reinitialisation Panel, option: Operate, at: '2394,9883,0' }
+      - { slide: Sliding button }
+      - { go: true, wait: 40 }
+  - id: hangar
+    when: { stage: [1, 2], near: *hangars }
+    do: { talk: Daero }
+  - id: orders
+    note: >-
+      Talk Daero's orders over with him. He takes the character to a hangar under the ground, and
+      from there it goes to an island without a bank.
+    danger: far
+    when: { stage: [1, 2], has: { Narnode's orders: 1 } }
+    do: &daero
+      talk: Daero
+      at: &bar 2484,3486,1
+      choose:
+        - Talk about the journey...
+        - Return to previous menu
+        - Talk about the 10th squad...
+        - Talk about Caranock...
+        - Leave...
+        - I work better on my own...
+        - 'Yes'
+      wait: 10
+  - id: orders_given
+    note: Go on with Daero, who takes the character to the hangar.
+    danger: far
+    when: { stage: [1, 2], written: [I have taken the orders to Daero] }
+    do: *daero
+  - id: report
+    note: Tell the King what Caranock has said. He writes orders, and does so again if they are lost.
+    when: { stage: [1, 2], written: [Caranock said that the 10th squad never] }
+    do: { talk: King Narnode Shareen, at: *king, wait: 8 }
+  - id: bones
+    note: One of the later spells takes the bones of a monkey from Karamja.
+    when: { stage: [1, 2], lacks: [Monkey bones (Karamja monkey)] }
+    do: { kill: Monkey, at: '2920,3027,0', loot: [Monkey bones (Karamja monkey)] }
+    done: { has: { Monkey bones (Karamja monkey): 1 } }
+  - id: gate
+    note: Show the worker at the gate of the shipyard the Royal Seal.
+    when: { stage: [1, 2], cut_off: ['2955,3025,0'] }
+    do: { interact: Gate, option: Open, at: '2944,3041,0', into: '2945,3041,0', wait: 6 }
+  - id: caranock
+    when: { stage: [1, 2] }
+    do: { talk: G.L.O. Caranock, at: '2956,3025,0' }
+
+  # On Ape Atoll. Archers and guards bring whoever they strike down to the jail.
+  - id: string_amulet
+    when: { stage: [3, 4, 5], has: { M'speak amulet (unstrung): 1, Ball of wool: 1 } }
+    do: { use: Ball of wool, on: M'speak amulet (unstrung) }
+  - id: wear_amulet
+    when: { stage: [3, 4], has: { M'speak amulet: 1 } }
+    do: { wear: M'speak amulet }
+    done: { wears: [M'speak amulet] }
+  - id: jail
+    note: >-
+      Pick the lock of the cell while the guard on his round has his back to it, and go from one
+      hiding place to the next, each time that he has just gone by.
+    danger: true
+    tries: 30
+    when: { stage: [3, 4, 5, 6], near: { at: '2773,2792,0', within: 3 } }
+    do:
+      - go: true
+        at: 2771,2794,0
+        unseen: &outbound { by: [Aberab, Trefaji], past: '2772,2801,0 - 2770,2798,0' }
+      - { interact: Jail Door, option: Pick-lock, at: '2771,2795,0', into: '2771,2796,0', times: 3 }
+      - { go: true, at: '2767,2796,0', within: 0 }
+      - { go: true, at: '2770,2802,0', unseen: *outbound }
+      - go: true
+        at: 2769,2798,0
+        unseen: { by: [Aberab, Trefaji], past: '2772,2801,0 - 2772,2796,0' }
+      - { go: true, at: &out '2760,2798,0', within: 0 }
+  - id: cellar
+    note: Search the crates in the cellar of the warehouse, and leave by the rope in the west.
+    when:
+      stage: &human [3, 4]
+      near: &cellar { at: '2783,9168,0', within: 20 }
+      cut_off: &south ['2764,9103,0']
+      lacks: [M'amulet mould]
+    do:
+      interact: Crate
+      option: Search
+      at: 2782,9172,0
+      exact: true
+      choose: ['Yes']
+  - id: out_of_cellar
+    when: { stage: [3, 4, 5], near: *cellar, cut_off: *south }
+    do: { interact: Climbing rope, option: Climb, at: '2764,9164,0', wait: 6 }
+  - id: smith
+    note: Smith the enchanted bar into an amulet in the flames under the temple.
+    when:
+      { stage: *human, near: &crypt { at: '2807,9201,0', within: 13 }, has: { Enchanted bar: 1 } }
+    needs: { M'amulet mould: 1 }
+    do: { use: Enchanted bar, on: Wall of flame, at: '2810,9210,0', wait: 4 }
+  - id: out_of_crypt
+    note: The guards of the temple follow a human out, where the archers bring him to the jail.
+    danger: true
+    when: { stage: [3, 4, 5], near: *crypt }
+    do:
+      - { interact: Climbing rope, option: Climb, at: '2808,9201,0', wait: 6 }
+      - { go: true, at: '2781,2787,0', within: 1, wait: 40 }
+  - id: food_for_bar
+    note: The dungeon takes a bag full of food, so fetch more of it from the kingdom of the gnomes.
+    when:
+      stage: *human
+      near: &beach { at: '2790,2710,0', within: 30 }
+      reach: *south
+      has: { Gold bar: 1, Monkey dentures: 1, M'amulet mould: 1 }
+      meals: 18
+      before: [food_for_bar]
+    do:
+      - &row { talk: Lumdo, at: '2803,2707,0', wait: 10 }
+      - &glide { talk: Waydar, at: *pilot, choose: [I need to return to your kingdom.], wait: 10 }
+  - id: food_for_greegree
+    note: Fetch more food for the dungeon once more.
+    when:
+      stage: *human
+      near: *beach
+      reach: *south
+      has: { Monkey talisman: 1, Monkey bones (Karamja monkey): 1 }
+      meals: 18
+      before: [food_for_greegree]
+    do: [*row, *glide]
+  - id: food_for_village
+    note: The way into the village costs some food, so fetch more of it.
+    when: { stage: *human, near: *beach, reach: *south, meals: 6, before: [food_for_village] }
+    do: [*row, *glide]
+  - id: greegree
+    note: >-
+      Zooknock puts a spell on the talisman and the bones. With that in its hand the character looks
+      like a monkey.
+    danger: true
+    when:
+      stage: *human
+      reach: *south
+      has: { Monkey talisman: 1, Monkey bones (Karamja monkey): 1, M'speak amulet: 1 }
+    do:
+      - talk: Zooknock
+        at: &mage 2804,9145,0
+        choose:
+          - Can you make another monkey talisman?
+          - 'Yes'
+          - What do we need for the monkey talisman?
+          - I'll be back later.
+      - { use: Monkey talisman, on: Zooknock, at: *mage }
+      - { use: Monkey bones (Karamja monkey), on: Zooknock, at: *mage, wait: 60 }
+    done: { has: { Monkey greegree (Karamja monkey): 1 } }
+  - id: enchant
+    note: Zooknock puts a spell on the gold bar, with the dentures and the mould.
+    danger: true
+    when:
+      stage: *human
+      reach: *south
+      has: { Gold bar: 1, Monkey dentures: 1, M'amulet mould: 1 }
+      lacks:
+        &no_amulet [
+          &enchanted Enchanted bar,
+          &unstrung M'speak amulet (unstrung),
+          &amulet M'speak amulet,
+        ]
+    do:
+      - talk: Zooknock
+        at: *mage
+        choose:
+          - I've lost the monkey amulet...
+          - 'Yes'
+          - What do we need for the monkey amulet?
+          - I'll be back later.
+      - { use: Monkey dentures, on: Zooknock, at: *mage }
+      - { use: M'amulet mould, on: Zooknock, at: *mage }
+      - { use: Gold bar, on: Zooknock, at: *mage }
+    done: { has: { Enchanted bar: 1 } }
+  - id: teleport_out
+    note: Archers wait on the way into the village, so go for more food first, the short way.
+    when:
+      stage: *human
+      near: &caves { at: '2758,9152,0', within: 62 }
+      reach: *south
+      lacks: &no_greegree [Monkey greegree (Karamja monkey)]
+      has: &home { Law rune: 1, Air rune: 3, Fire rune: 1 }
+      before: [teleport_out]
+    needs: *home
+    do: { cast: Varrock Teleport }
+    done: { away: *caves }
+    tries: 5
+  - id: out_of_dungeon
+    note: Archers wait on the way into the village, so fetch more food first.
+    danger: true
+    when:
+      stage: *human
+      near: *caves
+      reach: *south
+      lacks: *no_greegree
+      meals: 15
+      before: [out_of_dungeon]
+    do: [*row, *glide]
+
+  # On the way home, or back.
+  - id: out_of_throne_room
+    when:
+      stage: 4
+      near: &throne { at: '2802,2763,0', within: 4 }
+      cut_off: &behind ['2805,2762,0']
+      written: &asked [&asked_text I have been asked to rescue]
+      lacks: &no_monkey [Monkey]
+    do: { talk: Elder Guard, at: &door_guard '2801,2757,0', wait: 6 }
+  - id: throne
+    when: { stage: 4, near: *throne, cut_off: *behind, unwritten: [&rescued I have rescued one of] }
+    do: { interact: Awowogei, option: Talk-to, at: '2802,2765,0' }
+  - id: away_from_throne
+    when: { stage: 4, near: *throne, cut_off: *behind }
+    do: { talk: Elder Guard, at: *door_guard, wait: 6 }
+  - id: wear_greegree
+    when:
+      stage: [4, 6, 7, 8]
+      near: &atoll
+        - &village { at: '2758,2752,0', within: 62 }
+        - &upstairs { at: '2758,2752,1', within: 62 }
+        - &top { at: '2758,2752,2', within: 62 }
+        - *caves
+      has: { Monkey greegree (Karamja monkey): 1 }
+    do: { wear: Monkey greegree (Karamja monkey) }
+    done: { wears: &monkey [Monkey greegree (Karamja monkey)] }
+  - id: gate_home
+    note: Only monkeys may open the gate of the village.
+    when:
+      {
+        stage: 4,
+        near: *atoll,
+        wears: *monkey,
+        cut_off: *south,
+        written: *asked,
+        lacks: *no_monkey,
+      }
+    do: &gate_out { interact: Bamboo Gate, option: Open, at: '2721,2766,0', into: '2721,2764,0' }
+  - id: gate_away
+    when: { stage: [6, 7, 8], near: *atoll, wears: *monkey, cut_off: *south }
+    do: *gate_out
+  - id: bridge_away
+    when: { stage: [6, 7, 8], near: *atoll, cut_off: *south }
+    do: &jump { interact: End of bridge, option: Jump off, at: '2803,2727,2', into: '2803,2720,0' }
+  - id: boat_home
+    when:
+      {
+        stage: 4,
+        near: *atoll,
+        written: *asked,
+        has: &disguise { Monkey greegree (Karamja monkey): 1, M'speak amulet: 1 },
+        lacks: *no_monkey,
+      }
+    do: *row
+  - id: boat_away
+    when: { stage: [6, 7, 8], near: *atoll }
+    do: *row
+  - id: glider_home
+    when: { stage: 4, near: *crash, written: *asked, has: *disguise, lacks: *no_monkey }
+    do: *glide
+  - id: glider_away
+    when: { stage: [6, 7, 8], near: *crash }
+    do: *glide
+  - id: teleport_for_battle
+    note: >-
+      The sigil works from anywhere, so go home first, for the bow and for food. No bank is in
+      reach from here.
+    when:
+      stage: 5
+      near: *atoll
+      has: { 10th squad sigil: 1, Law rune: 1, Air rune: 3, Fire rune: 1 }
+      lacks: &no_bow [Yew shortbow]
+    needs: *home
+    do: { cast: Varrock Teleport }
+    done: { away: *atoll }
+    tries: 5
+  - id: food_for_battle
+    note: Fetch the bow and more food for the last battle.
+    when:
+      stage: 5
+      near: *atoll
+      reach: *south
+      has: { 10th squad sigil: 1 }
+      lacks: *no_bow
+    do: [*row, *glide]
+  - id: gate_for_food
+    note: Leave the village by its gate, for the bow and more food before the last battle.
+    when:
+      stage: 5
+      near: *atoll
+      has: { 10th squad sigil: 1, Monkey greegree (Karamja monkey): 1 }
+      lacks: *no_bow
+    do:
+      - { wear: Monkey greegree (Karamja monkey) }
+      - *gate_out
+  - id: sigil
+    note: >-
+      The sigil takes the character to the battle with the Jungle Demon, from wherever it is. The
+      squad helps with small blows, but the last one has to be the character's own.
+    danger: endure
+    meals: 16
+    arms: back
+    when: { stage: 5, has: { 10th squad sigil: 1 } }
+    wants: { Yew shortbow: 1, Rune arrow: 150, Prayer potion(3): 2 }
+    do:
+      # The character stands there after 25 ticks, and may move after 38.
+      - { interact: 10th squad sigil, option: Wear, wait: 30 }
+    done: { near: *arena }
+
+  # To the zoo of Ardougne, for a monkey.
+  - id: zoo_monkey
+    when:
+      stage: 4
+      near: &cage { at: '2602,3278,0', within: 4 }
+      cut_off: &outside ['2596,3276,0']
+      lacks: *no_monkey
+    do: { talk: Monkey, at: '2603,3279,0' }
+    done: { has: { Monkey: 1 } }
+  - id: leave_cage
+    note: A human in the cage is let out, if a minder is near enough to hear him.
+    tries: 10
+    when: { stage: 4, near: *cage, cut_off: *outside }
+    do:
+      - { remove: Monkey greegree (Karamja monkey) }
+      - { go: true, at: '2600,3281,0', within: 0 }
+      - { talk: Monkey Minder, wait: 15 }
+  - id: enter_cage
+    note: As a monkey, let a Monkey Minder put the character in the cage.
+    when:
+      stage: 4
+      written: *asked
+      has: *disguise
+      lacks: *no_monkey
+      away: &off [*crash, *hangar_1, *hangar_2, *hangar_3, *village, *upstairs, *top, *caves]
+    do:
+      - { go: true, at: '2596,3276,0', within: 1 }
+      - { wear: M'speak amulet }
+      - { wear: Monkey greegree (Karamja monkey) }
+      - { talk: Monkey Minder, at: '2595,3277,0', wait: 15 }
+
+  # To the atoll again.
+  - id: take_off_again
+    when: { stage: [3, 4, 5], near: *hangars }
+    do: { talk: Waydar, choose: ['Yes'], wait: 15 }
+  - id: row_over
+    when: { stage: [3, 4, 5], near: *crash }
+    do: { talk: Lumdo, at: *beach_guard, wait: 10 }
+  - id: more_bones
+    note: The bones are lost, and other monkeys on Karamja have some.
+    when:
+      stage: *human
+      away: *off
+      lacks: [Monkey bones (Karamja monkey), Monkey greegree (Karamja monkey)]
+      unwritten: &before_plan [&overheard Waymottin and Bunkwicket overheard Caranock]
+    do: { kill: Monkey, at: '2920,3027,0', loot: [Monkey bones (Karamja monkey)] }
+    done: { has: { Monkey bones (Karamja monkey): 1 } }
+  - id: fly_for_bar
+    note: Go back to the atoll by way of Daero, with what the spell for the amulet takes.
+    danger: far
+    meals: 15
+    when: { stage: *human, away: *off, lacks: *no_amulet, unwritten: *before_plan }
+    needs: { Gold bar: 1 }
+    do: &fly { talk: Daero, at: *bar, choose: ['Yes'], wait: 10 }
+  - id: fly_for_string
+    note: Go back to the atoll by way of Daero, with wool for the amulet and bones for the greegree.
+    danger: far
+    meals: 15
+    when: { stage: *human, away: *off, lacks: [M'speak amulet], unwritten: *before_plan }
+    needs: { Ball of wool: 1, Monkey bones (Karamja monkey): 1 }
+    do: *fly
+  - id: fly_for_greegree
+    note: Go back to the atoll by way of Daero, with the bones for the greegree.
+    danger: far
+    meals: 15
+    when: { stage: *human, away: *off, lacks: *no_greegree, unwritten: *before_plan }
+    needs: { Monkey bones (Karamja monkey): 1 }
+    do: *fly
+  - id: fly
+    note: Go back to the atoll by way of Daero.
+    danger: far
+    meals: 15
+    arms: back
+    when: { stage: [3, 4, 5], away: *off }
+    do: *fly
+
+  # In disguise, for an alliance with Awowogei.
+  - id: gate_in
+    note: Only monkeys may open the gate of the village.
+    when: { stage: 4, wears: *monkey, reach: *south }
+    do: { interact: Bamboo Gate, option: Open, at: '2721,2766,0', into: '2721,2768,0' }
+  - id: envoy
+    note: Garkor has a plan, once the character looks like a monkey from Karamja.
+    when:
+      stage: 4
+      wears: *monkey
+      unwritten: [I must seek audience with, *asked_text, *rescued]
+    do: { talk: Garkor, at: &garkor '2805,2762,0' }
+  - id: ask_at_door
+    note: Only the captain of the guard may let anybody in to Awowogei.
+    when:
+      stage: 4
+      wears: *monkey
+      written: [I must seek audience with]
+      unheard: [&captain He goes by the name of Kruk]
+    do: { talk: Elder Guard, at: *door_guard }
+    done: { heard: [*captain] }
+  - id: kruk
+    note: The captain of the guard lets the character in to Awowogei.
+    when:
+      stage: 4
+      wears: *monkey
+      written: [I must seek audience with]
+      heard: [*captain]
+      unheard: [Kruk escorts you to Awowogei, I am far too busy dealing with the invaders]
+    do:
+      # He stands over the gate, and only the bridge leads to him.
+      - { go: true, at: '2730,2766,2', within: 1 }
+      - { talk: Kruk, at: '2726,2765,0', wait: 15 }
+  - id: door
+    note: The guard at the door knows the character by now.
+    when: { stage: 4, wears: *monkey, written: [I must seek audience with] }
+    do: { talk: Elder Guard, at: *door_guard, wait: 6 }
+  - id: bring_monkey
+    when: { stage: 4, wears: *monkey, written: *asked }
+    do: { talk: Elder Guard, at: *door_guard, wait: 6 }
+  - id: plan
+    note: Garkor tells what the enemy is up to.
+    when: { stage: 4, wears: *monkey }
+    do: { talk: Garkor, at: *garkor, wait: 60 }
+
+  # In the village as a human, for what the disguise takes, or for the sigil.
+  - id: sigil_again
+    note: Waymottin, who digs beside Zooknock, has another sigil if the first is lost.
+    danger: true
+    tries: 10
+    when: { stage: 5, reach: *south, written: &warned [I have been warned not to wear the sigil] }
+    do: { talk: Waymottin, at: *mage }
+    done: { has: { 10th squad sigil: 1 } }
+  - id: bridge_for_sigil
+    note: Without the sigil, jump off the unfinished bridge, back to the beach.
+    danger: true
+    tries: 10
+    when: { stage: 5, near: *atoll, written: *warned }
+    do: *jump
+  - id: be_caught
+    note: >-
+      The archers in the ravine strike humans down sooner or later, who then wake up in the jail of
+      the village. There is no other way in for them.
+    danger: true
+    tries: 10
+    when: { stage: [3, 4, 5], reach: *south }
+    do: { go: true, at: '2720,2752,0', within: 0, wait: 200 }
+  - id: bridge
+    note: With all that Zooknock wants, jump off the unfinished bridge, back to the beach.
+    danger: true
+    tries: 10
+    when:
+      stage: *human
+      has: { M'speak amulet: 1, Monkey talisman: 1 }
+    do: *jump
+  - id: bridge_first
+    note: With all that Zooknock wants for the amulet, jump off the unfinished bridge.
+    danger: true
+    tries: 10
+    when:
+      stage: *human
+      written: [I must see the squad mage]
+      has: { Gold bar: 1, Monkey dentures: 1, M'amulet mould: 1 }
+      lacks: *no_amulet
+    do: *jump
+  - id: bridge_anew
+    note: With all that Zooknock wants for another amulet, jump off the unfinished bridge.
+    danger: true
+    tries: 10
+    when:
+      stage: *human
+      written: [I have seen Zooknock about]
+      has: { Gold bar: 1, Monkey dentures: 1, M'amulet mould: 1 }
+      lacks: *no_amulet
+    do: *jump
+  - id: sigil_from_garkor
+    danger: true
+    tries: 10
+    when: { stage: 5, written: [*overheard] }
+    do: { talk: Garkor, at: *garkor, wait: 15 }
+  - id: bananas
+    note: The child in the garden wants five bananas, and some of the crates in the warehouse hold them.
+    danger: true
+    tries: 10
+    when:
+      stage: *human
+      wears: [M'speak amulet]
+      unheard: [Aunty will be so happy]
+    do:
+      - { go: true, at: '2768,2766,0', within: 0 }
+      - {
+          interact: Crate,
+          option: Search,
+          at: '2760,2766,0',
+          exact: true,
+          choose: ['Yes'],
+          times: 5,
+        }
+    done: { has: { Banana: 5 } }
+  - id: child
+    note: >-
+      Win over the child in the garden while its aunt is on the other side of the house. It wants
+      five bananas, and some time later it lends its toy.
+    danger: true
+    tries: 40
+    when: { stage: *human, wears: [M'speak amulet] }
+    do:
+      - go: true
+        at: &hideout 2749,2793,0
+        within: 0
+      - go: true
+        at: 2743,2794,0
+        unseen: { by: The Monkey's Aunt, past: '2743,2787,0 - 2737,2786,0' }
+      - talk: Monkey Child
+        at: 2743,2795,0
+        choose:
+          - Well I'll be a monkey's uncle!
+          - How many bananas did Aunty want?
+          - I've lost that toy you gave me...
+          - Wow - can I borrow it?
+          - Ok, I promise!
+        times: 2
+      - { go: true, at: *hideout, within: 0 }
+    done: { has: { Monkey talisman: 1 } }
+  - id: crypt
+    note: Go down below the temple, where flames burn that melt the bar.
+    danger: true
+    tries: 10
+    when: { stage: *human, has: { Enchanted bar: 1, M'amulet mould: 1 } }
+    do:
+      - { go: true, at: '2806,2785,0', within: 1, wait: 1 }
+      - { interact: Trapdoor, option: Open, at: &trapdoor '2807,2785,0', maybe: true }
+      - { interact: Trapdoor, option: Climb-down, at: *trapdoor, wait: 8 }
+  - id: dentures
+    note: Search the crate behind the sleeping guard in the warehouse, without coming near him.
+    danger: true
+    tries: 10
+    when: { stage: *human, lacks: [Monkey dentures, *enchanted, *unstrung, *amulet] }
+    do:
+      - { go: true, at: '2768,2766,0', within: 0 }
+      - { go: true, at: '2768,2769,0', within: 0 }
+      - { interact: Crate, option: Search, at: '2767,2769,0', exact: true, choose: ['Yes'] }
+    done: { has: { Monkey dentures: 1 } }
+  - id: hole
+    note: One of the crates in the warehouse stands over a hole, which leads into its cellar.
+    danger: true
+    tries: 10
+    when: { stage: *human, lacks: [M'amulet mould, *unstrung, *amulet] }
+    do:
+      - { go: true, at: '2768,2766,0', within: 0 }
+      - interact: Crate
+        option: Search
+        at: 2769,2765,0
+        exact: true
+        choose: ["Yes, I'm sure."]
+        wait: 6
+  - id: garkor
+    note: Garkor hides behind the house of Awowogei, in the east of the village.
+    danger: true
+    tries: 10
+    when: { stage: *human }
+    do: { talk: Garkor, at: *garkor }
+
+  - id: reward
+    note: Tell the King how it ended.
+    room: 3
+    when: { stage: [6, 7, 8] }
+    do: { talk: King Narnode Shareen, at: *king, wait: 15 }

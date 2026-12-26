@@ -7,6 +7,7 @@ import {
   type Snapshot,
   type Spot,
   type World,
+  type GuideStep,
 } from '@harness/protocol';
 import {
   belowAdvice,
@@ -1169,7 +1170,7 @@ describe('a fight with a bow', () => {
 describe('a fight from out of reach', () => {
   const spells = { 'Fire strike': { level: 13, runes: { 'Fire rune': 3 } } };
   const known = {
-    ...{ spells, sees: () => true, hits: {}, nearestBank: () => null },
+    ...{ spells, prayers: {}, sees: () => true, hits: {}, nearestBank: () => null },
     route: () => ({ steps: [], cost: 0, short: 0 }),
   };
   const world = known as unknown as World;
@@ -1183,13 +1184,22 @@ describe('a fight from out of reach', () => {
       },
     ],
   });
-  const fightWith = async (magic: number, x: number) => {
+  const fightWith = async (
+    magic: number,
+    x: number,
+    /** `led`: so many tiles away from there by the first spell. */
+    { led = 0, step = steps[0]! }: { led?: number; step?: GuideStep } = {},
+  ) => {
     const runes = item('i1', 'Fire rune', ['Drop'], 9);
-    const ogre = npc('n1', 'Ogre', ['Attack'], { level: 5, health: 1, x, z: 3200, size: 2 });
+    const ogre = npc('n1', 'Ogre', ['Attack'], {
+      ...{ level: 5, health: 1, x, z: 3200, size: 2 },
+      ...(led > 0 && { target: 'me' }),
+    });
     const start = snapshot({ inventory: [runes], npcs: [ogre] });
     const stats = { ...start.stats, magic: { level: magic, now: magic, xp: 0 } };
     const me = { ...start.me, x: 3200, z: 3200, level: 0 };
     const { bridge, actions } = fakeBridge({ ...start, me, stats }, (a, s) => {
+      if (a.do === 'cast' && s.me.x < 3200 + led) return { me: { ...me, x: 3200 + led } };
       if (a.do !== 'cast' && !(a.do === 'interact' && a.option === 'Attack')) return {};
       const learned = { ...s.stats, magic: { level: magic, now: magic, xp: 40 } };
       return { stats: learned, npcs: [{ ...ogre, health: 0 }] };
@@ -1202,7 +1212,7 @@ describe('a fight from out of reach', () => {
     );
     await player.state();
     const ctx = { player, fled: new Map(), progress: () => {} } as unknown as Ctx;
-    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(await perform(ctx, step, freshMemory(1))).toBeNull();
     return actions.filter((a) => a.do !== 'tab' && a.do !== 'press');
   };
 
@@ -1213,6 +1223,22 @@ describe('a fight from out of reach', () => {
   it('is done by hand without the level for it', async () => {
     const actions = await fightWith(12, 3201);
     expect(actions).toEqual([{ do: 'interact', target: 'n1', option: 'Attack' }]);
+  });
+
+  it('does not go back to the tile for somebody who only hits from afar', async () => {
+    const [fight] = steps;
+    const step = { ...fight!, do: [{ ...fight!.do[0]!, pray: ['Protect from Magic'] }] };
+    const cast = { do: 'cast', spell: 'Fire strike', target: 'n1' };
+    expect(await fightWith(13, 3208, { step, led: 3 })).toEqual([cast, cast]);
+  });
+
+  it('is done by hand if the bow is not there', async () => {
+    const [fight] = steps;
+    const by = { bow: 'Shortbow', arrows: 'Iron arrow' };
+    const step = { ...fight!, do: [{ ...fight!.do[0]!, by }] };
+    expect(await fightWith(1, 3201, { step })).toEqual([
+      { do: 'interact', target: 'n1', option: 'Attack' },
+    ]);
   });
 
   it('casts what hurts the enemy by what the game has said, and else waits', async () => {
@@ -1569,6 +1595,10 @@ describe('quests', () => {
     expect(say(`I should talk to the old man by the river about his lost boat. ${more}`)).toEqual([
       1,
     ]);
+    // Some pages say far more than what the stage alone puts there.
+    const others = [...Array(60).keys()].map((n) => `Then came day ${n}, of which there is more.`);
+    const found = 'I found the boat. I should bring it back to the old man.';
+    expect(say([...others.slice(30), found, ...others.slice(0, 30)].join(' '))).toEqual([2, 3]);
   });
 });
 

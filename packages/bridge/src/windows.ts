@@ -91,6 +91,7 @@ export function createWindows({ client, IfType, ObjType }: ClientParts) {
           (kind === 'select' || kind === 'toggle') && variable !== undefined && value !== undefined
             ? { variable, value }
             : null,
+        ...((kind === 'select' || kind === 'toggle') && client.getIfActive(com) && { on: true }),
       };
     });
   }

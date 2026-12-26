@@ -19,6 +19,7 @@ export type Running<T = Value[]> = Generator<Wait, T, number>;
 
 /** The game around the scripts: what they read, and what they change. */
 export interface Host {
+  /** One that begins with a dot is of the second character that a script has at hand. */
   get(variable: string): Value;
   set(variable: string, value: Value): void;
   /**
@@ -58,6 +59,12 @@ interface Script {
 }
 
 type Token = { kind: 'text' | 'word' | 'number' | 'coord' | 'sign'; text: string };
+
+/** Of a second character at hand, its own variables are named with a dot, as commands are. */
+const variableOf = (text: string): string | undefined => {
+  const [, dot, name] = /^(\.?)%(.+)$/.exec(text) ?? [];
+  return name?.startsWith('npc_') ? `${dot}${name}` : name;
+};
 
 const isWord = /(?:[~@]\.|\.%|[$^%~@.])?[a-z_\d][\w:+]*/iy;
 const COORD = /^\d+_\d+_\d+_\d+_\d+$/;
@@ -274,7 +281,7 @@ class Parser {
       if (this.#peek() === '(') this.#args();
       return { is: 'local', name: text };
     }
-    const variable = /^\.?%(.+)$/.exec(text)?.[1];
+    const variable = variableOf(text);
     if (variable) return { is: 'variable', name: variable };
     if (text.startsWith('^')) return { is: 'constant', name: text.slice(1) };
     const sign = /^[~@]/.test(text) ? (text[0] as '~' | '@') : '';
@@ -566,8 +573,8 @@ class Run {
       case 'set': {
         const values = yield* this.#values(s.value);
         for (const [i, target] of s.targets.entries()) {
-          if (!target.startsWith('$'))
-            this.#host.set(target.replace(/^\.?%/, ''), values[i] ?? null);
+          const variable = variableOf(target);
+          if (variable) this.#host.set(variable, values[i] ?? null);
           else this.#locals.set(target, values[i] ?? null);
         }
         return;

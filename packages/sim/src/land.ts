@@ -105,6 +105,8 @@ export class Land {
   readonly prayers: readonly Prayer[];
   /** The windows by their names in the scripts, with all their parts. */
   readonly windows: ReadonlyMap<string, { id: number; parts: Part[] }>;
+  /** The game's numbers for its variables. */
+  readonly variables: ReadonlyMap<string, number>;
   /** The game's own scripts. */
   readonly library: Library;
   readonly quests: readonly QuestFacts[];
@@ -119,6 +121,7 @@ export class Land {
   readonly #params: ReadonlyMap<string, Config>;
   readonly #structs: ReadonlyMap<string, Config>;
   readonly #enums: ReadonlyMap<string, Config>;
+  readonly #stores: ReadonlyMap<string, Config>;
   readonly tables: Tables;
   readonly #ground = new Map<number, GroundSpawn[]>();
   readonly #stations = new Map<number, string>();
@@ -146,6 +149,7 @@ export class Land {
     this.#params = content.configs('param');
     this.#structs = content.configs('struct');
     this.#enums = content.configs('enum');
+    this.#stores = content.configs('inv');
     this.tables = new Tables(content, this.library);
     const objIds = content.pack('obj');
     for (const [i, { id, ...at }] of made.ground.entries()) {
@@ -173,6 +177,7 @@ export class Land {
       return low && high ? keys.map((key) => [key, [Number(low), Number(high)]] as const) : [];
     });
     this.rocks = new Map(ores.flat().map(([key, [low = 0, high = 0]]) => [key, [low, high]]));
+    this.variables = new Map([...content.pack('varp')].map(([id, name]) => [name, id]));
     const ids = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
     this.windows = new Map(
       content.files('if').map(({ file, text }) => {
@@ -259,6 +264,12 @@ export class Land {
     return config && param(config, name);
   }
 
+  /** How many slots something has that holds things. */
+  slotsOf = (store: string): number => {
+    const config = this.#stores.get(store);
+    return Number((config && get(config, 'size')) ?? 28);
+  };
+
   /** What a table of the scripts has for a key. */
   lookUp(table: string, key: string): string | undefined {
     const lines = this.#enums.get(table)?.lines ?? [];
@@ -295,6 +306,12 @@ export class Land {
   /** The number that an entry of a menu has in the scripts. */
   entry(config: Config, option: string, kind: 'op' | 'iop'): number | null {
     return [1, 2, 3, 4, 5].find((n) => get(config, `${kind}${n}`) === option) ?? null;
+  }
+
+  /** What the menu of an item offers, as its own configuration has it. */
+  heldOptions(key: string): string[] {
+    const config = this.#objs.get(key);
+    return [1, 2, 3, 4, 5].flatMap((n) => (config && get(config, `iop${n}`)) ?? []);
   }
 
   heldEntry(key: string, option: string): number | null {

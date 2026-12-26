@@ -429,7 +429,9 @@ async function takeUp(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> {
     count(player.now!, n) > 0 || player.now!.worn.some((i) => i.name === n);
   const isKept = (n: string) => player.bank === null || (player.bank[n] ?? 0) > 0;
   const away = laid.filter((n) => !isHere(n) && isKept(n));
-  if (away.length > 0) {
+  // Some places cannot be left for it.
+  const hasBank = () => player.world?.nearestBank(player.now!.me, traveller(player.now!));
+  if (away.length > 0 && hasBank()) {
     const end = await useBank(
       ctx,
       (i) =>
@@ -496,7 +498,7 @@ function again({ player }: Ctx, guide: Guide): string {
   const advice = [
     strain(guide, s) > 0 && `${fightsFrom(guide)} (now ${s.me.combatLevel})`,
     food !== undefined && `with meals that heal ${food} or more`,
-    gear !== undefined && `with weapon and body armour of ${gear}`,
+    gear !== undefined && `with weapon, shield and full armour of ${gear}`,
   ].filter(Boolean);
   const well = advice.length > 0 ? ` The fights of this quest go well ${advice.join(', ')}.` : '';
   return `The character ran away from this fight before, and still has nothing to eat with it. ${describeFood(player.world!, s, player.bank)}.${well}`;
@@ -516,6 +518,8 @@ async function follow(
   let found = await lookUp(player, quest);
   let isPacked = false;
   for (let i = 0; i < MOST_STEPS; i++) {
+    // Whoever is carried off while reading reads it again.
+    found ??= await lookUp(player, quest);
     if (!found) return blocked(`The journal does not say how far ${quest.name} is.${told()}`);
     const { stage, memory } = found;
     // Food that an earlier step asked for is only food now.
@@ -640,6 +644,7 @@ async function follow(
       })
       .finally(() => {
         player.mayEnterWilderness = mayEnterWilderness;
+        ctx.steadfast = false;
         ctx.prey = null;
       });
     if (problem === null && memory.lost === step.id) memory.lost = undefined;

@@ -14,6 +14,8 @@ export interface Actor extends Spot {
   timer?: number;
   /** What a script has told it to do, such as `none` for standing still. */
   mode?: string | undefined;
+  /** The other character that its mode is about. */
+  foe?: Actor | undefined;
 }
 
 /** What a script has at hand: who or what the player has clicked, and what was used. */
@@ -71,7 +73,8 @@ export interface World {
   animate(): void;
   /** Puts something on the ground, for so many ticks if that is not the usual time. */
   drop(item: string, count: number, at: Spot, ticks?: number): void;
-  actors(): Actor[];
+  /** Whoever is about. With a place, also those there, however far away it is. */
+  actors(at?: Spot): Actor[];
   /** Puts a character there, which leaves after so many ticks. */
   add(type: string, at: Spot, ticks: number): Actor | null;
   remove(actor: Actor): void;
@@ -168,6 +171,8 @@ const inList = (value: Value | undefined): string =>
   isSpot(value)
     ? [value.level, value.x >> 6, value.z >> 6, value.x & 63, value.z & 63].join('_')
     : String(value);
+/** What the character itself holds things in. The scripts have more of their own. */
+const ITS_OWN = /^(inv|worn|bank)$/;
 
 /** Some of the slots for what is worn are never used. */
 export const WORN_SLOTS = 14;
@@ -222,6 +227,10 @@ export class Scripted implements Host {
   /** Scripts that wait without the player. */
   #going: Going[] = [];
   #texts = new Map<string, string>();
+  /** What else holds things, such as the frame of a puzzle, by slots. */
+  readonly #stores = new Map<string, ({ key: string; count: number } | null)[]>();
+  /** Which of them a part of a window shows. */
+  readonly #shows = new Map<string, string>();
   #found: (Actor | Thing)[] = [];
   /** A long text in lines, and how many of them go on a page. */
   #lines: string[] = [];
@@ -409,6 +418,37 @@ export class Scripted implements Host {
     };
   }
 
+  /** Things that lie in the open window, by the number of its part and the slot. */
+  get lying(): { part: number; slot: number; key: string; count: number }[] {
+    const all = this.window && this.#land.windows.get(this.window.name);
+    return (all?.parts ?? []).flatMap(({ key, id: part }) =>
+      (this.#stores.get(this.#shows.get(key) ?? '') ?? []).flatMap((it, slot) =>
+        it ? [{ part, slot, ...it }] : [],
+      ),
+    );
+  }
+
+  /** The player chooses an entry of the menu of one of them. The window stays open meanwhile. */
+  touch(part: number, slot: number, entry: number): boolean {
+    const it = this.lying.find((l) => l.part === part && l.slot === slot);
+    const script =
+      it && this.find(`opheld${entry}`, it.key, this.#land.itemParam(it.key, 'category'));
+    if (!script) return false;
+    const { window } = this;
+    this.start(script, { slot: it.key, last: slot });
+    if (this.window === null && !this.#closed) this.window = window;
+    return true;
+  }
+
+  #store(name: Value | undefined): ({ key: string; count: number } | null)[] {
+    const known = this.#stores.get(String(name));
+    if (known) return known;
+    const size = this.#land.slotsOf(String(name));
+    const made = Array.from({ length: size }, () => null);
+    this.#stores.set(String(name), made);
+    return made;
+  }
+
   /** The player presses a button in the open window. */
   press(component: number): boolean {
     const part = this.parts?.buttons.find((p) => p.id === component);
@@ -467,6 +507,11 @@ export class Scripted implements Host {
     const tick = this.#world.tick();
     for (const npc of actors) {
       const { type } = npc;
+      if (!npc.own) {
+        npc.own = new Map();
+        const begins = this.find('ai_spawn', type, this.#land.creatures.get(type)?.category);
+        if (begins) this.#begin(begins, { npc });
+      }
       const every = npc.timer ?? Number(this.#configOf(type, 'timer') ?? 0);
       if (every <= 0 || tick % every !== 0) continue;
       const script = this.find('ai_timer', type, this.#land.creatures.get(type)?.category);
@@ -572,6 +617,8 @@ export class Scripted implements Host {
       const isDone = (q: QuestFacts) => this.stage(q) >= q.complete;
       return this.#land.quests.filter(isDone).reduce((n, q) => n + q.points, 0);
     }
+    if (variable.startsWith('.'))
+      return this.#other.npc?.own?.get(variable.slice(1)) ?? this.#start(variable.slice(1));
     if (variable.startsWith('npc_'))
       return this.#about.npc?.own?.get(variable) ?? this.#start(variable);
     // As equip.rs2 has it.
@@ -582,9 +629,9 @@ export class Scripted implements Host {
   #start = (variable: string): Value => (this.#land.vacant.has(variable) ? null : 0);
 
   set(variable: string, value: Value): void {
-    if (variable.startsWith('npc_')) {
-      const { npc } = this.#about;
-      if (npc) (npc.own ??= new Map()).set(variable, value);
+    if (/^\.?npc_/.test(variable)) {
+      const { npc } = variable.startsWith('.') ? this.#other : this.#about;
+      if (npc) (npc.own ??= new Map()).set(variable.replace('.', ''), value);
       return;
     }
     this.variables.set(variable, value);
@@ -663,9 +710,15 @@ export class Scripted implements Host {
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
+      // Whether somebody else fights there is looked at before each blow.
       case 'proc,npc_check_notcombat':
       case 'proc,npc_check_notcombat_self':
+      case 'proc,player_in_combat_check':
         return nothing(true);
+      // The arrow is there at once.
+      case 'proc,playerhit_n_ranged':
+        this.#world.hurt(Number(b));
+        return nothing();
       case 'proc,equip':
         this.#world.wear(Number(a));
         return nothing();
@@ -721,6 +774,18 @@ export class Scripted implements Host {
     const before = next();
     this.atOnce(script, { npc });
     return next() > before;
+  }
+
+  /** A character does to another what its mode says. */
+  meet(npc: Actor, script: string, foe: Actor): void {
+    const run = this.#land.library.run(script, [], this);
+    this.#drive({ script, run, about: { npc }, other: { npc: foe } }, () => {});
+  }
+
+  /** Whether its script for being hit counts how much, so that not every hit is the end of it. */
+  #takesHits({ type }: Actor): boolean {
+    const script = this.find('ai_queue4', type, this.#land.creatures.get(type)?.category);
+    return script !== null && this.#land.library.source(script).includes('last_int');
   }
 
   *#pause(ticks: number, free = false): Running {
@@ -808,6 +873,10 @@ export class Scripted implements Host {
         return world.tick();
       case 'map_members':
         return 1;
+      case 'busy':
+        return this.wait !== null || this.window !== null;
+      case 'distance':
+        return isSpot(a) && isSpot(b) ? far(a, b) : null;
       case 'finduid':
         return true;
       case 'lineofwalk':
@@ -885,9 +954,23 @@ export class Scripted implements Host {
         });
         return null;
 
+      case 'inv_transmit':
+        this.#shows.set(String(b), key);
+        return null;
+      case 'inv_clear':
+        if (!ITS_OWN.test(key)) this.#store(a).fill(null);
+        return null;
+      case 'inv_movetoslot': {
+        if (ITS_OWN.test(key) || ITS_OWN.test(String(b))) return null;
+        // The two change places.
+        const [from, to, i, j] = [this.#store(a), this.#store(b), Number(c), Number(args[3])];
+        [from[i], to[j]] = [to[j] ?? null, from[i] ?? null];
+        return null;
+      }
       case 'inv_total':
         return a === 'inv' || a === 'bank' || a === 'worn' ? world.count(a, String(b)) : 0;
       case 'inv_freespace':
+        if (!ITS_OWN.test(key)) return this.#store(a).filter((it) => it === null).length;
         return a === 'worn' ? world.bare() : world.free();
       case 'weight':
         return world.weight();
@@ -902,18 +985,24 @@ export class Scripted implements Host {
       case 'oc_uncert':
         return a ?? null;
       case 'inv_moveitem_uncert':
-      case 'inv_moveitem':
-        if (a === 'inv') world.take(String(c), Number(args[3]));
+      case 'inv_moveitem': {
+        // Only what is there goes over.
+        const isOwn = a === 'inv' || a === 'worn';
+        const n = Math.min(Number(args[3]), isOwn ? world.count(a, String(c)) : Infinity);
+        if (n <= 0) return null;
+        if (a === 'inv') world.take(String(c), n);
         if (a === 'worn') world.unwear(String(c));
-        if (b === 'inv') world.give(String(c), Number(args[3]));
-        if (b === 'bank') world.store(String(c), Number(args[3]));
+        if (b === 'inv') world.give(String(c), n);
+        if (b === 'bank') world.store(String(c), n);
         return null;
+      }
       case 'inv_itemspace':
         return this.#overflow(String(b), Number(c)) === 0;
       case 'inv_itemspace2':
         // The bank here has room for all of it.
         return a === 'bank' ? 0 : this.#overflow(String(b), Number(c));
       case 'inv_getobj':
+        if (!ITS_OWN.test(key)) return this.#store(a)[Number(b)]?.key ?? null;
         return a === 'worn'
           ? world.worn(Number(b))
           : a === 'inv'
@@ -933,6 +1022,9 @@ export class Scripted implements Host {
         if (a === 'inv') world.putSlot(Number(b), null, 0);
         return null;
       case 'inv_setslot':
+        if (!ITS_OWN.test(key)) {
+          this.#store(a)[Number(b)] = c ? { key: String(c), count: Number(args[3]) } : null;
+        }
         if (a === 'inv') world.putSlot(Number(b), c === null ? null : String(c), Number(args[3]));
         return null;
       case 'inv_dropslot': {
@@ -1082,6 +1174,9 @@ export class Scripted implements Host {
         return a === 'hitpoints' ? (npc?.hp ?? 0) : this.#statOf(npc, String(a));
       case 'npc_basestat':
         return a === 'hitpoints' ? (npc?.most ?? 0) : this.#statOf(npc, String(a));
+      case 'npc_damage':
+        if (npc) npc.hp = Math.max(0, npc.hp - Number(b));
+        return null;
       case 'npc_statheal':
         if (npc && a === 'hitpoints') {
           const more = Number(b) + (npc.most * Number(c)) / 100;
@@ -1131,7 +1226,7 @@ export class Scripted implements Host {
         if (npc) world.change(npc, key, Number(b), name === 'npc_changetype');
         return null;
       case 'npc_queue':
-        if (npc && Number(a) === 4) npc.hp = 0;
+        if (npc && Number(a) === 4 && !this.#takesHits(npc)) npc.hp = 0;
         else if (npc && Number(a) === 1) world.attack(npc);
         else if (npc) {
           const script = this.find(
@@ -1146,6 +1241,7 @@ export class Scripted implements Host {
       case 'npc_setmode':
         if (!npc) return null;
         npc.mode = a === null ? undefined : key;
+        npc.foe = /^[ao]pnpc\d$/.test(key) ? (this.#other.npc ?? undefined) : undefined;
         if (a === 'opplayer2' || a === 'applayer2') world.attack(npc);
         else world.calm(npc);
         return null;
@@ -1262,6 +1358,7 @@ export class Scripted implements Host {
         }
         return null;
       case 'obj_add':
+      case 'obj_addall':
         // What a character has not got is written as nothing.
         if (isSpot(a) && b !== null) world.drop(String(b), Number(c), a);
         return null;
@@ -1315,8 +1412,7 @@ export class Scripted implements Host {
         return null;
       default:
         // A word without anything in brackets is only a name.
-        if (args.length > 0) this.unknown.add(name);
-        return undefined;
+        return args.length > 0 ? this.#unknown(name) : undefined;
     }
   }
 
@@ -1337,9 +1433,14 @@ export class Scripted implements Host {
     }
   }
 
+  #unknown(name: string): undefined {
+    this.unknown.add(name);
+    return undefined;
+  }
+
   #near(at: Value | undefined): Actor[] {
     if (!isSpot(at)) return [];
-    return this.#world.actors().sort((p, q) => far(p, at) - far(q, at));
+    return this.#world.actors(at).sort((p, q) => far(p, at) - far(q, at));
   }
 
   #paramOf(

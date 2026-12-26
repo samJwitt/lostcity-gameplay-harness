@@ -22,6 +22,10 @@ const kinds = {
   feet: [/^leather boots$/i],
 } as const;
 type Place = keyof typeof kinds;
+/** The numbers that the game gives these places, as in the id of a worn thing. */
+const slots: Record<Place, number> = {
+  ...{ weapon: 3, shield: 5, head: 0, body: 4, legs: 7, hands: 9, feet: 10 },
+};
 
 function rate(name: string): { place: Place; worth: number; level: number } | null {
   for (const [place, all] of Object.entries(kinds) as [Place, readonly RegExp[]][]) {
@@ -44,14 +48,19 @@ export function bestTool(names: string[], level: number): string | null {
   );
 }
 
-/** Things in the bag that are better than what is worn in their place, if anything is. */
-export function betterGear(s: Snapshot): ItemSlot[] {
+/**
+ * Things in the bag that are better than what is worn in their place, if anything is. What a quest
+ * had the character hold, such as a charm, is left where it is.
+ */
+export function betterGear(s: Snapshot, meant: ReadonlySet<string> = new Set()): ItemSlot[] {
+  const taken = new Set(s.worn.filter((i) => meant.has(i.name) && !rate(i.name)).map((i) => i.id));
   const worn = s.worn.flatMap((i) => rate(i.name) ?? []);
   const best = new Map<Place, { slot: ItemSlot; worth: number }>();
   for (const slot of s.inventory) {
     const rated = rate(slot.name);
     if (!rated || !wearOption(slot)) continue;
     const { place, worth, level } = rated;
+    if (taken.has(`w${slots[place]}`)) continue;
     const skill = place === 'weapon' ? 'attack' : 'defence';
     if (level > (s.stats[skill]?.level ?? 1)) continue;
     const others = [...worn.filter((w) => w.place === place), best.get(place)];
@@ -62,7 +71,7 @@ export function betterGear(s: Snapshot): ItemSlot[] {
 
 /** A sled is held too, once it is ridden. */
 export const wearOption = (slot: ItemSlot) =>
-  slot.options.find((o) => /^(wield|wear|equip|ride)$/i.test(o));
+  slot.options.find((o) => /^(wield|wear|equip|hold|ride)$/i.test(o));
 
 /** Things that could not be put on, so as not to try again and again. */
 const refused = new WeakMap<Player, Set<string>>();
@@ -73,7 +82,7 @@ export async function wearBest(player: Player): Promise<void> {
   refused.set(player, no);
   for (;;) {
     // Looked up anew each time, because putting one thing on can move the others.
-    const slot = betterGear(player.now!).find((i) => !no.has(i.name));
+    const slot = betterGear(player.now!, player.meant).find((i) => !no.has(i.name));
     if (!slot) return;
     const { id, name } = slot;
     await player.do({ do: 'interact', target: id, option: wearOption(slot)! }, (now) =>

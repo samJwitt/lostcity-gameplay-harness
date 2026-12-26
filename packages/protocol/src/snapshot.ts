@@ -74,6 +74,8 @@ export interface Button {
   text: string;
   /** For toggles and choices: the game variable it sets, and to what. */
   sets: { variable: number; value: number } | null;
+  /** It is what is set now. Only for toggles and choices. */
+  on?: true;
 }
 
 export interface OpenWindow {

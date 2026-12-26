@@ -26,6 +26,14 @@ function likeness(x: Set<string>, y: Set<string>): number {
   return both / (x.size + y.size - both);
 }
 
+/** How much of a text a page has in it, from 0 to 1, whatever else it says. */
+function partOf(text: string, page: string): number {
+  const all = runs(text);
+  const [own, more] = [plain(text).trim(), runs(page)];
+  if (own.split(' ').length < RUN) return own !== '' && plain(page).includes(own) ? 1 : 0;
+  return [...all].filter((r) => more.has(r)).length / all.size;
+}
+
 /**
  * The stages at which the journal says this. There may be several, because the game does not
  * always write something new. Lines that no known page has tell nothing: some journals write of
@@ -40,7 +48,15 @@ export function stagesFor(quest: QuestFacts, text: string): number[] {
     score: Math.max(...texts.map((t) => likeness(t, said))),
   }));
   const best = Math.max(0, ...scores.map((s) => s.score));
-  if (best < ALIKE) return [];
+  if (best < ALIKE) {
+    // Some pages say far more than what the stage alone puts there. That is still in them, and of
+    // the stages that this holds for, the one with the most to say is the latest.
+    const inIt = quest.stages.flatMap(({ at, texts }) =>
+      texts.filter((t) => partOf(t, text) >= 1 - ALIKE).map((t) => ({ at, size: runs(t).size })),
+    );
+    const most = Math.max(...inIt.map(({ size }) => size));
+    return [...new Set(inIt.filter(({ size }) => size === most).map(({ at }) => at))];
+  }
   return scores.filter((s) => s.score >= best - NEARLY).map((s) => s.at);
 }
 
