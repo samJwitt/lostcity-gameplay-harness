@@ -265,6 +265,23 @@ describe('Pilot', () => {
     ]);
   });
 
+  it('begins nothing while the world loads, but does not stop for it', async () => {
+    const t = island(() => false);
+    const pilot = new Pilot({ bridge: t.bridge });
+    const later = () => new Promise((done) => setTimeout(done, 30));
+    pilot.tick(true, false, false);
+    await later();
+    expect(t.actions).toEqual([]);
+    pilot.tick(true);
+    await later();
+    const { length } = t.actions;
+    expect(length).toBeGreaterThan(0);
+    pilot.tick(true, false, false);
+    await later();
+    expect(t.actions.length).toBeGreaterThan(length);
+    pilot.tick(false);
+  });
+
   it('stops at once when it may not play', async () => {
     const t = island(() => false);
     const pilot = new Pilot({ bridge: t.bridge });

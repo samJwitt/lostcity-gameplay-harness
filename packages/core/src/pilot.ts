@@ -73,9 +73,10 @@ export class Pilot {
 
   /**
    * Call about once a second with whether it may play now, and whether it should rather go
-   * somewhere safe, because the character is about to log out.
+   * somewhere safe, because the character is about to log out. Between two parts of the world the
+   * game loads for a moment. Nothing begins then, but what goes on is not stopped: it waits.
    */
-  tick(mayPlay: boolean, leaving = false): void {
+  tick(mayPlay: boolean, leaving = false, isLoaded = true): void {
     if (leaving !== this.#leaving) {
       this.#leaving = leaving;
       this.safe = false;
@@ -89,7 +90,7 @@ export class Pilot {
       this.#activity = null;
       // Someone else has the character now, so look again afterwards.
       this.finished = false;
-    } else if (!this.#abort && !this.finished) {
+    } else if (!this.#abort && !this.finished && isLoaded) {
       const abort = (this.#abort = new AbortController());
       const before = this.#playing;
       const work = leaving

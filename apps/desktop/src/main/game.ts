@@ -248,10 +248,9 @@ export class Game {
     await this.supervisor.tick();
     const { mode, leaving, needsOwner, detail } = this.supervisor;
     this.pilot.tick(
-      (mode === 'run' || leaving) &&
-        this.supervisor.state === 'playing' &&
-        (this.supervisor.status?.sceneReady ?? false),
+      (mode === 'run' || leaving) && this.supervisor.state === 'playing',
       leaving,
+      this.supervisor.status?.sceneReady ?? false,
     );
     this.#notices.watch(needsOwner, detail);
     if (this.#check) this.#doCheck(this.#check);
