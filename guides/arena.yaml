@@ -1,13 +1,17 @@
 id: arena
 name: Fight Arena
 minutes: 30
-requires: { combat: 95, food: 12 }
+requires: { combat: 85, food: 14 }
 risks: >-
   three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
   (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13). Together they do
-  more than 200 damage to somebody of combat level 95 now and then. Until they are won, only a
-  teleport leads out of the arena. After them General Khazard (level 112, 170 hitpoints) attacks,
-  but he need not be fought. Guards of level 23 are all around
+  about 100 to 250 damage to somebody with 85 in all fighting skills, an Iron platebody and an Iron
+  longsword. Bouncer has to be killed, and his attacks are stabs: at Defence 85 every second one
+  hits an Iron platebody, every third a Rune platebody, and every sixth rune armour from head to
+  foot. The Khazard armour, worse than iron, is worn only until the cell keys are got. Until the
+  fights are won, only a teleport leads out of the arena, but the guard lets whoever left back in.
+  After them General Khazard (level 112, 170 hitpoints) attacks, but he need not be fought. Guards
+  of level 23 are all around
 items:
   - item: Coins
     count: 5
@@ -83,13 +87,16 @@ steps:
     when: { stage: 5, near: *inside }
     do: { talk: Khazard Guard, at: *sleepy }
     done: { has: { Khazard cell keys: 1 } }
+  # From here on nobody asks for the disguise, which keeps off less than most armour.
   - id: free_jeremy
     when: { stage: 5, near: *inside }
+    arms: back
     do:
       - { use: Khazard cell keys, on: Prison Door, at: '2617,3167,0', exact: true, wait: 45 }
       - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
   - id: enter_arena
     when: { stage: [6, 8], near: *inside }
+    arms: back
     do: { interact: Door, option: Open, at: '2606,3152,0', exact: true, wait: 10 }
   - id: leave
     when: { stage: [12, 13], near: *inside }
@@ -135,6 +142,7 @@ steps:
   - id: back_to_fights
     when: { stage: [9, 10, 11] }
     danger: far
+    arms: back
     do: { interact: Door, option: Open, at: '2617,3171,0', exact: true, wait: 15 }
   - id: tell
     when: { stage: [12, 13] }
