@@ -1,0 +1,249 @@
+# From quests/quest_crest, areas/area_alkharid/scripts/gem_trader.rs2, skill_mining and
+# skill_crafting/scripts/jewellery.
+id: crest
+name: Family Crest
+minutes: 70
+requires: { skills: { mining: 40, smithing: 40, crafting: 40, magic: 59 }, combat: 75, food: 14 }
+risks: >-
+  The perfect gold lies in a cave with two hellhounds, level 122, which hit for up to 11 and attack
+  whoever comes in, and there are ogres, level 53, at the levers. Chronozon, level 170, hits for up
+  to 18, and three poison spiders, level 64, stand beside the way to him. He is in the Wilderness,
+  at its level 3, where other players may attack. He only dies after Wind, Water, Earth and Fire
+  Blast have each hit him once, or else he has all his hitpoints again
+items:
+  - {
+      item: Swordfish,
+      count: 1,
+      how: 'cooked. Fishing 50 and cooking 45, or the shop in Brimhaven for about 200 coins',
+    }
+  - { item: Bass, count: 1, how: 'cooked. Fishing 46 with a big net and cooking 43' }
+  - { item: Tuna, count: 1, how: 'cooked. Fishing 35 and cooking 30, or the shop in Brimhaven' }
+  - { item: Salmon, count: 1, how: 'cooked. Fishing 30 and cooking 25' }
+  - { item: Shrimps, count: 1, how: 'cooked. Any level' }
+  - { item: Bronze pickaxe, count: 1, how: 'new characters have one; any pickaxe does' }
+  - {
+      item: Ruby,
+      count: 2,
+      how: 'cut. Gem shops ask 1000 coins or more for one; cutting takes crafting 34',
+    }
+  - {
+      item: Ring mould,
+      count: 1,
+      how: 'about 5 coins at the crafting shops in Al Kharid and Rimmington',
+    }
+  - { item: Necklace mould, count: 1, how: 'about 5 coins at the same shops' }
+  - {
+      item: Antipoison(3),
+      count: 1,
+      how: 'about 430 coins at the shop of the jungle village on Karamja',
+    }
+  - {
+      item: Death rune,
+      count: 16,
+      how: 'for four rounds of the four blasts. Rune shops in Varrock and Port Sarim sell all of these runes',
+    }
+  - { item: Air rune, count: 52, how: 'at the same shops' }
+  - { item: Water rune, count: 12, how: 'at the same shops' }
+  - { item: Earth rune, count: 16, how: 'at the same shops' }
+  - { item: Fire rune, count: 20, how: 'at the same shops' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Dimintheis
+      at: &father '3279,3404,0'
+      choose:
+        - Why would a nobleman live in a dump like this?
+        - So where is this crest?
+        - Ok, I will help you.
+  - id: caleb
+    when: { stage: 1 }
+    do:
+      talk: Caleb
+      at: &caleb '2819,3451,0'
+      choose: [Are you Caleb Fitzharmon?, So can I have your bit?, 'Ok, I will get those.']
+  - id: salad
+    when: { stage: 2 }
+    needs: { Swordfish: 1, Bass: 1, Tuna: 1, Salmon: 1, Shrimps: 1 }
+    do: { talk: Caleb, at: *caleb, choose: [Uh... what happened to the rest of it?] }
+  - id: brothers
+    when: { stage: 3 }
+    do: { talk: Caleb, at: *caleb, choose: [Uh... what happened to the rest of it?] }
+  - id: gem_trader
+    when: { stage: 4 }
+    do:
+      talk: Gem trader
+      at: '3288,3212,0'
+      choose: ["I'm in search of a man named Avan Fitzharmon."]
+  - id: avan
+    note: He is called only Man, and stands among scorpions in the mine north of Al Kharid
+    when: { stage: 5 }
+    do:
+      talk: Man
+      at: &avan '3295,3285,0'
+      choose: ["I'm looking for a man named Avan Fitzharmon."]
+  - id: boot
+    when: { stage: 6 }
+    do:
+      talk: Boot
+      at: '2965,9811,0'
+      choose: ["Hello. I'm in search of very high quality gold."]
+
+  # The levers stay as they are for each player, although they look as if they went back.
+  - id: jewels
+    when: { stage: 7, has: { "'perfect' ring": 1, "'perfect' necklace": 1 } }
+    do: { talk: Man, at: *avan }
+  - id: necklace
+    when: { stage: 7, has: { "'perfect' gold bar": 1, "'perfect' ring": 1 } }
+    needs: { Ruby: 1, Necklace mould: 1 }
+    do: { make: "'perfect' necklace" }
+    done: { has: { "'perfect' necklace": 1 } }
+  - id: ring
+    when: { stage: 7, has: { "'perfect' gold bar": 1 } }
+    needs: { Ruby: 1, Ring mould: 1 }
+    do: { make: "'perfect' ring" }
+    done: { has: { "'perfect' ring": 1 } }
+  - id: out_of_mine
+    when:
+      { stage: 7, has: { "'perfect' gold ore": 2 }, near: &mine { at: '2736,9689,0', within: 8 } }
+    do: { interact: Door, option: Open, at: '2727,9690,0', exact: true, into: '2724,9690,0' }
+  - id: smelt
+    when: { stage: 7, has: { "'perfect' gold ore": 2 } }
+    do: { make: "'perfect' gold bar" }
+    done: { has: { "'perfect' gold bar": 2 } }
+  - id: ore
+    when: { stage: 7, near: *mine, lacks: ["'perfect' gold ore"] }
+    danger: endure
+    needs: { Bronze pickaxe: 1 }
+    do: { interact: Rocks, option: Mine, at: '2737,9689,0', exact: true }
+    done: { has: { "'perfect' gold ore": 1 } }
+  - id: more_ore
+    when: { stage: 7, near: *mine }
+    danger: endure
+    needs: { Bronze pickaxe: 1 }
+    do: { interact: Rocks, option: Mine, at: '2738,9693,0', exact: true }
+    done: { has: { "'perfect' gold ore": 2 } }
+  - id: out_of_south_room
+    when: { stage: 7, near: { at: '2719,9666,0', within: 5 } }
+    danger: endure
+    do:
+      - &south {
+          interact: Lever,
+          option: Pull,
+          at: '2724,9669,0',
+          exact: true,
+          says: lever is now up,
+        }
+      - &south_door {
+          interact: Door,
+          option: Open,
+          at: '2719,9671,0',
+          exact: true,
+          into: &corridor '2721,9673,0',
+        }
+  - id: out_of_north_room
+    when: { stage: 7, near: { at: '2721,9717,0', within: 5 } }
+    danger: endure
+    do:
+      &north_door {
+        interact: Door,
+        option: Open,
+        at: '2723,9711,0',
+        exact: true,
+        into: '2723,9709,0',
+      }
+  - id: levers
+    note: >-
+      Three levers open four doors. The two doors of the south room open with the north lever up,
+      the eastern one of them with the south lever down and the western one with it up. The door of
+      the north room opens with the north lever down and the south lever up. The door to the gold
+      opens with the south lever down and the other two up
+    when: { stage: 7 }
+    danger: endure
+    light: true
+    needs: { Bronze pickaxe: 1 }
+    do:
+      - &north {
+          interact: Lever,
+          option: Pull,
+          at: '2722,9710,0',
+          exact: true,
+          says: lever is now up,
+        }
+      - &east_in {
+          interact: Door,
+          option: Open,
+          at: '2722,9671,0',
+          exact: true,
+          into: '2720,9669,0',
+        }
+      - &west_in {
+          interact: Door,
+          option: Open,
+          at: '2719,9671,0',
+          exact: true,
+          into: '2720,9669,0',
+        }
+      - *south
+      - *south_door
+      - { interact: Lever, option: Pull, at: '2722,9710,0', exact: true, says: lever is now down }
+      - { interact: Door, option: Open, at: '2723,9711,0', exact: true, into: '2723,9713,0' }
+      - { interact: Lever, option: Pull, at: '2722,9718,0', exact: true, says: lever is now up }
+      - *north_door
+      - *north
+      - *west_in
+      - { interact: Lever, option: Pull, at: '2724,9669,0', exact: true, says: lever is now down }
+      - { interact: Door, option: Open, at: '2722,9671,0', exact: true, into: *corridor }
+      - { interact: Door, option: Open, at: '2727,9690,0', exact: true, into: '2728,9690,0' }
+    done: { near: *mine }
+
+  - id: johnathon
+    when: { stage: 8 }
+    do: { talk: Johnathon, at: &johnathon '3279,3503,1' }
+  - id: cure
+    when: { stage: 9 }
+    needs: { Antipoison(3): 1 }
+    do:
+      use: Antipoison(3)
+      on: Johnathon
+      at: *johnathon
+      choose: [I will be on my way now., Where can I find Chronozon?]
+
+  - id: home
+    when: { stage: 10, has: { Family crest: 1 } }
+    do: { talk: Dimintheis, at: *father, wait: 8 }
+  - id: chronozon
+    when: { stage: 10, lacks: ["Crest part (Johnathon's)"], unheard: [Chronozon weakens] }
+    danger: far
+    light: true
+    room: 1
+    needs: { Death rune: 16, Air rune: 52, Water rune: 12, Earth rune: 16, Fire rune: 20 }
+    do: &chronozon
+      kill: Chronozon
+      at: '3087,9937,0'
+      by: [Wind Blast, Water Blast, Earth Blast, Fire Blast]
+      loot: ["Crest part (Johnathon's)"]
+    done: { has: { "Crest part (Johnathon's)": 1 } }
+  - id: chronozon_again
+    note: Those of the four spells that have hit him before still count
+    when: { stage: 10, lacks: ["Crest part (Johnathon's)"] }
+    danger: far
+    room: 1
+    needs: { Death rune: 4, Air rune: 13, Water rune: 3, Earth rune: 4, Fire rune: 5 }
+    do: *chronozon
+    done: { has: { "Crest part (Johnathon's)": 1 } }
+  - id: part_of_caleb
+    note: Only if it is neither in the bag nor in the bank
+    when: { stage: 10, lacks: ["Crest part (Caleb's)"] }
+    do: { talk: Caleb, at: *caleb, choose: [I have lost the piece you gave me.] }
+    done: { has: { "Crest part (Caleb's)": 1 } }
+  - id: part_of_avan
+    note: Only if it is neither in the bag nor in the bank
+    when: { stage: 10, lacks: ["Crest part (Avan's)"] }
+    do: { talk: Man, at: *avan, choose: [I have lost the fragment you gave me.] }
+    done: { has: { "Crest part (Avan's)": 1 } }
+  - id: whole
+    when: { stage: 10 }
+    needs: { "Crest part (Caleb's)": 1, "Crest part (Avan's)": 1, "Crest part (Johnathon's)": 1 }
+    do: { use: "Crest part (Caleb's)", on: "Crest part (Avan's)" }
+    done: { has: { Family crest: 1 } }
