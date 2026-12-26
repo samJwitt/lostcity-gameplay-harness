@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { namesakes } from '@harness/protocol';
 
 /** One `[name]` block of a config file: its settings in order, because some may repeat. */
 export interface Config {
@@ -94,7 +95,11 @@ export function openContent({ list, read }: Files): Content {
     configs: (extension) =>
       new Map(
         files(extension).flatMap(({ file, text }) =>
-          parseConfigs(text, file).map((c) => [c.name, c] as const),
+          parseConfigs(text, file).map((c) => {
+            const own = extension === 'obj' ? namesakes.get(c.name)?.name : undefined;
+            if (own) c.lines = c.lines.map(([k, v]) => [k, k === 'name' ? own : v]);
+            return [c.name, c] as const;
+          }),
         ),
       ),
     *maps() {

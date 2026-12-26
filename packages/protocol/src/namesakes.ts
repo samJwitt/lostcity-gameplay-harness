@@ -1,0 +1,43 @@
+/**
+ * Different items that the game calls the same. The harness tells items apart by name, so these get
+ * names of their own. Whoever has the wrong key in the bag would otherwise never look for the
+ * right one. By the numbers and the keys of the pinned Content repository.
+ */
+const all: [id: number, key: string, name: string][] = [
+  [275, 'closet_key', 'Key (manor closet)'],
+  [423, 'mournerkeytw', 'Key (mourners)'],
+  [758, 'phoenixkey1', 'Key (Phoenix hideout)'],
+  [759, 'phoenixkey2', 'Key (weapon store)'],
+  [1543, 'redkey', 'Key (red)'],
+  [1544, 'orangekey', 'Key (orange)'],
+  [1545, 'yellowkey', 'Key (yellow)'],
+  [1546, 'bluekey', 'Key (blue)'],
+  [1547, 'magentakey', 'Key (magenta)'],
+  [1548, 'greenkey', 'Key (green)'],
+  [2399, 'silverlight_key_1', 'Key (Traiborn)'],
+  [2400, 'silverlight_key_2', 'Key (Captain Rovin)'],
+  [2401, 'silverlight_key_3', 'Key (drain)'],
+  [2404, 'carnilleanchestkey', 'Key (Carnillean chest)'],
+  [2411, 'witches_shedkey', 'Key (witch shed)'],
+  [2832, 'trail_clue_medium_riddle001_key', 'Key (clue 1)'],
+  [2834, 'trail_clue_medium_riddle002_key', 'Key (clue 2)'],
+  [2836, 'trail_clue_medium_riddle003_key', 'Key (clue 3)'],
+  [2838, 'trail_clue_medium_riddle004_key', 'Key (clue 4)'],
+  [2840, 'trail_clue_medium_riddle005_key', 'Key (clue 5)'],
+  [3606, 'trail_clue_medium_riddle007_key', 'Key (clue 7)'],
+  [3608, 'trail_clue_medium_riddle008_key', 'Key (clue 8)'],
+];
+
+const byId = new Map(all.map(([id, , name]) => [id, name]));
+
+/** What to call an item, by the number that the client knows it by. */
+export function callItem(id: number, name: string): string {
+  const own = byId.get(id);
+  // Numbers may differ in another version of the game.
+  return own?.startsWith(`${name} (`) ? own : name;
+}
+
+/** By the key that the game's scripts call an item by. */
+export const namesakes: ReadonlyMap<string, { id: number; name: string }> = new Map(
+  all.map(([id, key, name]) => [key, { id, name }]),
+);

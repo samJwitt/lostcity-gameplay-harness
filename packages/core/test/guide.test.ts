@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guideSchema, type QuestFacts, type World } from '@harness/protocol';
+import { callItem, guideSchema, type QuestFacts, type World } from '@harness/protocol';
 import { findQuest, freshMemory, itemsToGet, nextStep } from '../src/quests/guide.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
@@ -75,6 +75,15 @@ describe('a guide', () => {
 });
 
 describe('what a quest needs', () => {
+  it('is not mixed up with another item that the game calls the same', () => {
+    expect([callItem(275, 'Key'), callItem(759, 'Key')]).toEqual([
+      'Key (manor closet)',
+      'Key (weapon store)',
+    ]);
+    // In another version of the game the number may stand for something else.
+    expect([callItem(275, 'Pot'), callItem(1, 'Pot')]).toEqual(['Pot', 'Pot']);
+  });
+
   it('is not eaten', () => {
     const { bridge } = fakeBridge(having('Cabbage'), () => ({}));
     const player = new Player(bridge, new AbortController().signal);

@@ -1,4 +1,4 @@
-import { noted, type Button, type ItemSlot, type OpenWindow } from '@harness/protocol';
+import { callItem, noted, type Button, type ItemSlot, type OpenWindow } from '@harness/protocol';
 import type { ClientParts, InterfaceType, ObjType } from './client-access.ts';
 
 const ITEM_MODEL = 4;
@@ -24,8 +24,8 @@ export const plain = (text: string) =>
     .trim();
 
 /** The game calls a note the same as the item that it stands for. */
-export const nameOf = ({ name, certtemplate }: ObjType) =>
-  name && certtemplate !== -1 ? noted(name) : (name ?? '');
+export const nameOf = ({ id, name, certtemplate }: ObjType) =>
+  name && certtemplate !== -1 ? noted(name) : callItem(id, name ?? '');
 
 export interface MenuEntry {
   option: string;

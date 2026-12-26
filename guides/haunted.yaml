@@ -20,18 +20,18 @@ steps:
       at: 3110,3367,2
       choose: ["I'm looking for a guy called Ernest.", 'Change him back this instant!']
   - id: key
-    when: { stage: 2, lacks: [Rubber tube, Key] }
+    when: { stage: 2, lacks: [Rubber tube, Key (manor closet)] }
     needs: { Spade: 1 }
     do: { use: Spade, on: Compost heap, at: '3084,3360,0' }
-    done: { has: { Key: 1 } }
+    done: { has: { Key (manor closet): 1 } }
   - id: tube
     note: Go through the locked door with the key, take the rubber tube and come out again.
     when: { stage: 2, lacks: [Rubber tube] }
-    needs: { Key: 1 }
+    needs: { Key (manor closet): 1 }
     do:
-      - { use: Key, on: Door, at: '3107,3367,0', exact: true }
+      - { use: Key (manor closet), on: Door, at: '3107,3367,0', exact: true }
       - { take: Rubber tube, at: '3111,3367,0' }
-      - { use: Key, on: Door, at: '3107,3367,0', exact: true }
+      - { use: Key (manor closet), on: Door, at: '3107,3367,0', exact: true }
     done: { has: { Rubber tube: 1 } }
   - id: poison
     when: { stage: 2, lacks: [Pressure gauge, Poison, Poisoned fish food], before: [fish] }

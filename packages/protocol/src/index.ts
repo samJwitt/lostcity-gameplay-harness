@@ -1,6 +1,7 @@
 export * from './app.ts';
 export * from './bridge.ts';
 export * from './operator-tools.ts';
+export * from './namesakes.ts';
 export * from './snapshot.ts';
 export * from './play.ts';
 export * from './recipes.ts';

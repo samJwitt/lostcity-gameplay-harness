@@ -4,7 +4,7 @@
  * else gets it from GitHub. The database goes to `results/`, which is not committed.
  */
 import { mkdirSync, readFileSync } from 'node:fs';
-import { spotKey, type Traveller } from '@harness/protocol';
+import { namesakes, spotKey, type Traveller } from '@harness/protocol';
 import { places } from '../core/src/facts.ts';
 import {
   cubeParts,
@@ -191,6 +191,12 @@ for (const [shape, ids] of Object.entries(cubeParts)) {
     if (name !== right) problems.push(`Item ${ids[i]} is ${name}, not ${right}`);
   }
 }
+for (const [key, { id, name }] of namesakes) {
+  const real = content.pack('obj').get(id);
+  if (real !== key) problems.push(`Item ${id} is ${real}, not ${key} (${name})`);
+}
+const keys = [...content.configs('obj').values()].filter((c) => get(c, 'name') === 'Key');
+for (const { name } of keys) problems.push(`${name} is only called "Key", like others`);
 /** The teleports are written down by hand, for the rare times when there is no pack. */
 const table = content.configs('dbrow');
 for (const { spell, level, runes, to } of teleports) {
