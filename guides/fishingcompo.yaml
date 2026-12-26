@@ -1,0 +1,98 @@
+id: fishingcompo
+name: Fishing Contest
+minutes: 20
+requires: { skills: { fishing: 10 }, combat: 25 }
+risks: >-
+  white wolves (levels 25 and 38) attack on White Wolf Mountain, which is the short way between
+  Taverley and the contest in Hemenster
+items:
+  - { item: Garlic, count: 1, how: "in a cupboard upstairs in Morgan's house, 3096,3270" }
+  - { item: Spade, count: 1, how: '3 coins at a shop; one lies in Falador park, 2981,3369' }
+  - { item: Fishing rod, count: 1, how: '5 coins at the fishing shops of Port Sarim and Catherby' }
+  - { item: Coins, count: 5, how: 'the fee of the contest' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Mountain Dwarf
+      at: 2876,3483,0
+      choose:
+        - I was just wondering what was down those stairs?
+        - Why not?
+        - If you were my friend I wouldn't mind.
+        - Well, let's be friends!
+        - And how am I meant to do that?
+        - Fortunately I'm alright at fishing!
+  - id: pass
+    note: The dwarves have another pass, if the first one is lost.
+    when: { stage: [1, 2, 3, 4], lacks: [Fishing pass, Fishing trophy] }
+    do:
+      talk: Mountain Dwarf
+      at: 2820,3487,0
+      choose: [I need another competition pass.]
+    done: { has: { Fishing pass: 1 } }
+  - id: out
+    note: Without a worm nothing can be won, and leaving the contest ends it.
+    when:
+      stage: [1, 2, 3]
+      lacks: [Red vine worm, Raw giant carp]
+      near: { at: '2633,3437,0', within: 9 }
+    do:
+      interact: Gate
+      option: Open
+      at: 2642,3442,0
+      exact: true
+      choose: [Yes I'll compete again another day.]
+  - id: worm
+    note: Dig up a worm among the red vines in McGrubor's Wood, behind a loose railing.
+    when: { stage: [1, 2, 3], lacks: [Red vine worm, Raw giant carp] }
+    needs: { Spade: 1 }
+    do: { interact: Vine, option: Check, at: '2631,3498,0' }
+    done: { has: { Red vine worm: 1 } }
+  - id: enter
+    when:
+      stage: [1, 2]
+      unheard: [You stash the garlic in the pipe.]
+      away: { at: '2633,3437,0', within: 9 }
+    needs: { Fishing pass: 1, Red vine worm: 1, Fishing rod: 1, Garlic: 1, Coins: 5 }
+    do: { interact: Gate, option: Open, at: '2642,3441,0', exact: true }
+  - id: return
+    when: { stage: [1, 2, 3], away: { at: '2633,3437,0', within: 9 } }
+    needs: { Fishing pass: 1, Fishing rod: 1, Coins: 5 }
+    do: { interact: Gate, option: Open, at: '2642,3441,0', exact: true }
+  - id: garlic
+    note: The garlic in the pipe drives the stranger away from the place with the big fish.
+    when: { stage: [1, 2], unheard: [You stash the garlic in the pipe.] }
+    needs: { Garlic: 1 }
+    do: { use: Garlic, on: Wall Pipe, at: '2637,3446,0' }
+  - id: pay
+    when: { stage: 1 }
+    needs: { Coins: 5 }
+    do: { talk: Bonzo, at: '2641,3439,0', choose: [I'll enter the competition please.] }
+  - id: fish
+    when: { stage: 3, lacks: [Raw giant carp] }
+    needs: { Red vine worm: 1, Fishing rod: 1 }
+    do: { interact: Fishing spot, option: Fish, at: '2637,3444,0', wait: 6 }
+    done: { has: { Raw giant carp: 1 } }
+  - id: win
+    when: { stage: 3 }
+    do: { talk: Bonzo, at: '2641,3439,0' }
+  - id: ask_in
+    when:
+      stage: 4
+      lacks: [Fishing trophy]
+      away: { at: '2633,3437,0', within: 9 }
+    needs: { Fishing pass: 1 }
+    do: { interact: Gate, option: Open, at: '2642,3441,0', exact: true }
+  - id: trophy
+    note: Bonzo has another trophy, if the first one is lost.
+    when: { stage: 4, lacks: [Fishing trophy] }
+    do: { talk: Bonzo, at: '2641,3439,0' }
+    done: { has: { Fishing trophy: 1 } }
+  - id: leave
+    when: { stage: 4, near: { at: '2633,3437,0', within: 9 } }
+    do: { interact: Gate, option: Open, at: '2642,3442,0', exact: true }
+  - id: finish
+    when: { stage: 4 }
+    needs: { Fishing trophy: 1 }
+    do: { talk: Mountain Dwarf, at: '2820,3487,0', wait: 4 }
