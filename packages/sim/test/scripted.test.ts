@@ -280,6 +280,67 @@ describe('a script about scenery', () => {
     expect(game.get('cake')).toBe(1);
   });
 
+  it('tells its script when it sees whom it is looking for', () => {
+    const [bird, bait] = [
+      { key: 1, type: 'bird', x: 3200, z: 3200, level: 0 },
+      { key: 2, type: 'bait', x: 3203, z: 3200, level: 0 },
+    ];
+    const config = { lines: [['huntrange', '4']] };
+    const game = scripted(
+      `
+      [ai_spawn,bird]
+      npc_sethuntmode(for_bait);
+      [ai_queue7,bird]
+      %cake = add(%cake, 1);`,
+      { actors: () => [bird, bait], isAngry: () => false, sees: () => bait.x < 3209 },
+      {
+        creatures: new Map([['bird', { key: 'bird', config }]]),
+        hunts: new Map([
+          [
+            'for_bait',
+            {
+              lines: [
+                ['type', 'npc'],
+                ['check_npc', 'bait'],
+                ['check_vis', 'lineofsight'],
+                ['find_newmode', 'queue7'],
+              ],
+            },
+          ],
+        ]),
+      },
+    );
+    const live = () => (game.live([bird] as never), game.get('cake'));
+    expect(live()).toBe(0);
+    game.atOnce('ai_spawn,bird', { npc: bird } as never);
+    expect(live()).toBe(1);
+    bait.x = 3205;
+    expect(live()).toBe(1);
+  });
+
+  it('finds a free tile that is neither too near nor too far, or none but its own', () => {
+    let i = 0;
+    let isBlocked = false;
+    const game = scripted(
+      `
+      [oploc1,bush]
+      %cake = distance(coord, map_findsquare(coord, 2, 3, ^map_findsquare_none));`,
+      {
+        me: () => ({ x: 3200, z: 3200, level: 0 }),
+        random: () => (i = (i + 0.37) % 1),
+        isBlocked: () => isBlocked,
+        sees: () => true,
+      },
+    );
+    for (let n = 0; n < 9; n++) {
+      game.start('oploc1,bush', {});
+      expect([2, 3]).toContain(game.get('cake'));
+    }
+    isBlocked = true;
+    game.start('oploc1,bush', {});
+    expect(game.get('cake')).toBe(0);
+  });
+
   it('lets the player begin again from nearer', () => {
     const near: number[] = [];
     const game = scripted('[apnpc1,hermit]\np_aprange(4);\nreturn;', {

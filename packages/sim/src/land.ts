@@ -119,6 +119,8 @@ export class Land {
   /** By the names that the scripts have for them. */
   readonly creatures: ReadonlyMap<string, Creature>;
   readonly types: ReadonlyMap<string, SceneryType>;
+  /** How creatures look for whom to go for. */
+  readonly hunts: ReadonlyMap<string, Config>;
   readonly #objs: ReadonlyMap<string, Config>;
   readonly #params: ReadonlyMap<string, Config>;
   readonly #structs: ReadonlyMap<string, Config>;
@@ -147,6 +149,7 @@ export class Land {
     this.multi = new Set(content.mapFile('multiway.csv'));
     this.creatures = new Map([...npcs.values()].map((c) => [c.key, c]));
     this.types = types;
+    this.hunts = content.configs('hunt');
     this.#objs = content.configs('obj');
     this.#params = content.configs('param');
     this.#structs = content.configs('struct');

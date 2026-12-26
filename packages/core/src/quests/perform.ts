@@ -76,6 +76,7 @@ const WATCH_TICKS = 200;
 const SLIP_TICKS = 80;
 /** So many tiles in one tick. */
 const RUN = 2;
+const TALK = 'Talk-to';
 
 const plain = (text: string) =>
   text
@@ -142,6 +143,10 @@ async function converse(
 const isAttackedBy = (s: Snapshot, npc: string) =>
   s.npcs.some((n) => n.target === 'me' && named(npc)(n));
 
+/** Whether an option is the one that is meant. Ogres have "Talk" where others have "Talk-to". */
+const isOption = (wanted: string) => (option: string) =>
+  plain(option) === plain(wanted) || (wanted === TALK && plain(option) === 'talk');
+
 const visible = (s: Snapshot): Entity[] => [...s.npcs, ...s.scenery];
 
 /** What a step is about, as it is seen now. */
@@ -153,7 +158,7 @@ function target(
 ): Entity | undefined {
   const [found] = visible(s)
     .filter(named(name))
-    .filter((e) => !option || e.options.some((o) => plain(o) === plain(option)))
+    .filter((e) => !option || e.options.some(isOption(option)))
     .filter((e) => !at || distance(e, at) <= (exact ? 0 : STROLL))
     .sort(
       (a, b) =>
@@ -728,17 +733,17 @@ export async function perform(
     const isLast = part === step.do.length - 1;
     const isUntil = (isLast && !step.any) || doing.kill || doing.make || doing.buy;
     const gets = isUntil ? (step.done?.has ?? {}) : {};
-    // Someone may have to be asked several times until he says what the step is for.
+    // Someone may have to be asked several times until he says what the step is for, or somebody
+    // comes out for it.
     const { until } = doing;
     if (until) {
       memory.heard = memory.heard?.filter((text) => !until.includes(text));
       const after = lastMessage(player.now!);
       memory.anew = { ...memory.anew, ...Object.fromEntries(until.map((text) => [text, after])) };
     }
+    const { heard, seen } = step.done ?? {};
     const isTold = () =>
-      (isLast &&
-        !!step.done?.heard &&
-        holds({ heard: step.done.heard }, [], player.now!, memory)) ||
+      (isLast && !!(heard ?? seen) && holds({ heard, seen }, [], player.now!, memory)) ||
       (until?.some((text) => memory.heard?.includes(text)) ?? false);
     const { unheard } = step.when;
     // Whoever is to be fought may have been beaten before now, by a character that hits back.
@@ -1090,13 +1095,12 @@ async function one(
       const failed = await act(
         ctx,
         about,
-        talk ? { ...doing, option: 'Talk-to' } : doing,
+        talk ? { ...doing, option: TALK } : doing,
         (id, found) => {
           acted();
           if (cast) return { do: 'cast', spell: cast, target: id };
           if (use) return { do: 'use', item: toUse(player.now!, use)?.id ?? '', target: id };
-          const wanted = plain(talk ? 'Talk-to' : (option ?? ''));
-          const name = found.options.find((o) => plain(o) === wanted);
+          const name = found.options.find(isOption(talk ? TALK : (option ?? '')));
           return { do: 'interact', target: id, option: name ?? option ?? '' };
         },
         used,

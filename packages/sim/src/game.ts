@@ -1240,6 +1240,12 @@ export class Game implements GameBridge {
       }
       if (b.foe && this.#meets(b, b.foe)) continue;
       if (/^(none|playerface)$/.test(b.mode ?? '') && !b.angry) continue;
+      if (b.mode === 'playerescape' && !b.angry) {
+        const to = { x: 2 * b.x - this.me.x, z: 2 * b.z - this.me.z };
+        const aim = { x: b.x + Math.sign(to.x - b.x), z: b.z + Math.sign(to.z - b.z) };
+        if (away <= SIGHT && far(aim, b.home) <= b.wander + 5) this.#stepTo(b, to);
+        continue;
+      }
       if (b.rounds && !b.angry) {
         const { rounds } = b;
         const isWanted = this.#job && 'being' in this.#job && this.#job.being === b;
@@ -1964,7 +1970,10 @@ export class Game implements GameBridge {
     }
     if (isFight) {
       this.#busy = true;
-      const own = this.scripted.find('opnpc2', b.type);
+      // Some have a fight of their own under another number, in which they do not hit back.
+      const config = this.#land.creatures.get(b.type)?.config;
+      const n = (config && this.#land.entry(config, 'Attack', 'op')) ?? 2;
+      const own = this.scripted.find(`opnpc${n}`, b.type);
       if (own && !spell) {
         // Some may only be fought at the right time.
         this.scripted.fights = false;
@@ -1974,14 +1983,15 @@ export class Game implements GameBridge {
           return;
         }
       }
-      const stops = b.type !== '' && !this.scripted.mayAttack(b, spell !== undefined);
+      const isUsual = b.type !== '' && n === 2;
+      const stops = isUsual && !this.scripted.mayAttack(b, spell !== undefined);
       if (stops || this.#isTaken(b)) {
         if (!stops) this.#say("I'm already under attack!");
         this.#job = null;
         return;
       }
       if (this.tick < this.#nextBlow) return;
-      this.#provoke(b);
+      if (n === 2) this.#provoke(b);
       if (spell) return this.#bewitch(b, spell);
       if (this.#bow) return this.#shoot(b);
       this.#nextBlow = this.tick + this.#rate;
@@ -2861,8 +2871,9 @@ export class Game implements GameBridge {
     const key = this.#keyOf(it);
     const about = { slot: key, last: index };
     const script = this.#scriptFor('held', key, option);
-    // Some things do more than fall to the ground.
-    const dropped = this.scripted.find('opheld5', key, this.#land.itemParam(key, 'category'));
+    // Some things do more than fall to the ground. Few have that at another place in the menu.
+    const n = this.#land.heldEntry(key, 'Drop') ?? 5;
+    const dropped = this.scripted.find(`opheld${n}`, key, this.#land.itemParam(key, 'category'));
     if (option === 'Drop' && this.#scripts(dropped, { slot: key, last: index }, true)) return ok;
     if (option !== 'Drop' && this.#scripts(script, about)) return ok;
     const cure = /^(Eat|Drink)$/.test(option) && CURES.find(([name]) => name.test(it.name));

@@ -4,12 +4,13 @@ import type {
   Guide,
   GuideStep,
   ItemSlot,
+  NpcSeen,
   QuestFacts,
   Snapshot,
   Spot,
   World,
 } from '@harness/protocol';
-import { distance, ENOUGH_POINTS, isFood } from '../facts.ts';
+import { distance, ENOUGH_POINTS, isFood, named } from '../facts.ts';
 import { carried } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 
@@ -218,6 +219,9 @@ export function holds(
   if (c.wears && !c.wears.every((item) => s.worn.some((w) => willDo(item)(w.name)))) return false;
   const isMeal = (i: ItemSlot) => isFood(i) && !brought.some(({ item }) => item === i.name);
   if (c.meals_below && s.inventory.filter(isMeal).length >= c.meals_below) return false;
+  const { seen } = c;
+  const isSeen = (n: NpcSeen) => named(seen!.npc)(n) && n.options.includes(seen!.option);
+  if (seen && !s.npcs.some(isSeen)) return false;
   const isIn = (areas: NonNullable<Condition['near']>) =>
     [areas].flat().some((a) => s.me.level === a.at.level && distance(s.me, a.at) <= a.within);
   if (c.near && !isIn(c.near)) return false;

@@ -670,6 +670,17 @@ describe('fight', () => {
   });
 });
 
+it('fights the one that lives, though a dead one of the same name lies nearer', async () => {
+  const birds = [npc('n1', 'Bird', ['Pluck'], { steps: 1 }), npc('n2', 'Bird', ['Attack'])];
+  const t = fakeBridge(snapshot({ npcs: birds }), (a, s) =>
+    a.do === 'interact' ? { npcs: birds.slice(0, 1), ...gained(s, 'attack', 9) } : {},
+  );
+  const until = { ...never, count: 1 };
+  const args = { npc: 'bird', area: null, style: 'attack', food: null, loot: null, until };
+  await runSkill(player(t), 'fight', args);
+  expect(t.actions.find((a) => a.do === 'interact')).toMatchObject({ target: 'n2' });
+});
+
 it('takes only what it was told to take from a kill', async () => {
   const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: 1 });
   const t = fakeBridge(snapshot({ npcs: [goblin], openTabs: ['inventory'] }), (a, s) => {

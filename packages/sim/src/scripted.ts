@@ -16,6 +16,8 @@ export interface Actor extends Spot {
   mode?: string | undefined;
   /** The other character that its mode is about. */
   foe?: Actor | undefined;
+  /** How it looks for whom to go for, if a script has set that. */
+  hunt?: string | null;
 }
 
 /** What a script has at hand: who or what the player has clicked, and what was used. */
@@ -524,6 +526,24 @@ export class Scripted implements Host {
     }
   }
 
+  /**
+   * Some creatures look for others, and tell their own script of it. What they look for in the
+   * player is known by the world.
+   */
+  #look(npc: Actor): void {
+    const mode = npc.hunt && this.#land.hunts.get(npc.hunt)?.lines;
+    if (!mode || this.#world.isAngry(npc)) return;
+    const { type, rate = 1, check_npc, check_vis, find_newmode = '' } = Object.fromEntries(mode);
+    const [, queue] = /^queue(\d+)$/.exec(find_newmode) ?? [];
+    if (type !== 'npc' || !queue || this.#world.tick() % Number(rate) !== 0) return;
+    const range = Number(this.#configOf(npc.type, 'huntrange') ?? 5);
+    const isFound = this.#near(npc)
+      .filter((n) => n.type === check_npc && far(n, npc) <= range)
+      .some((n) => (check_vis ?? 'off') === 'off' || this.#world.sees(npc, n));
+    const script = isFound && this.find(`ai_queue${queue}`, npc.type);
+    if (script) this.#begin(script, { npc });
+  }
+
   /** What characters nearby do as time passes. */
   live(actors: Actor[]): void {
     const tick = this.#world.tick();
@@ -534,6 +554,7 @@ export class Scripted implements Host {
         const begins = this.find('ai_spawn', type, this.#land.creatures.get(type)?.category);
         if (begins) this.#begin(begins, { npc });
       }
+      this.#look(npc);
       const every = npc.timer ?? Number(this.#configOf(type, 'timer') ?? 0);
       if (every <= 0 || tick % every !== 0) continue;
       const script = this.find('ai_timer', type, this.#land.creatures.get(type)?.category);
@@ -711,6 +732,7 @@ export class Scripted implements Host {
       case 'label,player_combat_start_ap':
       case 'label,player_combat_start_nomulti':
       case 'label,player_combat_start_ap_nomulti':
+      case 'proc,player_combat_chompybird':
         this.fights = true;
         return nothing();
       case 'proc,npc_meleeattack':
@@ -1429,7 +1451,9 @@ export class Scripted implements Host {
       case 'p_locmerge':
       case 'hint_coord':
       case 'hint_npc':
+        return null;
       case 'npc_sethuntmode':
+        if (npc) npc.hunt = a === null ? null : key;
         return null;
       case 'p_aprange':
         world.goNearer(Number(a));

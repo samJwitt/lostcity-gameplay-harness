@@ -47,6 +47,8 @@ const condition = z.strictObject({
    * that is given on the way, or that is worth a long way back.
    */
   meals_below: z.int().min(1).max(20).optional(),
+  /** Somebody of this name is in view who has this option, for those who come and go again. */
+  seen: z.strictObject({ npc: z.string(), option: z.string() }).optional(),
   /** In this area, or in one of these. */
   near: areas.optional(),
   /** In none of them. */

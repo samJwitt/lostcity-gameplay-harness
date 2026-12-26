@@ -137,6 +137,18 @@ describe('a guide', () => {
     ]);
   });
 
+  it('knows who is in view, and by the option whether he can be talked to', () => {
+    const memory = freshMemory(1);
+    const sees = (...options: string[]) =>
+      holds(
+        { seen: { npc: 'Bird', option: 'Attack' } },
+        [],
+        snapshot({ npcs: [npc('n1', 'Bird', options)] }),
+        memory,
+      );
+    expect([sees('Attack', 'Pluck'), sees('Pluck')]).toEqual([true, false]);
+  });
+
   it('finds the way on from wherever a fall has left the character', () => {
     const [cave, pit] = ['10,20,0', '30,40,0'];
     const steps = [
@@ -791,6 +803,45 @@ describe('a guide', () => {
     const ctx = { player, progress: () => {} } as unknown as Ctx;
     expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
     expect(game.now.tick).toBeLessThan(35);
+  });
+
+  it('waits no longer than until somebody comes', async () => {
+    const { bridge, game } = fakeBridge(
+      snapshot(),
+      () => ({}),
+      (s) => (s.tick === 30 ? { npcs: [npc('n1', 'Bird', ['Attack'])] } : {}),
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'lure',
+          when: {},
+          do: { go: true, wait: 50, times: 4 },
+          done: { seen: { npc: 'Bird', option: 'Attack' } },
+        },
+      ],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.tick).toBeLessThan(35);
+  });
+
+  it('talks to ogres too, whose option has another name', async () => {
+    const { bridge, actions } = fakeBridge(
+      snapshot({ npcs: [npc('n1', 'Baker', ['Talk'])] }),
+      (a) => ({
+        dialogue:
+          a.do === 'interact' ? { text: ['Me bake.'], choices: [], canContinue: true } : null,
+      }),
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, guide.steps[3]!, freshMemory(1))).toBeNull();
+    expect(actions[0]).toMatchObject({ target: 'n1', option: 'Talk' });
   });
 
   it('leaves out an enemy that may be dead already', async () => {

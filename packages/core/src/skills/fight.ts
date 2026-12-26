@@ -699,7 +699,9 @@ const knownAs = (world: World, npc: string) =>
 export const fight: Skill<FightArgs> = {
   check(s, { npc, area, food }, world) {
     if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
-    const seen = s.npcs.find(named(npc));
+    const all = s.npcs.filter(named(npc));
+    // One that lies dead may have the same name.
+    const seen = all.find((n) => n.options.includes('Attack')) ?? all[0];
     if (!seen && !area && !world?.hits[knownAs(world, npc)]) {
       return `There is no ${npc} in view, and it is not known where one lives.`;
     }

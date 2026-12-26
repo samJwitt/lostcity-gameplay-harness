@@ -1,0 +1,256 @@
+id: chompybird
+name: Big Chompy Bird Hunting
+minutes: 50
+requires:
+  skills: { fletching: 5, crafting: 5, cooking: 30, ranged: 30 }
+  combat: 55
+  gear: Steel
+risks: >-
+  Wolves (level 64, 69 hitpoints, hit up to 6) attack around 2606,2961, where the toads are. Ogres
+  (level 53, hit up to 7) and an ogre chieftain (level 81, hits up to 9) stand west of Rantz. A
+  toad that bursts hurts whoever stands beside it, by 2 at most
+items:
+  - { item: Bronze axe, count: 1, how: 'new characters have one; any axe does' }
+  - { item: Knife, count: 1, how: 'lying at 2529,3030, or 7 coins at 2518,3035' }
+  - { item: Chisel, count: 1, how: '1 coin at 2518,3035, or lying at 2683,3318' }
+  - {
+      item: Feather,
+      count: 72,
+      how: '2 coins each at 2596,3400 or 3013,3225, or from chickens; four for each ogre arrow',
+    }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Rantz, at: '2630,2981,0', choose: ["Ok, I'll make you some 'stabbers'."] }
+  - id: give
+    when: { stage: 5, has: { Ogre arrow: 6 }, lacks: [Flighted ogre arrow] }
+    do:
+      {
+        talk: Rantz,
+        at: '2630,2981,0',
+        choose: &toads_talk [How do we make the chompys come?, 'Ok, thanks.'],
+      }
+  - id: pluck
+    when:
+      {
+        stage: &hunt [40, 45, 50, 55, 60],
+        seen: { npc: Chompy bird, option: Pluck },
+        lacks: &no_bird [Raw chompy, Seasoned chompy],
+      }
+    room: 3
+    do:
+      - { interact: Chompy bird, option: Pluck, wait: 3 }
+      - { take: Raw chompy }
+    done: { has: { Raw chompy: 1 } }
+  - id: shoot
+    note: Shoot the chompy bird with the ogre bow. Nothing else hurts it, and it flies off after a minute.
+    when:
+      {
+        stage: *hunt,
+        seen: { npc: Chompy bird, option: Attack },
+        has: { Ogre bow: 1, Ogre arrow: 1 },
+        lacks: *no_bird,
+      }
+    meals: 0
+    do: { kill: Chompy bird, by: { bow: Ogre bow, arrows: Ogre arrow } }
+  - id: bow
+    when:
+      {
+        stage: *hunt,
+        lacks: &no_bow [Ogre bow, Raw chompy, Seasoned chompy],
+        unheard: &lent [I lend you other stabby thrower],
+      }
+    room: 1
+    do:
+      {
+        talk: Rantz,
+        at: '2630,2981,0',
+        choose: ['Come on, let me have a go...', "I'm actually quite strong... please let me try."],
+      }
+    done: { has: { Ogre bow: 1 } }
+  - id: another_bow
+    note: Buy another ogre bow from Rantz. He asks for 500 to 550 coins.
+    when: { stage: *hunt, lacks: *no_bow, heard: *lent }
+    needs: { Coins: 550 }
+    do: { talk: Rantz, at: '2630,2981,0', choose: ["Yes, I'll buy the bow."] }
+    done: { has: { Ogre bow: 1 } }
+  - id: arrows
+    when:
+      {
+        stage: &arrow_stages [5, 40, 45, 50, 55, 60],
+        has: { Flighted ogre arrow: 1, Wolfbone arrowtips: 1 },
+        lacks: *no_bird,
+      }
+    do: { use: Wolfbone arrowtips, on: Flighted ogre arrow }
+    done: { has: { Ogre arrow: 18 } }
+  - id: feathers
+    when:
+      {
+        stage: *arrow_stages,
+        has: { Ogre arrow shaft: 6, Wolfbone arrowtips: 18 },
+        lacks: *no_bird,
+      }
+    needs: { Feather: 72 }
+    do: { use: Feather, on: Ogre arrow shaft }
+    done: { has: { Flighted ogre arrow: 18 } }
+  - id: shafts
+    when: { stage: *arrow_stages, lacks: &no_arrows [Ogre arrow, Raw chompy, Seasoned chompy] }
+    needs: { Bronze axe: 1, Knife: 1 }
+    danger: true
+    room: 4
+    do:
+      - { interact: Achey Tree, option: Chop, at: '2618,2973,0', wait: 4 }
+      - { use: Knife, on: Achey tree logs, maybe: true }
+    done: { has: { Ogre arrow shaft: 18 } }
+  - id: tips
+    when: { stage: *arrow_stages, lacks: *no_arrows, has: { Wolf bones: 1 } }
+    needs: { Chisel: 1 }
+    do: { use: Chisel, on: Wolf bones }
+  - id: wolf
+    when: { stage: *arrow_stages, lacks: *no_arrows }
+    needs: { Chisel: 1 }
+    room: 3
+    do: { kill: Wolf, at: '2606,2961,0', loot: [Wolf bones] }
+    done: { has: { Wolf bones: 1 } }
+  - id: ask_of_toads
+    when: { stage: 10 }
+    do: { talk: Rantz, at: '2630,2981,0', choose: *toads_talk }
+  - id: bellows
+    note: >-
+      Lift the rock off the chest in the cave of Rantz, at 2637,9398, and take the bellows out of
+      it. How often that fails depends on strength, which each failure lowers by one for a while.
+    when:
+      {
+        stage: &catch [15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+        lacks: &bellows [Ogre bellows, Ogre bellows (1), Ogre bellows (2), Ogre bellows (3)],
+      }
+    room: 1
+    do:
+      - {
+          interact: Locked Ogre chest,
+          option: Unlock,
+          at: '2637,9398,0',
+          maybe: true,
+          says: You manage to lift the huge rock off the chest,
+          times: 60,
+        }
+      - { interact: Unlocked Ogre chest, option: Search, at: '2637,9398,0' }
+    done: { any: *bellows }
+  - id: gas
+    when:
+      {
+        stage: *catch,
+        lacks:
+          [
+            Ogre bellows (1),
+            Ogre bellows (2),
+            Ogre bellows (3),
+            Bloated toad,
+            Raw chompy,
+            Seasoned chompy,
+          ],
+      }
+    danger: true
+    do: { use: Ogre bellows, on: Swamp bubbles, at: '2598,2963,0' }
+    done: { has: { Ogre bellows (3): 1 } }
+  - id: toads
+    when:
+      {
+        stage: *catch,
+        any: [Ogre bellows (1), Ogre bellows (2), Ogre bellows (3)],
+        lacks: *no_bird,
+      }
+    danger: true
+    room: 3
+    do: { use: Ogre bellows, on: Swamp toad, at: '2599,2966,0', wait: 6 }
+    done: { has: { Bloated toad: 3 } }
+  - id: show
+    when: { stage: [15, 20], has: { Bloated toad: 1 } }
+    do: { talk: Rantz, at: '2630,2981,0' }
+  - id: bait
+    note: >-
+      Put three toads down in the clearing south of Rantz, 2631,2962 to 2639,2971, and wait within 20
+      tiles of him until he shoots at a chompy bird. One comes to half of the toads.
+    when: { stage: [25, 30, 35], has: { Bloated toad: 1 } }
+    tries: 10
+    do: &put_down
+      - { go: true, at: '2633,2966,0', within: 0 }
+      - { interact: Bloated toad, option: Drop }
+      - { go: true, at: '2635,2964,0', within: 0 }
+      - { interact: Bloated toad, option: Drop, maybe: true }
+      - { go: true, at: '2637,2966,0', within: 0 }
+      - { interact: Bloated toad, option: Drop, maybe: true }
+      - { go: true, at: '2635,2973,0', within: 1, wait: 130 }
+    done: { heard: [Rantz keeps missing the chompy bird] }
+  - id: own_bait
+    note: >-
+      Put three toads down in the clearing south of Rantz, 2631,2962 to 2639,2971, and wait for a
+      chompy bird. One comes to half of the toads.
+    when: { stage: *hunt, has: { Bloated toad: 1, Ogre bow: 1 }, lacks: *no_bird }
+    tries: 10
+    do: *put_down
+    done: { seen: { npc: Chompy bird, option: Attack } }
+  - id: show_bird
+    when: { stage: 50, has: { Raw chompy: 1 } }
+    do: &rantz { talk: Rantz, at: '2630,2981,0' }
+  - id: rantz_wants
+    when: { stage: 55, unheard: [wants potato wiv, wants onion wiv] }
+    do: *rantz
+  - id: bugs_wants
+    when: { stage: 55, unheard: [has to have equa leaves wiv, has to have cabbage wiv] }
+    do: { talk: Bugs, at: '2640,9391,0' }
+  - id: fycie_wants
+    when: { stage: 55, unheard: [wants tomato wiv, wants doogle leaves wiv] }
+    do: { talk: Fycie, at: '2650,9393,0' }
+  - id: potato
+    when: { stage: [55, 60], heard: [wants potato wiv], lacks: [Potato, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { interact: Potato, option: Pick, at: '2640,2958,0' }
+    done: { has: { Potato: 1 } }
+  - id: cabbage
+    when: { stage: [55, 60], heard: [has to have cabbage wiv], lacks: [Cabbage, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { interact: Cabbage, option: Pick, at: '2645,2958,0' }
+    done: { has: { Cabbage: 1 } }
+  - id: equa
+    when:
+      {
+        stage: [55, 60],
+        heard: [has to have equa leaves wiv],
+        lacks: [Equa leaves, Seasoned chompy],
+      }
+    danger: true
+    room: 1
+    do: { take: Equa leaves, at: '2639,2952,0' }
+    done: { has: { Equa leaves: 1 } }
+  - id: onion
+    when: { stage: [55, 60], heard: [wants onion wiv], lacks: [Onion, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { interact: Onion, option: Pick, at: '2586,2966,0' }
+    done: { has: { Onion: 1 } }
+  - id: tomato
+    when: { stage: [55, 60], heard: [wants tomato wiv], lacks: [Tomato, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { take: Tomato, at: '2584,2966,0' }
+    done: { has: { Tomato: 1 } }
+  - id: doogle
+    when:
+      { stage: [55, 60], heard: [wants doogle leaves wiv], lacks: [Doogle leaves, Seasoned chompy] }
+    danger: true
+    room: 1
+    do: { take: Doogle leaves, at: '2562,2973,0' }
+    done: { has: { Doogle leaves: 1 } }
+  - id: cook
+    note: >-
+      Cook the chompy bird on the spit-roast at 2630,2990. At cooking 30 one in seven burns, with all
+      that is put on it.
+    when: { stage: [55, 60], has: { Raw chompy: 1 } }
+    do: { use: Raw chompy, on: Ogre spit-roast, at: '2630,2990,0', wait: 6 }
+  - id: finish
+    when: { stage: 60, has: { Seasoned chompy: 1 } }
+    room: 1
+    do: *rantz
