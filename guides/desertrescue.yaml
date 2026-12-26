@@ -20,8 +20,8 @@ risks: >-
 items:
   - {
       item: Shantay pass,
-      count: 4,
-      how: '5 coins each from Shantay at 3304,3123; each way into the desert takes one',
+      count: 6,
+      how: '5 coins each from Shantay at 3304,3123; each way into the desert takes one, and there are four or more',
       later: true,
     }
   - {
@@ -116,7 +116,7 @@ steps:
         Desert shirt: 1,
         Desert robe: 1,
         Desert boots: 1,
-        Bronze bar: 8,
+        Bronze bar: 6,
         Feather: 100,
         Hammer: 1,
       }
@@ -156,7 +156,7 @@ steps:
           ],
         away: *desert,
       }
-    needs: { Shantay pass: 2, Waterskin(4): 2 }
+    needs: { Shantay pass: 1, Waterskin(4): 1 }
     do: { go: true, at: '3304,3113,0', within: 3 }
   - id: start
     when: { stage: 0 }
@@ -209,6 +209,7 @@ steps:
   # The mine: its entrance, the caves behind the guards, and beyond the mine cart.
   - id: ask_the_guard
     when: { stage: 9, near: &entrance { at: '3258,9436,0', within: 24 } }
+    danger: true
     do:
       {
         talk: Mercenary,
@@ -222,9 +223,11 @@ steps:
       }
   - id: give_pineapple
     when: { stage: 16, near: *entrance, has: { Tenti pineapple: 1 } }
+    danger: true
     do: { use: Tenti pineapple, on: Mercenary, at: *cave_guard }
   - id: out_of_the_mine
     when: { stage: [8, 9, 10, 11, 12, 13, 14, 15, 16], near: *entrance }
+    danger: true
     do:
       &mine_exit {
         interact: Mine door entrance,
@@ -462,6 +465,7 @@ steps:
         near: [*camp, *office],
         has: &slave_clothes { "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 },
       }
+    danger: true
     do:
       - { wear: "Slaves' shirt" }
       - { wear: Slave robe }
@@ -499,7 +503,8 @@ steps:
     done: { has: { Bedobin key: 1 } }
   - id: show_plans
     when: { stage: 12, has: { Technical plans: 1 } }
-    needs: { Bronze bar: 8, Feather: 100, Hammer: 1 }
+    needs: { Bronze bar: 6, Feather: 100, Hammer: 1 }
+    meals: 8
     do:
       {
         talk: Al Shabim,
@@ -525,6 +530,11 @@ steps:
     tries: 20
     do: { use: Feather, on: Prototype dart tip }
     done: { has: { Prototype dart: 1 } }
+  - id: more_bars
+    note: Bring more bronze bars to the tent of the Bedabin, as all are wasted.
+    when: { stage: *weapon, has: { Technical plans: 1 }, lacks: [Bronze bar] }
+    needs: { Bronze bar: 4, Hammer: 1 }
+    do: { go: true, at: '3169,3044,0', within: 3 }
   - id: forge
     when: { stage: *weapon, has: { Technical plans: 1 } }
     needs: { Bronze bar: 1, Hammer: 1 }
@@ -556,11 +566,11 @@ steps:
     do: *beat_the_captain
     done: { has: { Metal key: 1 } }
   - id: into_the_camp
-    when: { stage: [4, 5, 6, 7, 8, 9, 10, 11], lacks: ["Slaves' shirt"] }
+    when: { stage: [4, 5, 6, 7], lacks: ["Slaves' shirt"] }
     danger: true
+    meals: 10
     arms: none
-    needs:
-      { Desert shirt: 1, Desert robe: 1, Desert boots: 1, Bronze bar: 10, Feather: 120, Hammer: 1 }
+    needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
     do: { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
   - id: back_for_clothes
     when: { stage: *all_along, lacks: ["Slaves' shirt"] }
@@ -568,6 +578,12 @@ steps:
     do: &unarmed_into_the_camp
       - { remove: true }
       - { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
+  - id: back_into_the_mine
+    note: Go back into the camp, for the mine and Ana
+    when: { stage: [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], has: *slave_clothes }
+    danger: true
+    meals: 5
+    do: *unarmed_into_the_camp
   - id: back_into_the_camp
     when: { stage: *all_along, has: *slave_clothes }
     do: *unarmed_into_the_camp

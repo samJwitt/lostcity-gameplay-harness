@@ -750,6 +750,29 @@ describe('a guide', () => {
     expect(game.now.tick - tick).toBeLessThan(6);
   });
 
+  it('is done with a talk that has ended, even while somebody attacks', async () => {
+    const guard = npc('n1', 'Guard', ['Attack'], { target: 'me', level: 43 });
+    const asks = { text: ['Get in?'], choices: ['Yes.', 'No.'], canContinue: false };
+    const { bridge, game } = fakeBridge(
+      snapshot({ npcs: [guard], scenery: [thing('l1', 'Cart', ['Search'], { steps: 1 })] }),
+      (a) => ({ dialogue: a.do === 'interact' ? asks : null }),
+      // It hits back all the time.
+      (s) => ({ me: { ...s.me, animating: true } }),
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'cart', when: {}, do: { interact: 'Cart', option: 'Search', choose: ['Yes.'] } },
+      ],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const { tick } = game.now;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.tick - tick).toBeLessThan(15);
+  });
+
   it('knows when food runs short, and how good it has to be', () => {
     const pie = (n: number) =>
       snapshot({ inventory: Array.from({ length: n }, (_, i) => item(`i${i}`, 'Pie', ['Eat'])) });

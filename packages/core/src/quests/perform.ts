@@ -90,6 +90,9 @@ type Unseen = NonNullable<Doing['unseen']>;
 /** Returns why it did not work, or null. */
 type Problem = string | null;
 
+/** Whoever is attacked does not come to rest after a talk, so its end has to do. */
+const isShut = (now: Snapshot) => (!now.dialogue && isFought(now) ? 'Closed.' : null);
+
 /** Follow a talk to its end, with the answers of the guide. */
 async function converse(
   ctx: Ctx,
@@ -139,9 +142,9 @@ async function converse(
         return `The game asks something that the guide has no answer for: ${list}`;
       }
       said.add(answer);
-      await player.do({ do: 'choose', option: offered.indexOf(answer) + 1 });
+      await player.do({ do: 'choose', option: offered.indexOf(answer) + 1 }, isShut);
       answered();
-    } else if (dialogue.canContinue) await player.do({ do: 'continue' });
+    } else if (dialogue.canContinue) await player.do({ do: 'continue' }, isShut);
     else await player.next();
   }
   return 'The talk does not end.';
