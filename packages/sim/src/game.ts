@@ -888,7 +888,20 @@ export class Game implements GameBridge {
     return this.#fires;
   }
 
+  /** Whoever the character has set out for may have gone on meanwhile. */
+  #follow(): void {
+    const being = this.#job && 'being' in this.#job ? this.#job.being : null;
+    if (!being || being.back > this.tick) return;
+    if (far(this.#path.at(-1) ?? this.me, being) <= 1) return;
+    const to = this.#besideBeing(being);
+    if (to && this.#walkTo(to.at)) return;
+    this.#say("I can't reach that!");
+    this.#job = null;
+    this.#path = [];
+  }
+
   #walk(): void {
+    this.#follow();
     if (this.#path.length === 0) {
       this.#energy = Math.min(100, this.#energy + 0.15);
       return;
@@ -1338,10 +1351,8 @@ export class Game implements GameBridge {
   }
 
   #meet(b: Being, option: string, item?: string): void {
-    if (b.back > this.tick || far(b, this.me) > 1) {
-      this.#job = null;
-      return;
-    }
+    if (b.back > this.tick) this.#job = null;
+    if (b.back > this.tick || far(b, this.me) > 1) return;
     if (item !== undefined) {
       this.#job = null;
       const used = this.bag.find((q) => q.name === item);

@@ -500,6 +500,24 @@ describe('the simulated game', () => {
     });
   });
 
+  it('follows whoever walks on after having been clicked', async () => {
+    for (const n of [0.3, 0.7]) {
+      let i = 0;
+      // The ogre sets out for a corner of its field all the time.
+      const { game } = play({
+        start: at(3225, 3218),
+        random: () => [0.1, n > 0.5 ? 0.99 : 0, n][i++ % 3]!,
+      });
+      const ogre = (await game.snapshot()).npcs.find((q) => q.name === 'Ogre')!;
+      await game.act({ do: 'interact', target: ogre.id, option: 'Attack' });
+      for (let tick = 0; tick < 80; tick++) await game.snapshot();
+      const { me, npcs } = await game.snapshot();
+      const now = npcs.find((q) => q.id === ogre.id)!;
+      expect([now.x, now.z]).not.toEqual([ogre.x, ogre.z]);
+      expect(Math.max(Math.abs(now.x - me.x), Math.abs(now.z - me.z))).toBe(1);
+    }
+  });
+
   it('is good enough for the live check', async () => {
     const { game, player } = play({ start: at(3245, 3245) });
     const check = new LiveCheck();
