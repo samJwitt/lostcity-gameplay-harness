@@ -131,6 +131,8 @@ export interface Lair extends Omit<Workplace, 'item'> {
 export interface World {
   /** The best way, or null if there is none. `closed` are spots of doors, ladders and tiles. */
   route(from: Spot, to: Spot, who: Traveller, closed?: ReadonlySet<string>): Route | null;
+  /** Whether there is a way to exactly this tile. Quick to ask for many tiles from one place. */
+  reaches(from: Spot, to: Spot, who: Traveller): boolean;
   /** What it would take to get there, if anything is known that would do. */
   missing(from: Spot, to: Spot, who: Traveller): string | null;
   /** A place, shop, character or thing by name: the nearest if there are several. */

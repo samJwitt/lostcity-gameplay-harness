@@ -258,7 +258,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       player,
       'quest_step',
       { quest: guide.name, food: 'Trout' },
-      { interrupt: () => (game.tick > until ? 'Something else came up.' : null) },
+      {
+        interrupt: () => (game.tick > until ? 'Something else came up.' : null),
+        progress: (_, doing) => values.trace && console.log(`-- ${doing}`),
+      },
     );
     if (values.story) console.log(`${end.status}: ${end.reason}`);
     // The owner does their part, and hands back with what it brings.

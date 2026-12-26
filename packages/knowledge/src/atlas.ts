@@ -162,6 +162,10 @@ export class Atlas implements World {
     return this.#router.route(from, to, who, closed);
   }
 
+  reaches(from: Spot, to: Spot, who: Traveller): boolean {
+    return this.#router.measure(from, who)(to, 0) !== null;
+  }
+
   missing(from: Spot, to: Spot, who: Traveller): string | null {
     const levels: Record<string, number> = {};
     const items: Record<string, number> = {};

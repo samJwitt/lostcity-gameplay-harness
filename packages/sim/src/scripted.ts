@@ -182,6 +182,9 @@ export class Scripted implements Host {
     return this.wait !== null && this.wait.kind !== 'ticks';
   }
 
+  /** Whether a talk with this one is going on. Others go their own ways meanwhile. */
+  talksTo = (npc: Actor): boolean => this.wait !== null && this.#about.npc === npc;
+
   /** Whether the player can do nothing else now. */
   get isBusy(): boolean {
     return this.wait?.kind === 'ticks';

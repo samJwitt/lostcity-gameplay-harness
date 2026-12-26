@@ -100,11 +100,14 @@ function* replies(
   } else for (const a of outcome.asks) yield* replies(trigger, use, scripts, [...answers, a]);
 }
 
-/** A broken fence is climbed on to its own tile, which can only be walked off. */
-const canLand = (walls: Collision, { level, x, z }: Scenery, { to, complete }: Outcome) =>
+/**
+ * Some ways end on a tile that can only be walked off, such as a broken fence or a mud patch. On
+ * another level it is the wrong side of a ladder, over furniture.
+ */
+const canLand = (walls: Collision, { level }: Scenery, { to, complete }: Outcome) =>
   to !== null &&
   (walls.canStand(to.level, to.x, to.z) ||
-    (complete && to.level === level && to.x === x && to.z === z && walls.exits(level, x, z) !== 0));
+    (complete && to.level === level && walls.exits(level, to.x, to.z) !== 0));
 
 const way = ({ from, to }: Link) => JSON.stringify([from, to]);
 

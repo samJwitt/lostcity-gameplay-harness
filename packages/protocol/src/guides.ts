@@ -33,6 +33,13 @@ const condition = z.strictObject({
   near: areas.optional(),
   /** In none of them. */
   away: areas.optional(),
+  /**
+   * There is a way from here to each of these places, with what the character has. For finding
+   * the way on from wherever a trap or a fall has left it.
+   */
+  reach: z.array(spot).min(1).optional(),
+  /** There is a way to none of these. */
+  cut_off: z.array(spot).min(1).optional(),
   /** Steps that this character has done since the quest was last at another stage. */
   after: z.array(z.string()).optional(),
   /** Steps that it has not done since then. */
@@ -132,6 +139,8 @@ const step = z
      * what went there is worn again.
      */
     arms: z.enum(['none', 'back']).optional(),
+    /** Luck decides whether it works, so it may fail this often in a row before it is given up. */
+    tries: z.int().min(3).max(50).optional(),
     /** What has to be in the bag for it. The bank is asked for what is missing. */
     needs: amounts.optional(),
     /** One thing, or several that only make sense in one go, such as a riddle of levers. */

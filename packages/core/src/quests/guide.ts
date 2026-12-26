@@ -10,6 +10,7 @@ import type {
 } from '@harness/protocol';
 import { distance } from '../facts.ts';
 import { carried } from '../player.ts';
+import { traveller } from '../whereabouts.ts';
 
 /** What a character remembers of a quest that nothing in the game shows. */
 export interface QuestMemory {
@@ -124,7 +125,14 @@ export function lacking(needs: Record<string, number>, s: Snapshot): Record<stri
   );
 }
 
-export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemory): boolean {
+export function holds(
+  c: Condition,
+  at: number[],
+  s: Snapshot,
+  memory: QuestMemory,
+  /** Without it, nothing is known about ways. */
+  world?: World,
+): boolean {
   if (c.stage !== undefined && ![c.stage].flat().some((n) => at.includes(n))) return false;
   if (c.has && Object.keys(lacking(c.has, s)).length > 0) return false;
   const has = carried(s);
@@ -137,12 +145,18 @@ export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemo
   if (c.before?.some((id) => memory.after.includes(id))) return false;
   if (c.heard?.some((text) => !memory.heard?.includes(text))) return false;
   if (c.unheard?.some((text) => memory.heard?.includes(text))) return false;
-  return c.after?.every((id) => memory.after.includes(id)) ?? true;
+  if (c.after?.some((id) => !memory.after.includes(id))) return false;
+  // Last, because it takes the longest to find out.
+  if (!c.reach && !c.cut_off) return true;
+  if (!world) return false;
+  const who = traveller(s);
+  const reaches = (spot: Spot) => world.reaches(s.me, spot, who);
+  return !(c.reach?.some((spot) => !reaches(spot)) || c.cut_off?.some(reaches));
 }
 
 /** Whether nothing is left to do for a step. */
-const isDone = (step: GuideStep, at: number[], s: Snapshot, memory: QuestMemory) =>
-  !holds(step.when, at, s, memory) || (step.done !== undefined && holds(step.done, at, s, memory));
+const isDone = (step: GuideStep, ...now: [number[], Snapshot, QuestMemory, World?]) =>
+  !holds(step.when, ...now) || (step.done !== undefined && holds(step.done, ...now));
 
 /** Farther from where a step was broken off than this, it is begun afresh. */
 export const STILL_THERE = 25;
@@ -163,8 +177,11 @@ export const nextStep = (
   at: number[],
   s: Snapshot,
   memory: QuestMemory,
+  world?: World,
 ): GuideStep | null =>
-  halfDone(guide, s, memory) ?? guide.steps.find((step) => !isDone(step, at, s, memory)) ?? null;
+  halfDone(guide, s, memory) ??
+  guide.steps.find((step) => !isDone(step, at, s, memory, world)) ??
+  null;
 
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, at, owner, choose, loot } =

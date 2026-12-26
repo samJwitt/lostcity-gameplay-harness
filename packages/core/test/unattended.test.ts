@@ -21,6 +21,7 @@ const world = (steps = 50): World => ({
     short: 0,
   }),
   missing: () => null,
+  reaches: () => true,
   find: () => null,
   places: () => [],
   near: () => null,

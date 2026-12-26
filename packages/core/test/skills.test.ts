@@ -319,6 +319,7 @@ describe('gather', () => {
       nearestBank: () => null,
       near: () => null,
       missing: () => null,
+      reaches: () => true,
       ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
     };
     const world = {

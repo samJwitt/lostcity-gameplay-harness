@@ -81,6 +81,23 @@ describe('a guide', () => {
     ]);
   });
 
+  it('finds the way on from wherever a fall has left the character', () => {
+    const [cave, pit] = ['10,20,0', '30,40,0'];
+    const steps = [
+      { id: 'climb', when: { stage: 1, reach: [pit], cut_off: [cave] }, do: { interact: 'Rocks' } },
+      { id: 'swing', when: { stage: 1, reach: [cave] }, do: { interact: 'Rope' }, tries: 9 },
+    ];
+    const chasm = guideSchema.parse({ ...guide, items: [], steps });
+    const from = (...open: string[]) =>
+      nextStep(chasm, [1], having(), freshMemory(1), {
+        reaches: (_, { x, z, level }) => open.includes(`${x},${z},${level}`),
+      } as Partial<World> as World)?.id;
+    expect(from(pit)).toBe('climb');
+    expect(from(cave)).toBe('swing');
+    expect(from(cave, pit)).toBe('swing');
+    expect(from()).toBeUndefined();
+  });
+
   it('knows what is still to be brought', () => {
     expect(itemsToGet(guide, [0], having(), { Coins: 2 })).toEqual([
       { item: 'Coins', count: 5, how: 'work', inBank: 2 },

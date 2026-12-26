@@ -85,7 +85,7 @@ function handOver(world: World, quest: QuestFacts, step: GuideStep, why: string)
   const about = subjects(step).find((name) => world.script(quest.key, name) !== null);
   const script = about ? world.script(quest.key, about) : null;
   return [
-    `Step "${step.id}" of the guide for ${quest.name} has failed ${GIVE_UP} times: ${why}`,
+    `Step "${step.id}" of the guide for ${quest.name} has failed ${step.tries ?? GIVE_UP} times: ${why}`,
     `The guide says: ${describeStep(step)}. Work it out with the other tools, then ask for quest_step again.`,
     ...(script ? [`From the game's script for ${about}: ${script.slice(0, MOST_SCRIPT)}`] : []),
   ].join('\n');
@@ -303,7 +303,7 @@ export async function isOwnerStepDone(player: Player, name: string, id: string):
   const found = await lookUp(player, quest);
   if (!found) return false;
   const { stage, memory } = found;
-  return stage.isDone || nextStep(guide, stage.at, player.now!, memory)?.id !== id;
+  return stage.isDone || nextStep(guide, stage.at, player.now!, memory, player.world!)?.id !== id;
 }
 
 async function follow(
@@ -336,7 +336,7 @@ async function follow(
         return blocked(`${quest.name} cannot be begun yet. It takes ${missing.join(' and ')}.`);
       }
     }
-    const step = nextStep(guide, stage.at, player.now!, memory);
+    const step = nextStep(guide, stage.at, player.now!, memory, world);
     next(step?.id ?? null);
     if (!step) {
       return blocked(
@@ -415,9 +415,9 @@ async function follow(
       now &&
       (now.stage.isDone ||
         now.memory !== memory ||
-        nextStep(guide, now.stage.at, player.now!, memory) !== step ||
+        nextStep(guide, now.stage.at, player.now!, memory, world) !== step ||
         // A step that is done again and again, such as putting ten bananas in a crate.
-        (step.done && holds(step.done, now.stage.at, player.now!, memory)));
+        (step.done && holds(step.done, now.stage.at, player.now!, memory, world)));
     if (isOver) {
       taken.push(describeStep(step));
       continue;
@@ -430,7 +430,7 @@ async function follow(
     memory.after = memory.after.filter((id) => id !== step.id);
     const failed = (memory.failed[step.id] = (memory.failed[step.id] ?? 0) + 1);
     const why = problem ?? 'nothing came of it.';
-    if (failed >= GIVE_UP) {
+    if (failed >= (step.tries ?? GIVE_UP)) {
       const gaveUp = { quest: quest.name, step: step.id, guide: describeStep(step) };
       return { ...blocked(`${handOver(world, quest, step, why)}${told()}`), gaveUp };
     }

@@ -1,5 +1,6 @@
 import {
   inWilderness,
+  type Condition,
   type Doing,
   type Guide,
   type QuestFacts,
@@ -117,15 +118,17 @@ export function checkGuides(
     return plain([...all].map((n) => library.source(n)).join(' '));
   }
 
-  function doing(d: Doing, isFirst: boolean): string[] {
+  /** `parts` are the parts of the map that the guide itself finds a way into. */
+  function doing(d: Doing, isFirst: boolean, parts: Spot[]): string[] {
     const wrong: string[] = [];
     const { at, exact, option } = d;
     const isNear = (s: Spot) => !at || far(s, at) <= (exact ? 0 : NEARBY);
     const keys: string[] = [];
     if (at && isFirst) {
-      const route = atlas.route(LUMBRIDGE, at, expert);
-      if (!route) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
-      else if (route.short > BESIDE) wrong.push(`the way ends ${route.short} tiles short`);
+      const shorts = [LUMBRIDGE, ...parts].map((s) => atlas.route(s, at, expert)?.short);
+      const short = Math.min(...shorts.map((n) => n ?? Infinity));
+      if (short === Infinity) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
+      else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
     }
     for (const item of [d.use, d.take, d.wear, d.remove, d.make, ...(d.loot ?? [])]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
@@ -203,6 +206,8 @@ export function checkGuides(
     const brought = new Set(guide.items.map((i) => i.item));
     const ids = new Set(guide.steps.map((s) => s.id));
     if (ids.size < guide.steps.length) tell('two steps have the same id');
+    const places = ({ reach = [], cut_off = [] }: Condition) => [...reach, ...cut_off];
+    const parts = guide.steps.flatMap(({ when, done }) => [...places(when), ...places(done ?? {})]);
     for (const step of guide.steps) {
       const { when, needs, done } = step;
       const named = [when.has, needs, done?.has].flatMap((i) => Object.keys(i ?? {}));
@@ -220,11 +225,15 @@ export function checkGuides(
       ])) {
         if (!allSaid.includes(plain(text))) tell(`${step.id}: nobody ever says "${text}"`);
       }
+      for (const spot of [...places(when), ...places(done ?? {})]) {
+        if (atlas.reaches(spot, spot, expert)) continue;
+        tell(`${step.id}: nobody can stand at ${spot.x},${spot.z},${spot.level}`);
+      }
       for (const id of [when, done].flatMap((c) => [...(c?.after ?? []), ...(c?.before ?? [])])) {
         if (!ids.has(id)) tell(`${step.id}: there is no step "${id}"`);
       }
       step.do.forEach((d, i) =>
-        doing(d, i === 0 && !step.when.near).forEach((w) => tell(`${step.id}: ${w}`)),
+        doing(d, i === 0 && !step.when.near, parts).forEach((w) => tell(`${step.id}: ${w}`)),
       );
     }
     const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));

@@ -1,0 +1,196 @@
+id: elena
+name: Plague City
+minutes: 30
+requires: { combat: 3 }
+items:
+  - item: Bucket of water
+    count: 4
+    how: 'an empty bucket is 2 coins at a general store, and is filled at a sink, a well or a fountain'
+  - { item: Rope, count: 1, how: '18 coins at the general stores of Ardougne' }
+  - { item: Bucket of milk, count: 1, how: 'an empty bucket used on a dairy cow' }
+  - item: Chocolate dust
+    count: 1
+    how: '2 coins at the shops of the Grand Tree, or a chocolate bar ground with a pestle and mortar'
+  - { item: Snape grass, count: 1, how: 'lies west of the Crafting Guild, 2906,3297' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Edmond
+      at: 2568,3334,0
+      choose: ["What's happened to her?", Can I help find her?]
+  - id: berries
+    when: { stage: 1, lacks: [Dwellberries] }
+    do: { take: Dwellberries, at: '2633,3496,0' }
+    done: { has: { Dwellberries: 1 } }
+  - id: mask
+    when: { stage: 1 }
+    do: { talk: Alrena, at: '2573,3333,0' }
+  - id: plan
+    when: { stage: 2 }
+    do: { talk: Edmond, at: '2568,3334,0' }
+  - id: pour
+    note: Pour the water that is left on the mud patch in Edmond's garden
+    when: { stage: [3, 4, 5, 6], has: { Bucket of water: 1 } }
+    do: { use: Bucket of water, on: Mud patch, at: '2566,3332,0' }
+  - id: water
+    when: { stage: [3, 4, 5, 6] }
+    needs: { Bucket of water: 4 }
+    do: { use: Bucket of water, on: Mud patch, at: '2566,3332,0' }
+
+  # What the city takes is made ready before going there: it has no bank.
+  - id: spare_mask
+    note: Alrena hides another gas mask in her cupboard
+    when: { stage: [10, 20, 21, 22, 23, 24, 25, 26, 27], lacks: [Gas mask] }
+    do:
+      - { interact: Cupboard, option: Open, at: '2574,3334,0', maybe: true }
+      - { interact: Cupboard, option: Search, at: '2574,3334,0' }
+    done: { has: { Gas mask: 1 } }
+  - id: wear_mask
+    when: { stage: [10, 20, 21, 22, 23, 24, 25, 26, 27], has: { Gas mask: 1 } }
+    do: { wear: Gas mask }
+    done: { wears: [Gas mask] }
+  - id: spade
+    when:
+      stage: [7, 8, 9, 10, 20, 21, 22, 23, 24, 25, 26, 27]
+      lacks: [Spade]
+      reach: ['2568,3334,0']
+    do: { take: Spade, at: '2574,3331,0' }
+    done: { has: { Spade: 1 } }
+  - id: picture
+    when: { stage: 10, lacks: [Picture] }
+    do: { take: Picture, at: '2576,3334,0' }
+    done: { has: { Picture: 1 } }
+  - id: milk
+    when:
+      stage: [10, 20, 21, 22, 23, 24, 25, 26]
+      lacks: [Hangover cure, Chocolaty milk]
+    needs: { Bucket of milk: 1, Chocolate dust: 1 }
+    do: { use: Chocolate dust, on: Bucket of milk }
+    done: { has: { Chocolaty milk: 1 } }
+  - id: cure
+    when: { stage: [10, 20, 21, 22, 23, 24, 25, 26], lacks: [Hangover cure] }
+    needs: { Chocolaty milk: 1, Snape grass: 1 }
+    do: { use: Snape grass, on: Chocolaty milk }
+    done: { has: { Hangover cure: 1 } }
+
+  # Doors that open for nobody from outside, but always from inside.
+  - id: leave_house
+    when: { stage: [23, 24, 25, 26, 27, 28], reach: ['2529,3331,0'], cut_off: ['2538,3305,0'] }
+    do: { interact: Door, option: Open, at: '2531,3328,0', exact: true }
+  - id: leave_bravek
+    when:
+      stage: [26, 27, 28]
+      has: { Warrant: 1 }
+      reach: ['2534,3314,0']
+      cut_off: ['2538,3305,0']
+    do: { interact: Door, option: Open, at: '2530,3314,0', exact: true }
+
+  # The way to the city, through the hole in the garden and the sewer.
+  - id: dig
+    note: Dig down into the sewer from Edmond's garden
+    when:
+      stage: [7, 8, 10, 20, 21, 22, 23, 24, 25, 26, 27]
+      cut_off: ['2531,9703,0', '2538,3305,0', '2529,3331,0', '2534,3314,0']
+    needs: { Spade: 1 }
+    do: { use: Spade, on: Mud patch, at: '2566,3332,0' }
+  - id: tie
+    when: { stage: 8 }
+    needs: { Rope: 1 }
+    do: { use: Rope, on: Sewer pipe, at: '2530,9702,0' }
+  - id: pull
+    when: { stage: 9 }
+    do: { talk: Edmond, at: '2568,3334,0' }
+  - id: pipe
+    when:
+      stage: [10, 20, 21, 22, 23, 24, 25, 26, 27]
+      reach: ['2531,9703,0']
+      cut_off: ['2538,3305,0']
+    do: { interact: Sewer pipe, option: Search, at: '2530,9702,0', wait: 12 }
+
+  - id: ask
+    when: { stage: 10 }
+    needs: { Picture: 1 }
+    do:
+      talk: Jethick
+      at: 2540,3305,0
+      choose: [I'm looking for a woman from East Ardougne.]
+  - id: book
+    note: Ask Jethick for the book again, if it is lost before the Rehnisons have it
+    when: { stage: 20, lacks: [Book], before: [book, enter_house], cut_off: ['2529,3331,0'] }
+    needs: { Picture: 1 }
+    do:
+      talk: Jethick
+      at: 2540,3305,0
+      choose: [I'm looking for a woman from East Ardougne.]
+  - id: enter_house
+    note: Bring the book to the Rehnisons, who then open their door
+    when: { stage: [20, 21, 22], cut_off: ['2529,3331,0'] }
+    do: { interact: Door, option: Open, at: '2531,3328,0', exact: true }
+  - id: parents
+    when: { stage: 21 }
+    do: { talk: Ted Rehnison, at: '2531,3331,0' }
+  - id: milli
+    when: { stage: 22 }
+    do: { talk: Milli Rehnison, at: '2531,3330,1' }
+  - id: mourners
+    when: { stage: 23 }
+    do:
+      interact: Door
+      option: Open
+      at: 2533,3272,0
+      exact: true
+      choose: [I fear not a mere plague.]
+  - id: clerk
+    note: Ask the clerk for Bravek, who only hears it if he happens to stand near the wall
+    when:
+      stage: [24, 25]
+      unheard: [I suppose they can come in then, will see you now but keep it short]
+    tries: 20
+    do:
+      talk: Clerk
+      at: 2528,3317,0
+      choose: [I need permission to enter a plague house., This is urgent though!]
+  - id: enter_bravek
+    when: { stage: [24, 25, 26], cut_off: ['2534,3314,0'] }
+    do: { interact: Door, option: Open, at: '2530,3314,0', exact: true }
+  - id: ask_bravek
+    when: { stage: [24, 25] }
+    do:
+      talk: Bravek
+      at: 2536,3314,0
+      choose: [This is really important though!, Do you know what is in the cure?]
+  - id: give_cure
+    when: { stage: 26 }
+    needs: { Hangover cure: 1 }
+    do: { talk: Bravek, at: '2536,3314,0', choose: [They won't listen to me!] }
+  - id: enter_again
+    when: { stage: 27, lacks: [Warrant], cut_off: ['2534,3314,0', '2536,3271,0'] }
+    do: { interact: Door, option: Open, at: '2530,3314,0', exact: true }
+  - id: warrant
+    when: { stage: 27, lacks: [Warrant], reach: ['2534,3314,0'] }
+    do: { talk: Bravek, at: '2536,3314,0', choose: [They won't listen to me!] }
+    done: { has: { Warrant: 1 } }
+  - id: enter_plague_house
+    note: Show the warrant to the mourner at the door of the plague house
+    when: { stage: 27, cut_off: ['2536,3271,0'] }
+    tries: 5
+    do: { interact: Door, option: Open, at: '2533,3272,0', exact: true }
+  - id: key
+    when: { stage: 27, lacks: [A small key] }
+    do: { interact: Barrel, option: Search, at: '2534,3268,0' }
+    done: { has: { A small key: 1 } }
+  - id: free
+    note: Unlock the cell in the cellar and talk to Elena
+    when: { stage: 27 }
+    do:
+      - { interact: Door, option: Open, at: '2539,9672,0', exact: true }
+      - { talk: Elena, at: '2541,9672,0' }
+  - id: manhole
+    when: { stage: 28, reach: ['2538,3305,0'], cut_off: ['2531,9703,0', '2568,3334,0'] }
+    do:
+      - { interact: Manhole, option: Open, at: '2529,3303,0', maybe: true }
+      - { interact: Manhole, option: Climb-down, at: '2529,3303,0', wait: 3 }
+  - id: end
+    when: { stage: 28 }
+    do: { talk: Edmond, at: '2568,3334,0' }

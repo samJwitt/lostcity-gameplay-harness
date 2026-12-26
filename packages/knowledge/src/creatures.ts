@@ -92,6 +92,8 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
 
 /** How far from where it appears it may be met. */
 export const wander = ({ config }: Creature): number =>
-  get(config, 'moverestrict') === 'nomove' ? 0 : Number(get(config, 'wanderrange') ?? WANDER);
+  get(config, 'moverestrict') === 'nomove' || get(config, 'defaultmode') === 'none'
+    ? 0
+    : Number(get(config, 'wanderrange') ?? WANDER);
 
 export const deathDrop = (c: Creature) => param(c.config, 'death_drop') ?? 'bones';

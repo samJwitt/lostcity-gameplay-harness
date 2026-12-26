@@ -47,11 +47,10 @@ const { data, closed, spawns } = world;
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
-    // A broken fence is climbed on to its own tile, which can only be walked off.
-    const climbed = end === to && spotKey(end) === spotKey(use);
-    const free = climbed
-      ? closed.exits(end.level, end.x, end.z) !== 0
-      : closed.canStand(end.level, end.x, end.z);
+    // Some ways end on a tile that can only be walked off.
+    const free =
+      closed.canStand(end.level, end.x, end.z) ||
+      (end === to && end.level === use.level && closed.exits(end.level, end.x, end.z) !== 0);
     if (!free) {
       problems.push(`${what}: nobody can stand at ${spotKey(end)}`);
     }

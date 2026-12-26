@@ -171,6 +171,8 @@ interface Being extends Spot {
   goal?: Tile | null;
   /** The places that it walks to one after the other, how long it stays at each, and the next. */
   rounds: { stops: (Tile & { wait: number })[]; next: number; at: number } | null;
+  /** Where it strolls to by itself. */
+  aim?: Tile | null;
   /** It is away until this tick. */
   back: number;
   nextHit: number;
@@ -213,9 +215,11 @@ interface Talk {
   makes?: { recipes: Recipe[]; at: string | null };
 }
 
-/** Things in the middle of a tile can be used without having any options. */
-const isSolid = ({ type, shape }: Thing) =>
-  (shape === 10 || shape === 11) && !type.config.lines.some((l) => l.join() === 'active,no');
+/** What things can be used on without having any options: as they say, or if they fill a tile. */
+const isSolid = ({ type, shape }: Thing) => {
+  const active = type.config.lines.findLast(([key]) => key === 'active')?.[1];
+  return active === undefined ? shape === 10 || shape === 11 : active === 'yes';
+};
 const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 const ok: ActResult = { ok: true };
 const refuse = (
@@ -938,11 +942,11 @@ export class Game implements GameBridge {
       if (b.fights === 0 && !b.angry) {
         // Who is talked to, or about to be, stands still.
         const isFree =
-          !this.scripted.wait &&
+          !this.scripted.talksTo(b) &&
           !this.#talk &&
           !this.#window &&
           !(this.#job && 'being' in this.#job && this.#job.being === b);
-        if (away <= SIGHT && isFree && random() < 0.1) this.#stroll(b);
+        if (away <= SIGHT && isFree) this.#stroll(b);
         continue;
       }
       if (b.angry && (far(b, b.home) > b.wander + 5 || away > 14)) {
@@ -955,8 +959,8 @@ export class Game implements GameBridge {
         b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);
       if (wants && (b.hunts!.always || this.combatLevel <= b.fights * 2)) b.angry = true;
       if (!b.angry) {
-        if (random() < 0.15) this.#stroll(b);
-      } else if (away > 1) this.#follow(b);
+        this.#stroll(b);
+      } else if (away > 1) this.#stepTo(b, this.me);
       else if (this.#isTaken(b)) b.angry = false;
       else if (this.tick >= b.nextHit && this.#isOpenBetween(b, this.me)) {
         b.nextHit = this.tick + 5;
@@ -979,22 +983,24 @@ export class Game implements GameBridge {
     return way < 0 || ((this.#walls.exits(level, x, z) >> way) & 1) === 1;
   }
 
-  /** One step towards the character, which does not lead around anything. */
-  #follow(b: Being): void {
-    const [dx, dz] = [Math.sign(this.me.x - b.x), Math.sign(this.me.z - b.z)];
+  /** One step towards a place, which does not lead around anything. False if there is none. */
+  #stepTo(b: Being, goal: Tile): boolean {
+    const [dx, dz] = [Math.sign(goal.x - b.x), Math.sign(goal.z - b.z)];
     const to = [
       { x: b.x + dx, z: b.z + dz },
       { x: b.x + dx, z: b.z },
       { x: b.x, z: b.z + dz },
     ].find((t) => far(t, b) > 0 && this.#isOpenBetween(b, t));
     if (to) Object.assign(b, to);
+    return to !== undefined;
   }
 
+  /** Now and then it sets out for a place around its home, and goes as far as it gets. */
   #stroll(b: Being): void {
-    const way = Math.floor(this.#o.random() * STEPS.length);
-    const to = { x: b.x + STEPS[way]!.dx, z: b.z + STEPS[way]!.dz };
-    if (far(to, b.home) > b.wander || !((this.#walls.exits(b.level, b.x, b.z) >> way) & 1)) return;
-    Object.assign(b, to);
+    const { random } = this.#o;
+    const some = () => Math.round(random() * 2 * b.wander) - b.wander;
+    if (random() < 1 / 8) b.aim = { x: b.home.x + some(), z: b.home.z + some() };
+    if (b.aim && !this.#stepTo(b, b.aim)) b.aim = null;
   }
 
   /** Poison hurts every 30 ticks, less and less, as in the game's own script. */

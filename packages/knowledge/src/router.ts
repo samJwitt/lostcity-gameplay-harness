@@ -70,6 +70,8 @@ export class Router {
   readonly #spent: Int32Array;
   readonly #danger: Uint8Array;
   #dangerFor = -1;
+  /** What was measured last, as long as nothing else has been looked for since. */
+  #measured: string | null = null;
 
   constructor({ squares, doors, links, hunters, arms }: RouterData) {
     this.#arms = arms;
@@ -163,6 +165,7 @@ export class Router {
    * whole numbers, so a ring of lists serves as the queue.
    */
   #flood(from: number, until: number, who: Traveller, closed?: ReadonlySet<string>): void {
+    this.#measured = null;
     this.#learnDanger(who.combat);
     const shut = new Set<number>();
     for (const key of closed ?? []) {
@@ -307,7 +310,9 @@ export class Router {
   measure(from: Spot, who: Traveller): (to: Spot, within?: number) => number | null {
     const start = this.#near(from, () => true, 1);
     if (start < 0) return () => null;
-    this.#flood(start, -1, who);
+    const asked = `${start} ${JSON.stringify(who)}`;
+    if (this.#measured !== asked) this.#flood(start, -1, who);
+    this.#measured = asked;
     return (to, within = 1) => {
       const node = this.#near(to, (n) => this.#cost[n] !== FAR, within);
       return node < 0 ? null : this.#cost[node]!;
