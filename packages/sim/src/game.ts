@@ -1,4 +1,4 @@
-import { chanceOf, spotKey } from '@harness/protocol';
+import { chanceOf, noted, spotKey, unnoted } from '@harness/protocol';
 import type {
   Action,
   ActResult,
@@ -105,6 +105,8 @@ const MIMED = ['Cry', 'Think', 'Laugh', 'Dance', 'Climb Rope', 'Lean on air', 'G
   'Glass Box',
 );
 const COLOURS = ['Red', 'Blue', 'Yellow'];
+/** What the bank gives: items or notes. */
+const NOTES = { variable: 115, components: [5387, 5386] };
 const BOX_BUTTONS = [6560, 6561, 6562];
 /** The window of a genie's lamp. The buttons for the skills follow the first. */
 const LAMP = { window: 2808, first: 2812, confirm: 2831 };
@@ -230,6 +232,8 @@ export class Game implements GameBridge {
   #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | 'lamp' | null = null;
   /** The skill that is picked for a lamp. */
   #wish: string | null = null;
+  /** Whether the bank gives notes. */
+  #asNotes = false;
   #making: Making | null = null;
   /** What the anvil shows. */
   #smithy: Recipe[] = [];
@@ -1027,8 +1031,10 @@ export class Game implements GameBridge {
       // The last wall lets the character in to the shrine, which it then stands inside of.
       this.me = { ...this.me, x: this.me.x + 1 };
       this.#steps = null;
-    } else if (/^bank/i.test(t.type.name ?? '')) this.#window = 'bank';
-    else if (option === 'Open' && (t.door || t.next)) {
+    } else if (/^bank/i.test(t.type.name ?? '')) {
+      this.#window = 'bank';
+      this.#asNotes = false;
+    } else if (option === 'Open' && (t.door || t.next)) {
       this.#opened.add(t.key);
       if (t.door) this.counts.doors++;
       this.#build();
@@ -1114,7 +1120,8 @@ export class Game implements GameBridge {
     return stock;
   }
 
-  #trade(shop: ShopType, name: string, option: string): void {
+  #trade(shop: ShopType, slot: string, option: string): void {
+    const name = unnoted(slot);
     const stock = this.#stock(shop);
     const usual = shop.sells.find((g) => g.item === name)?.count;
     const buys = option.startsWith('Buy');
@@ -1134,8 +1141,8 @@ export class Game implements GameBridge {
         this.#take('Coins', cost);
         stock.set(name, has - 1);
       } else {
-        if (this.has(name) === 0) return;
-        this.#take(name, 1);
+        if (this.has(slot) === 0) return;
+        this.#take(slot, 1);
         stock.set(name, has + 1);
         if (price > 0) this.give('Coins', price);
       }
@@ -1206,7 +1213,14 @@ export class Game implements GameBridge {
       dialogue,
       window:
         this.#window === 'bank'
-          ? window(5292, { text: ['The Bank of RuneScape'], items: inBank })
+          ? window(5292, {
+              text: ['The Bank of RuneScape'],
+              items: inBank,
+              buttons: NOTES.components.map((component, value) => ({
+                ...{ component, kind: 'select' as const, text: '' },
+                sets: { variable: NOTES.variable, value },
+              })),
+            })
           : this.#window === 'box'
             ? window(6554, {
                 text: [this.#question.text],
@@ -1282,6 +1296,8 @@ export class Game implements GameBridge {
         if (a.component === RUN.component) this.#running = this.#energy >= 1;
         else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
+        } else if (this.#window === 'bank') {
+          this.#asNotes = NOTES.components.indexOf(a.component) === 1;
         } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
         else if (this.#window === 'lamp') {
           if (a.component !== LAMP.confirm) {
@@ -1435,8 +1451,12 @@ export class Game implements GameBridge {
   #withdraw(name: string, wanted: number): void {
     const held = this.bank.get(name) ?? 0;
     let left = Math.min(wanted, held);
-    const { stacks } = this.#land.item(name);
-    while (left > 0 && this.give(name, stacks ? left : 1)) {
+    if (this.#asNotes && this.#land.item(name).stacks) {
+      this.#say('This item can not be withdrawn as a note.');
+    }
+    const gives = this.#asNotes && !this.#land.item(name).stacks ? noted(name) : name;
+    const { stacks } = this.#land.item(gives);
+    while (left > 0 && this.give(gives, stacks ? left : 1)) {
       const part = stacks ? left : 1;
       left -= part;
       this.bank.set(name, this.bank.get(name)! - part);
@@ -1485,7 +1505,8 @@ export class Game implements GameBridge {
       else if (name === 'Lamp') this.#say('A magical force prevents you from banking this item!');
       else {
         this.#take(name, count);
-        this.bank.set(name, (this.bank.get(name) ?? 0) + count);
+        const item = unnoted(name);
+        this.bank.set(item, (this.bank.get(item) ?? 0) + count);
       }
       return ok;
     }

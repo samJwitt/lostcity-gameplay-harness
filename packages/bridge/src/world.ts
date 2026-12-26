@@ -1,7 +1,7 @@
 import type { Entity, GroundItem, NpcSeen, Scenery } from '@harness/protocol';
 import type { ClientParts, LocType } from './client-access.ts';
 import { distances, SIZE, stepsToEntity, stepsToLoc, stepsToTile } from './paths.ts';
-import { menu, type MenuEntry } from './windows.ts';
+import { menu, nameOf, type MenuEntry } from './windows.ts';
 
 /** What an ID stands for, and how to act on it. The menu parameters are the client's own. */
 export interface Target {
@@ -182,7 +182,7 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
           const id = idFor('g', `${at.x},${at.z},${client.minusedlevel},${obj.id},${n}`);
           const options = menu(type.op, OBJ);
           if (!type.op?.[2]) options.push({ option: 'Take', action: 617 });
-          const name = type.name ?? '';
+          const name = nameOf(type);
           found.push({
             entity: {
               id,

@@ -1,4 +1,4 @@
-import type { Button, ItemSlot, OpenWindow } from '@harness/protocol';
+import { noted, type Button, type ItemSlot, type OpenWindow } from '@harness/protocol';
 import type { ClientParts, InterfaceType, ObjType } from './client-access.ts';
 
 const ITEM_MODEL = 4;
@@ -22,6 +22,10 @@ export const plain = (text: string) =>
     .replaceAll('\\n', ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+/** The game calls a note the same as the item that it stands for. */
+export const nameOf = ({ name, certtemplate }: ObjType) =>
+  name && certtemplate !== -1 ? noted(name) : (name ?? '');
 
 export interface MenuEntry {
   option: string;
@@ -97,7 +101,7 @@ export function createWindows({ client, IfType, ObjType }: ClientParts) {
       const obj = ObjType.list(type - 1);
       return {
         id: id(slot),
-        name: obj.name ?? '',
+        name: nameOf(obj),
         count: com.linkObjNumber?.[slot] ?? 1,
         options: itemMenu(com, obj).map((entry) => entry.option),
       };

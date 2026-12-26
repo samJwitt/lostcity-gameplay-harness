@@ -1,7 +1,17 @@
-import type { ItemSlot, Snapshot } from '@harness/protocol';
+import { isNoted, noted, unnoted, type ItemSlot, type Snapshot } from '@harness/protocol';
 import { isTool, named } from '../facts.ts';
 import { bankNear } from '../whereabouts.ts';
-import { blocked, count, done, words, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import {
+  blocked,
+  count,
+  done,
+  INVENTORY_SIZE,
+  warnOnce,
+  words,
+  type Ctx,
+  type Skill,
+  type SkillEnd,
+} from './skill.ts';
 import { travelTo } from './travel.ts';
 
 const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.test(t)) ?? false;
@@ -70,6 +80,20 @@ async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<numbe
   }
 }
 
+/** The game variable that the buttons for "Withdraw as: Item, Note" set. */
+const AS_NOTES = 115;
+
+/** Have the open bank give notes, or items. */
+async function giveNotes({ player }: Ctx, yes: boolean): Promise<void> {
+  const button = player.now!.window?.buttons.find(
+    (b) => b.sets?.variable === AS_NOTES && b.sets.value === Number(yes),
+  );
+  if (!button) return;
+  await player.send({ do: 'press', component: button.component });
+  await player.next();
+}
+
+/** Returns what went wrong, or null. */
 async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<string | null> {
   const { player } = ctx;
   const inBank = (s: Snapshot) => s.window?.items.find(named(name));
@@ -107,6 +131,8 @@ export async function useBank(
     const taken = new Set<string>();
     const inside = () => ctx.player.now!.window?.items ?? [];
     for (let visit = 0; visit < VISITS; visit++) {
+      // Every time that the bank opens, it gives items. If it was open, nobody knows.
+      let asNotes = isOpen(await ctx.player.state()) ? null : false;
       const failed = await open(ctx);
       if (failed) return failed;
       ctx.progress(0.7, 'Using the bank');
@@ -114,12 +140,27 @@ export async function useBank(
       await ctx.player.next();
       stacks += await deposit(ctx, which);
       const problems: string[] = [];
+      const remarks: string[] = [];
       const wanted = typeof take === 'function' ? take(inside().map((i) => i.name)) : take;
       for (const { item, amount } of wanted) {
         if (taken.has(item)) continue;
-        const problem = await withdraw(ctx, item, amount);
+        if (asNotes !== isNoted(item)) await giveNotes(ctx, (asNotes = isNoted(item)));
+        const name = unnoted(item);
+        const before = inside().find(named(name))?.count;
+        const problem = await withdraw(ctx, name, amount);
         if (problem) problems.push(problem);
         else taken.add(item);
+        const took = (before ?? 0) - (inside().find(named(name))?.count ?? 0);
+        const wanted = Math.min(amount ?? Infinity, before ?? 0);
+        if (!problem && took < wanted && isOpen(ctx.player.now!)) {
+          remarks.push(
+            `Only ${took} of ${wanted} ${name} fitted in the bag.${asNotes ? '' : ` "${noted(name)}" would take one slot.`}`,
+          );
+        }
+        const hasNote = ctx.player.now!.inventory.some(named(noted(name)));
+        if (!problem && asNotes && !hasNote && !ctx.player.world?.stacks(name)) {
+          remarks.push(`There are no notes for ${name}, so it came as it is.`);
+        }
       }
       // Whoever has to run away closes the bank.
       if (!isOpen(ctx.player.now!)) continue;
@@ -129,7 +170,7 @@ export async function useBank(
         (i) => which(i) && ctx.player.unbankable.has(i.name),
       );
       const names = [...new Set(kept.map((i) => i.name))].join(', ');
-      const summary = `Deposited ${stacks} kinds of items.${names ? ` No bank takes ${names}.` : ''}`;
+      const summary = `Deposited ${stacks} kinds of items.${names ? ` No bank takes ${names}.` : ''}${remarks.map((r) => ` ${r}`).join('')}`;
       return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
     }
     return blocked('The bank closed each time before all was done.');
@@ -144,12 +185,29 @@ export const bank: Skill<{
   withdraw: { item: string; amount: number | null }[];
 }> = {
   windows: true,
-  run: (ctx, args) =>
-    useBank(
+  async run(ctx, args) {
+    const { player } = ctx;
+    await player.state();
+    // What nobody can carry is said before the way to the bank.
+    const loose = args.withdraw.filter(
+      ({ item }) => !isNoted(item) && !(player.world?.stacks(item) ?? true),
+    );
+    const slots = loose.reduce((n, { amount }) => n + (amount ?? 0), 0);
+    const names = loose.map(({ item }) => `"${noted(item)}"`).join(' and ');
+    const doubt = warnOnce(
+      player,
+      `withdraw ${JSON.stringify(args.withdraw)}`,
+      slots > INVENTORY_SIZE
+        ? `${slots} items take ${slots} slots, and the bag has ${INVENTORY_SIZE}. Withdraw ${names} instead and any number takes one slot. Notes can be carried and sold, but not used, eaten or worn.`
+        : null,
+    );
+    if (doubt) return doubt;
+    return useBank(
       ctx,
       (i) => args.deposit === 'all' || (args.deposit === 'all_except_tools' && !isTool(i.name)),
       args.withdraw,
-    ),
+    );
+  },
 };
 
 /** Drop every item of these names, two a tick. */

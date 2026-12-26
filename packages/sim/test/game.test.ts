@@ -118,7 +118,7 @@ describe('the simulated game', () => {
     expect(sold.reason).toMatch(
       /^Sold Oak logs×10 for 49 coins. The price of Oak logs has fallen to half/,
     );
-    expect(game.has('Oak logs')).toBe(2);
+    expect(game.has('Oak logs (noted)')).toBe(2);
     const buy = [{ item: 'Bronze pickaxe', amount: 2 }];
     const wrong = await run('shop', { shop: 'general store', buy, sell: [] });
     expect(wrong.status).toBe('blocked');
@@ -146,6 +146,52 @@ describe('the simulated game', () => {
     const sell = ['Oak logs', 'Pretty gem'].map((item) => ({ item, amount: null }));
     const { reason } = await run('shop', { shop: 'general store', buy: [], sell });
     expect(reason).toMatch(/Sold Oak logs×\d+, Pretty gem×\d+ for/);
+  });
+
+  it('takes any number along as notes, and sells them in one trip', async () => {
+    const { game, run } = play();
+    game.bank.set('Oak logs', 500);
+    const sell = [{ item: 'Oak logs', amount: 300 }];
+    const { status, reason } = await run('shop', { shop: 'general store', buy: [], sell });
+    expect(status).toBe('done');
+    expect(reason).toMatch(/^Sold Oak logs×300 for/);
+    expect([game.bank.get('Oak logs'), game.bag.length]).toEqual([200, 1]);
+  });
+
+  it('gives notes for items when it is asked to, and turns them back', async () => {
+    const { game, player, run } = play();
+    for (const [name, n] of [
+      ['Oak logs', 90],
+      ['Raw shrimps', 40],
+    ] as const)
+      game.bank.set(name, n);
+    const withdraw = [
+      { item: 'oak logs (noted)', amount: 80 },
+      { item: 'Coins (noted)', amount: 5 },
+      { item: 'Raw shrimps', amount: 3 },
+    ];
+    expect(await run('bank', { deposit: 'none', withdraw })).toMatchObject({ status: 'done' });
+    expect([game.has('Oak logs (noted)'), game.has('Raw shrimps')]).toEqual([80, 3]);
+    expect(player.now!.inventory.filter((i) => i.name === 'Oak logs (noted)')).toHaveLength(1);
+    // The model is told what did not fit, and what would.
+    const many = [{ item: 'Oak logs', amount: 60 }];
+    const doubt = await run('bank', { deposit: 'none', withdraw: many });
+    expect(doubt.reason).toMatch(/^NOT STARTED YET: 60 items take 60 slots.*"Oak logs \(noted\)"/);
+    const all = [{ item: 'Oak logs', amount: null }];
+    await run('bank', { deposit: 'all', withdraw: [] });
+    const full = await run('bank', { deposit: 'none', withdraw: all });
+    expect(full.reason).toContain(
+      'Only 28 of 90 Oak logs fitted in the bag. "Oak logs (noted)" would',
+    );
+    await run('bank', { deposit: 'all', withdraw: [] });
+    // Notes in the bag are not the thing itself, but can be made into it at the bank.
+    game.bank.delete('Raw shrimps');
+    game.give('Raw shrimps (noted)', 20);
+    const cooked = await run('make', { product: 'Shrimps', amount: 10, level: null, area: null });
+    expect(cooked.reason).toMatch(/^Made \d+ Shrimps/);
+    await run('bank', { deposit: 'all', withdraw: [] });
+    expect(game.bank.get('Oak logs')).toBe(90);
+    expect([...game.bank.keys()].join()).not.toContain('noted');
   });
 
   it('sells nothing to pay for what there are coins for', async () => {

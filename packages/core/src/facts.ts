@@ -1,3 +1,4 @@
+import { unnoted } from '@harness/protocol';
 import type { NpcSeen, Recipe, Resource, Scenery, Snapshot, Tile } from '@harness/protocol';
 import { isTrap } from './random-events.ts';
 
@@ -191,7 +192,7 @@ export function findPlace(text: string, at: Tile): (Tile & { name: string; level
 
 /** Something that gathering gives. */
 export const isGathered = (item: { name: string }) =>
-  resources.some((r) => r.item === item.name) || /^uncut /i.test(item.name);
+  resources.some((r) => r.item === unnoted(item.name)) || /^uncut /i.test(item.name);
 
 /** Items that skills need, and that are therefore not dropped or banked with the rest. */
 export const isTool = (name: string) =>

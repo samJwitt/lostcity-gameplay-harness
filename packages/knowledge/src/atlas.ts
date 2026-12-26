@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { aboveGround, isUnderground } from '@harness/protocol';
+import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
   FoundPlace,
   Lair,
@@ -205,7 +205,7 @@ export class Atlas implements World {
     const cost = this.#router.measure(from, who);
     return this.#shops
       .filter(({ quests }) => quests.every((q) => who.quests?.includes(q)))
-      .flatMap(({ name, keepers, option, answers, spots, sells, general, pays }) => {
+      .flatMap(({ name, keepers, option, answers, spots, sells, general, pays, delta }) => {
         const ways = spots.flatMap((at) => {
           const c = cost(at, 2);
           return c === null ? [] : [{ at, c }];
@@ -215,7 +215,7 @@ export class Atlas implements World {
           ? [
               {
                 c: best.c,
-                shop: { name, ...best.at, keepers, option, answers, sells, general, pays },
+                shop: { name, ...best.at, keepers, option, answers, sells, general, pays, delta },
               },
             ]
           : [];
@@ -285,12 +285,13 @@ export class Atlas implements World {
   }
 
   value(item: string): number | null {
-    const row = this.#db.prepare('SELECT value FROM item WHERE name = ?').get(item) as
+    const row = this.#db.prepare('SELECT value FROM item WHERE name = ?').get(unnoted(item)) as
       { value: number } | undefined;
     return row?.value ?? null;
   }
 
   stacks(item: string): boolean {
+    if (isNoted(item)) return true;
     const row = this.#db.prepare('SELECT stacks FROM item WHERE name = ?').get(item) as
       { stacks: number } | undefined;
     return row?.stacks === 1;

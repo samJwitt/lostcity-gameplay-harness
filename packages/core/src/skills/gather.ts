@@ -9,6 +9,7 @@ import {
   serves,
   sources,
 } from '../facts.ts';
+import { bagOf, together } from '../recipes.ts';
 import { DISTURBED, type Player } from '../player.ts';
 import { isBroken } from '../random-events.ts';
 import { describeThreats, isSafe, isWeak } from '../threats.ts';
@@ -136,7 +137,8 @@ function visitBank(ctx: Ctx, r: Resource): Promise<SkillEnd> {
 /** Whether the bank may hold what is lacking, as far as is known. */
 const bankMayHave = ({ player }: Ctx, r: Resource) => {
   const { bank } = player;
-  const holds = (need: string) => Object.keys(bank ?? {}).some((name) => serves(name, need));
+  const all = Object.keys(together(bagOf(player.now!), bank));
+  const holds = (need: string) => all.some((name) => serves(name, need));
   return bank === null || lacking(player.now!, r).every(holds);
 };
 

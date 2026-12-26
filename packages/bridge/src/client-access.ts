@@ -45,6 +45,8 @@ export interface ObjType {
   name: string | null;
   op: Strings | null;
   iop: Strings | null;
+  /** -1, except for the notes that banks give for items. */
+  certtemplate: number;
 }
 
 export interface CollisionMap {

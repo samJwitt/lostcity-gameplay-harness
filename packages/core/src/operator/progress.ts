@@ -1,5 +1,6 @@
 import type { Snapshot } from '@harness/protocol';
 import { carried } from '../player.ts';
+import { together } from '../recipes.ts';
 import { inEvent } from '../random-events.ts';
 import { isPest } from '../threats.ts';
 
@@ -70,8 +71,7 @@ export class Progress {
     if (firstBank) this.#knowsBank = true;
     // While the bank is open, things are on their way between the two.
     if (!s.window || firstBank) {
-      const has = carried(s);
-      for (const [name, n] of Object.entries(bank ?? {})) has[name] = (has[name] ?? 0) + n;
+      const has = together(carried(s), bank);
       for (const [name, n] of Object.entries(has)) {
         if (n <= (this.#most[name] ?? 0)) continue;
         this.#most[name] = n;

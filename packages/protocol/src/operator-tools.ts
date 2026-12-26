@@ -165,7 +165,16 @@ export const operatorTools = [
   }),
   job('bank', 'Go to the nearest reachable bank, then deposit and withdraw.', {
     deposit: z.enum(['all', 'all_except_tools', 'none']),
-    withdraw: itemList,
+    withdraw: z.array(
+      z.strictObject({
+        item: z
+          .string()
+          .describe(
+            '"Coal" = the item, one slot of the bag for each. "Coal (noted)" = notes for it, one slot for any number',
+          ),
+        amount: z.int().min(1).nullable().describe('null = all'),
+      }),
+    ),
   }),
   job(
     'shop',
@@ -173,7 +182,9 @@ export const operatorTools = [
     {
       shop: z.string().describe('Name of the shop or its keeper, or "general store"'),
       buy: itemList,
-      sell: itemList.describe('Empty if there are coins enough. Else sell no more than it takes'),
+      sell: itemList.describe(
+        'Empty if there are coins enough. Else sell no more than it takes. Any amount goes in one trip, because it is taken along as notes. null = until the price has fallen to half',
+      ),
     },
   ),
   job('reclaim', 'Go back to where the character died and pick up what is listed under LOST.', {}),

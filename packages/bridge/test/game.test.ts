@@ -168,6 +168,17 @@ describe('act', () => {
     expect(t.calls).toEqual([[625, typecode, 52, 50]]);
   });
 
+  it('tells the notes for an item from the item', async () => {
+    const t = setup();
+    t.client.sideIcon[3] = 10;
+    const slots = { type: 2, linkObjType: [1, 4], linkObjNumber: [1, 200] };
+    t.show(layer(10, 11), com(11, { ...slots, objOps: true, objUse: true }));
+    expect((await t.look()).inventory).toMatchObject([
+      { name: 'Logs', count: 1 },
+      { name: 'Logs (noted)', count: 200 },
+    ]);
+  });
+
   it('says so when the target has gone, and what else is there', async () => {
     const t = setup();
     t.scenery(52, 50, 3);

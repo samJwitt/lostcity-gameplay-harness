@@ -1,4 +1,4 @@
-import type { Snapshot } from '@harness/protocol';
+import { unnoted, type Snapshot } from '@harness/protocol';
 
 /** Bag slots. */
 const SLOTS = 28;
@@ -34,8 +34,10 @@ export function parseCondition(text: string): Condition | null {
 }
 
 function amount({ what, inBank }: Condition, s: Snapshot, bank: Record<string, number> | null) {
+  // Notes are as good as the item for a job that goes to the bank, unless only they are meant.
+  const is = (name: string) => name === what || unnoted(name) === what;
   const count = (all: { name: string; count: number }[]) =>
-    all.filter((i) => i.name.toLowerCase() === what).reduce((n, i) => n + i.count, 0);
+    all.filter((i) => is(i.name.toLowerCase())).reduce((n, i) => n + i.count, 0);
   if (inBank) {
     return bank && count(Object.entries(bank).map(([name, n]) => ({ name, count: n })));
   }

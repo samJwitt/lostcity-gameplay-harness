@@ -1,4 +1,4 @@
-import { chanceOf, inWilderness } from '@harness/protocol';
+import { chanceOf, inWilderness, unnoted } from '@harness/protocol';
 import type { Recipe, Snapshot, Station, World } from '@harness/protocol';
 import { findResource } from './facts.ts';
 import type { Player } from './player.ts';
@@ -13,9 +13,12 @@ export const bagOf = (s: Snapshot): Holdings => {
   for (const i of s.inventory) all[i.name] = (all[i.name] ?? 0) + i.count;
   return all;
 };
+/** The bag and the bank. Notes count as the item, because a bank changes them back. */
 export const together = (a: Holdings, b: Holdings | null): Holdings => {
-  const all = { ...a };
-  for (const [name, n] of Object.entries(b ?? {})) all[name] = (all[name] ?? 0) + n;
+  const all: Holdings = {};
+  for (const [name, n] of [...Object.entries(a), ...Object.entries(b ?? {})]) {
+    all[unnoted(name)] = (all[unnoted(name)] ?? 0) + n;
+  }
   return all;
 };
 

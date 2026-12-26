@@ -9,7 +9,7 @@ import {
 } from '@harness/protocol';
 import type { ClientParts } from './client-access.ts';
 import { detour, distances, nearestTile, SIZE } from './paths.ts';
-import { createWindows, itemMenu, plain, type MenuEntry } from './windows.ts';
+import { createWindows, itemMenu, nameOf, plain, type MenuEntry } from './windows.ts';
 import { createWorld, type Target } from './world.ts';
 
 const QUESTS = 2;
@@ -279,7 +279,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
     const obj = ObjType.list(type - 1);
     return {
       id,
-      name: obj.name ?? '',
+      name: nameOf(obj),
       menu: itemMenu(com, obj),
       use: com.objOps ? USE_ON_ITEM : -1,
       cast: com.objOps ? CAST_ON_ITEM : -1,

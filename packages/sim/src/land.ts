@@ -1,4 +1,4 @@
-import { spotKey, type Recipe, type Spot } from '@harness/protocol';
+import { isNoted, spotKey, unnoted, type Recipe, type Spot } from '@harness/protocol';
 import {
   Collision,
   openContent,
@@ -89,6 +89,8 @@ export class Land {
   }
 
   item(name: string): ItemType {
+    if (isNoted(name))
+      return { options: ['Drop'], stacks: true, value: this.item(unnoted(name)).value };
     return this.#items.get(name) ?? { options: ['Drop'], stacks: false, value: 1 };
   }
 

@@ -169,9 +169,10 @@ export function fakeClient(change: Partial<GameClient> = {}) {
     ObjType: {
       list: (id: number) => ({
         id,
-        name: ['Logs', 'Tinderbox', 'Bronze dagger'][id] ?? `Item ${id}`,
+        name: ['Logs', 'Tinderbox', 'Bronze dagger', 'Logs'][id] ?? `Item ${id}`,
         op: null,
         iop: id === 2 ? [null, 'Wield', null, null, null] : null,
+        certtemplate: id === 3 ? 799 : -1,
       }),
     },
     VarBitType: { list: [] },

@@ -428,8 +428,8 @@ Shared behaviour, written once in the runner:
 | `thieve` | target, stop condition | |
 | `agility` | course, laps | |
 | `pray` | bones, method | |
-| `bank` | deposit, withdraw | Goes to the nearest reachable bank |
-| `shop` | shop, buy and sell lists | Fetches coins and goods from the bank, sells first, then buys |
+| `bank` | deposit, withdraw | Goes to the nearest reachable bank. An item with `(noted)` after its name is withdrawn as notes, and notes go by that name everywhere |
+| `shop` | shop, buy and sell lists | Fetches coins, and goods as notes, from the bank, sells first, then buys |
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
 | `quest_step` | quest | Performs the next guide step |

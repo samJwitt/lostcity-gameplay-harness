@@ -1,4 +1,11 @@
-import { inWilderness, type ItemSlot, type Shop, type Snapshot } from '@harness/protocol';
+import {
+  inWilderness,
+  noted,
+  unnoted,
+  type ItemSlot,
+  type Shop,
+  type Snapshot,
+} from '@harness/protocol';
 import { distance, isFood, isTool, named, serves } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -10,7 +17,6 @@ import {
   blocked,
   count,
   done,
-  INVENTORY_SIZE,
   isFull,
   words,
   type Ctx,
@@ -75,6 +81,18 @@ function findShop(shops: Shop[], text: string): Shop | undefined {
 const wealth = ({ now, bank }: Player) => count(now!, COINS) + (bank?.[COINS] ?? 0);
 const priceAt = (shop: Shop, item: string) => shop.sells.find((g) => named(item)({ name: g.item }));
 
+/** Whether it is an item of this name, or a note for one. */
+const isKind = (item: string) => {
+  const is = named(unnoted(item));
+  return ({ name }: { name: string }) => is({ name: unnoted(name) });
+};
+/** How many of something are in the bag, notes too. */
+const held = (s: Snapshot, item: string) =>
+  s.inventory.filter(isKind(item)).reduce((n, i) => n + i.count, 0);
+
+/** With no amount given, a few more than it takes for the price to fall to half. */
+const untilCheap = ({ pays, delta }: Shop) => Math.ceil((pays * TOO_CHEAP) / delta) + 5;
+
 /** How many of something are carried, worn or in the bank. */
 const owned = ({ now, bank }: Player, item: string) =>
   [
@@ -82,36 +100,37 @@ const owned = ({ now, bank }: Player, item: string) =>
     ...now!.worn,
     ...Object.entries(bank ?? {}).map(([name, n]) => ({ name, count: n })),
   ]
-    .filter(named(item))
+    .filter(isKind(item))
     .reduce((n, i) => n + i.count, 0);
 
-/** Take out of the bank what is sold and what is needed to pay. */
-async function fetch(ctx: Ctx, { buy, sell }: Deal, cost: number): Promise<SkillEnd | null> {
+/** Take out of the bank what is sold, as notes, and what is needed to pay. */
+async function fetch(
+  ctx: Ctx,
+  shop: Shop,
+  { buy, sell }: Deal,
+  cost: number,
+): Promise<SkillEnd | null> {
   const { player } = ctx;
   const s = player.now!;
   const mayHold = (item: string) =>
-    player.bank === null || Object.keys(player.bank).some((name) => named(item)({ name }));
-  const held = (item: string) => s.inventory.filter(named(item)).reduce((n, i) => n + i.count, 0);
-  const lacking = sell.filter(({ item, amount }) => held(item) < (amount ?? 1) && mayHold(item));
+    player.bank === null || Object.keys(player.bank).some((name) => isKind(item)({ name }));
+  const lacking = sell.filter(({ item, amount }) => held(s, item) < (amount ?? 1) && mayHold(item));
   const short = Math.ceil(cost * DEARER) - count(s, COINS);
   const needsCoins = buy.length > 0 && short > 0 && mayHold(COINS);
   if (lacking.length === 0 && !needsCoins) return null;
   const keep = (i: ItemSlot) =>
-    i.name === COINS || isFood(i) || sell.some(({ item }) => named(item)(i));
-  // Each of several things gets its share of the bag, or the first would fill it. One slot is
-  // for the coins.
-  const room = INVENTORY_SIZE - 1 - s.inventory.filter((i) => i.name !== COINS && keep(i)).length;
-  const share = Math.max(1, Math.floor(room / Math.max(1, lacking.length)));
-  const part = (amount: number | null) =>
-    lacking.length > 1 ? Math.min(amount ?? Infinity, share) : amount;
+    i.name === COINS || isFood(i) || sell.some(({ item }) => isKind(item)(i));
   const got = await useBank(
     ctx,
     (i) => !keep(i),
     (holds) => [
       ...(needsCoins && holds.includes(COINS) ? [{ item: COINS, amount: short }] : []),
       ...lacking
-        .filter(({ item }) => holds.some((name) => named(item)({ name })))
-        .map(({ item, amount }) => ({ item, amount: part(amount && amount - held(item)) })),
+        .filter(({ item }) => holds.some((name) => isKind(item)({ name })))
+        .map(({ item, amount }) => ({
+          item: noted(unnoted(item)),
+          amount: (amount ?? untilCheap(shop)) - held(s, item),
+        })),
     ],
   );
   return got.status === 'done' ? null : got;
@@ -180,7 +199,7 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
           `This costs about ${cost} coins, and there are only ${wealth(player)}. Sell something first: a general store buys anything.`,
         )
       : null;
-  const before = tooPoor() ?? (await fetch(ctx, deal, cost)) ?? tooPoor();
+  const before = tooPoor() ?? (await fetch(ctx, shop, deal, cost)) ?? tooPoor();
   if (before) return before;
 
   ctx.ownDialogue = ctx.windows = true;
@@ -212,12 +231,14 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
 
   const sellAll = async ({ item, amount }: Item) => {
     while (isOpen(player.now!)) {
-      const slot = offered(player.now!).find(named(item));
-      const name = slot?.name ?? item;
-      const left = Math.min((amount ?? Infinity) - (sold.get(name) ?? 0), count(player.now!, name));
-      if (!slot || left <= 0) return;
+      const slot = offered(player.now!).find(isKind(item));
+      if (!slot) return;
+      const name = unnoted(slot.name);
+      const has = count(player.now!, slot.name);
+      const left = Math.min((amount ?? Infinity) - (sold.get(name) ?? 0), has);
+      if (left <= 0) return;
       const n = click(left, amount === null ? 5 : 10);
-      const { many, coins, why } = await deals(slot, `sell ${n}`, name);
+      const { many, coins, why } = await deals(slot, `sell ${n}`, slot.name);
       if (!isOpen(player.now!)) return;
       if (many === 0) return void problems.set(item, `${name} was not sold: ${why}`);
       sold.set(name, (sold.get(name) ?? 0) + many);
@@ -332,7 +353,7 @@ export const shop: Skill<Deal & { shop: string }> = {
       ? NO_PACK
       : buy.length + sell.length === 0
         ? 'Say what to buy or sell.'
-        : sell.some(({ item }) => named(item)({ name: COINS }))
+        : sell.some(({ item }) => isKind(item)({ name: COINS }))
           ? 'Coins cannot be sold.'
           : null,
   async run(ctx, { shop: text, buy, sell }) {
@@ -372,7 +393,7 @@ export const shop: Skill<Deal & { shop: string }> = {
       const names = absent.map((i) => i.item).join(', ');
       return blocked(`${found.name} does not sell ${names}, so nothing was done. ${where()}`);
     }
-    const unwanted = sell.filter(({ item }) => !priceAt(found, item) && !found.general);
+    const unwanted = sell.filter(({ item }) => !priceAt(found, unnoted(item)) && !found.general);
     if (unwanted.length > 0) {
       const general = shops.find((p) => p.general);
       return blocked(

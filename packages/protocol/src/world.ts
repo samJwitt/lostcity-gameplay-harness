@@ -73,6 +73,8 @@ export interface Shop extends FoundPlace {
   general: boolean;
   /** The share of what an item is worth that it pays, as long as it has none. */
   pays: number;
+  /** By how much that share falls with every one that it gets. */
+  delta: number;
 }
 
 /** Something that can be mined, cut or caught. */

@@ -34,4 +34,10 @@ describe('conditions', () => {
     expect(parseCondition('Coal >= many')).toBeNull();
     expect(unmet(null, s, null)).toBeNull();
   });
+
+  it('counts notes as the item in a condition, unless only they are meant', () => {
+    const s = snapshot({ inventory: [item('i0', 'Coal (noted)', [], 90), item('i1', 'Coal')] });
+    expect(unmet('Coal >= 91', s, null)).toBeNull();
+    expect(unmet('Coal (noted) >= 91', s, null)).toMatch(/now there is 90/);
+  });
 });

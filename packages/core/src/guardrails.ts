@@ -1,3 +1,4 @@
+import { unnoted } from '@harness/protocol';
 import type { Action, Snapshot, World } from '@harness/protocol';
 import { isTool } from './facts.ts';
 
@@ -14,11 +15,12 @@ export function forbidden(action: Action, s: Snapshot, world: World | null): str
   const slot = [...s.inventory, ...(s.side?.items ?? [])].find((i) => i.id === action.target);
   if (!slot) return null;
   // Shops show the bag again beside their own window, with other IDs.
-  const held = s.inventory.reduce((n, i) => n + (i.name === slot.name ? i.count : 0), 0);
+  const name = unnoted(slot.name);
+  const held = s.inventory.reduce((n, i) => n + (unnoted(i.name) === name ? i.count : 0), 0);
   const gone = Number(/\d+$/.exec(action.option)?.[0] ?? 1);
   const kept =
     slot.name === 'Coins' ||
-    (isTool(slot.name) && held <= gone) ||
-    (world?.value(slot.name) ?? 0) >= PRECIOUS;
+    (isTool(name) && held <= gone) ||
+    (world?.value(name) ?? 0) >= PRECIOUS;
   return kept ? `${slot.name} is kept. It is a tool or worth much, so put it in the bank.` : null;
 }

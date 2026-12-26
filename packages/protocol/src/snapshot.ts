@@ -38,6 +38,18 @@ export interface GroundItem extends Entity {
   count: number;
 }
 
+const NOTED = ' (noted)';
+/**
+ * Banks give notes for items: any number of them takes one slot, but they are no use for anything
+ * except to be sold, dropped or brought back. They go by a name of their own, so that nothing
+ * takes them for the item.
+ */
+export const noted = (item: string) => item + NOTED;
+export const isNoted = (name: string) => name.toLowerCase().trim().endsWith(NOTED);
+/** The name of the item that a note stands for. Other names stay as they are. */
+export const unnoted = (name: string) =>
+  isNoted(name) ? name.trim().slice(0, -NOTED.length) : name;
+
 export interface ItemSlot {
   /** `i5` for inventory slot 5, `w3` for worn, `c<component>_<slot>` elsewhere. */
   id: string;
