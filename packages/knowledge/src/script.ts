@@ -76,6 +76,8 @@ export interface Outcome {
   items: Record<string, number>;
   /** The quests that have to be done. */
   quests: string[];
+  /** It may fail, more often for whoever is not good at it, or hurts. */
+  risky: boolean;
   /** What the game asks at the end of what could be followed: the choices that it offers. */
   asks: string[];
 }
@@ -227,6 +229,7 @@ class Run {
     levels: {},
     items: {},
     quests: [],
+    risky: false,
     asks: [],
   };
   #steps = 0;
@@ -394,14 +397,19 @@ class Run {
         return new Need('levels', word(a)) as unknown as Value;
       case 'inv_total':
         return new Need('items', word(b)) as unknown as Value;
+      case 'stat_random':
+        this.outcome.risky = true;
+        return true;
       default:
         return new Missing(name) as unknown as Value;
     }
   }
 }
 
-/** What only shows something to read. */
-const PAGE = /^~(mesbox|objbox|doubleobjbox|chatplayer|chatnpc\w*)$/;
+/** What only shows something: a text, or how the character stands and walks. */
+const PAGE = /^~(mesbox|objbox|doubleobjbox|chatplayer|chatnpc\w*|(\w+_)?bas(_\w+)?)$/;
+/** Commands for pictures and sounds. */
+const SHOWS = /^(mes|say|anim|loc_anim|npc_anim|npc_say|spotanim_\w+|sound_synth|facesquare)$/;
 const CHOICE = /^~p_choice(\d)(_header)?$/;
 const LEADS = /^@multi(\d)$/;
 
@@ -513,7 +521,7 @@ class Block {
     if (word === 'if') {
       this.#at++;
       this.#need('(');
-      const yes = this.#condition();
+      const yes = this.#isIdle() ? false : this.#condition();
       this.#need(')');
       this.#body(yes);
       if (this.#take('else')) this.#body(!yes);
@@ -556,6 +564,29 @@ class Block {
     if (/^[%]/.test(word)) return this.#skip();
     this.#expression();
     this.#need(';');
+  }
+
+  /** Whether an `if` only shows or sounds something. Then its condition is jumped over. */
+  #isIdle(): boolean {
+    const start = this.#at;
+    // What is looked for is something else than what is used.
+    const isOther = this.#peek() === 'loc_find';
+    for (let depth = 0; depth > 0 || this.#peek() !== ')'; this.#at++) {
+      if (this.#at >= this.#tokens.length) throw new Unknown('unbalanced');
+      if (this.#peek() === '(') depth++;
+      if (this.#peek() === ')') depth--;
+    }
+    const end = this.#at++;
+    const isBlock = this.#take('{');
+    let is = true;
+    do {
+      is &&= SHOWS.test(this.#peek()) || (isOther && /^loc_(change|add)$/.test(this.#peek()));
+      if (is) this.#skip();
+    } while (is && isBlock && this.#peek() !== '}');
+    if (isBlock) this.#at++;
+    is &&= this.#peek() !== 'else';
+    this.#at = is ? end : start;
+    return is;
   }
 
   /** A quest is only needed if the whole comes out otherwise without it. */
@@ -691,6 +722,7 @@ class Block {
       this.#args();
       return null;
     }
+    if (text === '~damage_self') this.#run.outcome.risky = true;
     const [, count] = CHOICE.exec(text) ?? [];
     if (count) return this.#run.choose(this.#args().slice(0, 2 * Number(count)));
     if (LEADS.test(text)) {

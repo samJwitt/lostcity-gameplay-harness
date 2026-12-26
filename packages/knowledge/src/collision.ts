@@ -157,6 +157,8 @@ export class Collision {
       angle === 0
         ? type.closedSides
         : ((type.closedSides << angle) & 15) + (type.closedSides >> (4 - angle));
+    // What hangs on a wall is used from its own tile. Some are thrown onto one that is no way.
+    if (shape === 4 || shape === 5) return yield { x, z };
     const inside = (tx: number, tz: number) =>
       tx >= x && tx < x + width && tz >= z && tz < z + length;
     for (let tx = x - 1; tx <= x + width; tx++) {

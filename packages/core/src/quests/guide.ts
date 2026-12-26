@@ -8,7 +8,7 @@ import type {
   Spot,
   World,
 } from '@harness/protocol';
-import { distance } from '../facts.ts';
+import { distance, isFood } from '../facts.ts';
 import { carried } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 
@@ -24,8 +24,10 @@ export interface QuestMemory {
   heard?: string[] | undefined;
   /** The page of the quest in the journal, as it was last read. */
   journal?: string | undefined;
-  /** Weapons and armour that were worn, and are in the bank for a while. Lasts as long. */
+  /** What was worn, and is in the bank or in the bag for a while. Lasts as long. */
   laid?: string[] | undefined;
+  /** Lanes that have held or given way. The ground stays the same for the whole quest. */
+  lanes?: Record<string, boolean> | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
 }
@@ -105,6 +107,14 @@ export function unmet(world: World, guide: Guide, s: Snapshot): string[] {
   return missing;
 }
 
+/** The skills in which the character is below what the guide advises, in words, or nothing. */
+export const belowAdvice = ({ requires }: Guide, s: Snapshot): string =>
+  Object.entries(requires.advised)
+    .map(([skill, level]) => ({ skill, level, now: s.stats[skill]?.level ?? 1 }))
+    .filter(({ level, now }) => now < level)
+    .map(({ skill, level, now }) => `${skill} ${level} (now ${now})`)
+    .join(' and ');
+
 /** Whether something will do for what a guide asks for: any axe does for the cheapest one. */
 export const willDo = (asked: string) => {
   const kind = /^Bronze (axe|pickaxe)$/.exec(asked)?.[1];
@@ -140,6 +150,7 @@ export function holds(
   const has = carried(s);
   if (c.lacks?.some((item) => countOf(has, item) > 0)) return false;
   if (c.wears && !c.wears.every((item) => s.worn.some((w) => willDo(item)(w.name)))) return false;
+  if (c.meals_below && s.inventory.filter(isFood).length >= c.meals_below) return false;
   const isIn = (areas: NonNullable<Condition['near']>) =>
     [areas].flat().some((a) => s.me.level === a.at.level && distance(s.me, a.at) <= a.within);
   if (c.near && !isIn(c.near)) return false;
@@ -209,7 +220,7 @@ function describeDoing(doing: Doing): string {
   if (make) return `Make ${make}`;
   if (press !== undefined) return `Press ${press}`;
   if (cast) return `Cast ${cast}${on ? ` on ${on}` : ''}${where}`;
-  if (remove) return `Take off ${remove}`;
+  if (remove) return `Take off ${remove === true ? 'everything' : remove}`;
   return `Go${where}`;
 }
 
@@ -265,6 +276,7 @@ export function describeQuest(
   const guide = guideFor(world, quest);
   if (!guide) return `QUEST ${name}: there is no guide for it, so quest_step cannot do it.`;
   const at = memory.get(quest.key)?.at ?? 0;
+  const unfit = belowAdvice(guide, s);
   const lacks = s.quests?.started.includes(name) ? [] : unmet(world, guide, s);
   const items = itemsToGet(guide, [at], s, bank).map(({ item, count, how, inBank }) => {
     const missing = count - inBank;
@@ -277,6 +289,9 @@ export function describeQuest(
     guide.risks !== 'none' && `Risks: ${guide.risks}.`,
     guide.requires.combat > s.me.combatLevel &&
       `Its fights go well from combat level ${guide.requires.combat}.`,
+    guide.requires.food !== undefined &&
+      `Banks are out of reach for long, so a bag of food only lasts if each meal heals ${guide.requires.food} or more.`,
+    unfit.length > 0 && `Its traps and climbs go well from ${unfit}.`,
   ]
     .filter(Boolean)
     .join(' ');

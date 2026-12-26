@@ -50,6 +50,8 @@ for (const { from, to, use } of data.links) {
     // Some ways end on a tile that can only be walked off.
     const free =
       closed.canStand(end.level, end.x, end.z) ||
+      // What hangs on a wall over a pit is used from inside it.
+      (end === from && spotKey(end) === spotKey(use)) ||
       (end === to && end.level === use.level && closed.exits(end.level, end.x, end.z) !== 0);
     if (!free) {
       problems.push(`${what}: nobody can stand at ${spotKey(end)}`);

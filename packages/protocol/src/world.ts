@@ -16,6 +16,10 @@ export interface Passage extends Spot {
   npc: boolean;
   /** What to answer when asked, whichever of these is offered. */
   answers: string[];
+  /** An item to use on it, which is kept, instead of the option. */
+  with?: string;
+  /** It may fail, and then has to be tried again. */
+  risky?: true;
   /** The character is moved by it. A door is only opened, and has to be walked through. */
   moves: boolean;
   /** Items this takes, such as coins. */

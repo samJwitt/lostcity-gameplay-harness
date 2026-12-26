@@ -19,6 +19,10 @@ export interface Link {
   quests?: string[];
   /** No weapons or armour may be carried. */
   unarmed?: true;
+  /** An item to use on it, which is kept, instead of the option. */
+  with?: string;
+  /** It hurts, or it may fail and then has to be tried again from wherever that has led to. */
+  risky?: true;
   /** The button to press in the window that opens at the end. */
   press?: number;
   /** What to know before going there. */
@@ -33,6 +37,10 @@ export interface Door extends Coord {
 }
 
 const CLIMB = 6;
+/** Falling hurts, so this is only for where it saves a long way round. */
+const RISK = 150;
+/** Whoever walks past these is hurt for sure, and again and again who stands before them. */
+const TRAPS = /^upass_speartrap$/;
 const MOST_ANSWERS = 3;
 /** Walls and doors, straight and diagonal. */
 const isDoor = ({ shape, type }: Scenery) => type.blocks && (shape < 4 || shape === 9);
@@ -50,7 +58,7 @@ export function findDoors(all: Scenery[], scripts: Scripts): Map<Scenery, Door> 
       // An open one would only be closed.
       if (!trigger || /^close/i.test(option)) continue;
       const loc = { level, x, z };
-      const { opens, to, levels, items, quests } = scripts.outcome(trigger, {
+      const { opens, to, levels, items, quests, risky } = scripts.outcome(trigger, {
         name: type.key,
         next: type.next,
         at: { ...loc, x: x + 9 },
@@ -60,7 +68,12 @@ export function findDoors(all: Scenery[], scripts: Scripts): Map<Scenery, Door> 
       });
       // Half of a gate looks for the other half, which is next to it, and opens that.
       const half = /~open_outer_gate|= gate_main_closed/.test(scripts.text(trigger));
-      if (!(opens || half) || to || Object.keys({ ...levels, ...items, ...quests }).length > 0) {
+      if (
+        !(opens || half) ||
+        to ||
+        risky ||
+        Object.keys({ ...levels, ...items, ...quests }).length > 0
+      ) {
         continue;
       }
       doors.set(it, { ...loc, id: type.id, name: type.name ?? '', option });
@@ -82,7 +95,7 @@ function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome
     '',
     {
       ...{ to: null, complete: true, opens: false, becomes: null },
-      ...{ levels: {}, items: {}, quests: [], asks: [] },
+      ...{ levels: {}, items: {}, quests: [], risky: false, asks: [] },
     },
   ];
 }
@@ -132,18 +145,28 @@ export function* findLinks(
       const trigger = scripts.trigger(i + 1, type.key, type.category);
       if (!trigger) continue;
       for (const at of walls.around(it)) {
+        const isTrap = TRAPS.test(type.key);
+        if (isTrap && at.x === x) continue;
         const from = { level, ...at };
         const use = { name: type.key, next: type.next, at: from, loc, angle, shape };
         for (const [answers, first] of replies(trigger, use, scripts)) {
           const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
           const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
-          const { to, levels, items, quests } = through;
+          const { to, levels, items, quests, risky } = through;
           if (!to || !canLand(walls, it, through)) continue;
           if (to.level === level && to.x === from.x && to.z === from.z) continue;
           const link: Link = {
-            ...{ from, to, answers, cost: CLIMB, levels, items },
+            ...{
+              from,
+              to,
+              answers,
+              cost: isTrap ? 1 : risky ? RISK : CLIMB,
+              levels,
+              items,
+            },
             use: { ...loc, name: type.name ?? '', option: then, npc: false },
             ...(quests.length > 0 && { quests }),
+            ...(risky && { risky }),
           };
           if (answers.length > 0) asked.push(link);
           else {

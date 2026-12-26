@@ -61,6 +61,24 @@ p_teleport(movecoord(coord, -2, 0, 0));`);
     expect(from(9)).toMatchObject({ to: null, complete: false });
   });
 
+  it('reads on past what only shows something, and knows what may fail or hurt', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,ledge]
+if (%tired > 3 | inv_total(worn, boots) = 0) {
+  mes("You feel dizzy.");
+  sound_synth(creak, 1, 0);
+}
+if (stat_random(agility, 10, 260) = false) {
+  ~damage_self(5);
+  return;
+}
+p_teleport(movecoord(coord, 2, 0, 0));`);
+    const over = scripts.outcome('oploc1,ledge', {
+      ...{ name: 'ledge', next: null, at: at(9, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(over).toMatchObject({ to: at(11, 5), complete: true, risky: true, items: {} });
+  });
+
   it('has all that the journal may say at a stage, but nothing that it says at several', () => {
     const content = openContent(files);
     const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;

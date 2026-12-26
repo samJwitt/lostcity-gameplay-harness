@@ -2,7 +2,7 @@ import type { Guide, Snapshot, World } from '@harness/protocol';
 import { recipes, resources } from '../facts.ts';
 import { fighting } from '../operator/describe.ts';
 import type { PastObjective } from '../store.ts';
-import { itemsToGet, questPoints, unmet } from '../quests/guide.ts';
+import { belowAdvice, itemsToGet, questPoints, unmet } from '../quests/guide.ts';
 import { xpForLevel } from '../skills/until.ts';
 
 /**
@@ -152,6 +152,7 @@ function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
   const missing = items.filter((i) => i.inBank < i.count);
   const isBegun = s.quests?.started.includes(guide.name) ?? false;
   const later = opens(world, guide.id);
+  const unfit = belowAdvice(guide, s);
   const isWeak = s.me.combatLevel < guide.requires.combat;
   return {
     text: questGoal(guide.name),
@@ -175,6 +176,7 @@ function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
             `its fights go well from combat level ${guide.requires.combat}, and it is ${s.me.combatLevel}`,
           ]
         : []),
+      ...(unfit ? [`its traps and climbs go well from ${unfit}`] : []),
     ].join('; '),
     ways: [],
   };

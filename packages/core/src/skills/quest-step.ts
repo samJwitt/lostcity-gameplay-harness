@@ -30,7 +30,7 @@ import { stageOf, type Stage } from '../quests/stage.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { makeRoom } from './fight.ts';
+import { freeSlot, makeRoom } from './fight.ts';
 import { wearOption } from './gear.ts';
 import {
   blocked,
@@ -38,7 +38,6 @@ import {
   count,
   done,
   INVENTORY_SIZE,
-  isFull,
   type Ctx,
   type Skill,
   type SkillEnd,
@@ -112,12 +111,13 @@ async function lookUp(
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
   const heard = stage.at.includes(0) ? undefined : before?.heard;
+  const { laid, lanes } = before ?? {};
   // Some steps lead on through several stages, and may be broken off between them.
   const step = guideFor(player.world!, quest)?.steps.find((g) => g.id === before?.open?.step);
   const goesOn = [step?.when.stage ?? []].flat().some((n) => at.includes(n));
   const memory = isSame
     ? before
-    : { ...freshMemory(at[0]!), heard, laid: before?.laid, ...(goesOn && { open: before?.open }) };
+    : { ...freshMemory(at[0]!), heard, laid, lanes, ...(goesOn && { open: before?.open }) };
   memory.journal = stage.text;
   player.quests.set(quest.key, memory);
   return { stage: { ...stage, at }, memory };
@@ -204,6 +204,13 @@ async function takeFare(ctx: Ctx, problem: string): Promise<boolean> {
   return end.status === 'done' && count(player.now!, 'Coins') >= fare;
 }
 
+/** Some places cannot be left for the bank, or it takes more than a way to get there again. */
+function canComeBack({ world, now }: Player): boolean {
+  const who = traveller(now!);
+  const bank = world?.nearestBank(now!.me, who);
+  return !!bank && world!.reaches(bank, now!.me, who);
+}
+
 export interface QuestArgs {
   quest: string;
   /** What to eat in its fights, from the bank. */
@@ -215,13 +222,14 @@ async function takeFood(
   ctx: Ctx,
   wanted: string,
   kept: Set<string>,
+  few: number,
   isFar: boolean,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
   const room = () => INVENTORY_SIZE - player.now!.inventory.length - SPARE;
   const count = () => player.now!.inventory.filter(player.isMeal).length;
   const meals = count();
-  if ((meals >= FEW_MEALS && !isFar) || (meals > 0 && room() <= 0)) return null;
+  if ((meals >= few && !isFar) || (meals > 0 && room() <= 0)) return null;
   const none = () =>
     isFar && count() === 0
       ? blocked(
@@ -281,17 +289,23 @@ async function layDown(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> 
     : null;
 }
 
-/** Wear again what was left in the bank. */
+/** Wear again what was left in the bank, or is in the bag since then. */
 async function takeUp(ctx: Ctx, memory: QuestMemory): Promise<SkillEnd | null> {
   const { player } = ctx;
   const laid = memory.laid ?? [];
-  if (laid.length === 0) return null;
-  const end = await useBank(
-    ctx,
-    (i) => player.now!.inventory.length + laid.length > INVENTORY_SIZE && !player.kept.has(i.name),
-    (holds) => laid.filter((n) => holds.includes(n)).map((item) => ({ item, amount: 1 })),
-  );
-  if (end.status !== 'done') return end;
+  const isHere = (n: string) =>
+    count(player.now!, n) > 0 || player.now!.worn.some((i) => i.name === n);
+  const isKept = (n: string) => player.bank === null || (player.bank[n] ?? 0) > 0;
+  const away = laid.filter((n) => !isHere(n) && isKept(n));
+  if (away.length > 0) {
+    const end = await useBank(
+      ctx,
+      (i) =>
+        player.now!.inventory.length + away.length > INVENTORY_SIZE && !player.kept.has(i.name),
+      (holds) => away.filter((n) => holds.includes(n)).map((item) => ({ item, amount: 1 })),
+    );
+    if (end.status !== 'done') return end;
+  }
   memory.laid = undefined;
   for (const name of laid) {
     const slot = player.now!.inventory.find((i) => i.name === name);
@@ -385,11 +399,11 @@ async function follow(
     // One visit to the bank for all of it, once the quest has begun.
     const isHalfDone = halfDone(guide, player.now!, memory) === step;
     if (!isPacked && !isHalfDone && !stage.at.includes(0)) {
-      isPacked = true;
       const all = itemsToGet(guide, stage.at, player.now!, player.bank)
         .filter(({ inBank, isLater }) => !isLater && (player.bank === null || inBank > 0))
         .map(({ item, count }) => [item, count] as const);
-      if (all.length > 0) {
+      isPacked = all.length === 0 || canComeBack(player);
+      if (all.length > 0 && isPacked) {
         await fetch(ctx, guide, step, Object.fromEntries(all), stage.at);
         continue;
       }
@@ -418,8 +432,10 @@ async function follow(
       const failed = await emptyBag(ctx, guide, step);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
-    if (food && (step.danger || step.do.some((d) => d.kill))) {
-      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), step.danger === 'far');
+    if (food && (step.danger || step.meals || step.do.some((d) => d.kill))) {
+      const few = step.meals ?? FEW_MEALS;
+      const isFar = step.danger === 'far';
+      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), few, isFar);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     const free = () => INVENTORY_SIZE - player.now!.inventory.length;
@@ -429,7 +445,7 @@ async function follow(
         `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. Put away what is not needed.${told()}`,
       );
     }
-    if (isFull(player.now!) && Object.keys(gets).length > 0) {
+    if (Object.keys(gets).length > 0 && !(await freeSlot(player))) {
       return blocked(
         `Next in the guide: ${describeStep(step)}. The bag is full, so there is no room for ${list(gets)}. Put away what is not needed.${told()}`,
       );

@@ -229,9 +229,16 @@ const FIT = 25;
 /** Enough for the longest of them. */
 const FOOD = 60;
 
+/** The least of the usual cooked fish that heals so much. */
+const mealThatHeals = (least: number): string =>
+  ['Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark'].find(
+    (name) => (land.foods[name] ?? 0) >= least,
+  )!;
+
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
-  const { skills, combat } = guide.requires;
+  const { skills, combat, advised, food: heals } = guide.requires;
+  const food = heals === undefined ? 'Trout' : mealThatHeals(heals);
   /** What it asks for, and what that asks for. */
   const quests = new Set(guide.requires.quests);
   for (const key of quests) {
@@ -249,8 +256,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
   const { game, player } = open({
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
-    levels: { ...fights, ...skills },
-    bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: FOOD },
+    levels: { ...fights, ...advised, ...skills },
+    bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.
   game.worn.push('Iron longsword', 'Iron platebody');
@@ -265,7 +272,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     end = await runSkill(
       player,
       'quest_step',
-      { quest: guide.name, food: 'Trout' },
+      { quest: guide.name, food },
       {
         interrupt: () => (isDoomed || game.tick > until ? 'Something else came up.' : null),
         progress: (_, doing) => {

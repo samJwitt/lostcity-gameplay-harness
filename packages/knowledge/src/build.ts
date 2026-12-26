@@ -16,6 +16,7 @@ import {
   altarPortals,
   crewLinks,
   mazeWalls,
+  plankBridges,
   agilityShortcuts,
   gnomeGate,
   shantayPass,
@@ -136,8 +137,10 @@ export function readWorld(content: Content) {
     ...tollGate(),
     ...altarPortals(content, scenery, closed),
     ...mazeWalls(scenery, closed),
+    ...plankBridges(scenery, closed),
   ].map((l) => ({
     ...l,
+    ...(l.with && { with: itemName(l.with) }),
     items: Object.fromEntries(Object.entries(l.items).map(([k, n]) => [itemName(k), n])),
   }));
   const hunters: Hunter[] = spawns
@@ -180,6 +183,24 @@ export function readWorld(content: Content) {
   };
 }
 
+/**
+ * Floors that give way under whoever does not know where they hold, which is nothing that the map
+ * shows. No way leads onto them. This one is in the Underground Pass.
+ */
+const PITFALLS = [{ level: 0, x: [2467, 2476], z: [9673, 9682] }] as const;
+
+/** Which of the ways off this tile lead onto such a floor. */
+function pitfalls(level: number, x: number, z: number): number {
+  let bits = 0;
+  for (const pit of PITFALLS) {
+    for (const [i, { dx, dz }] of STEPS.entries()) {
+      const isIn = (at: number, [low, high]: readonly [number, number]) => at >= low && at <= high;
+      if (pit.level === level && isIn(x + dx, pit.x) && isIn(z + dz, pit.z)) bits |= 1 << i;
+    }
+  }
+  return bits;
+}
+
 /** The ways off every tile, for the squares that have any. */
 function ways(closed: Collision, open: Collision): RouterData['squares'] {
   const squares: RouterData['squares'] = new Map();
@@ -190,8 +211,9 @@ function ways(closed: Collision, open: Collision): RouterData['squares'] {
     for (let tile = 0; tile < TILES; tile++) {
       const [x, z] = [x0 + (tile >> 6), z0 + (tile & 63)];
       // Upper floors are open everywhere, even where there is nothing: nobody gets there.
-      both.closed[tile] = closed.exits(level, x, z);
-      both.open[tile] = open.exits(level, x, z);
+      const pits = pitfalls(level, x, z);
+      both.closed[tile] = closed.exits(level, x, z) & ~pits;
+      both.open[tile] = open.exits(level, x, z) & ~pits;
       any ||= both.open[tile] !== 0;
     }
     if (any) squares.set(id, both);

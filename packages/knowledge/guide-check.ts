@@ -92,7 +92,7 @@ export function checkGuides(
   const expert: Traveller = {
     ...{ combat: 126, quests: atlas.quests.map((q) => q.name), items: { Coins: 1000 } },
     levels: Object.fromEntries(
-      ['agility', 'mining', 'woodcutting', 'strength'].map((s) => [s, 99]),
+      ['agility', 'mining', 'woodcutting', 'strength', 'thieving'].map((s) => [s, 99]),
     ),
   };
   // Some only talk when they are beaten.
@@ -173,7 +173,8 @@ export function checkGuides(
       if (short === Infinity) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
       else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
     }
-    for (const item of [d.use, d.take, d.wear, d.remove, d.make, d.buy, ...(d.loot ?? [])]) {
+    const off = d.remove === true ? undefined : d.remove;
+    for (const item of [d.use, d.take, d.wear, off, d.make, d.buy, ...(d.loot ?? [])]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
@@ -189,6 +190,12 @@ export function checkGuides(
         .shops(at ?? LUMBRIDGE, expert)
         .some((shop) => isNear(shop) && shop.sells.some((g) => plain(g.item) === plain(d.buy!)));
     if (d.buy && !isSold()) wrong.push(`no shop there sells "${d.buy}"`);
+    for (const { from, to } of (d.feel ?? []).flat()) {
+      for (const s of [from, to]) {
+        if (!world.open.canStand(s.level, s.x, s.z))
+          wrong.push(`nobody can stand at ${s.x},${s.z}`);
+      }
+    }
     if (d.into && atlas.route(d.into, d.into, expert)?.short !== 0) {
       wrong.push(`nobody can stand at ${d.into.x},${d.into.z},${d.into.level}`);
     }

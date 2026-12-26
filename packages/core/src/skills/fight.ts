@@ -69,6 +69,9 @@ async function setStyle({ player }: Ctx, style: FightArgs['style']): Promise<voi
   await player.next();
 }
 
+/** What the game says when something else is already fighting the character. */
+const BESET = /already under attack/i;
+
 const mealsIn = (s: Snapshot) => s.inventory.filter(isFood).length;
 
 /** Eat the least of the food in a full bag, or drop it if nothing is there to heal. */
@@ -84,6 +87,17 @@ export async function makeRoom(player: Player): Promise<boolean> {
   const isGone = (n: Snapshot) => bag(n) !== bag(s);
   await player.do({ do: 'interact', target: meal.id, option }, (n) => (isGone(n) ? 'Gone.' : null));
   return isGone(player.now!);
+}
+
+/** Turns that one meal may take until its place in the bag is free: a pie takes two. */
+const MOST_BITES = 3;
+
+/** Give up a meal for what is worth more, if the bag is full. False if it still is. */
+export async function freeSlot(player: Player): Promise<boolean> {
+  for (let i = 0; i < MOST_BITES && isFull(player.now!); i++) {
+    if (!(await makeRoom(player))) break;
+  }
+  return !isFull(player.now!);
 }
 
 /** Pick up what is wanted. Returns whether the bag is full of loot now, without any food in it. */
@@ -254,6 +268,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const flights = () => [...ctx.fled.values()].reduce((n, who) => n + who.hits, 0);
   let fled = flights();
   let isLaden = false;
+  /** Something else has begun a fight, and the game allows no other one until it is over. */
+  let isBeset = false;
   /** Set when a visit to the bank did not empty the bag. */
   let keepsAll = false;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -297,8 +313,12 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     }
     const free = (n: NpcSeen) =>
       isPrey(n) && n.options.includes('Attack') && n.target !== 'other' && n.health !== 0;
+    // Where only one may fight at a time, whoever began has to be dealt with first.
+    const isRival = (n: NpcSeen) =>
+      isBeset && n.target === 'me' && n.options.includes('Attack') && n.health !== 0;
     const [prey] = s.npcs
-      .filter((n) => free(n) && n.steps !== null && distance(n, base) <= AREA)
+      .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
+      .filter((n) => n.steps !== null)
       .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
     if (!prey) {
       if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be reached here.`);
@@ -308,6 +328,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       ctx.patient = false;
       continue;
     }
+    const isSought = isPrey(prey);
     let last: NpcSeen = prey;
     const before = learned(s);
     const outcome = await player.do(
@@ -318,6 +339,9 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         return !seen || seen.health === 0 ? 'It is dead.' : null;
       },
     );
+    isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
+    if (isBeset) continue;
+    if (outcome.reason === 'It is dead.' && !isSought) continue;
     if (outcome.reason === 'It is dead.' && learned(player.now!) > before) {
       kills++;
       fruitless = waited = trips = 0;

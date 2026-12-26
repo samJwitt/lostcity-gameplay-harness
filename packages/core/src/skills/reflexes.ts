@@ -134,7 +134,8 @@ export function reflexes(ctx: Ctx): Guard {
         n.options.includes('Attack') &&
         (vainly.get(n.id) ?? 0) < FIGHT_BACK_TRIES,
     );
-    const isPassed = biter !== undefined && ctx.hurry && isPassable(s, biter);
+    // A talk or a deed is over before a fight would be.
+    const isPassed = biter && ctx.hurry && (ctx.ownDialogue || isPassable(s, biter));
     if (biter && !isPassed && !ctx.fighting && !ctx.windows && !s.me.moving && !s.dialogue) {
       await fightBack(biter.id);
       player.disturbed = true;

@@ -19,6 +19,16 @@ const spot = z
 const around = z.strictObject({ at: spot, within: z.int().min(0).max(100) });
 const areas = z.union([around, z.array(around).min(1)]);
 
+/** A straight stretch from one tile to another: "x,z,level - x,z,level". */
+const lane = z
+  .string()
+  .regex(/^\d+,\d+,[0-3] - \d+,\d+,[0-3]$/)
+  .transform((text) => {
+    const [from, to] = text.split(' - ').map((end) => spot.parse(end));
+    return { from: from!, to: to! };
+  });
+export type Lane = z.infer<typeof lane>;
+
 const amounts = z.record(z.string(), z.int().min(1));
 
 const condition = z.strictObject({
@@ -29,6 +39,8 @@ const condition = z.strictObject({
   /** Items of which there are none in the bag, nor worn. */
   lacks: z.array(z.string()).optional(),
   wears: z.array(z.string()).optional(),
+  /** There are fewer things to eat in the bag than this. For food that is given on the way. */
+  meals_below: z.int().min(1).max(20).optional(),
   /** In this area, or in one of these. */
   near: areas.optional(),
   /** In none of them. */
@@ -82,8 +94,8 @@ const actions = {
   press: z.union([z.string(), z.int()]),
   /** Cast a spell, on what `on` says if it needs that. */
   cast: z.string(),
-  /** Take off something that is worn. */
-  remove: z.string(),
+  /** Take off something that is worn, or everything: `arms: back` puts that on again. */
+  remove: z.union([z.string(), z.literal(true)]),
   /** Go somewhere, for the way itself. */
   go: z.literal(true),
   /** Wear something from the bag. */
@@ -123,6 +135,12 @@ const doing = z
      * walks. For short stretches from one hiding place to the next.
      */
     unseen: z.strictObject({ by: z.string(), within: z.int().min(1).max(10) }).optional(),
+    /**
+     * With `go`: over ground that gives way everywhere but on one lane, another one for each
+     * player. For each stretch, all lanes that it could be. What has held or given way is
+     * remembered.
+     */
+    feel: z.array(z.array(lane).min(2)).min(1).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
     /** The game goes on by itself for this many ticks after it. */
@@ -150,9 +168,11 @@ const step = z
      * nobody comes back from there for more, so the bag is filled up with it first.
      */
     danger: z.union([z.literal(true), z.literal('far')]).optional(),
+    /** With fewer meals than this, food is fetched first: after it, no bank is in reach for long. */
+    meals: z.int().min(1).max(20).optional(),
     /**
      * Weapons and armour. None: they go to the bank first, since nobody gets there with them. Back:
-     * what went there is worn again.
+     * what went there, or into the bag for the sake of the guide, is worn again.
      */
     arms: z.enum(['none', 'back']).optional(),
     /**
@@ -186,6 +206,10 @@ export const guideSchema = z.strictObject({
     quest_points: z.int().default(0),
     /** A combat level at which its fights go well, from their strength. */
     combat: z.int().min(3).max(126).default(3),
+    /** Hitpoints that each meal should heal, where one bag of food has to last for long. */
+    food: z.int().min(3).max(20).optional(),
+    /** Skills that it can be done without, and the levels at which its traps and climbs go well. */
+    advised: z.record(z.string(), z.int().min(2).max(99)).default({}),
   }),
   /** Free players can do it. */
   free: z.boolean().default(false),

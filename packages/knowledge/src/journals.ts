@@ -75,6 +75,12 @@ function sidesOf(
     if (name === but || value === null) continue;
     known.set(name!, (known.get(name!) ?? new Set([0])).add(value));
   }
+  // Some variables hold several things that are so or not, each by itself.
+  for (const [, name, text] of source.matchAll(/testbit\(%(\w+), *(\^\w+|\d+)\)/g)) {
+    const bit = number(library, text!);
+    if (name === but || bit === null) continue;
+    known.set(name!, (known.get(name!) ?? new Set([0])).add(2 ** bit));
+  }
   for (const [, name] of source.matchAll(/%(\w+)/g)) {
     if (name !== but && !known.has(name!)) known.set(name!, new Set([0, ...elsewhere(name!)]));
   }

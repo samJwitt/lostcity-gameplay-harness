@@ -83,6 +83,9 @@ export async function stageOf(player: Player, quest: QuestFacts): Promise<Stage 
   if (colour === 'not begun') return { at: [0], isDone: false };
   const text = await readJournal(player, quest.name);
   if (!text) return null;
-  const at = stagesFor(quest, text).filter((n) => n !== 0 && n !== quest.complete);
+  const all = stagesFor(quest, text).filter((n) => n !== quest.complete);
+  // A few quests have the colour from the first talk on, but count from later.
+  const later = all.filter((n) => n !== 0);
+  const at = later.length > 0 ? later : all;
   return at.length > 0 ? { at, isDone: false, text } : null;
 }

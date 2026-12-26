@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { callItem, guideSchema, type QuestFacts, type Spot, type World } from '@harness/protocol';
-import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/quests/guide.ts';
+import {
+  belowAdvice,
+  findQuest,
+  freshMemory,
+  holds,
+  itemsToGet,
+  listen,
+  nextStep,
+} from '../src/quests/guide.ts';
 import { finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
@@ -315,6 +323,83 @@ describe('a guide', () => {
     expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
     expect(actions.map((a) => a.do)).toEqual(['use', 'use']);
     expect(ctx.hurry).toBe(false);
+  });
+
+  it('feels its way over ground that gives way, and remembers what has held', async () => {
+    const lanes = (x: number) =>
+      [3091, 3095].map((z) => `${x},${z},0 - ${x + 2},${z},0`) as [string, string];
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'grid', when: {}, do: { go: true, feel: [lanes(3100), lanes(3102)] } }],
+    });
+    const start = { x: 3099, z: 3095, level: 0 };
+    // The second half holds on the other side only. Whoever falls lands far away.
+    const { bridge, game } = fakeBridge(snapshot({ me: { ...snapshot().me, ...start } }), (a, s) =>
+      a.do === 'walk'
+        ? { me: { ...s.me, x: a.x, z: a.x > 3102 && a.z === 3095 ? 3200 : a.z } }
+        : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const memory = freshMemory(1);
+    expect(await perform(ctx, steps[0]!, memory)).toMatch('gave way at 3102,3095');
+    expect(memory.lanes).toEqual({
+      '3100,3095,0 - 3102,3095,0': true,
+      '3102,3095,0 - 3104,3095,0': false,
+    });
+    game.now = { ...game.now, me: { ...game.now.me, ...start } };
+    await player.next();
+    expect(await perform(ctx, steps[0]!, memory)).toBeNull();
+    expect(game.now.me).toMatchObject({ x: 3104, z: 3091 });
+  });
+
+  it('takes everything off, and remembers what to put on again', async () => {
+    const worn = ['Helmet', 'Sword'].map((name, i) => item(`w${i}`, name, ['Remove']));
+    const { bridge } = fakeBridge(snapshot({ worn }), (a, s) => ({
+      worn: s.worn.filter((i) => a.do !== 'interact' || i.id !== a.target),
+    }));
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'strip', when: {}, do: { remove: true } }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const memory = freshMemory(1);
+    expect(await perform(ctx, steps[0]!, memory)).toBeNull();
+    expect(player.now!.worn).toEqual([]);
+    expect(memory.laid).toEqual(['Helmet', 'Sword']);
+  });
+
+  it('knows when food runs short, and how good it has to be', () => {
+    const pie = (n: number) =>
+      snapshot({ inventory: Array.from({ length: n }, (_, i) => item(`i${i}`, 'Pie', ['Eat'])) });
+    const isShort = (n: number) => holds({ meals_below: 2 }, [], pie(n), freshMemory(1));
+    expect([isShort(1), isShort(2)]).toEqual([true, false]);
+    const hard = guideSchema.parse({
+      ...guide,
+      requires: { food: 12, advised: { agility: 50 } },
+    });
+    expect(belowAdvice(hard, pie(0))).toBe('agility 50 (now 1)');
+  });
+
+  it('eats what there is in the bag, and stops when it is gone', async () => {
+    const inventory = ['i1', 'i2'].map((id) => item(id, 'Stew', ['Eat']));
+    const { bridge, actions } = fakeBridge(snapshot({ inventory }), (a, s) => ({
+      inventory: s.inventory.filter((i) => a.do !== 'interact' || i.id !== a.target),
+    }));
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'eat', when: {}, do: { interact: 'Stew', option: 'Eat', times: 3, maybe: true } },
+      ],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(actions.map((a) => a.do)).toEqual(['interact', 'interact']);
   });
 
   it('leaves out an enemy that may be dead already', async () => {

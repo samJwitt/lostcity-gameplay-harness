@@ -1,0 +1,405 @@
+# From quests/quest_upass, with the king of areas/area_ardougne_east.
+#
+# The pass is a row of places, and none leads on to the next by itself. Each step under "The way
+# in" gets the character out of one of them into the next, from wherever a fall, a trap or a death
+# has left it. The last places come first.
+id: upass
+name: Underground Pass
+minutes: 100
+requires:
+  { quests: [biohazard], skills: { ranged: 25 }, combat: 85, food: 12, advised: { agility: 50 } }
+risks: >-
+  Three demons of level 91, Kalrag of level 89 and three paladins of level 62 have to be killed.
+  There are many traps and climbs: most falls cost 3 to 5 hitpoints, some a quarter of what is
+  left, and each wrong tile of the grid 15. How often they fail goes by Agility. The rope swing
+  works two times in five at Agility 1 and nearly always at 50. The ledge works once in 25 tries at
+  Agility 1, one time in four at 25, every second time at 50. From where the ledge drops one it
+  takes a few minutes to get back to it. There is no bank inside, and no way out from most of it
+  but to go on. Whoever dies has to go all the way in again. Some food is given on the way: in a
+  crate, and by Sir Jerro and Nilhoof. Inside, only robes of Zamorak may be worn in the temple
+items:
+  - {
+      item: Shortbow,
+      count: 1,
+      how: 'about 50 coins at archery shops, as in Varrock. Any bow does',
+    }
+  - item: Bronze arrow
+    count: 10
+    how: 'about 1 coin each at archery shops. Each shot at the bridge takes one, and some miss'
+  - { item: Tinderbox, count: 1, how: '1 coin at any general store' }
+  - item: Rope
+    count: 6
+    how: 'about 18 coins at general stores and in Draynor. Each try at the swing takes one'
+  - { item: Spade, count: 1, how: 'a few coins at general stores' }
+steps:
+  - id: start
+    when: { stage: 0, unheard: &sent [asked me to meet a tracker named Koftik] }
+    do: { talk: King Lathas, at: &king '2578,3293,1' }
+    done: { heard: *sent }
+  - id: koftik
+    when: { stage: 0 }
+    do: { talk: Koftik, at: '2436,3315,0', choose: ["I'll take my chances."] }
+
+  # What there is to do in the places on the way.
+  - id: plank
+    note: A plank across the flat rocks keeps their traps from springing
+    when: { stage: 2, reach: ['2442,9716,0'], cut_off: [&well '2417,9673,0'], lacks: [Plank] }
+    do: { take: Plank, at: '2435,9726,0' }
+    done: { has: { Plank: 1 } }
+  - id: orb_east
+    when: { stage: 2, reach: [*well], lacks: [Orb of light (east)], before: [burn] }
+    danger: true
+    do: { take: Orb of light (east), at: '2416,9698,0' }
+    done: { has: { Orb of light (east): 1 } }
+  - id: orb_north
+    when: { stage: 2, reach: [*well], lacks: [Orb of light (north)], before: [burn] }
+    danger: true
+    do: { take: Orb of light (north), at: '2385,9685,0' }
+    done: { has: { Orb of light (north): 1 } }
+  - id: orb_south
+    when: { stage: 2, reach: [*well], lacks: [Orb of light (south)], before: [burn] }
+    danger: true
+    do: { take: Orb of light (south), at: '2386,9677,0' }
+    done: { has: { Orb of light (south): 1 } }
+  - id: orb_rock
+    note: The fourth orb lies on a trap that has to be disarmed
+    when: { stage: 2, reach: [*well], lacks: [Orb of light (flat rock)], before: [burn] }
+    danger: true
+    tries: 15
+    do:
+      interact: Flat rock
+      option: Search
+      at: '2382,9668,0'
+      exact: true
+      choose: ["Yes, I'll give it a go."]
+      wait: 6
+    done: { has: { Orb of light (flat rock): 1 } }
+  - id: burn
+    note: The well lets nobody in before the four orbs are burnt in the furnace
+    when: { stage: 2, reach: [*well], before: [burn] }
+    do:
+      - { use: Orb of light (east), on: Furnace, at: &furnace '2454,9682,0', wait: 6 }
+      - { use: Orb of light (north), on: Furnace, at: *furnace, wait: 6 }
+      - { use: Orb of light (south), on: Furnace, at: *furnace, wait: 6 }
+      - { use: Orb of light (flat rock), on: Furnace, at: *furnace, wait: 6 }
+  - id: railing
+    when: { stage: 3, reach: [&cages '2412,9604,0'], lacks: [Piece of railing] }
+    do: { interact: Cage, option: Search, at: '2397,9605,0' }
+    done: { has: { Piece of railing: 1 } }
+  - id: boulder
+    when: { stage: 3, reach: [*cages] }
+    do: { use: Piece of railing, on: Boulder, at: '2396,9595,0', wait: 6 }
+  - id: horn
+    when: { stage: 4, reach: ['2387,9604,0'], lacks: [Unicorn horn], before: [feed] }
+    do: { interact: Smashed cage, option: Search, at: '2371,9603,0' }
+    done: { has: { Unicorn horn: 1 } }
+  - id: food
+    note: Sir Jerro gives pies, stew, bread and two potions to whoever talks to him, once
+    when:
+      stage: 4
+      reach: [&knights '2371,9666,0']
+      before: [feed]
+      lacks: [Paladin's badge (Sir Jerro)]
+      unheard: &fed [The Paladin gives you some food, You should leave this place now traveller]
+    do: { talk: Sir Jerro, at: '2424,9721,0' }
+    done: { heard: *fed }
+  - id: carl
+    when: { stage: 4, reach: [*knights], before: [feed] }
+    do: { kill: Sir Carl, at: '2422,9718,0', loot: [Paladin's badge (Sir Carl)] }
+    done: { has: { Paladin's badge (Sir Carl): 1 } }
+  - id: jerro
+    when: { stage: 4, reach: [*knights], before: [feed] }
+    do: { kill: Sir Jerro, at: '2424,9721,0', loot: [Paladin's badge (Sir Jerro)] }
+    done: { has: { Paladin's badge (Sir Jerro): 1 } }
+  - id: harry
+    when: { stage: 4, reach: [*knights], before: [feed] }
+    do: { kill: Sir Harry, at: '2426,9718,0', loot: [Paladin's badge (Sir Harry)] }
+    done: { has: { Paladin's badge (Sir Harry): 1 } }
+  - id: feed
+    note: The doors open once the horn and the three badges are in the well beside them
+    when: { stage: 4, reach: [*knights], before: [feed] }
+    do:
+      - { use: Unicorn horn, on: Well, at: &blood '2373,9718,0' }
+      - { use: Paladin's badge (Sir Carl), on: Well, at: *blood }
+      - { use: Paladin's badge (Sir Jerro), on: Well, at: *blood }
+      - { use: Paladin's badge (Sir Harry), on: Well, at: *blood }
+
+  # The great cavern. The witch has a doll, and Iban falls when his four parts are on it.
+  - id: nilhoof
+    when: { stage: 5, reach: [&cavern '2173,4725,1'] }
+    do: { talk: Nilhoof, at: &nilhoof '2315,9806,0' }
+  - id: cat
+    when:
+      stage: 6
+      reach: [*cavern]
+      lacks: [Witches cat]
+      unheard: &away [The witch takes the cat inside, busy playing with her other cat]
+    do: { interact: Witches cat, option: Pick-up, at: '2131,4602,1' }
+    done: { has: { Witches cat: 1 } }
+  - id: lure
+    when: { stage: 6, reach: [*cavern], unheard: *away }
+    do: { use: Witches cat, on: Door, at: &house '2158,4566,1', wait: 12 }
+  - id: doll
+    when: { stage: 6, reach: [*cavern] }
+    do:
+      - { interact: Door, option: Open, at: *house, exact: true, into: &inside '2156,4566,1' }
+      - { interact: Chest, option: Open, at: '2157,4564,1' }
+  - id: doll_inside
+    when: { stage: 6, reach: [*inside] }
+    do: { interact: Chest, option: Open, at: '2157,4564,1' }
+  - id: leave_house
+    when: { stage: [7, 8], reach: [*inside], cut_off: [*cavern] }
+    do: { interact: Door, option: Open, at: *house, exact: true, into: '2159,4566,1' }
+  - id: doll_again
+    note: Nilhoof finds the doll when it has been lost
+    when: { stage: [7, 8], reach: [*cavern], lacks: [Doll of iban] }
+    do: { talk: Nilhoof, at: *nilhoof }
+    done: { has: { Doll of iban: 1 } }
+  - id: use_shadow
+    when:
+      {
+        stage: 7,
+        has: { Iban's shadow: 1, Doll of iban: 1 },
+        unheard: &shadow [The doll now has Iban's shadow],
+      }
+    do: { use: Iban's shadow, on: Doll of iban, wait: 6 }
+  - id: use_ashes
+    when:
+      {
+        stage: 7,
+        has: { Iban's ashes: 1, Doll of iban: 1 },
+        unheard: &ashes ["Having burned Iban's tomb"],
+      }
+    do: { use: Iban's ashes, on: Doll of iban, wait: 12 }
+  - id: use_dove
+    when:
+      {
+        stage: 7,
+        has: { Iban's dove: 1, Doll of iban: 1 },
+        unheard: &dove [I found some dove bones],
+      }
+    do: { use: Iban's dove, on: Doll of iban, wait: 6 }
+  - id: kamen
+    note: >-
+      Kamen gives a pie, stew and bread to whoever tries his brew, which costs up to 5 hitpoints and
+      3 levels of Agility for a while. He does so every time
+    when: { stage: [7, 8], reach: [*cavern], meals_below: 12 }
+    do:
+      - &brew { talk: Kamen, at: '2325,9799,0', choose: [Okay then.], times: 2, wait: 5 }
+      - &stew { interact: Stew, option: Eat, times: 3, maybe: true, wait: 3 }
+      - *brew
+      - *stew
+      - *brew
+  - id: doomion
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's shadow, Amulet of doomion]
+      unheard: *shadow
+    do:
+      {
+        kill: Doomion,
+        at: '2134,4565,1',
+        loot: &amulets [Amulet of doomion, Amulet of holthion, Amulet of othanian],
+      }
+    done: { has: { Amulet of doomion: 1 } }
+  - id: holthion
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's shadow, Amulet of holthion]
+      unheard: *shadow
+    do: { kill: Holthion, at: '2132,4554,1', loot: *amulets }
+    done: { has: { Amulet of holthion: 1 } }
+  - id: othainian
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's shadow, Amulet of othanian]
+      unheard: *shadow
+    do: { kill: Othainian, at: '2122,4562,1', loot: *amulets }
+    done: { has: { Amulet of othanian: 1 } }
+  - id: shadow
+    when: { stage: 7, reach: [*cavern], lacks: [Iban's shadow], unheard: *shadow }
+    do: { interact: Chest, option: Open, at: '2136,4578,1', wait: 6 }
+    done: { has: { Iban's shadow: 1 } }
+  - id: tinderbox
+    note: Klank gives a tinderbox to whoever has none
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Tinderbox, Iban's ashes]
+      unheard: *ashes
+    do: { talk: Klank, at: '2323,9804,0' }
+    done: { has: { Tinderbox: 1 } }
+  - id: bucket
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Bucket, Dwarf brew, Iban's ashes]
+      unheard: *ashes
+    do: { take: Bucket, at: '2309,9801,0' }
+    done: { has: { Bucket: 1 } }
+  - id: brew
+    when: { stage: 7, reach: [*cavern], lacks: [Dwarf brew, Iban's ashes], unheard: *ashes }
+    do: { use: Bucket, on: Barrel, at: '2327,9799,0' }
+    done: { has: { Dwarf brew: 1 } }
+  - id: tomb
+    when: { stage: 7, reach: [*cavern], lacks: [Iban's ashes], unheard: *ashes }
+    do:
+      - { use: Dwarf brew, on: Tomb, at: '2356,9800,0' }
+      - { use: Tinderbox, on: Tomb, at: '2356,9800,0', wait: 6 }
+    done: { has: { Iban's ashes: 1 } }
+  - id: kalrag
+    when: { stage: 7, reach: [*cavern], unheard: [I killed the huge blood-drinking spider] }
+    do: { kill: Kalrag, at: '2356,9911,0', wait: 10 }
+  - id: dove
+    note: One of the caged slaves has the bones of a dove. He bites, which costs 10 hitpoints
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's dove]
+      unheard: *dove
+    do: { interact: Cage, option: Search, at: '2134,4702,1', exact: true, wait: 10 }
+    done: { has: { Iban's dove: 1 } }
+  - id: robes
+    when: { stage: [7, 8], reach: [*cavern] }
+    do:
+      kill: Iban disciple
+      at: '2153,4647,1'
+      loot: [Zamorak robe (top), Zamorak robe (bottom)]
+    done: { has: { Zamorak robe (top): 1, Zamorak robe (bottom): 1 } }
+  - id: temple
+    note: Only who wears the two robes of Zamorak, and nothing else, gets into Iban's temple
+    when: { stage: [7, 8], reach: [*cavern] }
+    do:
+      - { remove: true }
+      - { wear: Zamorak robe (top) }
+      - { wear: Zamorak robe (bottom) }
+      - interact: Door
+        option: Open
+        at: '2143,4647,1'
+        exact: true
+        into: &temple '2142,4647,1'
+        wait: 8
+    done: { reach: [*temple] }
+  - id: iban
+    note: Iban throws bolts at the floor before the well. Whoever is hit is pushed back
+    when: { stage: [7, 8], reach: [*temple], has: { Doll of iban: 1 } }
+    tries: 40
+    do: { use: Doll of iban, on: Well, at: '2136,4647,1', wait: 4 }
+    done: { heard: &thrown [You throw the doll of Iban into the pit] }
+  - id: iban_falls
+    when: { stage: [7, 8], reach: [*temple], heard: *thrown }
+    do: { go: true, at: *temple, within: 12, wait: 25 }
+  - id: leave_temple
+    when: { stage: [7, 8], reach: [*temple], cut_off: [*cavern], lacks: [Doll of iban] }
+    do: { interact: Door, option: Open, at: '2143,4647,1', exact: true, into: '2145,4647,1' }
+
+  # Out again. Koftik waits at the end of the cavern under the temple.
+  - id: out
+    when: { stage: 9, reach: ['2482,9607,0'] }
+    arms: back
+    do: { interact: Cave, option: Enter, at: '2438,9607,0', wait: 6 }
+  - id: report
+    when: { stage: 9 }
+    do: { talk: King Lathas, at: *king }
+
+  # The way in.
+  - id: doors
+    when: { stage: &later [5, 6, 7, 8], reach: [*knights], cut_off: [*cavern] }
+    do: &doors { interact: Door, option: Open, at: '2368,9717,0', exact: true }
+    done: { reach: [*cavern] }
+  - id: open_doors
+    when: { stage: 4, reach: [*knights] }
+    do: *doors
+  - id: pipe
+    when: { stage: &all [1, 2, 3, 4, 5, 6, 7, 8], reach: ['2420,9605,0'], cut_off: [*knights] }
+    do:
+      { interact: Obstacle pipe, option: Squeeze-through, at: '2417,9605,0', exact: true, wait: 10 }
+  - id: crate
+    note: This crate has 2 Salmon and 2 Meat pies, once
+    when:
+      stage: *all
+      reach: [&cells '2423,9660,0']
+      cut_off: ['2392,9646,0']
+      unheard: &crate [inside you find some food, but you find nothing]
+    do: { interact: Crate, option: Search, at: '2417,9658,0', exact: true, wait: 5 }
+    done: { heard: *crate }
+  - id: mud
+    note: The mud in one of the cells hides a tunnel to a ledge, and behind it are bridges of stone
+    when: { stage: *all, reach: [*cells], cut_off: ['2392,9646,0'] }
+    needs: { Spade: 1 }
+    do: { use: Spade, on: Mud, at: '2393,9650,0', wait: 5 }
+  - id: well
+    when: { stage: *all, reach: [*well] }
+    meals: 14
+    do: { interact: Well, option: Climb-down, at: '2416,9674,0', wait: 5 }
+  - id: grid
+    note: The floor of this grid holds on one path only, which is another one for each character
+    when: { stage: *all, reach: ['2478,9677,0'] }
+    tries: 30
+    do:
+      - go: true
+        at: '2478,9677,0'
+        within: 1
+      - go: true
+        feel:
+          - - '2477,9673,0 - 2474,9673,0'
+            - '2477,9675,0 - 2474,9675,0'
+            - '2477,9677,0 - 2474,9677,0'
+            - '2477,9679,0 - 2474,9679,0'
+            - '2477,9681,0 - 2474,9681,0'
+          - - '2474,9673,0 - 2470,9673,0'
+            - '2474,9675,0 - 2470,9675,0'
+            - '2474,9677,0 - 2470,9677,0'
+            - '2474,9679,0 - 2470,9679,0'
+            - '2474,9681,0 - 2470,9681,0'
+          - - '2470,9673,0 - 2466,9673,0'
+            - '2470,9675,0 - 2466,9675,0'
+            - '2470,9677,0 - 2466,9677,0'
+            - '2470,9679,0 - 2466,9679,0'
+            - '2470,9681,0 - 2466,9681,0'
+      - { interact: Lever, option: Pull, at: '2466,9672,0', wait: 8 }
+  - id: swing
+    note: The swing over the swamp takes a rope each time, and whoever falls comes out at the bridge
+    when: { stage: *all, reach: [&west '2442,9716,0'] }
+    needs: { Rope: 1 }
+    arms: back
+    tries: 20
+    do: { use: Rope, on: Rock, at: '2460,9699,0', exact: true, wait: 10 }
+  - id: cloth
+    when:
+      stage: *all
+      reach: [&entry '2494,9716,0']
+      lacks: [Damp cloth, Bronze fire arrows (unlit), Bronze fire arrows (lit)]
+    do: { talk: Koftik, at: '2449,9716,0', choose: ['Not to worry, probably just litter.'] }
+    done: { has: { Damp cloth: 1 } }
+  - id: wrap
+    when:
+      stage: *all
+      reach: [*entry]
+      lacks: [Bronze fire arrows (unlit), Bronze fire arrows (lit)]
+    needs: { Bronze arrow: 1 }
+    do: { use: Damp cloth, on: Bronze arrow }
+    done: { has: { Bronze fire arrows (unlit): 1 } }
+  - id: light
+    when: { stage: *all, reach: [*entry], lacks: [Bronze fire arrows (lit)] }
+    needs: { Tinderbox: 1 }
+    do: { use: Tinderbox, on: Bronze fire arrows (unlit) }
+    done: { has: { Bronze fire arrows (lit): 1 } }
+  - id: bridge
+    note: A burning arrow at the rope of the bridge lets it down
+    when: { stage: *all, reach: [*entry] }
+    needs: { Shortbow: 1 }
+    tries: 15
+    do:
+      - { wear: Shortbow }
+      - { wear: Bronze fire arrows (lit) }
+      - { go: true, at: '2446,9722,0', within: 1 }
+      - { interact: Guide rope, option: Fire-at, at: '2443,9718,0', exact: true, wait: 20 }
+  - id: enter
+    when: { stage: *all, cut_off: [*entry, *knights, *cavern] }
+    danger: true
+    needs: { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1 }
+    do: { interact: Cave entrance, option: Enter, at: '2433,3313,0', wait: 8 }

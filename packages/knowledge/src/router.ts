@@ -348,11 +348,13 @@ export class Router {
       .get(a)!
       .filter((l) => this.#node(l.to) === b && canUse(l, who, this.#arms))
       .sort((p, q) => p.cost - q.cost)[0]!;
-    const { use, answers, items, press, note } = link;
+    const { use, answers, items, press, note, risky, with: item } = link;
     return {
       ...{ ...use, answers, moves: true, items },
       ...(press !== undefined && { press }),
       ...(note && { note }),
+      ...(risky && { risky }),
+      ...(item && { with: item }),
     };
   }
 

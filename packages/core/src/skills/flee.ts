@@ -1,7 +1,7 @@
 import { inWilderness, type Snapshot, type Tile } from '@harness/protocol';
 import { distance } from '../facts.ts';
 import type { Player } from '../player.ts';
-import { health, threats, toAvoid } from '../threats.ts';
+import { health, isAttacker, threats, toAvoid } from '../threats.ts';
 import { couldRun, turnRunOn } from './skill.ts';
 import { teleportAway } from './teleport.ts';
 
@@ -54,7 +54,11 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
   if (couldRun(player.now!)) await turnRunOn(player);
   while (player.now!.tick - start < LONGEST_TICKS) {
     const s = player.now!;
-    const near = threats(s).filter((n) => n.target === 'me' || distance(n, s.me) <= 3);
+    // Several weak ones together may be too much, though none of them is a threat by itself.
+    const near = [
+      ...threats(s).filter((n) => distance(n, s.me) <= 3),
+      ...s.npcs.filter(isAttacker),
+    ];
     if (near.length === 0) return;
     const food = s.inventory.find(player.isMeal);
     if (food && health(s) < 0.5 && s.tick - ateAt >= EAT_TICKS) {

@@ -1,8 +1,18 @@
-import type { Doing, Entity, Guide, GuideStep, ItemSlot, Snapshot, Spot } from '@harness/protocol';
+import {
+  spotKey,
+  type Doing,
+  type Entity,
+  type Guide,
+  type GuideStep,
+  type ItemSlot,
+  type Lane,
+  type Snapshot,
+  type Spot,
+} from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
 import { couldRun, count, turnRunOn, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
-import { fight, TALKS } from '../skills/fight.ts';
+import { fight, freeSlot, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -28,6 +38,10 @@ const VAIN = 14;
 const MOST_TIMES = 60;
 /** Characters farther away than this are not in view. */
 const IN_VIEW = 15;
+/** Whoever is thrown back lands farther away than this. */
+const THROWN = 12;
+/** Falling, and getting up again, takes about this long. */
+const FALL_TICKS = 6;
 /** Whoever goes a round is back within this time. */
 const WATCH_TICKS = 200;
 
@@ -293,6 +307,55 @@ async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<P
   return `${by} does not go away.`;
 }
 
+const isAt = ({ me }: Snapshot, { x, z, level }: Spot) =>
+  me.x === x && me.z === z && me.level === level;
+
+/**
+ * Get over ground that only holds on one lane of each stretch, by trying them. What has held is
+ * taken again, and else the nearest that has not given way. Each failure throws the character
+ * back, so it begins anew from wherever that is.
+ */
+async function feel(ctx: Ctx, stretches: Lane[][], memory: QuestMemory): Promise<Problem> {
+  const { player } = ctx;
+  const lanes = (memory.lanes ??= {});
+  const keyOf = ({ from, to }: Lane) => `${spotKey(from)} - ${spotKey(to)}`;
+  const isBack = (from: Spot) => {
+    const { me } = player.now!;
+    return me.level !== from.level || distance(me, from) > THROWN;
+  };
+  const walk = async (to: Spot) => {
+    for (let i = 0; i < TRIES && !isAt(player.now!, to); i++) {
+      const { x, z } = to;
+      await player.do({ do: 'walk', x, z }, (now) => (isAt(now, to) ? 'Arrived.' : null));
+      // It may only just have given way.
+      for (let t = 0; t < FALL_TICKS && !isBack(to) && !isAt(player.now!, to); t++) {
+        await player.next();
+      }
+      if (isBack(to)) return false;
+    }
+    return isAt(player.now!, to);
+  };
+  const begun = stretches.findIndex((all) => all.some(({ from }) => isAt(player.now!, from)));
+  for (const all of stretches.slice(Math.max(0, begun))) {
+    const { me } = player.now!;
+    const [lane] = all
+      .filter((l) => lanes[keyOf(l)] !== false)
+      .sort(
+        (a, b) =>
+          Number(lanes[keyOf(b)] ?? false) - Number(lanes[keyOf(a)] ?? false) ||
+          distance(a.from, me) - distance(b.from, me),
+      );
+    if (!lane) {
+      for (const l of all) delete lanes[keyOf(l)];
+      return 'The ground gave way everywhere.';
+    }
+    const holds = (await walk(lane.from)) && (await walk(lane.to));
+    if (holds || isBack(lane.to)) lanes[keyOf(lane)] = holds;
+    if (!holds) return `The ground gave way at ${lane.from.x},${lane.from.z}.`;
+  }
+  return null;
+}
+
 /** Buy what is still wanted at the shop nearest to where the guide says. */
 async function buy(
   ctx: Ctx,
@@ -384,9 +447,16 @@ export async function perform(
     // Next to those who attack, going on through a door is better than running off from it.
     const { hurry } = ctx;
     ctx.hurry ||= step.danger !== undefined && !doing.kill;
-    const problem = await one(ctx, doing, gets, click, isTold, isFightNext).finally(() => {
+    const worn = doing.wear || doing.remove ? player.now!.worn.map((i) => i.name) : [];
+    const deed = doing.feel
+      ? feel(ctx, doing.feel, memory)
+      : one(ctx, doing, gets, click, isTold, isFightNext);
+    const problem = await deed.finally(() => {
       ctx.hurry = hurry;
     });
+    // What had to make room is worn again when the guide says so.
+    const off = worn.filter((name) => !player.now!.worn.some((i) => i.name === name));
+    if (off.length > 0) memory.laid = [...new Set([...(memory.laid ?? []), ...off])];
     if (problem === null) {
       if (part > start) unsure = false;
       continue;
@@ -419,11 +489,14 @@ export async function perform(
 
 /** Read on whatever a click has led to. */
 async function talkOn(ctx: Ctx, choose: string[], wait: number): Promise<Problem> {
-  ctx.ownDialogue = true;
+  const { hurry } = ctx;
+  // It is soon over, so nobody has to be fought or fled from for it.
+  ctx.ownDialogue = ctx.hurry = true;
   try {
     return await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));
   } finally {
     ctx.ownDialogue = false;
+    ctx.hurry = hurry;
   }
 }
 
@@ -487,8 +560,14 @@ async function one(
     return null;
   }
   if (remove) {
-    const slot = player.now!.worn.find((i) => plain(i.name) === plain(remove));
-    if (slot) await player.do({ do: 'interact', target: slot.id, option: 'Remove' });
+    const isMeant = (i: ItemSlot) => remove === true || plain(i.name) === plain(remove);
+    for (const { name } of player.now!.worn.filter(isMeant)) {
+      const slot = player.now!.worn.find((i) => i.name === name);
+      if (!slot) continue;
+      if (!(await freeSlot(player))) return `There is no room in the bag to take off ${name}.`;
+      const outcome = await player.do({ do: 'interact', target: slot.id, option: 'Remove' });
+      if (outcome.status !== 'ok') return `${name} cannot be taken off: ${outcome.reason}`;
+    }
     return null;
   }
   if (press !== undefined) {
@@ -506,7 +585,9 @@ async function one(
   const problem = await approach(ctx, about, doing);
   if (problem) return problem;
   const sought = about ?? doing.kill;
-  if (doing.maybe && sought && !target(player.now!, sought, doing)) return null;
+  const isThere = (name: string) =>
+    target(player.now!, name, doing) !== undefined || inBag(player.now!, name) !== undefined;
+  if (doing.maybe && sought && !isThere(sought)) return null;
   if (doing.make) {
     const [, amount = 1] = gets.find(([item]) => item === doing.make) ?? [];
     const left = amount - count(player.now!, doing.make);
@@ -547,6 +628,7 @@ async function one(
     let vain = 0;
     const used = new Map<string, number>();
     for (let i = 0; i < times && (i === 0 || !isMet()); i++) {
+      if (doing.maybe && !isThere(about)) break;
       const before = JSON.stringify(player.now!.inventory);
       const failed = await act(
         ctx,
@@ -564,7 +646,8 @@ async function one(
         doing.into && isThrough(player, doing.into),
       );
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
-      const stopped = await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));
+      const stopped = await talkOn(ctx, choose, wait);
+      ctx.ownDialogue = true;
       if (stopped) return stopped;
       if (gets.length > 0 && !doing.times) {
         if (JSON.stringify(player.now!.inventory) !== before) vain = 0;

@@ -24,6 +24,8 @@ const OFF = 5;
 /** A door or ladder this near is used right away: the game walks up to it. */
 const REACH = 12;
 const PASSAGE_TRIES = 3;
+/** What may fail is tried more often before another way is taken. */
+const RISKY_TRIES = 15;
 /** Plans that do not bring the character nearer. */
 const MOST_PLANS = 12;
 const NEARER = 10;
@@ -159,7 +161,9 @@ async function follow(
         const problem = await use(ctx, by, thing, steps[ahead - 1]!, step);
         if (problem === null) continue;
         trouble.last = problem;
-        if (tried(spotKey(by)) < PASSAGE_TRIES) continue;
+        // Whoever fell may be close by and still have no way back to it.
+        if (by.risky && !steps.some((o) => sameSpot(o, player.now!.me))) return false;
+        if (tried(spotKey(by)) < (by.risky ? RISKY_TRIES : PASSAGE_TRIES)) continue;
         player.markShut(spotKey(by));
         return false;
       }
@@ -252,8 +256,10 @@ async function use(
   const { ownDialogue, windows, patient } = ctx;
   ctx.ownDialogue = ctx.windows = ctx.patient = true;
   try {
-    const used = await player.do({ do: 'interact', target: thing.id, option }, (s) =>
-      over(s) ? 'Through.' : null,
+    const item = by.with && player.now!.inventory.find((i) => i.name === by.with)?.id;
+    const used = await player.do(
+      item ? { do: 'use', item, target: thing.id } : { do: 'interact', target: thing.id, option },
+      (s) => (over(s) ? 'Through.' : null),
     );
     let quiet = 0;
     for (let page = 0; page < MOST_PAGES; page++) {

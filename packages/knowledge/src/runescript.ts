@@ -8,7 +8,8 @@ export type Value = number | string | boolean | null | Coord;
 export type Wait =
   | { kind: 'page'; who: string; text: string }
   | { kind: 'choice'; title: string; choices: string[] }
-  | { kind: 'ticks'; ticks: number };
+  /** Without `free`, the player can do nothing else meanwhile. */
+  | { kind: 'ticks'; ticks: number; free?: boolean };
 
 /** A script that is being run. It gives back control whenever it waits. */
 export type Running<T = Value[]> = Generator<Wait, T, number>;

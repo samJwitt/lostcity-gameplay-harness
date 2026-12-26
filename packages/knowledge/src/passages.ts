@@ -435,3 +435,21 @@ export function* tollGate(): Generator<Link> {
     }
   }
 }
+
+/**
+ * Flat rocks in the Underground Pass, which spring up under everyone who walks over them. With a
+ * plank across them they do nothing, so that is always better than to walk.
+ */
+export function* plankBridges(all: Scenery[], walls: Collision): Generator<Link> {
+  const plank = 'woodplank';
+  for (const { type, level, x, z } of all) {
+    if (type.key !== 'upass_double_springtrap_trigger') continue;
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    for (const [dx, dz] of BEYOND) {
+      const from = { level, x: x - dx, z: z - dz };
+      const to = { level, x: x + dx, z: z + dz };
+      if (![from, to].every((s) => walls.canStand(level, s.x, s.z))) continue;
+      yield { from, to, use, with: plank, answers: [], cost: 1, levels: {}, items: { [plank]: 1 } };
+    }
+  }
+}

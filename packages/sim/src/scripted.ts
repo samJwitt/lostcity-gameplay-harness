@@ -21,7 +21,7 @@ export interface About {
   npc?: Actor | null;
   loc?: Thing | null;
   /** Something on the ground. */
-  obj?: { key: string; count: number; at: Spot; take: () => void } | null;
+  obj?: { key: string; count: number; at: Spot; take: () => void; clear: () => void } | null;
   /** The item that was used on something. */
   used?: string | null;
   /** The item in the bag that was clicked. */
@@ -43,6 +43,10 @@ export interface World {
   take(item: string, count: number): void;
   free(): number;
   worn(slot: number): string | null;
+  /** How many slots for what is worn are empty. */
+  bare(): number;
+  /** What was worn is used up. */
+  unwear(item: string): void;
   level(skill: string, isNow: boolean): number;
   gain(skill: string, xp: number): void;
   heal(points: number): void;
@@ -60,6 +64,8 @@ export interface World {
   attack(actor: Actor): void;
   /** It hits the player with its weapon, or with a spell or an arrow, if it does not miss. */
   hit(actor: Actor, how: 'blow' | 'shot'): void;
+  /** Whether its attack gets through. */
+  lands(actor: Actor): boolean;
   isAngry(actor: Actor): boolean;
   /** It leaves the character alone. */
   calm(actor: Actor): void;
@@ -67,6 +73,10 @@ export interface World {
   send(actor: Actor, to: Spot, isAtOnce: boolean): void;
   /** Whether nothing stands in the way of looking from one place to the other. */
   sees(from: Spot, to: Spot): boolean;
+  /** Whether something stands there, so that nobody can. */
+  isBlocked(at: Spot): boolean;
+  /** Something that lies there. */
+  lying(item: string, at: Spot): About['obj'];
   /** Items in the bag by their slots. */
   slot(n: number): { key: string; count: number } | null;
   putSlot(n: number, item: string | null, count: number): void;
@@ -76,6 +86,15 @@ export interface World {
   /** Puts a piece of scenery there, for so many ticks. */
   build(type: string, at: Spot, angle: number, ticks: number): void;
   shop(actor: Actor): void;
+}
+
+/** A script that is waiting without keeping the player from anything. */
+interface Going {
+  script: string;
+  run: Running;
+  about: About;
+  other: About;
+  at: number;
 }
 
 interface Queued {
@@ -103,8 +122,6 @@ const wrap = (text: string, most = LINE): string[] => {
   }
   return lines;
 };
-/** How often characters hit. */
-export const HITS = 0.5;
 const plain = (text: Value | undefined) =>
   String(text ?? '')
     .replace(/@\w{3}@/g, '')
@@ -113,6 +130,9 @@ const plain = (text: Value | undefined) =>
 const isSpot = (v: Value | undefined): v is Spot => typeof v === 'object' && v !== null;
 const far = (a: Spot, b: Spot) =>
   a.level === b.level ? Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) : Infinity;
+
+/** Some of the slots for what is worn are never used. */
+export const WORN_SLOTS = 14;
 
 /** What scripts call a zone of 8 by 8 tiles. */
 export const zoneOf = ({ x, z, level }: Spot) => [level, x >> 6, z >> 6, x & 56, z & 56].join('_');
@@ -146,6 +166,10 @@ export class Scripted implements Host {
   #queue: Queued[] = [];
   /** What characters are about to do. */
   #later: { script: string; npc: Actor; last: number; at: number }[] = [];
+  /** Quests that the list shows as begun, which some do before they count. */
+  #begun = new Set<string>();
+  /** Scripts that wait without the player. */
+  #going: Going[] = [];
   #texts = new Map<string, string>();
   #found: (Actor | Thing)[] = [];
   /** A long text in lines, and how many of them go on a page. */
@@ -176,8 +200,9 @@ export class Scripted implements Host {
   /** The quests as the colours of the list have them. */
   get quests(): { started: string[]; done: string[] } {
     const all = this.#land.quests.map((q) => ({ name: q.name, at: this.stage(q), q }));
+    const isBegun = (at: number, key: string) => at > 0 || this.#begun.has(key);
     return {
-      started: all.filter(({ at, q }) => at > 0 && at < q.complete).map((q) => q.name),
+      started: all.filter(({ at, q }) => isBegun(at, q.key) && at < q.complete).map((q) => q.name),
       done: all.filter(({ at, q }) => at >= q.complete).map((q) => q.name),
     };
   }
@@ -243,17 +268,37 @@ export class Scripted implements Host {
     args: Value[] = [],
     then: (values: Value[]) => void = () => {},
   ): void {
+    this.#drive(
+      { script, run: this.#land.library.run(script, args, this), about, other: {} },
+      then,
+    );
+  }
+
+  /** Run what goes on by itself. It may take its time, unless somebody waits for what comes of it. */
+  #drive(
+    { script, run, about, other }: Omit<Going, 'at'>,
+    then: (values: Value[]) => void,
+    { takesTime = false, hasPlayer = false } = {},
+  ): void {
     const { isTalking } = this;
     const before = [this.#about, this.#run, this.wait, this.#other, this.#grip] as const;
-    const grip = { hasPlayer: false, ends: false };
+    const grip = { hasPlayer, ends: false };
     this.#about = about;
-    this.#other = {};
+    this.#other = other;
     this.#grip = grip;
     let isHis = false;
     this.#guard(script, () => {
-      const run = this.#land.library.run(script, args, this);
-      let step = run.next();
-      while (!step.done && !grip.hasPlayer && (isTalking || step.value.kind === 'ticks')) {
+      let step = run.next(1);
+      while (!step.done) {
+        const wait = step.value;
+        const isFree = wait.kind === 'ticks' && wait.free;
+        if (isFree && takesTime) {
+          const at = this.#world.tick() + wait.ticks;
+          this.#going.push({ script, run, about: this.#about, other: this.#other, at });
+          return;
+        }
+        if (!isFree && grip.hasPlayer) break;
+        if (!isTalking && wait.kind !== 'ticks') break;
         step = run.next(1);
       }
       if (step.done) return then(step.value);
@@ -350,17 +395,29 @@ export class Scripted implements Host {
       const every = npc.timer ?? Number(this.#configOf(type, 'timer') ?? 0);
       if (every <= 0 || tick % every !== 0) continue;
       const script = this.find('ai_timer', type, this.#land.creatures.get(type)?.category);
-      if (script) this.atOnce(script, { npc });
+      if (script) this.#begin(script, { npc });
     }
+    const goesOn = this.#going.filter((g) => g.at <= tick);
+    this.#going = this.#going.filter((g) => g.at > tick);
+    for (const going of goesOn) this.#drive(going, () => {}, { takesTime: true });
     const due = this.#later.filter((l) => l.at <= tick);
     this.#later = this.#later.filter((l) => l.at > tick);
-    for (const { script, npc, last } of due) this.atOnce(script, { npc, last });
+    for (const { script, npc, last } of due) this.#begin(script, { npc, last });
     for (const [name, timer] of this.#timers) {
       if (tick < timer.at) continue;
-      timer.at = tick + timer.every;
       const script = ['timer', 'softtimer'].map((k) => `${k},${name}`).find(this.#land.library.has);
-      if (script) this.atOnce(script, {}, timer.args);
+      // The hard ones wait until the player has nothing else to do, and are then his own.
+      const isHard = script?.startsWith('timer,') ?? false;
+      if (isHard && (this.wait || this.window)) continue;
+      timer.at = tick + timer.every;
+      if (script) this.#begin(script, {}, timer.args, isHard);
     }
+  }
+
+  #begin(script: string, about: About, args: Value[] = [], hasPlayer = false): void {
+    const run = this.#land.library.run(script, args, this);
+    const how = { takesTime: true, hasPlayer };
+    this.#drive({ script, run, about, other: {} }, () => {}, how);
   }
 
   /** The number of a character, by which scripts find it again. */
@@ -462,7 +519,7 @@ export class Scripted implements Host {
         return this.#pause(1);
       case 'command,world_delay':
       case 'command,npc_delay':
-        return this.#pause(Number(a ?? 0) + 1);
+        return this.#pause(Number(a ?? 0) + 1, true);
       case 'command,p_oploc':
       case 'command,p_opnpc':
       case 'command,p_opheld':
@@ -506,8 +563,10 @@ export class Scripted implements Host {
       case 'proc,npc_cast_spell':
       case 'proc,npc_cast_spell_with_forced_max_hit':
         return this.#hitting('shot');
-      case 'proc,npc_player_hit_roll':
-        return nothing(this.#world.random() < HITS);
+      case 'proc,npc_player_hit_roll': {
+        const { npc } = this.#about;
+        return nothing(npc ? this.#world.lands(npc) : false);
+      }
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
@@ -543,8 +602,8 @@ export class Scripted implements Host {
     return next() > before;
   }
 
-  *#pause(ticks: number): Running {
-    yield { kind: 'ticks', ticks };
+  *#pause(ticks: number, free = false): Running {
+    yield { kind: 'ticks', ticks, free };
     return [];
   }
 
@@ -618,7 +677,7 @@ export class Scripted implements Host {
       case 'lineofsight':
         return isSpot(a) && isSpot(b) && world.sees(a, b);
       case 'map_blocked':
-        return false;
+        return isSpot(a) && world.isBlocked(a);
       case 'p_finduid':
         // Nobody gets hold of the player while he is busy with something else.
         if (this.#grip && !this.#grip.hasPlayer) this.#grip.hasPlayer = !this.#run && !this.window;
@@ -689,12 +748,13 @@ export class Scripted implements Host {
       case 'inv_total':
         return a === 'inv' || a === 'bank' || a === 'worn' ? world.count(a, String(b)) : 0;
       case 'inv_freespace':
-        return world.free();
+        return a === 'worn' ? world.bare() : world.free();
       case 'inv_add':
         if (a === 'inv') world.give(String(b), Number(c));
         return null;
       case 'inv_del':
         if (a === 'inv') world.take(String(b), Number(c));
+        if (a === 'worn') world.unwear(String(b));
         return null;
       case 'inv_itemspace':
         return world.free() >= Number(c);
@@ -707,7 +767,7 @@ export class Scripted implements Host {
       case 'inv_changeslot':
         return null;
       case 'inv_size':
-        return 28;
+        return a === 'worn' ? WORN_SLOTS : 28;
       case 'inv_getnum':
         return a === 'inv' ? (world.slot(Number(b))?.count ?? 0) : 0;
       case 'inv_delslot':
@@ -1004,6 +1064,14 @@ export class Scripted implements Host {
       case 'obj_takeitem':
         obj?.take();
         return null;
+      case 'obj_find': {
+        const found = isSpot(a) ? world.lying(String(b), a) : null;
+        if (found) this.#about = { ...this.#about, obj: found };
+        return found !== null;
+      }
+      case 'obj_del':
+        obj?.clear();
+        return null;
       case 'obj_add':
         // What a character has not got is written as nothing.
         if (isSpot(a) && b !== null) world.drop(String(b), Number(c), a);
@@ -1014,6 +1082,11 @@ export class Scripted implements Host {
         return (
           between(c.level, a.level, b.level) && between(c.x, a.x, b.x) && between(c.z, a.z, b.z)
         );
+      }
+      case 'if_setcolour': {
+        const [, key] = /^questlist:(\w+)$/.exec(String(a)) ?? [];
+        if (key && b === this.#land.library.constant('yellow_rgb')) this.#begun.add(key);
+        return null;
       }
       // Pictures, sounds and what characters say over their heads.
       case 'session_log':
@@ -1036,7 +1109,6 @@ export class Scripted implements Host {
       case 'if_setobject':
       case 'if_setmodel':
       case 'if_setanim':
-      case 'if_setcolour':
       case 'if_openoverlay':
       case 'midi_song':
       case 'midi_jingle':
@@ -1072,6 +1144,7 @@ export class Scripted implements Host {
   #setting(own: string | undefined, name: string): Value {
     const text = own ?? this.#land.usual(name);
     if (text === undefined || text === 'null') return null;
+    if (text.startsWith('^')) return this.#land.library.constant(text.slice(1)) ?? null;
     if (/^-?\d+$/.test(text)) return Number(text);
     const spot = /^(\d+)_(\d+)_(\d+)_(\d+)_(\d+)$/.exec(text);
     if (!spot) return text;
