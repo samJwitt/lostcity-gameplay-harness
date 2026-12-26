@@ -1,0 +1,75 @@
+id: tree
+name: Tree Gnome Village
+minutes: 30
+requires: { combat: 80 }
+risks: >-
+  The Khazard warlord (level 112, 170 hitpoints) carries the last orbs, in the field at
+  2457,3302,0 with two Khazard troopers (level 19). A Khazard commander (level 48) guards the chest
+  in the stronghold, and another one the ground floor
+items:
+  - item: Logs
+    count: 6
+    how: from plain trees with an axe, such as those south of the gnomes' maze
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: King Bolren
+      at: &bolren 2542,3170,0
+      choose: [Can I help at all?, I would be glad to help.]
+  - id: montai
+    when: { stage: 1 }
+    do:
+      { talk: Commander Montai, at: &montai '2523,3210,0', choose: ["Ok, I'll gather some wood."] }
+  - id: logs
+    when: { stage: 2 }
+    needs: { Logs: 6 }
+    do: { talk: Commander Montai, at: *montai }
+  - id: ready
+    when: { stage: 3 }
+    do: { talk: Commander Montai, at: *montai, choose: ["I'll try my best."] }
+  - id: fire
+    note: >-
+      Fire the ballista at the stronghold. What the three trackers would tell is the same for
+      everyone. Height 4, x 3 and y 5.
+    when: { stage: 4 }
+    do:
+      interact: Ballista
+      option: Fire
+      at: 2508,3209,0
+      choose: ['0004', '0003', '0005']
+      wait: 10
+  - id: climb
+    note: Climb over what is left of the wall of the stronghold.
+    danger: true
+    when: { stage: [5, 6], lacks: [Orb of protection], cut_off: ['2503,3254,0'] }
+    do: { interact: Crumbled wall, option: Climb-over, at: '2509,3252,0', into: '2509,3255,0' }
+  - id: orb
+    danger: true
+    when: { stage: [5, 6], lacks: [Orb of protection] }
+    do:
+      - { interact: Closed chest, option: Open, at: '2506,3258,1', maybe: true }
+      - { interact: Open chest, option: Search, at: '2506,3258,1' }
+    done: { has: { Orb of protection: 1 } }
+  - id: elkoy
+    note: Elkoy leads through the maze to the village.
+    when:
+      stage: [6, 8]
+      has: { Orb of protection: 1 }
+      away: { at: '2530,3165,0', within: 25 }
+    do: { talk: Elkoy, at: '2504,3192,0', choose: [Yes please.] }
+  - id: return_orb
+    when: { stage: 6 }
+    needs: { Orb of protection: 1 }
+    do:
+      talk: King Bolren
+      at: *bolren
+      choose: [I will find the warlord and bring back the orbs.]
+  - id: warlord
+    when: { stage: [7, 8], lacks: [Orb of protection] }
+    do: { kill: Khazard warlord, at: '2457,3301,0', wait: 5 }
+    done: { has: { Orb of protection: 1 } }
+  - id: return_orbs
+    when: { stage: 8 }
+    needs: { Orb of protection: 1 }
+    do: { talk: King Bolren, at: *bolren, wait: 40 }
