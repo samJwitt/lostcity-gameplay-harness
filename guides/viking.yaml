@@ -1,0 +1,759 @@
+id: viking
+name: The Fremennik Trials
+requires:
+  skills: { woodcutting: 40, crafting: 40, fletching: 25 }
+  combat: 75
+  food: 12
+minutes: 100
+risks: >-
+  The Draugen (level 69) has to be found and killed, with weapons and armour. Koschei is fought
+  without any, three times in a row: he has 30, then 50, then 70 hitpoints and hits for up to 7,
+  so about ten meals go with it, or Protect from Melee stops his blows. To die in these three fights
+  is a real death. The seven trials can be done in any order, but the one of the Seer puts
+  everything carried and worn into the bank.
+items:
+  - item: Coins
+    count: 5250
+    how: 5000 for a promise that one of the traders wants, and 250 for a keg
+  - item: Bronze axe
+    count: 1
+    how: any axe does, sold at Bob's Brilliant Axes in Lumbridge for 16 coins
+  - item: Knife
+    count: 1
+    how: sold at general stores for about 7 coins
+  - item: Tinderbox
+    count: 1
+    how: sold at general stores for 1 coin
+  - item: Cabbage
+    count: 1
+    how: grows in the fields east of Draynor and at Falador, or 1 coin at the Food Store in Port Sarim
+  - item: Raw shark
+    count: 1
+    how: fished with a harpoon from Fishing 76, or sold by Rufus in Canifis for 390 coins
+skips:
+  '9': there are only seven votes to win, and Brundt ends the quest with the seventh
+steps:
+  - id: start
+    when: { stage: 0 }
+    # All that is needed comes along at once, as the nearest bank is far away.
+    danger: true
+    needs: { Coins: 5250 }
+    do:
+      talk: Brundt the Chieftain
+      at: 2659,3669,0
+      choose:
+        - Do you have any quests?
+        - Yes, I am interested.
+        - I want to become a Fremennik!
+
+  # Every vote is a stage. Which of the seven trials are over is in the journal. In the pit of the
+  # Warrior there is only one thing to do.
+  - id: koschei_wins
+    note: The fourth time it does not matter who wins. To lose looks like a death and is none.
+    when:
+      stage: &trials [1, 2, 3, 4, 5, 6, 7]
+      written: &warrior [The Warrior will vote for me]
+      near: &pit { at: '2671,10098,2', within: 60 }
+      heard: &last [I will hold back no longer!]
+    do: &lose { kill: Koschei the deathless, lose: true, wait: 15 }
+  - id: koschei
+    note: >-
+      Beat Koschei until he has lost three times. The fourth time it does not matter who wins, as
+      to lose looks like a death and is none.
+    when: { stage: *trials, written: *warrior, near: *pit }
+    do:
+      - { kill: Koschei the deathless, says: I will hold back no longer! }
+      - *lose
+  - id: koschei_out
+    when: { stage: *trials, near: *pit }
+    do: { interact: Ladder, option: Climb-up, at: '2672,10099,2', exact: true, wait: 4 }
+  - id: reveller_start
+    when:
+      stage: *trials
+      unwritten: [The Reveller will vote for me, the Reveller's vote at the council]
+    do:
+      talk: Manni the Reveller
+      at: 2660,3673,0
+      choose: [Ask about becoming a Fremennik, 'Yes']
+  - id: beer
+    note: Take the Beer from the table in the longhall, for somebody at the bridge.
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      lacks: [Beer, Strange object, Lit strange object]
+      unheard: [You put the lit strange object]
+    do: { take: Beer, at: '2658,3676,0' }
+    done: { has: { Beer: 1 } }
+  - id: bard_start
+    when:
+      stage: *trials
+      unwritten: [The Bard will vote for me, the Bard's vote at the council]
+    do:
+      talk: Olaf the Bard
+      at: 2673,3683,0
+      choose: [Ask about becoming a Fremennik, 'Yes']
+  - id: hunter_start
+    when:
+      stage: *trials
+      unwritten: [The Hunter will vote for me, the Hunter's vote at the council]
+    do:
+      talk: Sigli the Huntsman
+      at: 2660,3653,0
+      choose: [Ask about becoming a Fremennik, What's a Draugen?, 'Yes']
+
+  # The Bard: a lyre from a branch of a swaying tree, strung with golden wool.
+  - id: onion
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: &wool [Onion, Golden fleece, Golden wool, Lyre, Enchanted lyre]
+      unheard: [You put an onion into the cauldron.]
+    do: { interact: Onion, option: Pick, at: '2675,3655,0' }
+    done: { has: { Onion: 1 } }
+  - id: potato
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Potato, Golden fleece, Golden wool, Lyre, Enchanted lyre]
+      unheard: [You put a potato into the cauldron.]
+    do: { interact: Potato, option: Pick, at: '2675,3653,0' }
+    done: { has: { Potato: 1 } }
+  - id: branch
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Branch, Unstrung lyre, Lyre, Enchanted lyre]
+    needs: { Bronze axe: 1 }
+    do: { interact: Swaying tree, option: Cut-branch, at: '2738,3638,0' }
+    done: { has: { Branch: 1 } }
+  - id: lyre
+    when: { stage: *trials, has: { Branch: 1 }, lacks: [Unstrung lyre, Lyre, Enchanted lyre] }
+    needs: { Knife: 1 }
+    do: { use: Knife, on: Branch }
+  - id: lalli
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Pet rock, Golden fleece, Golden wool, Lyre, Enchanted lyre]
+      unheard: [Human call itself Askeladden!, You have a cunning plan to trick this troll.]
+    do: { talk: Lalli, at: '2770,3622,0', choose: [Other human?] }
+
+  # The Hunter: the talisman says where the Draugen is. It goes elsewhere every few minutes.
+  - id: draugen
+    note: Go where the talisman of the Hunter points, and kill the Draugen that comes there.
+    when:
+      stage: *trials
+      written: [The Hunter will vote for me]
+      has: { Hunters' talisman: 1 }
+      unheard: [You absorb the Draugen's essence, You have already captured the Draugen.]
+    tries: 6
+    do:
+      - { seek: Hunters' talisman, option: Locate, on: Butterfly }
+      - { kill: The Draugen, maybe: true }
+  - id: hunter
+    when: { stage: *trials, written: [The Hunter will vote for me] }
+    do:
+      talk: Sigli the Huntsman
+      at: 2660,3653,0
+      choose: [Ask about becoming a Fremennik]
+
+  - id: rock
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Pet rock, Golden fleece, Golden wool, Lyre, Enchanted lyre]
+      unheard: [You put your pet rock into the cauldron.]
+    do:
+      talk: Askeladden
+      at: 2658,3660,0
+      choose: [Ask about becoming a Fremennik]
+    done: { has: { Pet rock: 1 } }
+  - id: plan
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      has: { Pet rock: 1 }
+      unheard: [You have a cunning plan to trick this troll.]
+    do: { talk: Lalli, at: '2770,3622,0' }
+  - id: stew_rock
+    when: { stage: *trials, written: [The Bard will vote for me], has: { Pet rock: 1 } }
+    do: { use: Pet rock, on: Lalli's Stew, at: '2772,3623,0' }
+    done: { heard: [You put your pet rock into the cauldron.] }
+  - id: stew_cabbage
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Golden fleece, Golden wool, Lyre, Enchanted lyre]
+      unheard: [You put a cabbage into the cauldron.]
+    needs: { Cabbage: 1 }
+    do: { use: Cabbage, on: Lalli's Stew, at: '2772,3623,0' }
+  - id: stew_potato
+    when: { stage: *trials, written: [The Bard will vote for me], has: { Potato: 1 } }
+    do: { use: Potato, on: Lalli's Stew, at: '2772,3623,0' }
+    done: { heard: [You put a potato into the cauldron.] }
+  - id: stew_onion
+    when: { stage: *trials, written: [The Bard will vote for me], has: { Onion: 1 } }
+    do: { use: Onion, on: Lalli's Stew, at: '2772,3623,0' }
+    done: { heard: [You put an onion into the cauldron.] }
+  - id: fleece
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      lacks: [Golden fleece, Golden wool, Lyre, Enchanted lyre]
+    do: { talk: Lalli, at: '2770,3622,0' }
+    done: { has: { Golden fleece: 1 } }
+
+  # The Merchant: everybody has what somebody else wants. The journal names the one who comes next.
+  - id: merchant_start
+    when:
+      stage: *trials
+      unwritten: [The Merchant will vote for me, the Merchant's vote at the council]
+    do: { talk: Sigmund the Merchant, at: '2641,3680,0', choose: ['Yes'] }
+  - id: flower
+    when:
+      stage: *trials
+      written: &merchant [The Merchant will vote for me]
+      unwritten: &hints [is looking for, wants a map of new hunting grounds, wants is some money]
+      unheard: [a musical bone in my entire body, terrible bard Olaf]
+    do: { talk: Sailor, at: '2629,3693,0', choose: &ask [Ask about the Merchant's trial] }
+  - id: ballad
+    when: { stage: *trials, written: *merchant, unwritten: *hints }
+    do: { talk: Olaf the Bard, at: '2673,3683,0', choose: *ask }
+  - id: boots
+    when: { stage: *trials, written: [The bard is looking for some new boots] }
+    do: { talk: Yrsa, at: '2625,3675,0', choose: *ask }
+  - id: tax
+    when: { stage: *trials, written: [The shopkeeper is looking for a tax reduction] }
+    do: { talk: Brundt the Chieftain, at: '2659,3669,0', choose: *ask }
+  - id: hunting_map
+    when: { stage: *trials, written: [The chieftan wants a map of new hunting grounds] }
+    do: { talk: Sigli the Huntsman, at: '2660,3653,0', choose: *ask }
+  - id: bowstring
+    when: { stage: *trials, written: [The hunter is looking for a custom bowstring] }
+    do: { talk: Skulgrimen, at: '2663,3694,0', choose: *ask }
+  - id: fish
+    when: { stage: *trials, written: [The armourer is looking for a rare inedible fish] }
+    do: { talk: Fisherman, at: '2641,3699,0', choose: *ask }
+  - id: fishing_map
+    when: { stage: *trials, written: [The fisherman is looking for a map of fishing spots] }
+    do: { talk: Swensen the Navigator, at: '2646,3660,0', choose: *ask }
+
+  # The Navigator: seven portals in a row, of many that lead nowhere.
+  - id: navigator_start
+    when:
+      stage: *trials
+      unwritten: [The Navigator will vote for me, the Navigator's vote at the council]
+    do:
+      talk: Swensen the Navigator
+      at: 2646,3660,0
+      choose: [Ask about becoming a Fremennik, 'Yes']
+  - id: maze
+    note: Climb down in the Navigator's house, take the right portal of each room, and climb up.
+    when: { stage: *trials, written: [The Navigator will vote for me] }
+    do:
+      - { interact: Ladder, option: Climb-down, at: '2644,3657,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2631,10002,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2639,10015,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2656,10004,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2665,10018,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2630,10023,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2656,10037,0', exact: true, wait: 4 }
+      - { interact: Portal, option: Use, at: '2666,10029,0', exact: true, wait: 4 }
+      - { interact: Ladder, option: Climb-up, at: '2665,10037,0', exact: true, wait: 6 }
+
+  - id: forecast
+    when: { stage: *trials, written: [The navigator is looking for a weather forecast] }
+    do: { talk: Peer the Seer, at: '2634,3668,0', choose: *ask }
+  - id: bodyguard
+    when: { stage: *trials, written: [The seer is looking for a warrior to be his bodyguard] }
+    do: { talk: Thorvald the Warrior, at: '2666,3693,0', choose: *ask }
+  - id: token
+    when: { stage: *trials, written: [The warrior is looking for a champions token] }
+    do: { talk: Manni the Reveller, at: '2660,3673,0', choose: *ask }
+  - id: cocktail
+    when: { stage: *trials, written: [The reveller is looking for a legendary cocktail] }
+    do: { talk: Thora the Barkeep, at: '2662,3673,0', choose: *ask }
+  - id: give_flower
+    when: { stage: *trials, has: { Exotic flower: 1 } }
+    do: { talk: Sigmund the Merchant, at: '2641,3680,0' }
+  - id: give_ballad
+    when: { stage: *trials, has: { Fremennik ballad: 1 } }
+    do: { talk: Sailor, at: '2629,3693,0', choose: *ask }
+  - id: give_boots
+    when: { stage: *trials, has: { Sturdy boots: 1 } }
+    do: { talk: Olaf the Bard, at: '2673,3683,0', choose: *ask }
+  - id: give_tax
+    when: { stage: *trials, has: { Fiscal statement: 1 } }
+    do: { talk: Yrsa, at: '2625,3675,0', choose: *ask }
+  - id: give_hunting_map
+    when: { stage: *trials, has: { Hunters map: 1 } }
+    do: { talk: Brundt the Chieftain, at: '2659,3669,0', choose: *ask }
+  - id: give_bowstring
+    when: { stage: *trials, has: { Custom bow string: 1 } }
+    do: { talk: Sigli the Huntsman, at: '2660,3653,0', choose: *ask }
+  - id: give_fish
+    when: { stage: *trials, has: { Unusual fish: 1 } }
+    do: { talk: Skulgrimen, at: '2663,3694,0', choose: *ask }
+  - id: give_fishing_map
+    when: { stage: *trials, has: { Sea fishing map: 1 } }
+    do: { talk: Fisherman, at: '2641,3699,0', choose: *ask }
+  - id: give_forecast
+    when: { stage: *trials, has: { Weather forecast: 1 } }
+    do: { talk: Swensen the Navigator, at: '2646,3660,0', choose: *ask }
+  - id: give_contract
+    when: { stage: *trials, has: { Warriors' contract: 1 } }
+    do: { talk: Peer the Seer, at: '2634,3668,0', choose: *ask }
+  - id: give_token
+    when: { stage: *trials, has: { Champions token: 1 } }
+    do: { talk: Thorvald the Warrior, at: '2666,3693,0', choose: *ask }
+  - id: give_cocktail
+    when: { stage: *trials, has: { Legendary cocktail: 1 } }
+    do: { talk: Manni the Reveller, at: '2660,3673,0', choose: *ask }
+  - id: give_promise
+    when: { stage: *trials, has: { Promissory note: 1 } }
+    do: { talk: Thora the Barkeep, at: '2662,3673,0', choose: *ask }
+  - id: promise
+    when: { stage: *trials, written: [All Askeladden wants is some money] }
+    needs: { Coins: 5000 }
+    do:
+      talk: Askeladden
+      at: 2658,3660,0
+      choose: [Ask about the Merchant's trial, 'Yes']
+
+  # The Reveller drinks everybody under the table, but for those whose beer is no beer.
+  - id: firecracker
+    when: { stage: *trials, has: { Beer: 1 } }
+    do: { use: Beer, on: Council workman, at: '2655,3592,0' }
+  - id: keg
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      lacks: [Low alcohol keg]
+      unheard: [refill it with low alcohol beer]
+    needs: { Coins: 250 }
+    do:
+      talk: Poison Salesman
+      at: 2695,3495,0
+      choose: [Talk about the Fremennik Trials, 'Yes']
+    done: { has: { Low alcohol keg: 1 } }
+
+  # The Fremennik do not let strangers spin, so the wool goes along to the Seers' Village.
+  - id: spin
+    when: { stage: *trials, has: { Golden fleece: 1 } }
+    do: { use: Golden fleece, on: Spinning wheel, at: '2711,3471,1', wait: 6 }
+  - id: string
+    when: { stage: *trials, has: { Golden wool: 1, Unstrung lyre: 1 } }
+    do: { use: Golden wool, on: Unstrung lyre }
+  # Nobody gets to Koschei, who comes next, with weapons, armour, runes or wood. So these stay in the
+  # bank of the Seers' Village already.
+  - id: enchant
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      has: { Lyre: 1 }
+      lacks: [Enchanted lyre]
+    arms: none
+    bag: none
+    meals: 12
+    needs: { Raw shark: 1, Tinderbox: 1 }
+    do: { use: Raw shark, on: Strange altar, at: '2626,3598,0', wait: 8 }
+  - id: play
+    note: Go past the bouncer of the longhall and play the enchanted lyre on the stage.
+    when:
+      stage: *trials
+      written: [The Bard will vote for me]
+      has: { Enchanted lyre: 1 }
+    do:
+      - { interact: Door, option: Open, at: '2667,3683,0', exact: true, into: '2660,3683,0' }
+      - { go: true, at: '2658,3683,0', within: 1 }
+      - { interact: Enchanted lyre, option: Play, wait: 30 }
+
+  # The Warrior: a fight with bare hands.
+  - id: warrior_start
+    when:
+      stage: *trials
+      unwritten: [The Warrior will vote for me, the Warrior's vote at the council]
+    arms: none
+    bag: none
+    needs: { Tinderbox: 1 }
+    do:
+      talk: Thorvald the Warrior
+      at: 2666,3693,0
+      choose: [Ask about becoming a Fremennik, 'Yes']
+  - id: pit
+    note: Climb down in the Warrior's house. Koschei comes within a minute, to be beaten three times.
+    when: { stage: *trials, written: *warrior }
+    danger: true
+    meals: 8
+    arms: none
+    bag: none
+    needs: { Tinderbox: 1 }
+    do:
+      - { interact: Ladder, option: Climb-down, at: '2667,3694,0', exact: true, wait: 4 }
+      - { go: true, at: '2671,10098,2', wait: 25 }
+      - { kill: Koschei the deathless }
+    forget: *last
+  - id: his_keg
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      lacks: [Keg of beer]
+    do: { take: Keg of beer, at: '2660,3676,0' }
+    done: { has: { Keg of beer: 1 } }
+  # It goes off after one and a half to two minutes.
+  - id: bang
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      has: { Strange object: 1 }
+    needs: { Tinderbox: 1 }
+    do:
+      - { go: true, at: '2664,3674,0', within: 2 }
+      - { use: Tinderbox, on: Strange object }
+  - id: pipe
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      has: { Lit strange object: 1 }
+    do: { use: Lit strange object, on: Pipe, at: '2663,3674,0', exact: true }
+  - id: swap
+    when:
+      stage: *trials
+      written: [The Reveller will vote for me]
+      has: { Keg of beer: 1, Low alcohol keg: 1 }
+    do:
+      - { go: true, at: '2659,3670,0', within: 3 }
+      - { use: Low alcohol keg, on: Keg of beer }
+  - id: contest
+    when: { stage: *trials, written: [The Reveller will vote for me], has: { Keg of beer: 1 } }
+    do:
+      talk: Manni the Reveller
+      at: 2660,3673,0
+      choose: ['Yes']
+      wait: 14
+
+  # The Seer: into his house with nothing, and out by the other door.
+  - id: seer_start
+    when:
+      stage: *trials
+      unwritten: [The Seer will vote for me, the Seer's vote at the council]
+    do:
+      talk: Peer the Seer
+      at: 2634,3668,0
+      choose: [Ask about becoming a Fremennik, 'Yes']
+  - id: riddle
+    note: Read the riddle on the door of the Seer's house.
+    when:
+      stage: *trials
+      written: &seer [The Seer will vote for me]
+      cut_off: &hall ['2632,3664,0']
+      unheard:
+        - My first is in mage
+        - My first is in tar
+        - My first is in the well
+        - My first is in fish
+        - My first is in water
+        - My first is in wizard
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Read the riddle, 'Yes']
+        wait: 3
+  - id: mind
+    note: The answer to the riddle is MIND. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in mage],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10100, times: 12 }
+      - { press: 10102, times: 8 }
+      - { press: 10103, times: 13 }
+      - { press: 10106, times: 3 }
+      - { press: 10109 }
+  - id: tree
+    note: The answer to the riddle is TREE. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in tar],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10099, times: 7 }
+      - { press: 10101, times: 9 }
+      - { press: 10104, times: 4 }
+      - { press: 10106, times: 4 }
+      - { press: 10109 }
+  - id: life
+    note: The answer to the riddle is LIFE. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in the well],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10100, times: 11 }
+      - { press: 10102, times: 8 }
+      - { press: 10104, times: 5 }
+      - { press: 10106, times: 4 }
+      - { press: 10109 }
+  - id: fire
+    note: The answer to the riddle is FIRE. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in fish],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10100, times: 5 }
+      - { press: 10102, times: 8 }
+      - { press: 10103, times: 9 }
+      - { press: 10106, times: 4 }
+      - { press: 10109 }
+  - id: time
+    note: The answer to the riddle is TIME. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in water],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10099, times: 7 }
+      - { press: 10102, times: 8 }
+      - { press: 10104, times: 12 }
+      - { press: 10106, times: 4 }
+      - { press: 10109 }
+  - id: wind
+    note: The answer to the riddle is WIND. Each letter of the lock begins at A.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        heard: [My first is in wizard],
+        unheard: [You have solved the riddle!],
+      }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        choose: [Solve the riddle]
+      - { press: 10099, times: 4 }
+      - { press: 10102, times: 8 }
+      - { press: 10103, times: 13 }
+      - { press: 10106, times: 3 }
+      - { press: 10109 }
+  - id: enter
+    when: { stage: *trials, written: *seer, cut_off: *hall }
+    do:
+      - interact: Door
+        option: Open
+        at: 2631,3667,0
+        exact: true
+        into: 2632,3664,0
+        choose: ['Yes']
+  - id: upstairs
+    when: { stage: *trials, written: *seer, near: { at: '2631,3664,0', within: 2 } }
+    do: { interact: Ladder, option: Climb-up, at: '2631,3663,0', exact: true, wait: 3 }
+  - id: disks
+    note: One red disk is the eye of the unicorn. The eye of the bull becomes one with the colour of a red herring.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: &up { at: '2634,3663,2', within: 6 },
+        lacks: &lid [Vase lid, Sealed vase, Frozen key, Seers' key],
+        unheard: [The center of the mural falls out!],
+      }
+    do:
+      - { interact: Unicorn's head, option: Study, at: '2632,3660,2' }
+      - { interact: Bull's head, option: Study, at: '2634,3660,2' }
+      - { interact: Bookcase, option: Search, at: '2634,3665,2', wait: 5 }
+      - { use: Red herring, on: Cooking range, at: '2629,3663,2' }
+      - { use: Sticky red goop, on: Wooden disk }
+    done: { has: { Red disk: 2 } }
+  - id: bucket
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        lacks:
+          [
+            Vase,
+            Vase of water,
+            Sealed vase,
+            Frozen key,
+            Seers' key,
+            Empty bucket,
+            2/5ths full bucket,
+            4/5ths full bucket,
+            Full bucket,
+          ],
+      }
+    do:
+      - { interact: Cupboard, option: Open, at: '2629,3660,2', maybe: true }
+      - { interact: Cupboard, option: Search, at: '2629,3660,2', wait: 5 }
+    done: { has: { Empty bucket: 1 } }
+  - id: jug
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        lacks:
+          [
+            Vase,
+            Vase of water,
+            Sealed vase,
+            Frozen key,
+            Seers' key,
+            Empty jug,
+            2/3rds full jug,
+            Full jug,
+          ],
+      }
+    do:
+      - { interact: Chest, option: Open, at: '2635,3660,2', exact: true, maybe: true }
+      - { interact: Chest, option: Search, at: '2635,3660,2', exact: true, wait: 5 }
+    done: { has: { Empty jug: 1 } }
+  - id: fill
+    note: Four fifths of the bucket balance the lock of a chest. A jug holds three fifths of it.
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        has: { Empty bucket: 1 },
+        lacks: &vase [Vase, Vase of water, Sealed vase, Frozen key, Seers' key],
+      }
+    do: { use: Empty bucket, on: Tap, at: '2629,3661,2' }
+  - id: pour_three
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        has: { Full bucket: 1, Empty jug: 1 },
+        lacks: *vase,
+      }
+    do: { use: Full bucket, on: Empty jug }
+  - id: empty
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        has: { 2/5ths full bucket: 1, Full jug: 1 },
+        lacks: *vase,
+      }
+    do: { use: Full jug, on: Drain, at: '2629,3662,2' }
+  - id: pour_two
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        has: { 2/5ths full bucket: 1, Empty jug: 1 },
+        lacks: *vase,
+      }
+    do: { use: 2/5ths full bucket, on: Empty jug }
+  - id: pour_one
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: *up,
+        has: { Full bucket: 1, 2/3rds full jug: 1 },
+        lacks: *vase,
+      }
+    do: { use: Full bucket, on: 2/3rds full jug }
+  - id: scales
+    when:
+      { stage: *trials, written: *seer, near: *up, has: { 4/5ths full bucket: 1 }, lacks: *vase }
+    do: { use: 4/5ths full bucket, on: Chest, at: '2632,3665,2', exact: true }
+  - id: water
+    when: { stage: *trials, written: *seer, near: *up, has: { Vase: 1, Full jug: 1 } }
+    do: { use: Full jug, on: Vase }
+  - id: down
+    when:
+      { stage: *trials, written: *seer, near: *up, has: { Vase of water: 1 }, lacks: [Vase lid] }
+    do:
+      - &open { interact: Trapdoor, option: Open, at: '2636,3663,2', exact: true, maybe: true }
+      - &down { interact: Trapdoor, option: Climb-down, at: '2636,3663,2', exact: true, wait: 3 }
+  - id: mural
+    when:
+      {
+        stage: *trials,
+        written: *seer,
+        near: &east { at: '2637,3663,0', within: 3 },
+        has: { Red disk: 1 },
+      }
+    do: { use: Red disk, on: Abstract mural, at: '2634,3663,0', exact: true, times: 2 }
+    done: { has: { Vase lid: 1 } }
+  - id: lid_again
+    when: { stage: *trials, written: *seer, near: *east, lacks: *lid }
+    do: { interact: Abstract mural, option: Study, at: '2634,3663,0', exact: true }
+    done: { has: { Vase lid: 1 } }
+  - id: up_again
+    when: { stage: *trials, written: *seer, near: *east, lacks: [Seers' key] }
+    do: { interact: Ladder, option: Climb-up, at: '2636,3663,0', exact: true, wait: 3 }
+  - id: lid
+    when: { stage: *trials, written: *seer, has: { Vase lid: 1, Vase of water: 1 } }
+    do: { use: Vase lid, on: Vase of water }
+  - id: freeze
+    when: { stage: *trials, written: *seer, near: *up, has: { Sealed vase: 1 } }
+    do: { use: Sealed vase, on: Frozen table, at: '2638,3665,2' }
+  - id: melt
+    when: { stage: *trials, written: *seer, near: *up, has: { Frozen key: 1 } }
+    do: { use: Frozen key, on: Cooking range, at: '2629,3663,2' }
+  - id: down_again
+    when: { stage: *trials, written: *seer, near: *up, has: { Seers' key: 1 } }
+    do:
+      - *open
+      - *down
+  - id: out
+    when: { stage: *trials, written: *seer, near: *east, has: { Seers' key: 1 } }
+    do: { interact: Door, option: Open, at: '2636,3667,0', exact: true, wait: 6 }
+
+  - id: finish
+    when: { stage: 8 }
+    do: { talk: Brundt the Chieftain, at: '2659,3669,0', wait: 6 }
