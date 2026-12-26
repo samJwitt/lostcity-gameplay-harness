@@ -61,6 +61,10 @@ await Promise.all([
     format: 'esm',
     target: 'node24',
     external: ['electron'],
+    // Packages such as yaml are CommonJS inside, and ask for Node's own modules with require.
+    banner: {
+      js: "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);",
+    },
   }),
   build({
     ...shared,

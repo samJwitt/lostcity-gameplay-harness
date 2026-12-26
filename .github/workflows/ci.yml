@@ -23,3 +23,4 @@ jobs:
       - run: pnpm sim quests --seed 1
       - run: pnpm sim quests --broken --seed 1
       - run: pnpm build
+      - run: xvfb-run -a node apps/desktop/start-check.ts
