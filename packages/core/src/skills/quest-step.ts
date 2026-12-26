@@ -184,12 +184,18 @@ async function fetch(
       (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
       0,
     );
-    // Food is taken anew for a dangerous step, but then with some room left.
-    const most = INVENTORY_SIZE - (step.danger ? SPARE : 0);
+    // Food is taken anew for a dangerous step, but then with some room left. What a step makes
+    // needs a place too.
+    const most = INVENTORY_SIZE - (step.danger ? SPARE : (step.room ?? (step.done?.has ? 1 : 0)));
     const isTight = player.now!.inventory.length + slots > most;
+    // If that is not enough, what was brought for other steps goes too.
+    const left = player.now!.inventory.filter((i) => kept.has(i.name)).length;
+    const brought = new Set(guide.items.filter(({ item }) => !needs[item]).map((i) => i.item));
+    const isSpare = ({ name }: ItemSlot) =>
+      !kept.has(name) || (left + slots > most && brought.has(name));
     const end = await useBank(
       ctx,
-      (i) => isTight && !kept.has(i.name),
+      (i) => isTight && isSpare(i),
       (holds) => {
         const wanted = Object.entries(missing()).map(([item, amount]) => ({ item, amount }));
         const room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;

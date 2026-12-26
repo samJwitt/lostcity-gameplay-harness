@@ -389,6 +389,12 @@ class Run {
         return Math.trunc(Number(a) / Number(b));
       case 'distance':
         return Math.max(Math.abs(place(a).x - place(b).x), Math.abs(place(a).z - place(b).z));
+      case 'inzone': {
+        const [low, high, it] = [place(a), place(b), place(c)];
+        const between = (axis: 'level' | 'x' | 'z') =>
+          it[axis] >= low[axis] && it[axis] <= high[axis];
+        return between('level') && between('x') && between('z');
+      }
       case 'map_blocked':
         return this.#use.isBlocked?.(place(a)) ?? (new Missing(name) as unknown as Value);
       case 'p_teleport':

@@ -48,13 +48,16 @@ type Thing = Things extends Map<unknown, infer T> ? T : never;
 
 type Piece = Spot & { type: Thing };
 
-/** What the scripts put at places of their own with a command, and where that is. */
-function placed(library: Library, command: 'loc_add' | 'obj_add'): (Spot & { key: string })[] {
+/** What the scripts put at places of their own with a command, or near them, and where that is. */
+function placed(
+  library: Library,
+  command: 'loc_add' | 'obj_add' | 'npc_add',
+): (Spot & { key: string })[] {
+  const near = 'map_findsquare\\((\\^?\\w+),[^()]*\\)';
+  const call = new RegExp(`\\b${command}\\((?:${near}|(\\^?\\w+)), *(\\w+)`, 'g');
   return [...library.names()].flatMap((name) =>
-    [
-      ...library.source(name).matchAll(new RegExp(`\\b${command}\\((\\^?\\w+), *(\\w+)`, 'g')),
-    ].flatMap((m) => {
-      const [, place, key] = m;
+    [...library.source(name).matchAll(call)].flatMap((m) => {
+      const [place, key] = [m[1] ?? m[2], m[3]];
       const at = place!.startsWith('^') ? library.constant(place!.slice(1)) : place!;
       const spot = typeof at === 'string' && /^\d+(_\d+){4}$/.test(at) ? parseCoord(at) : at;
       return spot && typeof spot === 'object' && 'level' in spot ? [{ ...spot, key: key! }] : [];
@@ -126,6 +129,14 @@ export function checkGuides(
     ...placed(library, 'obj_add'),
   ].map((g) => ({ ...g, name: itemName(g.key) ?? '' }));
   const creatures = [...world.npcs.values()];
+  // Some are only there once a script has called them.
+  const spawns = [
+    ...world.spawns,
+    ...placed(library, 'npc_add').flatMap(({ key, ...spot }) => {
+      const creature = creatures.find((c) => c.key === key);
+      return creature ? [{ ...spot, creature }] : [];
+    }),
+  ];
   const types = [...world.types.values()];
   const expert: Traveller = {
     ...{ combat: 126, quests: atlas.quests.map((q) => q.name), items: { Coins: 1000 } },
@@ -235,7 +246,7 @@ export function checkGuides(
     if (about) {
       const name = plain(about);
       const people = creatures.filter((c) => plain(c.name) === name);
-      const living = world.spawns.filter((s) => plain(s.creature.name) === name && isNear(s));
+      const living = spawns.filter((s) => plain(s.creature.name) === name && isNear(s));
       const things = who
         ? []
         : scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));

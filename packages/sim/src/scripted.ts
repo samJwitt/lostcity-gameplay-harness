@@ -838,6 +838,9 @@ export class Scripted implements Host {
       case 'stat_drain':
         if (a === 'hitpoints') world.hurt(Number(b));
         return null;
+      case 'damage':
+        if (a === 'player') world.hurt(Number(c));
+        return null;
       case 'stat_random': {
         // The chance goes up with the level, from one number of 256 to the other.
         const [now, low, high] = [world.level(key, true), Number(b), Number(c)];

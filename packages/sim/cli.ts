@@ -237,7 +237,7 @@ const mealThatHeals = (least: number): string =>
 
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
-  const { skills, combat, advised, food: heals } = guide.requires;
+  const { skills, combat, advised, food: heals, gear = 'Iron' } = guide.requires;
   const food = heals === undefined ? 'Trout' : mealThatHeals(heals);
   /** What it asks for, and what that asks for. */
   const quests = new Set(guide.requires.quests);
@@ -260,7 +260,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.
-  game.worn.push('Iron longsword', 'Iron platebody');
+  game.worn.push(`${gear} longsword`, `${gear} platebody`);
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   const random = numbers(seed + 1);
   const breaks = values.broken ? BREAKS : 0;

@@ -162,7 +162,7 @@ export function readWorld(content: Content) {
   const kinds = new Set(stationKinds.map((k) => k.kind));
   return {
     data: {
-      squares: ways(closed, open),
+      squares: ways(closed, open, snares(scenery)),
       doors: [...doors.values()],
       links,
       hunters,
@@ -191,20 +191,54 @@ export function readWorld(content: Content) {
  */
 const PITFALLS = [{ level: 0, x: [2467, 2476], z: [9673, 9682] }] as const;
 
-/** Which of the ways off this tile lead onto such a floor. */
-function pitfalls(level: number, x: number, z: number): number {
+/**
+ * Traps on the ground, by their keys: the tiles, seen from where they lie, on which they go off
+ * under whoever walks there. They are passed by their options.
+ */
+const SNARES: Record<string, (angle: number) => [dx: number, dz: number][]> = {
+  regicide_pitfall_side: () => [[0, 0]],
+  regicide_pitfall_corner: () => [[0, 0]],
+  regicide_pitfall_mid: () => [[0, 0]],
+  // West, north, east, south: the scripts name the tiles one by one.
+  regicide_trap_woodspring: (angle) => {
+    const from = angle === 0 || angle === 3 ? 1 : 0;
+    return [from, from + 1].map((n) => (angle % 2 === 0 ? [n, 0] : [0, n]));
+  },
+  regicide_trap_tripwire: () => [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+  ],
+};
+
+const tileKey = (level: number, x: number, z: number) => `${x},${z},${level}`;
+
+/** The tiles of all such traps. */
+export const snares = (all: Scenery[]): Set<string> =>
+  new Set(
+    all.flatMap(({ type, level, x, z, angle }) =>
+      (SNARES[type.key]?.(angle) ?? []).map(([dx, dz]) => tileKey(level, x + dx, z + dz)),
+    ),
+  );
+
+/** Which of the ways off this tile lead onto such a floor, or into a trap. */
+function pitfalls(level: number, x: number, z: number, traps: ReadonlySet<string>): number {
   let bits = 0;
-  for (const pit of PITFALLS) {
-    for (const [i, { dx, dz }] of STEPS.entries()) {
-      const isIn = (at: number, [low, high]: readonly [number, number]) => at >= low && at <= high;
-      if (pit.level === level && isIn(x + dx, pit.x) && isIn(z + dz, pit.z)) bits |= 1 << i;
-    }
+  const isIn = (at: number, [low, high]: readonly [number, number]) => at >= low && at <= high;
+  for (const [i, { dx, dz }] of STEPS.entries()) {
+    const [tx, tz] = [x + dx, z + dz];
+    const gives = PITFALLS.some((pit) => pit.level === level && isIn(tx, pit.x) && isIn(tz, pit.z));
+    if (gives || traps.has(tileKey(level, tx, tz))) bits |= 1 << i;
   }
   return bits;
 }
 
 /** The ways off every tile, for the squares that have any. */
-function ways(closed: Collision, open: Collision): RouterData['squares'] {
+function ways(
+  closed: Collision,
+  open: Collision,
+  traps: ReadonlySet<string>,
+): RouterData['squares'] {
   const squares: RouterData['squares'] = new Map();
   for (const id of closed.squares.keys()) {
     const [level, x0, z0] = [id & 3, (id >> 10) * 64, ((id >> 2) & 255) * 64];
@@ -213,7 +247,7 @@ function ways(closed: Collision, open: Collision): RouterData['squares'] {
     for (let tile = 0; tile < TILES; tile++) {
       const [x, z] = [x0 + (tile >> 6), z0 + (tile & 63)];
       // Upper floors are open everywhere, even where there is nothing: nobody gets there.
-      const pits = pitfalls(level, x, z);
+      const pits = pitfalls(level, x, z, traps);
       both.closed[tile] = closed.exits(level, x, z) & ~pits;
       both.open[tile] = open.exits(level, x, z) & ~pits;
       any ||= both.open[tile] !== 0;

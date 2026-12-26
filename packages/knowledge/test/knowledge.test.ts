@@ -13,6 +13,7 @@ import {
   readQuests,
   readWorld,
 } from '../src/index.ts';
+import { snares } from '../src/build.ts';
 import { Collision } from '../src/collision.ts';
 import { filesFrom } from '../src/content.ts';
 import { creatures } from '../src/creatures.ts';
@@ -99,6 +100,27 @@ p_teleport(movecoord(loc_coord, $dx, 0, 0));`);
       }).to;
     expect(jump(() => false)).toEqual(at(8, 5));
     expect(jump(() => true)).toBeNull();
+  });
+
+  it('knows on which side of a line somebody stands', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,rocks]
+if (inzone(0_50_50_4_4, 0_50_50_6_6, coord) = true) {
+  p_teleport(movecoord(coord, 5, 0, 0));
+}`);
+    const from = (x: number) =>
+      scripts.outcome('oploc1,rocks', {
+        ...{ name: 'rocks', next: null, at: at(x, 5), loc: at(7, 5), angle: 0, shape: 0 },
+      }).to;
+    expect([from(6), from(8)]).toEqual([at(11, 5), null]);
+  });
+
+  it('knows the tiles on which a trap goes off, by how it lies', () => {
+    const trap = (angle: number) =>
+      ({ ...at(10, 5), shape: 10, angle, type: { key: 'regicide_trap_woodspring' } }) as Scenery;
+    const tiles = (angle: number) => [...snares([trap(angle)])];
+    expect(tiles(0)).toEqual([spotKey(at(11, 5)), spotKey(at(12, 5))]);
+    expect(tiles(1)).toEqual([spotKey(at(10, 5)), spotKey(at(10, 6))]);
   });
 
   it('has all that the journal may say at a stage, but nothing that it says at several', () => {

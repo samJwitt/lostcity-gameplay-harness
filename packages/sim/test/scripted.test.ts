@@ -91,6 +91,32 @@ describe('a script about scenery', () => {
     expect(game.get('cake')).toBe(1);
   });
 
+  it('clicks on the same thing again a tick later, for as long as it takes', () => {
+    let now = 1;
+    const door = { type: { key: 'door', category: null } };
+    const game = scripted(
+      `
+      [oploc1,door]
+      if (map_clock < 4) {
+        p_oploc(1);
+        return;
+      }
+      %cake = 1;`,
+      { tick: () => now },
+    );
+    game.start('oploc1,door', { loc: door } as never);
+    const seen = [game.get('cake')];
+    for (; now < 5; now++) game.step();
+    expect([...seen, game.get('cake'), game.problems.size]).toEqual([0, 1, 0]);
+  });
+
+  it('hurts whoever falls', () => {
+    const taken: number[] = [];
+    const more = { hurt: (n: number) => taken.push(n) };
+    scripted('[oploc1,log]\ndamage(uid, 1, 6);', more).start('oploc1,log', {});
+    expect(taken).toEqual([6]);
+  });
+
   it('counts what is worn, by kind', () => {
     const game = scripted(`
       [oplocu,tomb]

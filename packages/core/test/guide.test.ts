@@ -163,6 +163,10 @@ describe('a guide', () => {
       ['Air rune', true],
     ]);
     expect(later([2])).toEqual([['Air rune', false]]);
+    // The guide may also say so itself.
+    const items = tomb.items.map((i) => ({ ...i, later: true as const }));
+    const [air] = itemsToGet({ ...tomb, items }, [2], having(), null);
+    expect(air?.isLater).toBe(true);
   });
 
   it('takes any axe for the cheapest one, but nothing else for something else', () => {

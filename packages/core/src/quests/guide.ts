@@ -264,10 +264,10 @@ export function itemsToGet(
   const isLater = (item: string) =>
     bare >= 0 && !ahead.slice(0, bare + 1).some((step) => step.needs?.[item]);
   return guide.items
-    .map(({ item, count, how }) => ({
+    .map(({ item, count, how, later = false }) => ({
       ...{ item, how, count: Math.min(count, needed(item)) - countOf(has, item) },
       inBank: countOf(bank ?? {}, item),
-      isLater: isLater(item),
+      isLater: later || isLater(item),
     }))
     .filter(({ count }) => count > 0);
 }
@@ -297,6 +297,8 @@ export function describeQuest(
     guide.risks !== 'none' && `Risks: ${guide.risks}.`,
     guide.requires.combat > s.me.combatLevel &&
       `Its fights go well from combat level ${guide.requires.combat}.`,
+    guide.requires.gear !== undefined &&
+      `They go well with weapon and body armour of ${guide.requires.gear}, or better.`,
     guide.requires.food !== undefined &&
       `Banks are out of reach for long, so a bag of food only lasts if each meal heals ${guide.requires.food} or more.`,
     unfit.length > 0 && `Its traps and climbs go well from ${unfit}.`,

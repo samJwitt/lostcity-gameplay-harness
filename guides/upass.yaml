@@ -162,6 +162,9 @@ steps:
         has: { Iban's shadow: 1, Doll of iban: 1 },
         unheard: &shadow [The doll now has Iban's shadow],
       }
+    # The demons are still about. Nothing is gained by fighting them, and no bank is near.
+    danger: true
+    meals: 0
     do: { use: Iban's shadow, on: Doll of iban, wait: 6 }
   - id: use_ashes
     when:
@@ -221,6 +224,8 @@ steps:
     done: { has: { Amulet of othanian: 1 } }
   - id: shadow
     when: { stage: 7, reach: [*cavern], lacks: [Iban's shadow], unheard: *shadow }
+    danger: true
+    meals: 0
     do: { interact: Chest, option: Open, at: '2136,4578,1', wait: 6 }
     done: { has: { Iban's shadow: 1 } }
   - id: tinderbox
@@ -330,7 +335,7 @@ steps:
     note: The mud in one of the cells hides a tunnel to a ledge, and behind it are bridges of stone
     when: { stage: *all, reach: [*cells], cut_off: ['2392,9646,0'] }
     needs: { Spade: 1 }
-    do: { use: Spade, on: Mud, at: '2393,9650,0', wait: 5 }
+    do: { use: Spade, on: Mud, at: '2393,9650,0', within: 1, wait: 5 }
   - id: well
     when: { stage: *all, reach: [*well] }
     meals: 14

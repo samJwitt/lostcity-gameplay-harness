@@ -1,0 +1,362 @@
+# From quests/quest_regicide, with the way in of quests/quest_upass.
+#
+# The woods of Isafdar are entered through the whole Underground Pass, and left by a gate in the
+# north that opens from the inside only until the end. What the bomb is made of lies in the woods,
+# and the still is far outside, so the way in has to be gone twice. The steps in the woods come
+# first, then those outside, then those that get the character out of each place of the pass into
+# the next, from wherever a fall or a death has left it.
+id: regicide
+name: Regicide
+minutes: 100
+requires:
+  quests: [upass]
+  skills: { agility: 56, crafting: 10, mining: 10, ranged: 25 }
+  combat: 90
+  food: 14
+  gear: Rune
+risks: >-
+  The way into the woods leads through the whole Underground Pass, twice. A Tyras guard of level 110
+  with 110 hitpoints has to be killed. Dire wolves of level 88 live around the limestone, and
+  attack. The woods are full of traps: snares take 8 hitpoints, trip wires 10 and poison, pits 15.
+  There is no bank in there, and the gate in the north lets nobody in before the last part.
+  Whoever dies has to go through the pass again
+items:
+  - {
+      item: Shortbow,
+      count: 1,
+      how: 'about 50 coins at archery shops, as in Varrock. Any bow does',
+    }
+  - item: Bronze arrow
+    count: 20
+    how: 'about 1 coin each at archery shops. Each shot at the bridge takes one, and some miss'
+  - { item: Tinderbox, count: 1, how: '1 coin at any general store' }
+  - item: Rope
+    count: 6
+    how: 'about 18 coins at general stores and in Draynor. Each try at the swing takes one'
+    later: true
+  - { item: Spade, count: 1, how: 'a few coins at general stores' }
+  - { item: Bronze pickaxe, count: 1, how: 'new characters have one; any pickaxe does' }
+  - item: Ball of wool
+    count: 4
+    how: 'spun from wool at a wheel, or 2 coins each at the general store in East Ardougne'
+  - { item: Pot, count: 1, how: '1 coin at a general store', later: true }
+  - item: Pestle and mortar
+    count: 1
+    how: '4 coins at the herbalist in Taverley'
+    later: true
+  - item: Coal
+    count: 14
+    how: 'mined at Mining 30, as north of the Barbarian Village. The still takes all of it'
+    later: true
+steps:
+  - id: messenger
+    note: >-
+      A messenger of King Lathas comes by himself, wherever the character is, 4 to 12 minutes after
+      it has logged in
+    when: { stage: 0 }
+    do: { go: true, at: &king '2578,3293,1', within: 4, wait: 100, times: 14 }
+    done: { heard: [King Lathas sent this message for you] }
+  - id: king
+    when: { stage: 1 }
+    do: { talk: King Lathas, at: *king }
+
+  # In the woods.
+  - id: scouts
+    note: Elves come up to whoever has been in the woods for a moment
+    when: { stage: 2, reach: [&woods '2312,3216,0'] }
+    do: { go: true, at: *woods, within: 3, wait: 80 }
+    done: { heard: [You should speak with Lord Iorwerth] }
+  - id: iorwerth
+    when: { stage: 3, reach: [*woods] }
+    do: { talk: Lord Iorwerth, at: &camp '2205,3252,0' }
+  - id: barrel
+    when:
+      stage: &gather [4, 5, 6, 7, 8, 9, 10, 11]
+      reach: [*woods]
+      lacks:
+        - Barrel
+        - Barrel of coal-tar
+        - &naphtha Barrel of naphtha
+        - &with_lime Naphtha mix (quicklime)
+        - &with_sulphur Naphtha mix (sulphur)
+        - &no_fuse Barrel bomb (no fuse)
+        - &bomb Barrel bomb (fused)
+    do: { take: Barrel, at: '2205,3257,0' }
+    done: { has: { Barrel: 1 } }
+  - id: cloth
+    note: The loom in the camp makes cloth of four balls of wool. It becomes the fuse
+    when: { stage: *gather, reach: [*woods], lacks: [Cloth, *bomb] }
+    needs: { Ball of wool: 4 }
+    do: { use: Ball of wool, on: Loom, at: '2198,3249,0', wait: 5 }
+    done: { has: { Cloth: 1 } }
+  - id: tracker
+    when: { stage: 4, reach: [*woods] }
+    do: { talk: Elf Tracker, at: &tracker '2257,3149,0' }
+  - id: tar
+    when:
+      stage: &later [5, 6, 7, 8, 9, 10, 11]
+      reach: [*woods]
+      lacks: [Barrel of coal-tar, *naphtha, *with_lime, *with_sulphur, *no_fuse, *bomb]
+    do: { use: Barrel, on: Tar, at: '2262,3127,0' }
+    done: { has: { Barrel of coal-tar: 1 } }
+  - id: sulphur
+    when:
+      stage: *later
+      reach: [*woods]
+      lacks: [Sulphur, Ground sulphur, *with_sulphur, *no_fuse, *bomb]
+    do: { interact: Sulphur, option: Take, at: '2258,3128,0' }
+    done: { has: { Sulphur: 1 } }
+  - id: rabbit
+    note: The man at the catapult would like a cooked rabbit. The second is for when one burns
+    when:
+      stage: *later
+      reach: [*woods]
+      lacks: [Raw rabbit, Cooked rabbit]
+      unheard: &given [You cooked me a rabbit]
+    meals: 0
+    do: { kill: Rabbit, at: '2241,3163,0', loot: [Raw rabbit] }
+    done: { has: { Raw rabbit: 2 } }
+  - id: pendant
+    when: { stage: 5, reach: [*woods], lacks: [Crystal pendant] }
+    room: 1
+    do: { talk: Lord Iorwerth, at: *camp }
+    done: { has: { Crystal pendant: 1 } }
+  - id: show_pendant
+    when: { stage: 5, reach: [*woods] }
+    do: { talk: Elf Tracker, at: *tracker }
+  - id: tracks
+    when: { stage: 6, reach: [*woods] }
+    do: { interact: Tracks, option: Follow, at: '2240,3150,0' }
+  - id: ask_tracker
+    when: { stage: 7, reach: [*woods] }
+    do: { talk: Elf Tracker, at: *tracker }
+  - id: guard
+    note: A guard comes at whoever gets through the first of the dense forest, once
+    when: { stage: 8, reach: [*woods], before: [guard] }
+    danger: true
+    do:
+      - { go: true, at: &thicket '2231,3149,0', wait: 5 }
+      - { kill: Tyras guard, at: *thicket, maybe: true, wait: 5 }
+  - id: camp_guard
+    note: Another one stands before the camp of King Tyras, and attacks whoever wants to go in
+    when: { stage: 8, reach: [*woods] }
+    danger: true
+    do:
+      - { interact: Dense forest, option: Enter, at: '2187,3169,0', exact: true, wait: 5 }
+      - { kill: Tyras guard, at: '2188,3172,0', wait: 5 }
+  - id: tyras_camp
+    when: { stage: 9, reach: [*woods] }
+    do: { go: true, at: '2188,3168,0', within: 1 }
+  - id: report_camp
+    when: { stage: 10, reach: [*woods] }
+    room: 1
+    do: { talk: Lord Iorwerth, at: *camp }
+  - id: cook
+    when:
+      {
+        stage: 11,
+        reach: [*woods],
+        has: { Raw rabbit: 1 },
+        lacks: [Cooked rabbit],
+        unheard: *given,
+      }
+    do: { use: Raw rabbit, on: Fire, at: '2204,3250,0', wait: 6 }
+  - id: limestone
+    when:
+      stage: 11
+      reach: [*woods]
+      lacks: [Limestone, Quicklime, Pot of quicklime, *with_lime, *no_fuse, *bomb]
+    danger: true
+    meals: 2
+    needs: { Bronze pickaxe: 1 }
+    do: { interact: Pile of Rock, option: Mine, at: '2322,3265,0', wait: 8 }
+    done: { has: { Limestone: 1 } }
+  - id: catapult
+    note: The bomb flies as soon as the man at the catapult is busy with his rabbit
+    when: { stage: 11, reach: [*woods], has: { *bomb : 1, Cooked rabbit: 1 } }
+    do:
+      - { use: Cooked rabbit, on: Tyras guard, at: '2181,3184,0' }
+      - &fire { use: *bomb, on: Catapult, at: '2185,3183,0', wait: 60 }
+  - id: catapult_again
+    when: { stage: 11, reach: [*woods], has: { *bomb : 1 }, heard: *given }
+    do: *fire
+  - id: deed_done
+    when: { stage: 12, reach: [*woods] }
+    room: 1
+    do: { talk: Lord Iorwerth, at: *camp }
+  - id: lost_message
+    when: { stage: [13, 14], lacks: [Iorwerths message] }
+    room: 1
+    do: { talk: Lord Iorwerth, at: *camp }
+    done: { has: { Iorwerths message: 1 } }
+
+  # Outside. The bomb is made of what the woods have given.
+  - id: quicklime
+    note: The lime hurts for 8 hitpoints without gloves
+    when: { stage: 11, has: { Limestone: 1 }, reach: [*king] }
+    do: { use: Limestone, on: Furnace, at: '2601,3310,0', wait: 6 }
+    done: { has: { Quicklime: 1 } }
+  - id: grind_lime
+    when: { stage: 11, has: { Quicklime: 1 }, reach: [*king] }
+    needs: { Pestle and mortar: 1, Pot: 1 }
+    do: { use: Pestle and mortar, on: Quicklime }
+    done: { has: { Pot of quicklime: 1 } }
+  - id: grind_sulphur
+    when: { stage: 11, has: { Sulphur: 1 }, reach: [*king] }
+    needs: { Pestle and mortar: 1 }
+    do: { use: Pestle and mortar, on: Sulphur }
+    done: { has: { Ground sulphur: 1 } }
+  - id: still
+    note: >-
+      The tar runs in full, the pressure is let out by half, and a piece of coal every five ticks
+      keeps the heat in the green. Closed too early, the still takes the tar and gives nothing
+    when: { stage: 11, has: { Barrel of coal-tar: 1 }, reach: [*king] }
+    needs: { Coal: 14 }
+    do:
+      - { use: Barrel of coal-tar, on: Fractionalizing still, at: '2927,3212,0' }
+      - { press: Turn pressure valve up }
+      - { press: Turn tar valve up, times: 2 }
+      - { press: Click this to add coal., times: 14, wait: 5 }
+      - { press: Close, wait: 3 }
+    done: { has: { *naphtha : 1 } }
+  - id: mix_lime
+    when: { stage: 11, has: { *naphtha : 1, Pot of quicklime: 1 } }
+    do: { use: Pot of quicklime, on: *naphtha }
+    done: { has: { *with_lime : 1 } }
+  - id: mix_sulphur
+    when: { stage: 11, has: { *with_lime : 1, Ground sulphur: 1 } }
+    do: { use: Ground sulphur, on: *with_lime }
+    done: { has: { *no_fuse : 1 } }
+  - id: fuse
+    when: { stage: 11, has: { *no_fuse : 1, Cloth: 1 } }
+    do: { use: Cloth, on: *no_fuse }
+    done: { has: { *bomb : 1 } }
+  - id: arianwyn
+    note: An elf stops whoever carries the message past the castle of Ardougne
+    when: { stage: 13 }
+    do: { go: true, at: '2588,3299,0', within: 2, wait: 100 }
+    done: { heard: [Deliver your message, act normal] }
+  - id: report
+    when: { stage: 14 }
+    do: { talk: King Lathas, at: *king }
+
+  # The way in.
+  - id: food
+    note: Koftik gives two loaves of bread and a stew to whoever talks to him before the well, once
+    when:
+      stage: &in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      reach: [&voyage '2010,4712,1']
+      cut_off: [*woods]
+      unheard: &fed [These traps don't get any easier]
+    do: { talk: Koftik, at: '2012,4713,1' }
+    done: { heard: *fed }
+  - id: voyage
+    when: { stage: *in, reach: [*voyage], cut_off: [*woods] }
+    do: { interact: Well, option: Climb-down, at: '2008,4711,1', exact: true, wait: 5 }
+  - id: doors
+    when: { stage: *in, reach: [&knights '2371,9666,0'], cut_off: [&cavern '2173,4725,1'] }
+    do: { interact: Door, option: Open, at: '2368,9717,0', exact: true }
+    done: { reach: [*cavern] }
+  - id: pipe
+    when: { stage: *in, reach: ['2420,9605,0'], cut_off: [*knights] }
+    do:
+      { interact: Obstacle pipe, option: Squeeze-through, at: '2417,9605,0', exact: true, wait: 10 }
+  - id: mud
+    note: The mud in one of the cells hides a tunnel to a ledge, and behind it are bridges of stone
+    when: { stage: *in, reach: ['2423,9660,0'], cut_off: ['2392,9646,0'] }
+    needs: { Spade: 1 }
+    do: { use: Spade, on: Mud, at: '2393,9650,0', within: 1, wait: 5 }
+  - id: well
+    when: { stage: *in, reach: ['2417,9673,0'] }
+    meals: 8
+    do: { interact: Well, option: Climb-down, at: '2416,9674,0', wait: 5 }
+  - id: grid
+    note: The floor of this grid holds on one path only, which is another one for each character
+    when: { stage: *in, reach: ['2478,9677,0'] }
+    tries: 30
+    do:
+      - go: true
+        at: '2478,9677,0'
+        within: 1
+      - go: true
+        feel:
+          - - '2477,9673,0 - 2474,9673,0'
+            - '2477,9675,0 - 2474,9675,0'
+            - '2477,9677,0 - 2474,9677,0'
+            - '2477,9679,0 - 2474,9679,0'
+            - '2477,9681,0 - 2474,9681,0'
+          - - '2474,9673,0 - 2470,9673,0'
+            - '2474,9675,0 - 2470,9675,0'
+            - '2474,9677,0 - 2470,9677,0'
+            - '2474,9679,0 - 2470,9679,0'
+            - '2474,9681,0 - 2470,9681,0'
+          - - '2470,9673,0 - 2466,9673,0'
+            - '2470,9675,0 - 2466,9675,0'
+            - '2470,9677,0 - 2466,9677,0'
+            - '2470,9679,0 - 2466,9679,0'
+            - '2470,9681,0 - 2466,9681,0'
+      - { interact: Lever, option: Pull, at: '2466,9672,0', wait: 8 }
+  - id: swing
+    note: The swing over the swamp takes a rope each time, and whoever falls comes out at the bridge
+    when: { stage: *in, reach: ['2442,9716,0'] }
+    needs: { Rope: 1 }
+    arms: back
+    tries: 20
+    do: { use: Rope, on: Rock, at: '2460,9699,0', exact: true, wait: 10 }
+  - id: damp_cloth
+    when:
+      stage: *in
+      reach: [&entry '2494,9716,0']
+      lacks: [Damp cloth, Bronze fire arrows (unlit), Bronze fire arrows (lit)]
+    do: { talk: Koftik, at: '2449,9716,0', choose: ['Not to worry, probably just litter.'] }
+    done: { has: { Damp cloth: 1 } }
+  - id: wrap
+    when:
+      stage: *in
+      reach: [*entry]
+      lacks: [Bronze fire arrows (unlit), Bronze fire arrows (lit)]
+    needs: { Bronze arrow: 1 }
+    do: { use: Damp cloth, on: Bronze arrow }
+    done: { has: { Bronze fire arrows (unlit): 1 } }
+  - id: light
+    when: { stage: *in, reach: [*entry], lacks: [Bronze fire arrows (lit)] }
+    needs: { Tinderbox: 1 }
+    do: { use: Tinderbox, on: Bronze fire arrows (unlit) }
+    done: { has: { Bronze fire arrows (lit): 1 } }
+  - id: bridge
+    note: A burning arrow at the rope of the bridge lets it down
+    when: { stage: *in, reach: [*entry] }
+    needs: { Shortbow: 1 }
+    tries: 15
+    do:
+      - { wear: Shortbow }
+      - { wear: Bronze fire arrows (lit) }
+      - { go: true, at: '2446,9722,0', within: 1 }
+      - { interact: Guide rope, option: Fire-at, at: '2443,9718,0', exact: true, wait: 20 }
+  - id: enter_with_bomb
+    when: { stage: 11, has: { *bomb : 1 }, cut_off: &outside [*entry, *knights, *cavern, *woods] }
+    danger: true
+    needs: &gear { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1 }
+    do: &cave { interact: Cave entrance, option: Enter, at: '2433,3313,0', wait: 8 }
+  - id: enter_again
+    when: { stage: 12, cut_off: *outside }
+    danger: true
+    needs: *gear
+    do: *cave
+  - id: enter_with_cloth
+    when: { stage: &before [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], has: { Cloth: 1 }, cut_off: *outside }
+    danger: true
+    needs: { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1, Bronze pickaxe: 1 }
+    do: *cave
+  - id: enter
+    when: { stage: *before, cut_off: *outside }
+    danger: true
+    needs:
+      Shortbow: 1
+      Bronze arrow: 2
+      Tinderbox: 1
+      Rope: 2
+      Spade: 1
+      Bronze pickaxe: 1
+      Ball of wool: 4
+    do: *cave

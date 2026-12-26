@@ -219,6 +219,8 @@ function hungry({ world, now, bank }: Player, npc: string, food?: string | null)
 
 /** What the model may not have known when it chose the place. */
 function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace): string | null {
+  // Some only come because of a quest, and are there already.
+  if (s.npcs.some(named(npc))) return null;
   const found = world?.around('npc', npc, place, AREA + 8, traveller(s));
   if (!found || found.here > 0) return null;
   const { nearest } = found;

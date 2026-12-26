@@ -175,8 +175,11 @@ const step = z
      * nobody comes back from there for more, so the bag is filled up with it first.
      */
     danger: z.union([z.literal(true), z.literal('far')]).optional(),
-    /** With fewer meals than this, food is fetched first: after it, no bank is in reach for long. */
-    meals: z.int().min(1).max(20).optional(),
+    /**
+     * With fewer meals than this, food is fetched first: after it, no bank is in reach for long.
+     * None: it is not fetched for this step, where the way to a bank does not lead back.
+     */
+    meals: z.int().min(0).max(20).optional(),
     /**
      * Weapons and armour. None: they go to the bank first, since nobody gets there with them. Back:
      * what went there, or into the bag for the sake of the guide, is worn again.
@@ -215,6 +218,8 @@ export const guideSchema = z.strictObject({
     combat: z.int().min(3).max(126).default(3),
     /** Hitpoints that each meal should heal, where one bag of food has to last for long. */
     food: z.int().min(3).max(20).optional(),
+    /** The metal of weapon and body armour with which its fights go well. */
+    gear: z.enum(['Steel', 'Mithril', 'Adamant', 'Rune']).optional(),
     /** Skills that it can be done without, and the levels at which its traps and climbs go well. */
     advised: z.record(z.string(), z.int().min(2).max(99)).default({}),
   }),
@@ -226,7 +231,15 @@ export const guideSchema = z.strictObject({
   risks: z.string().default('none'),
   /** What to bring, and how it is come by. */
   items: z
-    .array(z.strictObject({ item: z.string(), count: z.int().min(1), how: z.string() }))
+    .array(
+      z.strictObject({
+        item: z.string(),
+        count: z.int().min(1),
+        how: z.string(),
+        /** It stays in the bank until a step takes it: until then the bag has no room for it. */
+        later: z.literal(true).optional(),
+      }),
+    )
     .default([]),
   /** Stages that nobody needs a step for, and why. */
   skips: z.record(z.string(), z.string()).default({}),
