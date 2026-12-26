@@ -29,11 +29,12 @@ items:
     count: 91
     how: >-
       5 for a fishing rod and 26 for bait from Gerrant in Port Sarim, and 60 for two ships
-  - { item: Air rune, count: 100, how: 'one for each Wind Strike against Grip' }
+  - { item: Air rune, count: 200, how: 'one for each Wind Strike against Grip' }
   - item: Mind rune
-    count: 100
+    count: 200
     how: >-
-      one for each Wind Strike against Grip, who has 25 hitpoints and loses 2 at most to each
+      one for each Wind Strike against Grip, who has 25 hitpoints and loses 2 at most to each.
+      In iron armour and with Magic 1 only one in four hits, so that it takes about 130
 skips:
   '7': &other of a member of the Black Arm Gang, and the character is in the Phoenix Gang
   '8': *other
@@ -146,7 +147,7 @@ steps:
     do: { talk: Straven, at: '3246,9780,0' }
   - id: alfonse
     when: { stage: 2 }
-    needs: { Air rune: 100, Mind rune: 100 }
+    needs: { Air rune: 200, Mind rune: 200 }
     arms: back
     do: { talk: Alfonse the waiter, at: '2793,3188,0', choose: [Do you sell Gherkins?] }
   - id: charlie
@@ -182,7 +183,7 @@ steps:
   # The way there goes through the kitchen, and by a panel in its wall to the garden.
   - id: side
     when: { stage: 4 }
-    needs: { Air rune: 50, Mind rune: 50, Miscellaneous key: 1 }
+    needs: { Air rune: 100, Mind rune: 100, Miscellaneous key: 1 }
     do:
       use: Miscellaneous key
       on: Door

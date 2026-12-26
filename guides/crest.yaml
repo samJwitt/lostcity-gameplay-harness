@@ -5,11 +5,13 @@ name: Family Crest
 minutes: 70
 requires: { skills: { mining: 40, smithing: 40, crafting: 40, magic: 59 }, combat: 75, food: 14 }
 risks: >-
-  The perfect gold lies in a cave with two hellhounds, level 122, which hit for up to 11 and attack
-  whoever comes in, and there are ogres, level 53, at the levers. Chronozon, level 170, hits for up
-  to 18, and three poison spiders, level 64, stand beside the way to him. He is in the Wilderness,
-  at its level 3, where other players may attack. He only dies after Wind, Water, Earth and Fire
-  Blast have each hit him once, or else he has all his hitpoints again
+  The perfect gold lies in a cave with two hellhounds, level 122, which hit for up to 11 and
+  attack whoever comes in, and there are ogres, level 53, at the levers. Chronozon, level 170,
+  hits for up to 18, and three poison spiders, level 64, stand beside the way to him. He is in the
+  Wilderness, at its level 3, where other players may attack. He only dies after Wind, Water,
+  Earth and Fire Blast have each hit him once, or else he has all his hitpoints again. He only
+  strikes who stands beside him, and the walls around his place have tiles where he cannot get at
+  anybody
 items:
   - {
       item: Swordfish,
@@ -220,6 +222,8 @@ steps:
     needs: { Death rune: 16, Air rune: 52, Water rune: 12, Earth rune: 16, Fire rune: 20 }
     do: &chronozon
       kill: Chronozon
+      pray: Protect from Melee
+      from: ['3082,9936,0', '3089,9932,0']
       at: '3087,9937,0'
       by: [Wind Blast, Water Blast, Earth Blast, Fire Blast]
       loot: ["Crest part (Johnathon's)"]

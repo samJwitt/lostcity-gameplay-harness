@@ -31,6 +31,6 @@ lists the tiles around a creature's home where it gets stuck in range and in sig
 node packages/sim/cli.ts quests <key> --story --seed 1
 ```
 
-plays it in the simulated game, from nothing but its `requires` and `items`. `--broken` breaks it off a dozen times on the way. `--die <step>` lets the character die as that step begins, and lose all that it carries. A guide with `requires.skilled` is played that way, and by hand with `--hand`. `pnpm knowledge` compares every guide with the scripts and the map. All three have to pass, for several seeds.
+plays it in the simulated game, from nothing but its `requires` and `items`. `--broken` breaks it off a dozen times on the way. `--die <step>` lets the character die as that step begins, and lose all that it carries. A guide with `requires.skilled` is played that way, and by hand with `--hand`; `--combat <level>` tries that level in place of the one of the guide. `pnpm knowledge` compares every guide with the scripts and the map. All three have to pass, for several seeds.
 
 The simulated game runs the game's own scripts. Where it lacks a command or does something else than the real game, mend it in `packages/sim/src` to do what the real game does. Never bend it, the checks or the scripts so that a guide gets through.

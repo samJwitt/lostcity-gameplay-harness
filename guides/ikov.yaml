@@ -3,10 +3,14 @@
 id: ikov
 name: Temple of Ikov
 minutes: 60
-requires: { skills: { thieving: 42, ranged: 40 }, combat: 80, food: 12 }
+requires:
+  skills: { thieving: 42, ranged: 40 }
+  combat: 80
+  food: 14
 risks: >-
-  The Fire Warrior of Lesarkus, level 84 with 59 hitpoints, casts from afar for up to 8 and is only
-  hurt by Ice arrows. At ranged 40 one arrow in three hits, for up to 6, and one in five is lost.
+  The Fire Warrior of Lesarkus, level 84 with 59 hitpoints, casts from afar for up to 8 and is
+  only hurt by Ice arrows. At ranged 40 one arrow in three hits, for up to 6, and one in five is
+  lost. Protect from Magic (Prayer 37) keeps his spells off, for a point every 3 seconds.
   Skeletons, level 45, ice spiders, level 61, and lesser demons, level 82, attack on the way. The
   lava bridge bears nobody who weighs anything: with the Boots of lightness on, which weigh 4.5 kg
   less than nothing, about 4 kg can be carried, and whoever is heavier falls for 20. Whoever is
@@ -193,7 +197,7 @@ steps:
           wait: 4,
         }
   - id: to_chamber
-    when: { stage: 30, has: &some { Ice arrows: 10 }, reach: [*north], hungry: false }
+    when: { stage: 30, has: &some { Ice arrows: 20 }, reach: [*north], hungry: false }
     danger: true
     needs: { Yew shortbow: 1 }
     do: { interact: Door, option: Open, at: *trap_door, exact: true, into: '2647,9862,0' }

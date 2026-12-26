@@ -5,15 +5,18 @@ name: Lost City
 requires:
   skills: { crafting: 31, woodcutting: 36 }
   combat: 80
+  skilled: { combat: 40, skills: { magic: 13 } }
   food: 12
 minutes: 25
 risks: >-
   The monks let nobody sail to Entrana with weapons or armour. Food and runes may be brought. The
   ladder in its cave leads one way: whoever goes down cannot come back up. In the cave there are
-  zombies (level 25), and two greater demons (level 92) live on the way to the tree. The tree spirit
-  is level 101 with 85 hitpoints, hits up to about 11, and is fought with what the zombies drop, or
-  with magic. The only way out is a magic door that leads into the Wilderness at level 32, where
-  other players can attack
+  zombies (level 25), and two greater demons (level 92) live on the way to the tree. The tree
+  spirit is level 101 with 85 hitpoints, hits up to about 11 with blows only, and is fought with
+  what the zombies drop, or with magic. There are tiles near the tree where he cannot get at
+  anybody, and with the runes for Fire strike, which hits up to 8, he is dead after 20 to 45
+  casts. Protect from Melee (Prayer 43) keeps his blows off too. The only way out is a magic door
+  that leads into the Wilderness at level 32, where other players can attack
 items:
   - {
       item: Bronze axe,
@@ -25,6 +28,15 @@ items:
       count: 1,
       how: 'lies in houses, such as at 3205,3212 in Lumbridge; sold in general stores',
     }
+  - item: Mind rune
+    count: 60
+    how: about 3 coins each in the rune shops of Varrock and Port Sarim
+  - item: Air rune
+    count: 120
+    how: about 4 coins each there
+  - item: Fire rune
+    count: 180
+    how: about 4 coins each there
 steps:
   - id: start
     when: { stage: 0 }
@@ -62,6 +74,7 @@ steps:
   - id: cave
     when: { stage: [2, 3, 4], lacks: [Dramen branch], away: *cave }
     needs: { Knife: 1 }
+    wants: { Mind rune: 60, Air rune: 120, Fire rune: 180 }
     arms: none
     danger: true
     do: *down
@@ -78,9 +91,14 @@ steps:
   - id: spirit
     note: Chop the Dramen tree at 2860,9734,0, and kill the Tree spirit that comes out of it
     when: { stage: 2, near: *cave }
+    danger: endure
     do:
       - { interact: Dramen tree, option: Chop down, at: '2860,9734,0', within: 3 }
-      - { kill: Tree spirit }
+      - kill: Tree spirit
+        at: '2860,9737,0'
+        by: { cast: [Fire strike] }
+        from: ['2856,9730,0', '2861,9743,0']
+        pray: Protect from Melee
   - id: branch
     when: { stage: [3, 4, 5], lacks: [Dramen branch, Dramen staff], near: *cave }
     do: { interact: Dramen tree, option: Chop down, at: '2860,9734,0', within: 3 }
