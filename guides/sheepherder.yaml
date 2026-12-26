@@ -18,6 +18,9 @@ steps:
       talk: Councillor Halgrive
       at: '2617,3299,0'
       choose: ["What's wrong?", 'I can do that for you.']
+  - id: report
+    when: { stage: 2, written: [I should return to Councillor Halgrive] }
+    do: { talk: Councillor Halgrive, at: '2617,3299,0', wait: 4 }
   - id: suit
     when: { stage: [1, 2], lacks: [Plague jacket] }
     needs: { Coins: 100 }
@@ -26,9 +29,6 @@ steps:
     when: { stage: [1, 2], lacks: [Plague trousers] }
     needs: { Coins: 100 }
     do: *orbon
-  - id: report
-    when: { stage: 2, written: [I should return to Councillor Halgrive] }
-    do: { talk: Councillor Halgrive, at: '2617,3299,0', wait: 4 }
   - id: feed
     when: { stage: 2, lacks: [Feed] }
     do: { talk: Councillor Halgrive, at: '2617,3299,0' }

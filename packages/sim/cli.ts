@@ -279,8 +279,12 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     if (isDoomed) {
       isDoomed = false;
       game.die(0);
-      // What the guide asks for is brought once more.
+      // What the guide asks for is brought once more, and coins for the way as at the start.
       for (const { item, count } of guide.items) game.bank.set(item, count);
+      const own = guide.items.find(({ item }) => item === 'Coins')?.count ?? 0;
+      game.bank.set('Coins', own + coins);
+      // The harness did not see that, so it has to look again.
+      player.bank = null;
     }
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
