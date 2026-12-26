@@ -89,7 +89,7 @@ export interface GameOptions {
   /** How many times faster than normal experience comes. */
   xpRate?: number;
   /** How long a tick takes. By default as short as possible. */
-  tickMs?: number;
+  tickMs?: number | (() => number);
   /** Numbers from 0 to 1. Give the same ones to get the same game. */
   random?: () => number;
 }
@@ -696,7 +696,8 @@ export class Game implements GameBridge {
   // Time
 
   async snapshot(): Promise<Snapshot> {
-    const { tickMs } = this.#o;
+    const { tickMs: pace } = this.#o;
+    const tickMs = typeof pace === 'number' ? pace : pace();
     await new Promise<void>((done) => (tickMs > 0 ? setTimeout(done, tickMs) : setImmediate(done)));
     this.step();
     return this.look();

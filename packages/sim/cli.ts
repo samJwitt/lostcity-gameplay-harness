@@ -34,7 +34,7 @@ import {
   readGuides,
   type Files,
 } from '@harness/knowledge';
-import { GufoProvider } from '@harness/model';
+import { GufoProvider, type ModelProvider } from '@harness/model';
 import { askEach, summarise, type Decision } from '@harness/model/bench';
 import { operatorToolSchemas } from '@harness/protocol';
 import type { FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
@@ -296,28 +296,41 @@ async function decide(only: string): Promise<void> {
 }
 
 async function play(goal: string | null, seed: number): Promise<void> {
-  const model = realModel();
+  const real = realModel();
+  let thinking = 0;
+  const model: ModelProvider = {
+    ready: () => real.ready(),
+    chat: (request, options) => {
+      thinking++;
+      return real.chat(request, options).finally(() => thinking--);
+    },
+  };
   const abort = new AbortController();
   const { game, player } = open(
     {
-      ...{ start: LUMBRIDGE, items: STARTER, random: numbers(seed), tickMs: 20 },
+      ...{ start: LUMBRIDGE, items: STARTER, random: numbers(seed) },
+      // While the model thinks, the game goes on as fast as the real one, and else much faster.
+      tickMs: () => (thinking > 0 ? 600 : 1),
       xpRate: Number(values['xp-rate']),
     },
     abort.signal,
   );
   // Time goes by the game, so that its hours count as hours for plans and for being stuck.
-  const start = Date.now();
+  const realNow = Date.now;
+  const start = realNow();
   const now = () => start + game.tick * 600;
+  Date.now = now;
   const store = new Store(':memory:', now);
   const operator = new Operator({ model: () => model, store, plans: goal === null, now });
   if (goal) operator.setGoal(goal);
   const watch = setInterval(() => {
-    if (Date.now() > end || (goal && !operator.state.objective)) abort.abort();
+    if (realNow() > end || (goal && !operator.state.objective)) abort.abort();
   }, 200);
   await operator.play(player, abort.signal).catch((error: unknown) => {
     if (!abort.signal.aborted) throw error;
   });
   clearInterval(watch);
+  Date.now = realNow;
   for (const e of store.timeline(200).reverse()) {
     console.log([e.title, e.text, e.status, e.result].filter(Boolean).join(' | '));
   }
@@ -329,7 +342,10 @@ async function play(goal: string | null, seed: number): Promise<void> {
     console.log(`Quests done: ${game.scripted.quests.done.join(', ') || 'none'}`);
   }
   const ended = !goal || operator.state.objective ? 'Out of time' : 'Goal reached';
-  console.log(`${ended} after ${game.tick} ticks. Deaths: ${game.deaths}. ${levels.join(', ')}`);
+  const hours = ((game.tick * 0.6) / 3600).toFixed(1);
+  console.log(
+    `${ended} after ${game.tick} ticks, ${hours} hours. Deaths: ${game.deaths}. ${levels.join(', ')}`,
+  );
 }
 
 /** No more than this without any experience: 30 minutes on the ladder, and some to start. */
