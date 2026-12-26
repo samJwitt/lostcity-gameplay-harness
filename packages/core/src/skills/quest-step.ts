@@ -1,5 +1,5 @@
 import { isTool } from '../facts.ts';
-import { findFood } from '../food.ts';
+import { describeFood, findFood } from '../food.ts';
 import {
   inWilderness,
   type Guide,
@@ -40,6 +40,8 @@ import {
   count,
   done,
   INVENTORY_SIZE,
+  Interrupted,
+  warnOnce,
   type Ctx,
   type Skill,
   type SkillEnd,
@@ -444,6 +446,20 @@ export async function isOwnerStepDone(player: Player, name: string, id: string):
   return stage.isDone || nextStep(guide, stage.at, player.now!, memory, player.world!)?.id !== id;
 }
 
+const hasMeal = (player: Player) => player.now!.inventory.some(player.isMeal);
+
+/** Why a fight that was lost would only be lost again. */
+function again({ player }: Ctx, { requires: { combat, food, gear } }: Guide): string {
+  const s = player.now!;
+  const advice = [
+    combat > s.me.combatLevel && `from combat level ${combat} (now ${s.me.combatLevel})`,
+    food !== undefined && `with meals that heal ${food} or more`,
+    gear !== undefined && `with weapon and body armour of ${gear}`,
+  ].filter(Boolean);
+  const well = advice.length > 0 ? ` The fights of this quest go well ${advice.join(', ')}.` : '';
+  return `The character ran away from this fight before, and still has nothing to eat with it. ${describeFood(player.world!, s, player.bank)}.${well}`;
+}
+
 async function follow(
   ctx: Ctx,
   { quest: text, food = null }: QuestArgs,
@@ -540,6 +556,11 @@ async function follow(
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
       memory.fed = !!food && player.now!.inventory.some(player.isMeal);
     }
+    const isHopeless = isFight && memory.lost === step.id && !hasMeal(player);
+    const warned = isHopeless
+      ? warnOnce(player, `${quest.key} ${step.id}`, again(ctx, guide))
+      : null;
+    if (warned) return { ...warned, reason: `${describeStep(step)}: ${warned.reason}${told()}` };
     const free = () => INVENTORY_SIZE - player.now!.inventory.length;
     const getsSomething = Object.keys(gets).length > 0;
     const held = memory.held?.[step.id];
@@ -565,10 +586,16 @@ async function follow(
     const { mayEnterWilderness } = player;
     player.mayEnterWilderness ||= step.do.some(({ at }) => at !== undefined && inWilderness(at));
     ctx.fighting = step.danger === 'endure';
-    const problem = await perform(ctx, step, memory).finally(() => {
-      player.mayEnterWilderness = mayEnterWilderness;
-      ctx.fighting = false;
-    });
+    const problem = await perform(ctx, step, memory)
+      .catch((error: unknown) => {
+        if (isFight && error instanceof Interrupted && ctx.fled.size > 0) memory.lost = step.id;
+        throw error;
+      })
+      .finally(() => {
+        player.mayEnterWilderness = mayEnterWilderness;
+        ctx.fighting = false;
+      });
+    if (problem === null && memory.lost === step.id) memory.lost = undefined;
     if (typeof problem === 'string' && (await takeFare(ctx, problem))) continue;
     if (problem !== null && typeof problem !== 'string') {
       return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };

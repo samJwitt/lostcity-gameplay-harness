@@ -188,6 +188,8 @@ export interface World {
   lairs(from: Spot, who: Traveller): Lair[];
   /** The most that one attack takes, by the name and level of who attacks. */
   readonly hits: Record<string, Record<number, number>>;
+  /** What everybody who can be fought has and does, by name and level, wherever they are. */
+  readonly foes: Record<string, Record<number, { hitpoints: number; hit: number }>>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /** All quests in the game's list. */

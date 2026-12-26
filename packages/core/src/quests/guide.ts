@@ -36,6 +36,8 @@ export interface QuestMemory {
   said?: Record<string, number> | undefined;
   /** Food came along to the last step that takes some. */
   fed?: boolean | undefined;
+  /** The step with the fight that the character has run away from last. */
+  lost?: string | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
   /** What the bag held before each step that brings something was first begun. */

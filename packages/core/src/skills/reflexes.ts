@@ -1,6 +1,15 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
 import { distance } from '../facts.ts';
-import { health, isPassable, isPest, isStrong, nearlyDead, nextBlows } from '../threats.ts';
+import { describeFood } from '../food.ts';
+import {
+  describeFoe,
+  health,
+  isPassable,
+  isPest,
+  isStrong,
+  nearlyDead,
+  nextBlows,
+} from '../threats.ts';
 import { flee } from './flee.ts';
 import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
@@ -105,7 +114,10 @@ export function reflexes(ctx: Ctx): Guard {
       const left = `with ${player.now!.stats['hitpoints']?.now} hitpoints left`;
       const from = `${enemy.name}, level ${enemy.level}`;
       if (ctx.fighting && !ctx.comesBack) {
-        throw new Interrupted(`Ran away from ${from}, ${left}.`);
+        const food = player.world && describeFood(player.world, player.now!, player.bank);
+        // All that there is to know for doing better next time.
+        const why = `${describeFoe(player.world, enemy)}${food ? ` ${food}.` : ''}`;
+        throw new Interrupted(`Ran away from ${from}, ${left}.${why}`);
       }
       if (++flights >= MOST_FLIGHTS) {
         throw new Interrupted(`Had to run away ${flights} times, last from ${from}, ${left}.`);

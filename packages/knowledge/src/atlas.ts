@@ -107,6 +107,7 @@ export class Atlas implements World {
   readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
   readonly hits: World['hits'] = {};
+  readonly foes: World['foes'] = {};
 
   constructor(file: string, guides: readonly Guide[] = []) {
     this.guides = guides;
@@ -126,6 +127,15 @@ export class Atlas implements World {
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
     this.#lairs = json('lair');
+    type Foe = { name: string; level: number; hitpoints: number; hit: number };
+    for (const { name, level, hitpoints, hit } of all<Foe>('SELECT * FROM foe')) {
+      const of = (this.foes[name] ??= {});
+      const known = of[level] ?? { hitpoints, hit };
+      of[level] = {
+        hitpoints: Math.max(known.hitpoints, hitpoints),
+        hit: Math.max(known.hit, hit),
+      };
+    }
     for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
     this.foods = Object.fromEntries(
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),

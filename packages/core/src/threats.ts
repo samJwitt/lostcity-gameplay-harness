@@ -33,6 +33,15 @@ const hitOf = (s: Snapshot, { name, level }: NpcSeen): number | undefined => {
   return shielded ?? blows[name]?.[level] ?? hunters[name]?.hits?.[level];
 };
 
+/** What it would have taken to beat somebody, for whoever had to give up. Empty if it is not known. */
+export function describeFoe(world: World | null, { name, level, health: left }: NpcSeen): string {
+  const foe = world?.foes[name]?.[level];
+  if (!foe) return '';
+  const { hitpoints, hit } = foe;
+  const rest = left === null ? '' : `, of which about ${Math.ceil(left * hitpoints)} were left`;
+  return ` ${name} has ${hitpoints} hitpoints${rest}, and hits up to ${hit}.`;
+}
+
 /** What all who attack right now could take with their next blows, as far as is known. */
 export const nextBlows = (s: Snapshot) =>
   s.npcs.filter(isAttacker).reduce((sum, n) => sum + (hitOf(s, n) ?? 0), 0);

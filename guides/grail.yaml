@@ -109,8 +109,7 @@ steps:
     do: *whistle_out
   - id: retreat
     note: Blow a whistle to get back to Karamja, because the food is running out before the Titan does
-    when:
-      { stage: [4, 7], near: { at: '2806,4718,0', within: 14 }, meals_below: 4, before: [retreat] }
+    when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 }, meals: 4 }
     do: &blow { interact: Magic whistle, option: Blow }
     done: { away: *realm }
   # On its own, so that a fight that was broken off does not go before getting out.

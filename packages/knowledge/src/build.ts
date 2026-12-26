@@ -30,7 +30,7 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 11;
+export const SCHEMA = 13;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -51,6 +51,7 @@ const TABLES = `
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
+  CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER) STRICT;
   CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
@@ -366,6 +367,13 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
       Math.max(...all.map((c) => c[k])),
     );
     put('lair', JSON.stringify({ name, fights, hitpoints, hit, ...site }));
+  }
+
+  // Those of quests too, who are called up or cannot be got to without more ado.
+  for (const c of npcs.values()) {
+    if (c.level > 0 && c.options.includes('Attack')) {
+      put('foe', c.name, c.level, c.hitpoints, c.hit);
+    }
   }
 
   const kinds = made.stationKinds.map(({ kind }) => ({ item: kind }));
