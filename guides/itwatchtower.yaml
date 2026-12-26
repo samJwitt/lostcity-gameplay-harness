@@ -1,0 +1,416 @@
+# From quests/quest_itwatchtower, areas/area_yanille (the traders of Gu'Tanoth) and skill_herblore.
+id: itwatchtower
+name: Watch Tower
+requires:
+  skills: { magic: 14, herblore: 14, thieving: 15, agility: 25, mining: 40 }
+  combat: 75
+  food: 12
+minutes: 60
+risks: >-
+  Gorad, level 68 with 80 hitpoints, has to be beaten, and ogres of level 53 stand about in
+  the hills. The enclave below Gu'Tanoth holds blue dragons of level 111 and ogre chieftains of
+  level 81. The ogre shamans in it cannot be fought: whoever hits one there is struck for 30, and
+  whoever talks to one for 20. Nightshade must not be eaten
+items:
+  - { item: Dragon bones, count: 1, how: 'dropped by any grown dragon, such as the green ones' }
+  - { item: Death rune, count: 1, how: 'sold in some rune shops, dropped by many monsters' }
+  - item: Rope
+    count: 1
+    how: >-
+      18 coins in East Ardougne. Each swing to the island of Grew takes one, and another lies on the
+      island of Toban
+  - { item: Gold bar, count: 1, how: smelted from Gold ore at smithing 40 }
+  - { item: Coins, count: 20, how: an ogre guard takes them for the way over a gap }
+  - item: Guam leaf
+    count: 1
+    how: 'identified from a Herb that monsters such as chaos druids drop, at herblore 3'
+    later: true
+  - { item: Vial of water, count: 1, how: '2 coins in East Ardougne', later: true }
+  - { item: Bat bones, count: 1, how: dropped by bats and giant bats, later: true }
+  - { item: Pestle and mortar, count: 1, how: 4 coins in several general stores, later: true }
+  - { item: Bronze pickaxe, count: 1, how: any pickaxe will do, later: true }
+skips:
+  '13': the quest is complete, and the Spell scroll teaches the Watchtower Teleport to its reader
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      - &up { interact: Ladder, option: Climb-up, at: '2549,3111,1', into: '2549,3112,2' }
+      - talk: Watchtower wizard
+        at: &wizard '2549,3112,2'
+        choose: ["What's the matter?", "So how come the spell doesn't work?", Can I be of help?]
+  - id: nails
+    when: { stage: 1, lacks: [Finger nails] }
+    do: { interact: Bush, option: Search, at: '2544,3134,0', exact: true }
+    done: { has: { Finger nails: 1 } }
+  - id: evidence
+    when: { stage: 1, has: { Finger nails: 1 } }
+    do:
+      - *up
+      - talk: Watchtower wizard
+        at: *wizard
+        choose: [What do you suggest I do?, So what do I do?]
+
+  # Three ogre chiefs each give a part of a statue. The journal tells how far it is with each.
+  - id: og
+    when: &tribes
+      stage: 2
+      unwritten: [Og wants me to, I have Og's stolen gold, I returned Og's stolen gold]
+    needs: { Dragon bones: 1 }
+    do: { talk: Og, at: &og '2506,3116,0', choose: [I seek entrance to the city of ogres.] }
+  - id: lost_key
+    when: { stage: 2, written: [Og wants me to], lacks: [Toban key, Gold] }
+    do: { talk: Og, at: *og, choose: [I have lost the key!] }
+    done: { has: { Toban key: 1 } }
+  - id: grew
+    note: Swing over to the island of Grew, which takes a rope each time
+    when:
+      stage: 2
+      unwritten: [Grew wants me, I have one of Gorad, I knocked out one of Gorad]
+    needs: { Rope: 1 }
+    danger: true
+    do:
+      - &swing { use: Rope, on: Branch, at: '2499,3087,0', exact: true, into: &grew '2511,3084,0' }
+      - { talk: Grew, at: *grew, choose: [Don't eat me; I can help you.] }
+  - id: berries
+    when:
+      {
+        stage: [2, 3, 4, 5, 6, 7, 8, 9],
+        lacks: [Jangerberries],
+        reach: [*grew],
+        near: { at: *grew, within: 12 },
+      }
+    do: { take: Jangerberries, at: *grew }
+    done: { has: { Jangerberries: 1 } }
+  - id: toban
+    note: His island is reached by the cave in the far south-west
+    when:
+      stage: 2
+      unwritten: [Toban wants the, I have the dragon bones, I gave the bones to Toban]
+    needs: { Dragon bones: 1 }
+    danger: true
+    do:
+      talk: Toban
+      at: &toban '2576,3027,0'
+      choose: [I seek entrance to the city of ogres., I could do something for you...]
+  - id: bones
+    when: { stage: 2, unwritten: [I gave the bones to Toban] }
+    needs: { Dragon bones: 1 }
+    danger: true
+    do: { talk: Toban, at: *toban }
+  - id: gold
+    when: { stage: 2, written: [Og wants me to], has: { Toban key: 1 } }
+    danger: true
+    room: 1
+    do: { interact: Chest, option: Open, at: '2575,3031,0', exact: true }
+    done: { has: { Gold: 1 } }
+  - id: gorad
+    note: Before Grew has asked for his tooth, he cannot be hit
+    when: { stage: 2, written: [Grew wants me] }
+    room: 1
+    do: { kill: Gorad, at: '2577,3021,0' }
+    done: { has: { Ogre tooth: 1 } }
+  - id: rope
+    when: { stage: 2, written: [I have one of Gorad], lacks: [Rope], cut_off: [*grew] }
+    danger: true
+    do: { take: Rope, at: '2571,3026,0' }
+    done: { has: { Rope: 1 } }
+  - id: tooth
+    when: { stage: 2, written: [I have one of Gorad] }
+    danger: true
+    room: 1
+    do: [*swing, { talk: Grew, at: *grew }]
+  - id: pay_og
+    when: { stage: 2, has: { Gold: 1 } }
+    room: 1
+    do: { talk: Og, at: *og }
+  - id: part1
+    when: { stage: 2, has: { Relic part 1: 1 } }
+    do: [*up, { use: Relic part 1, on: Watchtower wizard, at: *wizard }]
+  - id: part2
+    when: { stage: 2, has: { Relic part 2: 1 } }
+    do: [*up, { use: Relic part 2, on: Watchtower wizard, at: *wizard }]
+  - id: part3
+    when: { stage: 2, has: { Relic part 3: 1 } }
+    do: [*up, { use: Relic part 3, on: Watchtower wizard, at: *wizard }]
+  # The journal says the same before and after the wizard has put the parts together.
+  - id: gate
+    when: { stage: 3, has: { Ogre relic: 1 } }
+    danger: true
+    do: { use: Ogre relic, on: Ogre guard, at: '2505,3062,0' }
+  - id: lost_relic
+    when: { stage: 3, heard: [&whole That seems to be all the pieces] }
+    do:
+      [*up, { talk: Watchtower wizard, at: *wizard, choose: [I have lost the relic you gave me.] }]
+    done: { has: { Ogre relic: 1 } }
+  - id: lost_part1
+    when: { stage: 2, before: [part1], unheard: [*whole] }
+    do: { talk: Og, at: *og, choose: [I have lost the relic part you gave me.] }
+    done: { has: { Relic part 1: 1 } }
+  - id: lost_part3
+    when: { stage: 2, before: [part3], unheard: [*whole] }
+    danger: true
+    do: { talk: Toban, at: *toban, choose: [I can't find the relic part you gave me.] }
+    done: { has: { Relic part 3: 1 } }
+  - id: lost_part2
+    when: { stage: 2, unheard: [*whole] }
+    needs: { Rope: 1 }
+    do: [*swing, { talk: Grew, at: *grew, choose: [I've lost the relic part you gave me.] }]
+    done: { has: { Relic part 2: 1 } }
+
+  # Death rune is the answer to a riddle of the city guards, who need not have asked it.
+  - id: cake
+    note: The trader hits whoever takes a cake within three tiles of him, if he sees it
+    when:
+      stage: &riddle [4, 5]
+      unwritten: [I gave the north-east guard]
+      lacks: [Rock cake]
+      cut_off: &east ['2510,3012,0']
+    needs: { Death rune: 1, Coins: 20 }
+    danger: true
+    room: 1
+    tries: 12
+    do: { interact: Counter, option: Steal-From, at: '2506,3023,0', exact: true }
+    done: { has: { Rock cake: 1 } }
+  - id: greet
+    when:
+      stage: *riddle
+      unwritten: [The north-east guard wants, I gave the north-east guard]
+      cut_off: *east
+    danger: true
+    do: { talk: Ogre guard, at: &guard '2502,3012,0', choose: [But I am a friend to ogres...] }
+  - id: gift
+    when: { stage: *riddle, unwritten: [I gave the north-east guard], cut_off: *east }
+    danger: true
+    do: { talk: Ogre guard, at: *guard }
+  - id: over
+    when: { stage: *riddle, cut_off: *east, away: { at: '2541,3032,0', within: 11 } }
+    danger: true
+    do: { interact: Battlement, option: Climb-over, at: '2507,3012,0', into: '2510,3012,0' }
+  - id: jump
+    when: { stage: *riddle, cut_off: [&city '2541,3032,0'] }
+    needs: { Death rune: 1, Coins: 20 }
+    danger: true
+    do:
+      interact: Rock
+      option: Jump-From
+      at: '2530,3026,0'
+      into: *city
+      choose: ["Okay, I'll pay it."]
+  - id: riddle
+    when: { stage: *riddle }
+    needs: { Death rune: 1 }
+    danger: true
+    room: 1
+    do: { use: Death rune, on: City guard, at: *city }
+    done: { has: { Skavid map: 1 } }
+  - id: back
+    when: { near: { at: '2521,3022,0', within: 23 }, cut_off: ['2505,3012,0'], reach: *east }
+    danger: true
+    do: { interact: Battlement, option: Climb-over, at: '2507,3012,0', into: '2505,3012,0' }
+
+  # The caves of the skavids. Without the map or a light nobody finds the way in them.
+  - id: candle
+    note: It burns on the ground floor of the Watchtower
+    when: { stage: 6, lacks: [Lit candle] }
+    do: { take: Lit candle, at: '2547,3114,0' }
+    done: { has: { Lit candle: 1 } }
+  - id: words
+    when: { stage: 6, unwritten: [I have been taught a few words] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do:
+      - interact: Cave entrance
+        option: Enter
+        at: '2553,3033,0'
+        exact: true
+        into: '2504,9441,0'
+      - talk: Scared skavid
+        at: '2499,9433,0'
+        choose: ["Okay, okay, I'm not going to hurt you."]
+  - id: nod
+    when: { stage: 6, unwritten: ["'Gor nod'"] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do:
+      - interact: Cave entrance
+        option: Enter
+        at: '2560,3022,0'
+        exact: true
+        into: '2498,9418,0'
+      - { talk: Skavid, at: '2503,9415,0', choose: [Nod.] }
+  - id: cur
+    when: { stage: 6, unwritten: ["'Bidith tanath'"] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do:
+      - interact: Cave entrance
+        option: Enter
+        at: '2552,3052,0'
+        exact: true
+        into: '2498,9451,0'
+      - { talk: Skavid, at: '2500,9451,0', choose: [Cur.] }
+  - id: ar
+    when: { stage: 6, unwritten: ["'Gor cur'"] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do:
+      - interact: Cave entrance
+        option: Enter
+        at: '2539,3052,0'
+        exact: true
+        into: '2518,9455,0'
+      - { talk: Skavid, at: '2515,9452,0', choose: [Ar.] }
+  - id: ig
+    when: { stage: 6, unwritten: ["'Cur bidith'"] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do:
+      - &cave2
+        interact: Cave entrance
+        option: Enter
+        at: '2522,3068,0'
+        exact: true
+        into: &shade '2532,9469,0'
+      - { talk: Skavid, at: '2530,9465,0', choose: [Ig.] }
+  - id: shade
+    when: { stage: 6, near: { at: *shade, within: 9 } }
+    do: { take: Nightshade, at: '2530,9462,0' }
+    done: { has: { Nightshade: 1 } }
+
+  # Behind the eastern gate of the city. The guard there throws out whoever comes the first time.
+  - id: bribe
+    when:
+      { stage: 6, unheard: [&paid It's brought it! On your way], cut_off: [&south '2549,3027,0'] }
+    needs: { Gold bar: 1, Skavid map: 1, Lit candle: 1 }
+    danger: true
+    do: { talk: Ogre guard, at: '2549,3030,0' }
+  - id: south
+    when: { stage: 6, cut_off: [*south] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    danger: true
+    do: { interact: City gate, option: Open, at: '2549,3028,0', into: *south }
+  - id: mad
+    note: What he wants to hear differs from one time to the next, and a wrong answer does no harm
+    when: { stage: 6 }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    room: 1
+    tries: 25
+    do:
+      - interact: Cave entrance
+        option: Enter
+        at: '2527,3011,0'
+        exact: true
+        into: &madcave '2522,9411,0'
+      - { talk: Mad skavid, at: '2523,9411,0', choose: [Cur.] }
+  - id: shade2
+    note: A second one, because the enclave has to be entered twice
+    when: { stage: 7, near: { at: *madcave, within: 9 } }
+    do: { take: Nightshade, at: '2528,9415,0' }
+    done: { has: { Nightshade: 2 } }
+  - id: north
+    when: { stage: [7, 8, 9, 10], reach: [*south], cut_off: ['2549,3030,0'] }
+    do: { interact: City gate, option: Open, at: '2549,3028,0', into: '2549,3030,0' }
+  - id: more_shade
+    when: { stage: [7, 10], lacks: [Nightshade], cut_off: [&enclave '2588,9410,0'] }
+    needs: { Skavid map: 1, Lit candle: 1 }
+    do: [*cave2, { take: Nightshade, at: '2530,9462,0' }]
+    done: { has: { Nightshade: 1 } }
+
+  - id: distract
+    note: The guard of the enclave runs mad at the sight of Nightshade
+    when: { stage: 7 }
+    needs: { Nightshade: 1 }
+    light: true
+    danger: far
+    do:
+      use: Nightshade
+      on: Enclave guard
+      at: '2507,3038,0'
+      into: *enclave
+  - id: advice
+    note: Out again by the cave in the north-east of the enclave
+    when: { stage: 8 }
+    danger: true
+    do: [*up, { talk: Watchtower wizard, at: *wizard }]
+
+  # Mixed in any other order it explodes, for 5.
+  - id: grind
+    when:
+      stage: &brew [9, 10]
+      unwritten: &alive [I killed all the ogre shamans]
+      lacks: [Ground bat bones, Potion (ogre), Magic ogre potion]
+    needs: { Bat bones: 1, Pestle and mortar: 1, Jangerberries: 1, Vial of water: 1, Guam leaf: 1 }
+    do: { use: Pestle and mortar, on: Bat bones }
+    done: { has: { Ground bat bones: 1 } }
+  - id: guam
+    when:
+      stage: *brew
+      unwritten: *alive
+      lacks: [Unfinished potion, Vial (guam and jangerberries), Potion (ogre), Magic ogre potion]
+    needs: { Vial of water: 1, Guam leaf: 1, Jangerberries: 1 }
+    do: { use: Guam leaf, on: Vial of water }
+    done: { has: { Unfinished potion: 1 } }
+  - id: mix
+    when: { stage: *brew, unwritten: *alive, has: { Unfinished potion: 1 } }
+    needs: { Jangerberries: 1 }
+    do: { use: Jangerberries, on: Unfinished potion }
+    done: { has: { Vial (guam and jangerberries): 1 } }
+  - id: brew
+    when: { stage: *brew, unwritten: *alive, has: { Vial (guam and jangerberries): 1 } }
+    needs: { Ground bat bones: 1 }
+    do: { use: Ground bat bones, on: Vial (guam and jangerberries) }
+    done: { has: { Potion (ogre): 1 } }
+  - id: enchant
+    when: { stage: *brew, has: { Potion (ogre): 1 } }
+    do: [*up, { use: Potion (ogre), on: Watchtower wizard, at: *wizard, wait: 6 }]
+    done: { has: { Magic ogre potion: 1 } }
+
+  - id: enter
+    when: { stage: 10, unwritten: *alive, cut_off: [*enclave] }
+    needs: { Nightshade: 1, Magic ogre potion: 1, Bronze pickaxe: 1 }
+    light: true
+    danger: far
+    do: { use: Nightshade, on: Enclave guard, at: '2507,3038,0', into: *enclave }
+  - id: shamans
+    note: The potion dissolves the ogre shamans one by one. They must not be hit or talked to
+    when: { stage: 10, unwritten: *alive }
+    needs: { Magic ogre potion: 1 }
+    light: true
+    danger: endure
+    room: 1
+    do:
+      - { use: &potion Magic ogre potion, on: Ogre shaman, at: '2582,9437,0', wait: 2 }
+      - { use: *potion, on: Ogre shaman, at: '2577,9451,0', wait: 2 }
+      - { use: *potion, on: Ogre shaman, at: '2592,9436,0', wait: 2 }
+      - { use: *potion, on: Ogre shaman, at: '2606,9438,0', wait: 2 }
+      - { use: *potion, on: Ogre shaman, at: '2607,9451,0', wait: 2 }
+      - { use: *potion, on: Ogre shaman, at: '2599,9461,0', wait: 2 }
+    done: { has: { Crystal (shamans): 1 } }
+  - id: enter_again
+    when: { stage: 10, lacks: &rock [Crystal (Rock of Dalgroth)], cut_off: [*enclave] }
+    needs: { Nightshade: 1, Bronze pickaxe: 1 }
+    light: true
+    danger: far
+    do: { use: Nightshade, on: Enclave guard, at: '2507,3038,0', into: *enclave }
+  - id: rock
+    when: { stage: 10, lacks: *rock }
+    needs: { Bronze pickaxe: 1 }
+    danger: endure
+    meals: 3
+    room: 1
+    do: { interact: Rock of Dalgroth, option: Mine, at: '2590,9449,0', wait: 6 }
+    done: { has: { Crystal (Rock of Dalgroth): 1 } }
+  - id: crystals
+    when: { stage: 10 }
+    needs:
+      Crystal (Grew): 1
+      Crystal (mad skavid): 1
+      Crystal (shamans): 1
+      Crystal (Rock of Dalgroth): 1
+    danger: true
+    do: [*up, { talk: Watchtower wizard, at: *wizard }]
+  - id: lever
+    when: { stage: 11 }
+    needs:
+      Crystal (Grew): 1
+      Crystal (mad skavid): 1
+      Crystal (shamans): 1
+      Crystal (Rock of Dalgroth): 1
+    room: 1
+    do: [*up, { interact: Lever, option: Pull, at: '2543,3115,2', wait: 10 }]

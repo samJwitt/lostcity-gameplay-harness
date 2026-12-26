@@ -754,6 +754,7 @@ class Block {
   }
 
   #compare(): Value {
+    const isPassed = this.#peek().startsWith('$');
     const left = this.#sum();
     const sign = this.#peek();
     if (!/^[=!<>]$/.test(sign)) return left;
@@ -763,7 +764,11 @@ class Block {
     // Whether someone else is on it right now, or it was used just before: assume not.
     if (isTimer(left) && isClock(other)) return sign === '<' || sign === '!';
     if (isClock(left) && isTimer(other)) return sign === '>' || sign === '!';
-    // The name of a kind of thing or of a shape.
+    // The name of a kind of thing or of a shape. A script may have been given one.
+    const isName = (v: Value) => word(v) !== 'loc_param' && this.#run.isThere(word(v));
+    if (isPassed && isName(left) && isName(other)) {
+      return (word(left) === word(other)) === (sign === '=');
+    }
     const right = typeof left === 'string' && other instanceof Missing ? word(other) : other;
     if (right instanceof Missing) return right;
     known(right);

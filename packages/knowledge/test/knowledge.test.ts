@@ -191,6 +191,22 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
     expect(outcome).toMatchObject({ to: at(9, 5), quests: [] });
   });
 
+  it('tells gates apart by the guard whose name they pass on', () => {
+    const scripts = new Scripts(openContent(files));
+    scripts.add(`[oploc1,gate] @pass_gate(old_guard);
+[oploc1,grate] @pass_gate(new_guard);
+[label,pass_gate](npc $guard)
+if (($guard = new_guard & %gold < 2) | ($guard = old_guard & %tale < 4)) {
+  return;
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const use = { name: 'gate', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 };
+    expect(scripts.outcome('oploc1,gate', use)).toMatchObject({
+      ...{ to: at(9, 5), quests: ['A Short Tale'], stages: { 'A Short Tale': 4 } },
+    });
+    expect(scripts.outcome('oploc1,grate', use).to).toBeNull();
+  });
+
   it('knows which quest opens a door that asks how far it is', () => {
     const scripts = new Scripts(openContent(files));
     scripts.add(`[oploc1,shut]
