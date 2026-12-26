@@ -1,0 +1,191 @@
+# From quests/quest_biohazard, with the people and doors of areas/area_ardougne_east,
+# areas/area_ardougne_west and areas/area_varrock.
+id: biohazard
+name: Biohazard
+minutes: 45
+requires: { quests: [elena], combat: 20 }
+risks: >-
+  One mourner, level 13, has to be killed. Others in the same house are level 24, and only fight
+  who attacks them. The plague sample falls apart when its bearer teleports. The guard at the gate
+  to the south-east of Varrock takes three vials from everyone who comes in with them, so three
+  errand boys carry them past him. Elena replaces what is lost, but she lives in East Ardougne
+items:
+  - item: Priest gown (top)
+    count: 1
+    how: 'both parts cost about 5 coins each at the clothes shop near the square of Varrock, and at the fancy dress shop in the south-east of it'
+  - { item: Priest gown (bottom), count: 1, how: 'sold in the same places' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Elena, at: &elena '2592,3336,0', choose: ["I'll try to retrieve it for you."] }
+  - id: jerico
+    when: { stage: 1 }
+    do: { talk: Jerico, at: '2612,3324,0' }
+  - id: feed
+    when: { stage: 2, lacks: [Bird feed] }
+    do:
+      - { interact: Cupboard, option: Open, at: '2611,3326,0', maybe: true }
+      - { interact: Cupboard, option: Search, at: '2611,3326,0' }
+    done: { has: { Bird feed: 1 } }
+  - id: pigeons
+    note: The cages stand behind Jerico's house
+    when: { stage: [2, 3], lacks: [Pigeon cage] }
+    do: { take: Pigeon cage, at: '2618,3324,0' }
+    done: { has: { Pigeon cage: 1 } }
+  - id: throw_feed
+    when: { stage: 2 }
+    do: { use: Bird feed, on: Watchtower, at: '2560,3301,0' }
+  - id: release
+    when: { stage: 3 }
+    do:
+      - { go: true, at: '2561,3300,0', within: 1 }
+      - { interact: Pigeon cage, option: Open }
+
+  # The two halves of Ardougne: a rope ladder is the only way over the wall.
+  - id: over
+    when:
+      {
+        stage: [4, 5, 6],
+        cut_off:
+          [&city '2538,3305,0', &hall '2547,3324,0', &upstairs '2549,3324,1', &store '2553,3326,1'],
+      }
+    do: &omart { talk: Omart, at: '2559,3266,0', choose: ['Ok, lets do it.'] }
+    done: { reach: [*city] }
+  - id: over_again
+    note: Elena's distillator is lost, and there is another one where it was
+    when: { stage: 7, lacks: [Distillator], cut_off: [*city, *hall, *upstairs, *store] }
+    do: *omart
+    done: { reach: [*city] }
+  - id: apples
+    when: { stage: 5, lacks: [Rotten apples] }
+    do: { take: Rotten apples, at: '2535,3333,0' }
+    done: { has: { Rotten apples: 1 } }
+  - id: stew
+    when: { stage: 5 }
+    do: { use: Rotten apples, on: Cauldron, at: '2543,3332,0' }
+  - id: gown
+    note: Nurse Sarah has a doctors' gown in her cupboard
+    when: { stage: [6, 7], lacks: ["Doctors' gown", Distillator] }
+    do:
+      - { interact: Cupboard, option: Open, at: '2517,3276,0', maybe: true }
+      - { interact: Cupboard, option: Search, at: '2517,3276,0' }
+    done: { has: { "Doctors' gown": 1 } }
+  - id: wear_gown
+    when: { stage: [6, 7], lacks: [Distillator] }
+    do: { wear: "Doctors' gown" }
+    done: { wears: ["Doctors' gown"] }
+  - id: enter
+    when: { stage: [6, 7], lacks: [Distillator], cut_off: [*hall, *upstairs, *store] }
+    do: { interact: Door, option: Open, at: '2551,3320,0', exact: true, into: *hall }
+  - id: key
+    note: The sick mourner upstairs has the key to the store
+    when: { stage: [6, 7], lacks: [Distillator, Key (mourners)], reach: [*upstairs] }
+    danger: true
+    do: { kill: Mourner, at: '2550,3325,1' }
+    done: { has: { Key (mourners): 1 } }
+  - id: enter_store
+    when: { stage: [6, 7], lacks: [Distillator], reach: [*upstairs] }
+    do: { interact: Gate, option: Open, at: '2551,3325,1', into: *store }
+  - id: crate
+    when: { stage: [6, 7], lacks: [Distillator] }
+    do: { interact: Crate, option: Search, at: '2554,3327,1', exact: true }
+    done: { has: { Distillator: 1 } }
+  - id: leave_store
+    when: { stage: 7, reach: [*store] }
+    do: { interact: Gate, option: Open, at: '2551,3325,1', into: *upstairs }
+  - id: back_over
+    when: { stage: 7, reach: [*city] }
+    do: { talk: Kilron, at: '2556,3266,0', choose: ['Yes I do.'] }
+  - id: distillator
+    when: { stage: 7 }
+    do: { talk: Elena, at: *elena }
+
+  # Three vials, a sample and a paper have to get to Guidor in Varrock.
+  - id: supplies
+    note: Elena replaces what is missing
+    when: { stage: 10 }
+    do: &replace
+      talk: Elena
+      at: *elena
+      choose: ["I'm afraid I've lost some of the stuff that you gave me..."]
+    done: { has: &all { Liquid honey: 1, Ethanea: 1, Sulphuric broline: 1, Plague sample: 1 } }
+  - id: chemist
+    when: { stage: 10 }
+    do:
+      talk: Chemist
+      at: '2934,3210,0'
+      choose:
+        - It's ok, I'm Elena's friend.
+        - I just need some touch paper for a guy called Guidor.
+  - id: replace_all
+    when: { stage: 12, before: [give] }
+    do: *replace
+    done: { has: *all }
+  - id: replace_sample
+    when: { stage: 12, lacks: [Plague sample] }
+    do: *replace
+    done: { has: *all }
+  - id: paper
+    when: { stage: 12, lacks: [Touch paper] }
+    do: { talk: Chemist, at: '2934,3210,0' }
+    done: { has: { Touch paper: 1 } }
+  - id: give
+    note: Each of the chemist's errand boys can be trusted with one of the vials only
+    when: { stage: 12, before: [give] }
+    do: &give
+      - { talk: Hops, at: '2931,3219,0', choose: [You give him the vial of sulphuric broline...] }
+      - { talk: Chancy, at: '2935,3219,0', choose: [You give him the vial of liquid honey...] }
+      - { talk: DeVinci, at: '2933,3219,0', choose: [You give him the vial of ethenea...] }
+  - id: inn
+    note: The errand boys wait at the Dancing Donkey Inn in Varrock
+    when: { stage: 12, before: [inn] }
+    needs: &gown { Priest gown (top): 1, Priest gown (bottom): 1 }
+    do: &inn
+      - { talk: Hops, at: '3268,3390,0' }
+      - { talk: Chancy, at: '3270,3391,0' }
+      - { talk: DeVinci, at: '3274,3390,0' }
+  - id: give_again
+    note: The vials were lost, and there are new ones
+    when: { stage: 12, has: *all, away: { at: '3280,3390,0', within: 20 }, before: [give_again] }
+    do: *give
+  - id: inn_again
+    when: { stage: 12, after: [give_again], before: [inn_again] }
+    needs: *gown
+    do: *inn
+  - id: replace_vials
+    when: { stage: 12 }
+    do: *replace
+    done: { has: *all }
+  - id: gown_top
+    when: { stage: 12 }
+    needs: *gown
+    do: { wear: Priest gown (top) }
+    done: { wears: [Priest gown (top)] }
+  - id: gown_bottom
+    when: { stage: 12 }
+    needs: *gown
+    do: { wear: Priest gown (bottom) }
+    done: { wears: [Priest gown (bottom)] }
+  - id: guidor
+    note: Guidor's wife lets only a priest into the bedroom
+    when: { stage: 12 }
+    do:
+      - {
+          interact: Door,
+          option: Open,
+          at: '3282,3382,0',
+          exact: true,
+          into: &bedroom '3285,3382,0',
+        }
+      - talk: Guidor
+        at: '3285,3381,0'
+        choose:
+          - I've come to ask your assistance in stopping a plague.
+          - I've been sent by your old pupil Elena.
+          - That's why Elena wanted you to do it.
+  - id: report
+    when: { stage: 14 }
+    do: { talk: Elena, at: *elena }
+  - id: king
+    when: { stage: 15 }
+    do: { talk: King Lathas, at: '2578,3293,1', choose: ["I don't understand..."] }

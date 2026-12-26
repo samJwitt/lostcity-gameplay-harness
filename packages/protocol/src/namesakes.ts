@@ -6,6 +6,9 @@
 const all: [id: number, key: string, name: string][] = [
   [275, 'closet_key', 'Key (manor closet)'],
   [423, 'mournerkeytw', 'Key (mourners)'],
+  [425, 'pigeoncage', 'Pigeon cage (empty)'],
+  [426, 'priest_gown', 'Priest gown (top)'],
+  [428, 'priest_robe', 'Priest gown (bottom)'],
   [594, 'torch_lit', 'Torch (lit)'],
   [596, 'torch_unlit', 'Torch (unlit)'],
   [758, 'phoenixkey1', 'Key (Phoenix hideout)'],
@@ -13,6 +16,8 @@ const all: [id: number, key: string, name: string][] = [
   [779, 'avan_crest', "Crest part (Avan's)"],
   [780, 'caleb_crest', "Crest part (Caleb's)"],
   [781, 'johnathon_crest', "Crest part (Johnathon's)"],
+  [1033, 'zamrobebottom', 'Zamorak robe (bottom)'],
+  [1035, 'zamrobetop', 'Zamorak robe (top)'],
   [1543, 'redkey', 'Key (red)'],
   [1544, 'orangekey', 'Key (orange)'],
   [1545, 'yellowkey', 'Key (yellow)'],

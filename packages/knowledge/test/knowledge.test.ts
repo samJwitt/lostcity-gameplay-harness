@@ -70,6 +70,29 @@ p_teleport(movecoord(coord, -2, 0, 0));`);
     ]);
   });
 
+  it('knows which quest opens a door that asks how far it is', () => {
+    const scripts = new Scripts(openContent(files));
+    scripts.add(`[oploc1,shut]
+switch_int(%tale) {
+  case ^tale_complete : p_teleport(movecoord(coord, -1, 0, 0));
+  case default : mes("The door is locked.");
+}`);
+    const outcome = scripts.outcome('oploc1,shut', {
+      ...{ name: 'shut', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(outcome).toMatchObject({ to: at(9, 5), quests: ['A Short Tale'] });
+    // Some only look for something in the middle of a quest.
+    scripts.add(`[oploc1,searched]
+if (%tale >= 1 & %tale < ^tale_complete) {
+  return;
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const searched = scripts.outcome('oploc1,searched', {
+      ...{ name: 'searched', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(searched).toMatchObject({ to: at(9, 5), quests: [] });
+  });
+
   it('gives ladders, trapdoors and ships as links', () => {
     const { data } = readWorld(openContent(files));
     const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));

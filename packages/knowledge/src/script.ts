@@ -203,6 +203,7 @@ class Run {
     asks: [],
   };
   #steps = 0;
+  #isAnew = false;
 
   constructor(
     scripts: Map<string, Script>,
@@ -261,6 +262,21 @@ class Run {
     return new Progress(quest!.name, complete) as unknown as Value;
   }
 
+  /** What something comes to for a character that has not begun any quest. Null if unknown. */
+  anew(ask: () => boolean): boolean | null {
+    const now = structuredClone(this.outcome);
+    this.#isAnew = true;
+    try {
+      return ask();
+    } catch (error) {
+      if (error instanceof Unknown) return null;
+      throw error;
+    } finally {
+      this.#isAnew = false;
+      Object.assign(this.outcome, now, { quests: this.outcome.quests });
+    }
+  }
+
   /** Whether a comparison holds for a character that has done the quest. */
   done({ quest, complete }: Progress, sign: string, orSame: boolean, than: number): boolean {
     const holds = (at: number) =>
@@ -269,6 +285,7 @@ class Run {
         : sign === '!'
           ? at !== than
           : (sign === '<' ? at < than : at > than) || (orSame && at === than);
+    if (this.#isAnew) return holds(0);
     // If it is the same before the quest, it need not be done.
     if (holds(0) !== holds(complete) && !this.outcome.quests.includes(quest)) {
       this.outcome.quests.push(quest);
@@ -469,7 +486,7 @@ class Block {
     if (word === 'if') {
       this.#at++;
       this.#need('(');
-      const yes = known(this.#expression()) === true;
+      const yes = this.#condition();
       this.#need(')');
       this.#body(yes);
       if (this.#take('else')) this.#body(!yes);
@@ -514,10 +531,30 @@ class Block {
     this.#need(';');
   }
 
+  /** A quest is only needed if the whole comes out otherwise without it. */
+  #condition(): boolean {
+    const start = this.#at;
+    const { quests } = this.#run.outcome;
+    const before = quests.length;
+    const yes = known(this.#expression()) === true;
+    if (quests.length === before) return yes;
+    const end = this.#at;
+    this.#at = start;
+    if (this.#run.anew(() => this.#expression() === true) === yes) quests.length = before;
+    this.#at = end;
+    return yes;
+  }
+
   #switch(): void {
     this.#at++;
     this.#need('(');
-    const value = known(this.#expression());
+    const value = this.#expression();
+    // How far a quest is: as for one who has done it.
+    const isIt = (v: Value) =>
+      value instanceof Progress
+        ? this.#run.done(value as Progress, '=', false, Number(v))
+        : same(value, v);
+    if (!(value instanceof Progress)) known(value);
     this.#need(')');
     this.#need('{');
     let found = false;
@@ -527,7 +564,7 @@ class Block {
       let hit = false;
       do {
         if (this.#take('default')) other = this.#at;
-        else if (same(value, this.#expression())) hit = true;
+        else if (isIt(this.#expression())) hit = true;
       } while (this.#take(','));
       if (other === this.#at) other = this.#at + 1;
       this.#need(':');
