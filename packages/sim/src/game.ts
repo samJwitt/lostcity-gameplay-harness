@@ -662,7 +662,8 @@ export class Game implements GameBridge {
     const c = this.#land.creatures.get(type);
     if (!c) return;
     const { id: kind, name, options, level: fights } = c;
-    Object.assign(being, { type, kind, name, options, fights, blow: c.blow });
+    const hunts = this.#o.danger ? c.hunts : null;
+    Object.assign(being, { type, kind, name, options, fights, hit: c.hit, blow: c.blow, hunts });
   }
 
   /** From where something is used: next to it, or for some things from anywhere in sight of it. */
@@ -1061,7 +1062,7 @@ export class Game implements GameBridge {
         rounds.at = this.tick + to.wait;
         continue;
       }
-      if (b.fights === 0 && !b.angry) {
+      if (b.fights === 0 && !b.hunts && !b.angry) {
         // Who is talked to, or about to be, stands still.
         const isFree =
           !this.scripted.talksTo(b) &&

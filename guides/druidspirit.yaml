@@ -1,0 +1,229 @@
+id: druidspirit
+name: Nature Spirit
+minutes: 45
+requires:
+  quests: [priest, priestperil]
+  combat: 40
+  advised: { prayer: 16, agility: 20 }
+risks: >-
+  Mort Myre is full of ghasts that nobody sees. They turn a piece of food into rotten food, or hit
+  for 1 to 3 when there is none. The swamp itself takes 1 to 3 hitpoints every two minutes. Three
+  ghasts of level 30 have to be killed. The jump over the broken bridge to the grotto fails now and
+  then, and hurts for up to 7. The blessed sickle takes up to 7 prayer points each time, and only
+  altars bring them back, such as the one in the temple at 3416,3488. The Druid pouch is given only
+  once: whoever loses it before the ghasts are dead cannot get another
+items:
+  - item: Ghostspeak amulet
+    count: 1
+    how: 'from The Restless Ghost; Father Urhney, 3235,3153, gives another to who has lost it'
+  - item: Silver sickle
+    count: 1
+    how: >-
+      made of a Silver bar at a furnace with crafting level 18 and a Sickle mould, which the
+      crafting shops in Al Kharid and Rimmington sell for about 10 coins
+steps:
+  # Drezel first says that the barrier may be passed, and may have a new Wolfbane to give.
+  - id: drezel
+    when: { stage: 0 }
+    needs: { Ghostspeak amulet: 1, Silver sickle: 1 }
+    do:
+      talk: Drezel
+      at: 3440,9895,0
+      times: 3
+      choose:
+        - Is there anything else interesting to do around here?
+        - Well, what is it, I may be able to help?
+        - Yes, I'll go and look for him.
+        - Yes, I'm sure.
+    done: { heard: [The cleric hands you some food.] }
+  - id: mirror
+    danger: true
+    room: 2
+    when: { stage: [5, 10, 15, 20], lacks: [Mirror] }
+    needs: { Ghostspeak amulet: 1, Silver sickle: 1 }
+    do:
+      - { take: Washing bowl, at: '3437,3337,0' }
+      - { take: Mirror, at: '3437,3337,0' }
+    done: { has: { Mirror: 1 } }
+  - id: journal
+    danger: true
+    when: { stage: [5, 10, 15, 20, 25], lacks: [Journal (Filliman)] }
+    do: { interact: Grotto tree, option: Search, at: '3439,3338,0' }
+    done: { has: { Journal (Filliman): 1 } }
+  # Filliman only stays for a minute, so all is said in one go.
+  - id: ghost
+    danger: true
+    note: >-
+      Wear the Ghostspeak amulet, and enter the Grotto at 3440,3337,0, where Filliman Tarlock
+      appears. Say that you wear the amulet. Use the Mirror on him, then his journal, and ask how you
+      can help.
+    when: { stage: [5, 10, 15, 20, 25] }
+    needs: { Ghostspeak amulet: 1, Mirror: 1, Journal (Filliman): 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - interact: Grotto
+        option: Enter
+        at: 3440,3337,0
+        choose: ["I'm wearing an amulet of ghost speak!", 'Ok, thanks.']
+      - { use: Mirror, on: Filliman Tarlock, at: '3440,3336,0' }
+      - use: Journal (Filliman)
+        on: Filliman Tarlock
+        at: 3440,3336,0
+        choose: [How can I help?]
+  - id: help
+    danger: true
+    when: { stage: 30 }
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', choose: [How can I help?] }
+  - id: blessing
+    when: { stage: 35 }
+    do: { talk: Drezel, at: '3440,9895,0', wait: 8 }
+  - id: new_spell
+    danger: true
+    note: Enter the Grotto at 3440,3337,0, and ask Filliman Tarlock for another bloom scroll.
+    when:
+      stage: [40, 45, 50, 55]
+      unwritten: [absorbed into the nature stone]
+      lacks: [Mort myre fungi, Druidic spell]
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - interact: Grotto
+        option: Enter
+        at: 3440,3337,0
+        choose: [Could I have another bloom scroll please?, 'Ok, thanks.']
+    done: { has: { Druidic spell: 1 } }
+  - id: bloom
+    danger: true
+    when:
+      stage: [40, 45, 50, 55]
+      unwritten: [absorbed into the nature stone]
+      lacks: [Mort myre fungi]
+    needs: { Druidic spell: 1 }
+    do:
+      - { go: true, at: '3430,3330,0', within: 0 }
+      - { interact: Druidic spell, option: Cast, wait: 5 }
+      - { interact: Fungi on log, option: Pick, at: '3429,3331,0' }
+    done: { has: { Mort myre fungi: 1 } }
+  - id: nature_stone
+    danger: true
+    when: { stage: [50, 55], unwritten: [absorbed into the nature stone] }
+    needs: { Mort myre fungi: 1 }
+    do: { use: Mort myre fungi, on: Stone, at: '3439,3336,0', exact: true, wait: 4 }
+  - id: other_spell
+    danger: true
+    note: Enter the Grotto at 3440,3337,0, and ask Filliman Tarlock for another bloom scroll.
+    when:
+      stage: [50, 55]
+      unwritten: [absorbed into the spirit stone]
+      lacks: [A used spell, Druidic spell]
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - interact: Grotto
+        option: Enter
+        at: 3440,3337,0
+        choose: [Could I have another bloom scroll please?, 'Ok, thanks.']
+    done: { has: { Druidic spell: 1 } }
+  - id: spirit_stone
+    danger: true
+    when: { stage: [50, 55], unwritten: [absorbed into the spirit stone], has: { A used spell: 1 } }
+    do: { use: A used spell, on: Stone, at: '3441,3336,0', exact: true, wait: 4 }
+  - id: spirit_stone_new
+    danger: true
+    when: { stage: [50, 55], unwritten: [absorbed into the spirit stone] }
+    needs: { Druidic spell: 1 }
+    do: { use: Druidic spell, on: Stone, at: '3441,3336,0', exact: true, wait: 4 }
+  - id: ritual
+    danger: true
+    note: >-
+      Enter the Grotto at 3440,3337,0, so that Filliman Tarlock appears. Stand on the stone south of
+      him, 3440,3335,0, and tell him that the puzzle is solved.
+    when: { stage: [50, 55] }
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', choose: ['Ok, thanks.'] }
+      - { go: true, at: '3440,3335,0', within: 0 }
+      - talk: Filliman Tarlock
+        at: 3440,3336,0
+        choose: ["I think I've solved the puzzle!"]
+        wait: 6
+  - id: enter
+    danger: true
+    when: { stage: 60 }
+    needs: { Ghostspeak amulet: 1, Silver sickle: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', wait: 3 }
+  - id: transformation
+    danger: true
+    when: { stage: 65 }
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', into: '3442,9734,0' }
+      - interact: Grotto
+        option: Search
+        at: 3441,9740,0
+        choose: [Ok thanks., 'Ok, thanks.']
+        wait: 12
+  - id: sickle
+    danger: true
+    when: { stage: 70 }
+    needs: { Ghostspeak amulet: 1, Silver sickle: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', into: '3442,9734,0' }
+      - { interact: Grotto, option: Search, at: '3441,9740,0', wait: 12 }
+  - id: sickle_again
+    danger: true
+    note: Dip a new Silver sickle into the water of the Grotto at 3441,9740,0, below 3440,3337,0.
+    when: { stage: [75, 80, 85, 90, 95, 100], lacks: [Silver sickle(b), Druid pouch (filled)] }
+    needs: { Silver sickle: 1 }
+    do:
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', into: '3442,9734,0' }
+      - { use: Silver sickle, on: Grotto, at: '3441,9740,0', wait: 6 }
+    done: { has: { Silver sickle(b): 1 } }
+  - id: pray
+    note: Pray at the Altar in the temple, 3416,3488,0, for the sickle takes prayer points.
+    when:
+      stage: [75, 80, 85, 90, 95, 100]
+      heard: [You need some prayer points]
+      before: [pray]
+      lacks: [Druid pouch (filled)]
+    do: { interact: Altar, option: Pray-at, at: '3416,3488,0', wait: 3 }
+  # Six logs, branches and bushes are in reach of one spell there, and ghasts are near.
+  - id: harvest
+    danger: true
+    tries: 6
+    note: >-
+      Stand at 3414,3360,0 in the swamp and use "Cast Bloom" of the Silver sickle(b). Pick whatever
+      has bloomed within half a minute, and fill the Druid pouch, which takes three things at a time.
+    when: { stage: [75, 80, 85, 90, 95, 100], lacks: [Druid pouch (filled)] }
+    needs: { Silver sickle(b): 1 }
+    do:
+      - { go: true, at: '3414,3360,0', within: 0 }
+      - { interact: Silver sickle(b), option: Cast Bloom, wait: 4 }
+      - { interact: A golden pear bush, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Budding branch, option: Take-cutting, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Fungi on log, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Druid pouch (empty), option: Fill, maybe: true, wait: 2, times: 2 }
+    done: { has: { Druid pouch (filled): 1 } }
+  # A ghast that attacks somebody with a filled pouch becomes visible, and can be fought.
+  - id: ghasts
+    danger: true
+    tries: 6
+    when: { stage: [90, 95, 100] }
+    needs: { Druid pouch (filled): 1 }
+    do: { kill: Ghast, at: '3414,3360,0' }
+  - id: altar
+    danger: true
+    when: { stage: 105 }
+    needs: { Ghostspeak amulet: 1 }
+    do:
+      - { wear: Ghostspeak amulet }
+      - { interact: Grotto, option: Enter, at: '3440,3337,0', into: '3442,9734,0' }
+      - { interact: Grotto, option: Search, at: '3441,9740,0', wait: 20 }

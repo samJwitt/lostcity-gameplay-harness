@@ -66,6 +66,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       mode !== undefined &&
       get(mode, 'type') === 'player' &&
       /^(op|ap)player2$/.test(get(mode, 'find_newmode') ?? '');
+    const minds = mode && !['off', undefined].includes(get(mode, 'check_nottoostrong'));
     const options = [1, 2, 3, 4, 5]
       .map((n) => get(config, `op${n}`))
       .filter((o): o is string => o !== undefined && o !== 'hidden');
@@ -90,8 +91,8 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       shielded: fire && Math.max(blow, fire.shielded),
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
-        attacks && options.includes('Attack')
-          ? { range, always: get(mode, 'check_nottoostrong') === undefined }
+        attacks && (options.includes('Attack') || scripts.fightsOwnWay(key, category))
+          ? { range, always: !minds }
           : null,
       config,
     });
