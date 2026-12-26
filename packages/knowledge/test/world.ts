@@ -98,6 +98,7 @@ export const files = filesFrom(
       'pack/obj.pack':
         '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow',
       'pack/varp.pack': '95=prayer12\n97=prayer14',
+      'pack/model.pack': '41=track_curve\n42=track_straight',
       'pack/interface.pack':
         '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25\n5623=prayer:prayer_shield\n5621=prayer:prayer_cloak',
       'scripts/questlist.if': `

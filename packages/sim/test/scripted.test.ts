@@ -51,6 +51,24 @@ describe('a script of a character', () => {
     expect([game.wait, game.get('cake')]).toEqual([null, 2]);
   });
 
+  it('takes its time for what it does when it is hit, and may not mind at all', () => {
+    const hit = `
+      [ai_queue1,ogre] // do nothing
+      [ai_queue2,ogre]
+      %cake = last_int;
+      npc_delay(1);
+      %cake = 9;`;
+    const game = scripted(hit);
+    game.react('ai_queue2,ogre', { type: 'ogre' } as Actor, 4);
+    expect(game.get('cake')).toBe(4);
+    now += 2;
+    game.live([]);
+    now -= 2;
+    expect(game.get('cake')).toBe(9);
+    expect(game.isPatient('ogre')).toBe(true);
+    expect(scripted('[ai_queue1,ogre] npc_say("Ouch");').isPatient('ogre')).toBe(false);
+  });
+
   it('attacks in its own way, with fire as hard as its script says', () => {
     const taken: number[] = [];
     const hits: string[] = [];

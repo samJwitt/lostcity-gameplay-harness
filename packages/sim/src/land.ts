@@ -68,6 +68,8 @@ export interface Part {
   hidden: boolean;
   /** The part that it is in, or null. */
   layer: string | null;
+  /** The number of its picture, if it is one, until a script changes it. */
+  picture: number | null;
   /** For toggles and choices: the variable that it sets, and to what. */
   sets: { variable: string; value: number } | null;
 }
@@ -179,6 +181,7 @@ export class Land {
     this.rocks = new Map(ores.flat().map(([key, [low = 0, high = 0]]) => [key, [low, high]]));
     this.variables = new Map([...content.pack('varp')].map(([id, name]) => [name, id]));
     const ids = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
+    const models = new Map([...content.pack('model')].map(([id, name]) => [name, id]));
     this.windows = new Map(
       content.files('if').map(({ file, text }) => {
         const name = path.basename(file, '.if');
@@ -194,6 +197,7 @@ export class Land {
               text: get(c, 'text') ?? '',
               action: get(c, 'option') ?? get(c, 'buttontext') ?? '',
               hidden: get(c, 'hide') === 'yes',
+              picture: models.get(get(c, 'model') ?? '') ?? null,
               layer: get(c, 'layer') ? `${name}:${get(c, 'layer')}` : null,
               sets: variable && value ? { variable, value: Number(value) } : null,
             };

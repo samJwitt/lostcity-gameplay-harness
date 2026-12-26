@@ -1,6 +1,7 @@
 import { callItem, noted, type Button, type ItemSlot, type OpenWindow } from '@harness/protocol';
 import type { ClientParts, InterfaceType, ObjType } from './client-access.ts';
 
+const PLAIN_MODEL = 1;
 const ITEM_MODEL = 4;
 const ACCEPT_DESIGN = 326; // ClientCode.CC_ACCEPT_DESIGN
 const kinds: Record<number, Button['kind']> = {
@@ -123,6 +124,7 @@ export function createWindows({ client, IfType, ObjType }: ClientParts) {
       if (root === -1) return null;
       const all = parts(root);
       const models = all.filter((c) => c.model1Type === ITEM_MODEL).map((c) => c.model1Id);
+      const pictures = all.filter((c) => c.type === 6 && c.model1Type === PLAIN_MODEL);
       return {
         component: root,
         text: all
@@ -135,6 +137,9 @@ export function createWindows({ client, IfType, ObjType }: ClientParts) {
           .flatMap((com) => items(com, (slot) => `c${com.id}_${slot}`)),
         design: all.some((com) => com.clientCode === ACCEPT_DESIGN),
         ...(models.length > 0 && { models }),
+        ...(pictures.length > 0 && {
+          pictures: Object.fromEntries(pictures.map((c) => [c.id, c.model1Id])),
+        }),
       };
     },
   };

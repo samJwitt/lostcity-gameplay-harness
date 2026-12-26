@@ -234,6 +234,31 @@ if (%tale > 2) { $text = "All of them trust me."; }
     expect(tale.stages.map((s) => s.at)).toEqual([0, 1, 2, 5]);
   });
 
+  it('tells what a way takes from what it only takes away, and which quest does instead', () => {
+    const scripts = new Scripts(openContent(files));
+    scripts.add(`[oploc1,tunnel]
+~crumble;
+p_teleport(movecoord(coord, -1, 0, 0));
+[proc,crumble]
+def_int $count = inv_total(inv, boots);
+if ($count < 1) {
+  return;
+}
+inv_del(inv, boots, $count);
+[oploc1,stairs]
+if (inv_total(inv, boots) < 1 & %tale < 4) {
+  mes("It is too dark.");
+  return;
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const use = { name: 'tunnel', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 };
+    expect(scripts.outcome('oploc1,tunnel', use)).toMatchObject({ to: at(9, 5), items: {} });
+    const { to, items, instead } = scripts.outcome('oploc1,stairs', use);
+    expect(to).toEqual(at(9, 5));
+    expect(Object.values(items)).toEqual([1]);
+    expect(instead).toEqual({ quests: ['A Short Tale'], stages: { 'A Short Tale': 4 } });
+  });
+
   it('knows which quest opens a door that asks how far it is', () => {
     const scripts = new Scripts(openContent(files));
     scripts.add(`[oploc1,shut]
@@ -353,6 +378,30 @@ if (inv_total(worn, antidragonbreathshield) > 0) {
     });
     expect(scripts.fire('drake', null)).toEqual({ bare: 70, shielded: 10 });
     expect(scripts.fire('rat', null)).toBeNull();
+  });
+
+  it('knows the strikes of those who never come near', () => {
+    const text = `[ai_timer,spook]
+~spook_crane;
+~spook_throw;
+
+[proc,spook_crane]
+def_int $damage = 0;
+if (random(3) = 0) $damage = randominc(10);
+strongqueue(spook_damage, 2, $damage);
+
+[proc,spook_throw]
+def_int $max = 15;
+def_int $damage = 0;
+if (random(3) = 0) $damage = randominc($max);
+strongqueue(spook_damage, 2, $damage);
+
+[ai_timer,rat]
+npc_say("Squeak!");`;
+    const scripts = new Scripts({
+      files: (kind) => (kind === 'rs2' ? [{ file: 'x.rs2', text }] : []),
+    });
+    expect(['spook', 'rat'].map((name) => scripts.strikes(name, null))).toEqual([15, null]);
   });
 
   it('gives ladders, trapdoors and ships as links', () => {

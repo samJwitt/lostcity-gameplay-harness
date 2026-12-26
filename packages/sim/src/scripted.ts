@@ -207,6 +207,7 @@ export class Scripted implements Host {
   /** The large window that a script has opened. */
   window: { name: string; text: string[] } | null = null;
   readonly #hidden = new Map<string, boolean>();
+  readonly #pictures = new Map<string, number>();
   /** What goes on by itself: scripts that run every so many ticks. */
   readonly #timers = new Map<string, { every: number; at: number; args: Value[] }>();
   #zone = '';
@@ -353,6 +354,17 @@ export class Scripted implements Host {
     );
   }
 
+  /** What a character does by itself when something happens to it. It may take its time. */
+  react(script: string, npc: Actor, last: number): void {
+    this.#begin(script, { npc, last });
+  }
+
+  /** Whether a character does not mind being attacked: its script for that does nothing. */
+  isPatient(type: string): boolean {
+    const script = this.find('ai_queue1', type, this.#land.creatures.get(type)?.category);
+    return script !== null && this.#land.library.source(script).trim() === '';
+  }
+
   /** Run what goes on by itself. It may take its time, unless somebody waits for what comes of it. */
   #drive(
     { script, run, about, other }: Omit<Going, 'at'>,
@@ -400,7 +412,12 @@ export class Scripted implements Host {
   }
 
   /** What the open window shows, or null if it is none of the game's own. */
-  get parts(): { id: number; text: string[]; buttons: Part[] } | null {
+  get parts(): {
+    id: number;
+    text: string[];
+    buttons: Part[];
+    pictures?: Record<number, number>;
+  } | null {
     const all = this.window && this.#land.windows.get(this.window.name);
     if (!all) return null;
     // What is in a hidden part is not there either.
@@ -411,10 +428,15 @@ export class Scripted implements Host {
     const parts = all.parts
       .filter((p) => !isHidden(p))
       .map((p) => ({ ...p, text: this.#texts.get(p.key) ?? p.text }));
+    const pictures = parts.flatMap(({ key, id, picture }): [number, number][] => {
+      const now = this.#pictures.get(key) ?? picture;
+      return now === null ? [] : [[id, now]];
+    });
     return {
       id: all.id,
       text: parts.map((p) => p.text).filter(Boolean),
       buttons: parts.filter((p) => p.kind !== null),
+      ...(pictures.length > 0 && { pictures: Object.fromEntries(pictures) }),
     };
   }
 
@@ -925,6 +947,9 @@ export class Scripted implements Host {
       case 'if_sethide':
         this.#hidden.set(key, b === true);
         return null;
+      case 'if_setmodel':
+        if (typeof b === 'number') this.#pictures.set(key, b);
+        return null;
       case 'if_settext':
         this.#texts.set(key, plain(b));
         return null;
@@ -1395,7 +1420,6 @@ export class Scripted implements Host {
       case 'cam_shake':
       case 'cam_reset':
       case 'if_setobject':
-      case 'if_setmodel':
       case 'if_setanim':
       case 'if_openoverlay':
       case 'midi_song':

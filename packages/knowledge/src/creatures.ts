@@ -105,7 +105,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       options,
       opens: opening(config, key, scripts),
       category,
-      hit: Math.max(blow, fire?.bare ?? guess),
+      hit: Math.max(blow, fire?.bare ?? guess, scripts.strikes(key, category) ?? 0),
       blow,
       shielded: fire && Math.max(blow, fire.shielded),
       bars:

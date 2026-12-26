@@ -308,6 +308,67 @@ describe('a guide', () => {
     expect(clicks).toBe(6);
   });
 
+  it('pulls only those levers that the plan shows the wrong way', async () => {
+    const lever = (option: string, picture: number) => ({
+      ...{ interact: 'Lever', option, shown: { 7: picture } },
+    });
+    const puzzle = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'levers',
+          when: {},
+          do: [{ interact: 'Plan', option: 'Check' }, lever('Pull', 41), lever('Push', 42)],
+        },
+      ],
+    });
+    const scenery = [thing('l1', 'Plan', ['Check']), thing('l2', 'Lever', ['Pull', 'Push'])];
+    const { bridge, actions } = fakeBridge(snapshot({ scenery }), (a, s) => {
+      if (a.do === 'close') return { window: null };
+      if (a.do === 'interact' && a.option === 'Check') {
+        const shows = { component: 1, text: [], buttons: [], items: [], design: false };
+        return { window: { ...shows, pictures: { 7: 42 } } };
+      }
+      return { me: { ...s.me, energy: s.me.energy - 1 } };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const memory = freshMemory(1);
+    player.listen = (s) => listen(puzzle, s, memory);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, puzzle.steps[0]!, memory)).toBeNull();
+    expect(actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []))).toEqual([
+      'Check',
+      'Push',
+    ]);
+  });
+
+  it('rests until it has the energy for a run', async () => {
+    const running = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'run', when: {}, do: { interact: 'Lever', option: 'Pull', rested: 30, wait: 1 } },
+      ],
+    });
+    const start = snapshot({ scenery: [thing('l1', 'Lever', ['Pull'])] });
+    start.me = { ...start.me, energy: 20, running: true };
+    let at = 0;
+    const { bridge, game } = fakeBridge(start, (a, s) => {
+      if (a.do === 'interact') at = s.me.energy;
+      return { messages: [{ seq: 1, text: 'You pull the lever.', from: null }] } as never;
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, patient: false } as unknown as Ctx;
+    // Whoever only stands there is not stuck.
+    ctx.progress = () => {
+      game.now = { ...game.now, me: { ...game.now.me, energy: game.now.me.energy + 1 } };
+    };
+    expect(await perform(ctx, running.steps[0]!, freshMemory(1))).toBeNull();
+    expect(at).toBeGreaterThanOrEqual(30);
+    expect(ctx.patient).toBe(false);
+  });
+
   it('asks until it has heard what it wants to know, and then no more', async () => {
     const asking = guideSchema.parse({
       ...guide,

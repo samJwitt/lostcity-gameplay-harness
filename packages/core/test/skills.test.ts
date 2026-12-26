@@ -635,6 +635,25 @@ describe('fight', () => {
     expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['n1', 'g1', 'n2', 'g1']);
   });
 
+  it('waits on its tile for somebody who has faded away', async () => {
+    const ghost = (options: string[]) => npc('n1', 'Ghost', options, { level: 5, steps: 1 });
+    const start = snapshot({ npcs: [ghost(['Attack'])] });
+    const { me } = start;
+    const refuge = { x: me.x + 3, z: me.z, level: me.level };
+    let blows = 0;
+    const t = fakeBridge(start, (a, s) => {
+      if (a.do === 'walk') return { me: { ...me, x: a.x, z: a.z }, npcs: [ghost(['Attack'])] };
+      if (a.do !== 'interact') return {};
+      return ++blows === 1 ? { npcs: [ghost([])] } : { npcs: [], ...gained(s, 'attack', 9) };
+    });
+    const until = { ...never, count: 1 };
+    const args = { npc: 'ghost', area: null, style: 'attack', refuge, until };
+    expect(await runSkill(player(t), 'fight', args)).toMatchObject({ status: 'done' });
+    const acts = t.actions.filter((a) => a.do === 'walk' || a.do === 'interact');
+    expect(acts.map((a) => a.do)).toEqual(['interact', 'walk', 'interact']);
+    expect(acts[1]).toMatchObject({ x: refuge.x, z: refuge.z });
+  });
+
   it('opens the door to somebody who has walked behind it', async () => {
     const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: null });
     const door = thing('l1', 'Door', ['Open']);

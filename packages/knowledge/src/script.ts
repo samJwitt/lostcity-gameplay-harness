@@ -86,6 +86,8 @@ export interface Outcome {
   risky: boolean;
   /** What the game asks at the end of what could be followed: the choices that it offers. */
   asks: string[];
+  /** The quests that do instead of the items, and from which stage. */
+  instead?: { quests: string[]; stages: Record<string, number> };
 }
 
 /** A shop that a script opens. The shares are thousandths of what an item is worth. */
@@ -202,11 +204,25 @@ export class Scripts {
     return /~npc_ranged_maxhit/.test(all) && !/~(npc_\w*spell\w*|playerhit_n_magic)/.test(all);
   }
 
+  /**
+   * The most that a creature takes which strikes by its own clock, without ever coming near. Null
+   * for those that do not.
+   */
+  strikes(name: string, category: string | null): number | null {
+    const all = [...this.#attacks(name, category, ['ai_timer'])].join('\n');
+    const most = /\$damage = randominc\(/.test(all)
+      ? [...all.matchAll(/randominc\((\d+)\)|\$max = (\d+)/g)].map(([, a, b]) => Number(a ?? b))
+      : [];
+    return most.length > 0 ? Math.max(...most) : null;
+  }
+
   /** All that a creature may run to attack. */
-  *#attacks(name: string, category: string | null): Generator<string> {
-    const seen = new Set(
-      ['ai_opplayer2', 'ai_applayer2'].flatMap((on) => [`${on},${name}`, `${on},_${category}`]),
-    );
+  *#attacks(
+    name: string,
+    category: string | null,
+    when = ['ai_opplayer2', 'ai_applayer2'],
+  ): Generator<string> {
+    const seen = new Set(when.flatMap((on) => [`${on},${name}`, `${on},_${category}`]));
     // What is added in the loop is looked at as well.
     for (const script of seen) {
       const body = this.text(script);
@@ -224,13 +240,16 @@ export class Scripts {
   /** What a script does with these answers, as far as it can be told without a running game. */
   outcome(name: string, use: Use, answers: string[] = []): Outcome {
     const result = this.#try(name, use, answers, false);
-    const isKeyed = Object.keys(result.items).length > 0 && result.quests.length > 0;
-    if (!isKeyed) return result;
-    // Some doors want a key only from those who are not that far in the quest yet.
+    if (Object.keys(result.items).length === 0) return result;
+    // Some doors want a key only from those who are not that far in the quest yet, and some things
+    // are only taken away or put out on the way.
     const bare = this.#try(name, use, answers, true);
     const isSame =
       JSON.stringify([bare.to, bare.opens]) === JSON.stringify([result.to, result.opens]);
-    return isSame ? { ...result, items: {} } : result;
+    if (!isSame || (bare.risky && !result.risky)) return result;
+    const { quests, stages } = bare;
+    if (quests.every((q) => result.quests.includes(q))) return { ...result, items: {} };
+    return { ...result, instead: { quests, stages } };
   }
 
   #try(name: string, use: Use, answers: string[], isBare: boolean): Outcome {

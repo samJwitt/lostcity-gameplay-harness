@@ -126,13 +126,21 @@ async function lookUp(
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
   const heard = stage.at.includes(0) ? undefined : before?.heard;
-  const { laid, lanes, silent } = before ?? {};
+  const { laid, lanes, silent, pictures } = before ?? {};
   // Some steps lead on through several stages, and may be broken off between them.
   const step = guideFor(player.world!, quest)?.steps.find((g) => g.id === before?.open?.step);
   const goesOn = [step?.when.stage ?? []].flat().some((n) => at.includes(n));
   const memory = isSame
     ? before
-    : { ...freshMemory(at[0]!), heard, laid, lanes, silent, ...(goesOn && { open: before?.open }) };
+    : {
+        ...freshMemory(at[0]!),
+        heard,
+        laid,
+        lanes,
+        silent,
+        pictures,
+        ...(goesOn && { open: before?.open }),
+      };
   memory.journal = stage.text;
   player.quests.set(quest.key, memory);
   player.stages[quest.name] = memory.at;

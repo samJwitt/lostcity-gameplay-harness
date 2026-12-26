@@ -43,6 +43,8 @@ export interface FightArgs {
   turns?: Record<string, string[]> | null;
   /** With magic or a bow: the tiles to fight from, out of reach of whoever is fought there. */
   from?: Spot[] | null;
+  /** Where to wait for whoever is gone for a while. */
+  refuge?: Spot | null;
   /** The prayers to have on: the next one as soon as somebody hurts it in spite of the first. */
   pray?: string[] | null;
   /**
@@ -59,6 +61,8 @@ export interface FightArgs {
 
 const AREA = 25;
 const WAIT_TICKS = 50;
+/** Who has been gone for so long may be just out of sight from the edge of the area. */
+const LOST_TICKS = 10;
 /** A guide knows where those with its loot live, but some, such as imps, are all over the place. */
 const HUNT_TICKS = 300;
 const IDLE_TICKS = 5;
@@ -569,13 +573,19 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       // It may have gone into a house, and a door has closed behind it.
       if (shut && waited % DOOR_TICKS === 0) {
         await travelTo(ctx, { name: npc, x: shut.x, z: shut.z, level: s.me.level }, 0);
-      } else if (distance(s.me, base) > 6) await travelTo(ctx, base, 4);
+      } else if (args.refuge) {
+        if (!isPost(args.refuge, s)) await takePost(ctx, args.refuge);
+        ctx.fighting = true;
+      } else if (distance(s.me, base) > (waited > LOST_TICKS ? 1 : 6)) {
+        await travelTo(ctx, base, waited > LOST_TICKS ? 1 : 4);
+      }
       ctx.patient = true;
       await player.next();
       ctx.patient = false;
       continue;
     }
     const isSought = isPrey(prey);
+    waited = 0;
     if (isSpent(s)) {
       if (style === 'ranged') await gather(player, ammo);
       return done(NO_FOOD);
@@ -615,6 +625,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (seen) last = seen;
       return !seen || seen.health === 0;
     };
+    // Some fade for a while, and then the game forgets that they were attacked.
+    const isFaded = (now: Snapshot) =>
+      now.npcs.some((n) => n.id === prey.id && !n.options.includes('Attack'));
     // The runes are for whom it was sent to fight, not for whoever comes between.
     const spell = isSought ? (casts ?? spells[0]) : undefined;
     let castAt = Infinity;
@@ -628,6 +641,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       (now) => {
         if (isDead(now)) return 'It is dead.';
         if (args.isOver?.()) return 'It is over.';
+        if (isFaded(now)) return 'It cannot be attacked for now.';
         if (isSpent(now)) return 'No food is left.';
         if (isDry()) return 'The prayer points run out.';
         const left = now.stats['hitpoints']?.now ?? 0;
@@ -651,7 +665,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     );
     if (casts && !turn.cast.includes(casts) && !isDead(player.now!)) continue;
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
-    if (isBeset) continue;
+    if (isBeset || isFaded(player.now!)) continue;
     if (isDead(player.now!) && !isSought) continue;
     if (spell) {
       const hurt = (at: Snapshot) => at.stats['hitpoints']?.xp ?? 0;

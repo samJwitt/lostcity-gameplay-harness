@@ -209,6 +209,24 @@ async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Pr
   return end.status === 'done' ? null : end.reason;
 }
 
+/** Longer than this, nobody waits for energy. It is about what a third of it takes to come back. */
+const MOST_REST = 600;
+
+/** Stand still until there is so much run energy, unless something strikes, and then run. */
+async function rest(ctx: Ctx, least: number): Promise<void> {
+  const { player } = ctx;
+  const hp = () => player.now!.stats['hitpoints']?.now ?? 0;
+  const [end, start] = [player.now!.tick + MOST_REST, hp()];
+  while (player.now!.me.energy < least && player.now!.tick < end && hp() >= start) {
+    ctx.progress(null, `Resting until the run energy is ${least}%`);
+    ctx.patient = true;
+    await player.next();
+  }
+  ctx.patient = false;
+  const { me, window } = player.now!;
+  if (!me.running && me.energy > 0 && !window) await turnRunOn(player);
+}
+
 /** What is worked on no longer offers it, although the character may go on for a while. */
 const isSpent = ({ x, z }: Entity, { interact, option }: Doing): Until => {
   const isIt = (e: Entity) => e.x === x && e.z === z && named(interact ?? '')(e);
@@ -323,7 +341,19 @@ const canFightFrom = (player: Player, { by, from }: Pick<Doing, 'by' | 'from'>) 
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at: home, by, from, pray, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
+  {
+    loot,
+    at: home,
+    by,
+    from,
+    pray,
+    refuge,
+    level,
+    says,
+    times = says ? Infinity : 1,
+    choose,
+    lose,
+  }: Doing,
   wanted: Record<string, number>,
   /** The game has said what the step waits for. */
   isTold: () => boolean,
@@ -364,7 +394,8 @@ async function kill(
           most: wanted,
           talks: choose !== undefined,
           isOver: isTold,
-          ...{ spells, cast, turns, from: posts, pray: pray ?? null },
+          ...{ spells, cast, turns, from: posts },
+          ...{ pray: pray ?? null, refuge: refuge ?? null },
           forGuide: true,
         },
       } as never);
@@ -687,6 +718,9 @@ export async function perform(
   let vain = 0;
   for (let part = start; part < step.do.length; part++) {
     const doing = step.do[part]!;
+    const looks = Object.entries(doing.shown ?? {});
+    if (!looks.every(([part, picture]) => memory.pictures?.[part] === picture)) continue;
+    if (doing.rested) await rest(ctx, doing.rested);
     const { x, z, level } = player.now!.me;
     const open: OpenStep = { step: step.id, part, acted: null, from: { x, z, level } };
     memory.open = open;

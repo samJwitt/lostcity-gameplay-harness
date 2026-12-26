@@ -43,6 +43,8 @@ export interface QuestMemory {
   open?: OpenStep | undefined;
   /** What the bag held before each step that brings something was first begun. */
   held?: Record<string, string[]> | undefined;
+  /** The pictures of the windows that were looked at, by their parts, as they were last seen. */
+  pictures?: Record<string, number> | undefined;
   /** Texts that only count when they are heard anew, and after which message. */
   anew?: Record<string, number> | undefined;
 }
@@ -75,6 +77,7 @@ export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
     const now = has(s.dialogue?.text.join(' ') ?? '') ? (s.messages.at(-1)?.seq ?? 0) + 0.5 : last;
     if (now !== undefined) (memory.said ??= {})[text] = now;
   }
+  if (s.window?.pictures) memory.pictures = { ...memory.pictures, ...s.window.pictures };
   const { anew } = memory;
   const asked = guide.steps.flatMap(({ when, done }) =>
     [when, done].flatMap((c) => [...(c?.heard ?? []), ...(c?.unheard ?? [])]),
@@ -278,12 +281,14 @@ export const nextStep = (
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, buy, at, owner, choose, loot } =
     doing;
-  const { press, enter, cast, remove, drive, seek, to, level } = doing;
+  const { shown, press, enter, cast, remove, drive, seek, to, level } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
   const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
   if (owner) return `Only the owner can do this: ${owner}`;
   if (talk) return `Talk to ${talk}${where}${says}`;
-  if (interact) return `${option} ${interact}${where}${says}`;
+  if (interact) {
+    return `${option} ${interact}${where}${says}${shown ? ', if the plan shows it the wrong way' : ''}`;
+  }
   if (use) return `Use ${use} on ${on}${where}${says}`;
   if (take) return `Take ${take}${where}`;
   if (kill) {

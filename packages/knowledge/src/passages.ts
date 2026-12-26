@@ -321,6 +321,11 @@ const shortcuts: Record<string, [from: string, east: number, north: number, leve
     ['0_40_148_38_17', 0, 5, 1],
     ['0_40_148_39_22', 0, -5, 57],
   ],
+  // The mine cart on the way up to the back of the haunted mine.
+  hauntedmine_obstacle_cart: [
+    ['0_53_50_54_36', -2, 0, 1],
+    ['0_53_50_52_36', 2, 0, 1],
+  ],
 };
 /** Ropes and bars are used from this near. */
 const AT_HAND = 5;

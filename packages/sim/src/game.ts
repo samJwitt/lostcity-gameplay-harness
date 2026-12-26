@@ -199,6 +199,8 @@ interface Being extends Spot {
   home: Spot;
   crew: Link[];
   angry: boolean;
+  /** The last blow has done nothing yet. */
+  isStruck?: boolean;
   mode?: string | undefined;
   /** The other character that its mode is about. */
   foe?: Actor | undefined;
@@ -800,6 +802,9 @@ export class Game implements GameBridge {
     const c = this.#land.creatures.get(type);
     if (!c) return;
     const { id: kind, name, options, level: fights } = c;
+    // The game goes by the kind as well, and forgets whoever is another one now.
+    const isSought = this.#job && 'being' in this.#job && this.#job.being === being;
+    if (isSought && kind !== being.kind) this.#job = null;
     const hunts = this.#o.danger ? c.hunts : null;
     const { size, follows } = roomOf(c);
     Object.assign(being, { type, kind, name, options, fights, hit: c.hit, blow: c.blow, hunts });
@@ -1209,6 +1214,12 @@ export class Game implements GameBridge {
     this.#beings = this.#beings.filter((b) => b.back !== Infinity);
     for (const b of this.#beings) {
       if (b.back > this.tick) continue;
+      // Its own script has taken its time before the blow did its harm.
+      if (b.isStruck && b.hp <= 0) {
+        b.isStruck = false;
+        this.#fall(b);
+        continue;
+      }
       const config = this.#land.creatures.get(b.type)?.config;
       const heals = Number((config && get(config, 'regenrate')) ?? HEAL_TICKS);
       if (b.hp < b.most && this.tick % heals === 0) b.hp++;
@@ -1228,7 +1239,7 @@ export class Game implements GameBridge {
         continue;
       }
       if (b.foe && this.#meets(b, b.foe)) continue;
-      if (b.mode === 'none' && !b.angry) continue;
+      if (/^(none|playerface)$/.test(b.mode ?? '') && !b.angry) continue;
       if (b.rounds && !b.angry) {
         const { rounds } = b;
         const isWanted = this.#job && 'being' in this.#job && this.#job.being === b;
@@ -1331,7 +1342,7 @@ export class Game implements GameBridge {
 
   /** Whoever is attacked fights back, or runs away if that is too far off for it. */
   #provoke(b: Being): void {
-    if (b.fights === 0 || !this.#o.danger || b.flees) return;
+    if (b.fights === 0 || !this.#o.danger || b.flees || this.scripted.isPatient(b.type)) return;
     if (!b.angry) {
       // It takes half its time before it hits for the first time.
       const next = this.tick + Math.floor(rate(this.#settingOf(b, 'attackrate')) / 2);
@@ -1876,8 +1887,9 @@ export class Game implements GameBridge {
     const before = b.hp;
     if (before <= 0) return 0;
     const own = b.type && this.scripted.find('ai_queue2', b.type);
-    if (own) this.scripted.atOnce(own, { npc: b, last: damage });
+    if (own) this.scripted.react(own, b, damage);
     else b.hp -= damage;
+    b.isStruck = b.hp === before;
     if (b.hp <= 0) this.#fall(b);
     return Math.max(0, before - Math.max(0, b.hp));
   }
@@ -2265,6 +2277,7 @@ export class Game implements GameBridge {
         return { id: `c${part}_${slot}`, name, count, options: this.#land.heldOptions(key) };
       }),
       design: false,
+      ...(parts?.pictures && { pictures: parts.pictures }),
     };
   }
 

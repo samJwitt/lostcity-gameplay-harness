@@ -159,7 +159,7 @@ export function* findLinks(
         for (const [answers, first] of replies(trigger, use, scripts)) {
           const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
           const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
-          const { to, levels, items, quests, stages, shut, risky } = through;
+          const { to, levels, items, quests, stages, shut, risky, instead } = through;
           if (!to || !canLand(walls, it, through)) continue;
           if (to.level === level && to.x === from.x && to.z === from.z) continue;
           const link: Link = {
@@ -176,10 +176,11 @@ export function* findLinks(
             ...(Object.keys(shut).length > 0 && { shut }),
             ...(risky && { risky }),
           };
-          if (answers.length > 0) asked.push(link);
+          const ways = instead ? [link, { ...link, items: {}, ...instead }] : [link];
+          if (answers.length > 0) asked.push(...ways);
           else {
             plain.add(way(link));
-            yield link;
+            yield* ways;
           }
         }
       }

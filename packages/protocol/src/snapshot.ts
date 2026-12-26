@@ -87,6 +87,8 @@ export interface OpenWindow {
   design: boolean;
   /** The game's numbers for the items shown as pictures only, in order. Left out if none are. */
   models?: number[];
+  /** The game's numbers for all other pictures, by the parts that show them. Left out as well. */
+  pictures?: Record<number, number>;
 }
 
 export interface Dialogue {

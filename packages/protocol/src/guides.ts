@@ -171,6 +171,8 @@ const doing = z
      * Without the level or any points, the fight goes on without it.
      */
     pray: z.union([z.string().transform((s) => [s]), z.array(z.string()).min(1)]).optional(),
+    /** With `kill`: the tile to wait on while whoever is fought there is gone or cannot be hit. */
+    refuge: spot.optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),
     /** With `kill`: only those of this combat level, where others have the same name. */
@@ -223,8 +225,19 @@ const doing = z
      * fight goes on until then, no matter how many are dead.
      */
     says: z.string().min(4).optional(),
+    /**
+     * The least run energy to begin it with, for ways that only a runner makes in time. The
+     * character rests until then, and turns running on.
+     */
+    rested: z.int().min(1).max(90).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
+    /**
+     * Only do it if the window that was looked at last had these pictures in it: the numbers of
+     * the parts that show them, and those of the pictures. For levers that differ from one player
+     * to the next, and a plan that shows how they stand.
+     */
+    shown: z.record(z.string().regex(/^\d+$/), z.int()).optional(),
     /**
      * The game goes on by itself for this many ticks after it. With `go`: get there and stay
      * so long, whatever attacks, or until something has carried the character off. With `press` and
@@ -246,6 +259,7 @@ const doing = z
   .refine((d) => !d.from || (d.kill !== undefined && d.by !== undefined), {
     error: '`from` only goes with `kill` and `by`.',
   })
+  .refine((d) => !d.refuge || d.kill !== undefined, { error: '`refuge` only goes with `kill`.' })
   .refine((d) => !d.pray || d.kill !== undefined, { error: '`pray` only goes with `kill`.' })
   .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
     error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,

@@ -250,7 +250,9 @@ describe('act', () => {
     const picture = (id: number, model1Type: number, model1Id: number) =>
       com(id, { type: 6, model1Type, model1Id });
     t.show(layer(30, 31, 32, 33), picture(31, 4, 3085), picture(32, 1, 99), picture(33, 4, 3063));
-    expect((await t.look()).window?.models).toEqual([3085, 3063]);
+    const { window } = await t.look();
+    expect(window?.models).toEqual([3085, 3063]);
+    expect(window?.pictures).toEqual({ 32: 99 });
   });
 
   it('presses only buttons that are on screen and meant for the AI', async () => {
