@@ -906,6 +906,45 @@ param=rangebonus,7`;
     expect([[...names], name]).toEqual([['Bert', 'Ogre'], 'Bert']);
   });
 
+  it('lets the character walk on after a push', async () => {
+    const script = 'scripts/quests/quest_tale/push.rs2';
+    const text = `[opnpc1,smith]
+npc_settimer(4);
+
+[ai_timer,smith]
+npc_settimer(1000);
+huntall(npc_coord, 15, 0);
+if (huntnext = true) {
+  if (p_finduid(uid) = true) {
+    p_telejump(movecoord(coord, 1, 0, 0));
+  }
+}`;
+    const land = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? [script.slice('scripts/'.length)] : []),
+      ],
+      read: (folder, file) => (`${folder}/${file}` === script ? text : files.read(folder, file)),
+    });
+    const way = async (isPushed: boolean) => {
+      const game = new Game(land, { start: at(3218, 3230), danger: false, random: () => 0.5 });
+      const bert = (await game.snapshot()).npcs.find((n) => n.name === 'Bert')!;
+      await game.act({ do: 'walk', x: bert.x + 1, z: bert.z });
+      for (let i = 0; i < 12; i++) await game.snapshot();
+      if (isPushed) await game.act({ do: 'interact', target: bert.id, option: 'Talk-to' });
+      await game.snapshot();
+      const { x, z } = game.me;
+      await game.act({ do: 'walk', x: x - 8, z });
+      const seen: number[] = [];
+      for (let i = 0; i < 14; i++) seen.push((await game.snapshot()).me.x - x);
+      return seen;
+    };
+    const [free, pushed] = [await way(false), await way(true)];
+    expect([free.at(-1), pushed.at(-1)]).toEqual([-8, -8]);
+    // One tick is lost, and one step has to be taken twice.
+    expect(pushed.indexOf(-8) - free.indexOf(-8)).toBe(2);
+  });
+
   it('is good enough for the live check', async () => {
     const { game, player } = play({ start: at(3245, 3245) });
     const check = new LiveCheck();

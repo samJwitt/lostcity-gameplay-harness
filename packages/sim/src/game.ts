@@ -289,6 +289,8 @@ const isSolid = ({ type, shape }: Thing) => {
 const isWall = ({ shape }: Thing) => shape <= 3 || shape === 9;
 const roomOf = (c: Creature) => ({ wander: wander(c), size: sizeOf(c), follows: maxRange(c) });
 const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+/** Whoever is moved by one tile keeps his way, as the server clears it for nobody. */
+const isPush = (from: Spot, to: Spot) => from.level === to.level && far(from, to) === 1;
 const ok: ActResult = { ok: true };
 const refuse = (
   reason: 'stale' | 'no_path' | 'no_option' | 'not_open',
@@ -355,6 +357,8 @@ export class Game implements GameBridge {
   #flags = new Int32Array(SIZE * SIZE);
   #steps: Int32Array | null = null;
   #path: Tile[] = [];
+  /** When the character was pushed last. */
+  #pushedAt = -1;
   #job: Job | null = null;
   /** What the script that has just begun came from. */
   #meant: Job | null = null;
@@ -534,6 +538,14 @@ export class Game implements GameBridge {
     this.#load();
   }
 
+  /** Pushed a step aside, the character loses a tick, and then goes on to where it was going. */
+  #push({ x, z }: Spot): void {
+    this.#path.unshift({ x: this.me.x, z: this.me.z });
+    this.me = { ...this.me, x, z };
+    this.#pushedAt = this.tick;
+    this.#steps = null;
+  }
+
   /** The character dies, and wakes up in Lumbridge with the few things that are worth most. */
   die(keeps = 3): void {
     this.deaths++;
@@ -649,7 +661,8 @@ export class Game implements GameBridge {
         if (this.hp <= 0) this.die();
       },
       say: (text) => this.#say(text),
-      move: (to) => this.#jump(to),
+      move: (to) =>
+        this.#path.length > 0 && isPush(this.me, to) ? this.#push(to) : this.#jump(to),
       halt: () => {
         this.#job = null;
         this.#path = [];
@@ -1158,6 +1171,7 @@ export class Game implements GameBridge {
 
   #walk(): void {
     this.#follow();
+    if (this.#pushedAt === this.tick - 1) return;
     if (this.#path.length === 0) {
       this.#energy = Math.min(100, this.#energy + 0.15);
       return;

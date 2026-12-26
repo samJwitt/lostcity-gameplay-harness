@@ -41,10 +41,12 @@ import { wearOption } from './gear.ts';
 import {
   blocked,
   closeWindow,
+  couldRun,
   count,
   done,
   INVENTORY_SIZE,
   Interrupted,
+  turnRunOn,
   warnOnce,
   type Ctx,
   type Skill,
@@ -603,7 +605,10 @@ async function follow(
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
       memory.fed = !!food && player.now!.inventory.some(player.isMeal);
     }
-    if (step.rested) await recover(player, 1);
+    if (step.rested) {
+      await recover(player, 1);
+      if (couldRun(player.now!, 1)) await turnRunOn(player);
+    }
     const isHopeless = isFight && memory.lost === step.id && !hasMeal(player);
     const warned = isHopeless
       ? warnOnce(player, `${quest.key} ${step.id}`, again(ctx, guide))

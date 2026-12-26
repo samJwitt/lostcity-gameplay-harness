@@ -1303,6 +1303,21 @@ describe('what is used on something', () => {
     await perform({ player, progress: () => {} } as unknown as Ctx, steps[0]!, freshMemory(1));
     expect(actions[0]).toEqual({ do: 'use', item: 'i0', target: 'i1' });
   });
+
+  it('has done its work once it is gone, whatever the game says of it', async () => {
+    const start = { ...having('Horn'), scenery: [thing('l1', 'Well', [])] };
+    const { bridge, actions } = fakeBridge(start, () => ({
+      inventory: [],
+      messages: [{ seq: 9, text: "A voice says: you can't hide." }],
+    }));
+    const steps = [{ id: 'feed', when: {}, do: { use: 'Horn', on: 'Well' } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    expect(actions).toHaveLength(1);
+  });
 });
 
 describe('what a guide keeps', () => {

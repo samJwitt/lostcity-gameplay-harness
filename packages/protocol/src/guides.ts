@@ -270,7 +270,10 @@ const step = z
      * and can come back from the bank.
      */
     meals: z.int().min(0).max(20).optional(),
-    /** It hurts so fast that there is no time to eat, so that is done before, if none is wasted. */
+    /**
+     * It hurts so fast that there is no time to eat, so that is done before, if none is wasted, and
+     * the character runs with what energy it has.
+     */
     rested: z.literal(true).optional(),
     /**
      * Only what the step itself takes comes along, with food and tools. The rest waits in the bank,

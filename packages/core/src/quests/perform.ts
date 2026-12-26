@@ -261,6 +261,11 @@ async function act(
     // A fight came in between, and the door is still shut.
     if (outcome.reason === DISTURBED && came() === false) continue;
     if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
+    // What is used up has done its work, though what the game says of it may sound like a refusal.
+    const { use } = doing;
+    if (use && outcome.events.some((e) => e.type === 'item_lost' && plain(e.item) === plain(use))) {
+      return null;
+    }
     // The game may only say something, and that may be all that was to come of it.
     problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
     if (/nothing interesting/i.test(problem)) return problem;

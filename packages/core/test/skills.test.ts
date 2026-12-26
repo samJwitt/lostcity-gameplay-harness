@@ -1219,6 +1219,46 @@ it('makes room for what the owner gets for a quest before it hands over', async 
   expect(one.now!.inventory.map((i) => i.name)).toEqual(Array(27).fill('Rope'));
 });
 
+it('eats and starts to run before a step in which there is no time for it', async () => {
+  const name = 'Pete and the Bolts';
+  const world = {
+    ...{ foods: { Trout: 7 }, value: () => 1, script: () => null },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'well', when: {}, rested: true, do: { use: 'Doll', on: 'Well' } }],
+      }),
+    ],
+  } as unknown as World;
+  const run = { component: 153, kind: 'select' as const, text: 'Run' };
+  const buttons = [{ ...run, sets: { variable: 173, value: 1 } }];
+  const s0 = snapshot();
+  const start = snapshot({
+    ...{ quests: { started: [], done: [] }, openTabs: ['inventory', 'controls'] },
+    me: { ...s0.me, running: false, energy: 12 },
+    side: { component: 147, design: false, text: [], buttons, items: [] },
+    inventory: [item('i1', 'Doll'), ...['i2', 'i3', 'i4'].map((i) => item(i, 'Trout', ['Eat']))],
+    stats: { ...s0.stats, hitpoints: { now: 5, level: 20, xp: 5000 } },
+    scenery: [thing('l1', 'Well', [])],
+  });
+  const t = fakeBridge(start, (a, s) => {
+    if (a.do === 'press') return { me: { ...s.me, running: true } };
+    if (a.do !== 'interact') return {};
+    const { hitpoints } = s.stats;
+    return {
+      inventory: s.inventory.filter((i) => i.id !== a.target),
+      stats: { ...s.stats, hitpoints: { ...hitpoints!, now: hitpoints!.now + 7 } },
+    };
+  });
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  await runSkill(one, 'quest_step', { quest: name, food: null });
+  // The third meal would be wasted.
+  const done = t.actions.filter((a) => a.do !== 'tab').map((a) => a.do);
+  expect(done.slice(0, 4)).toEqual(['interact', 'interact', 'press', 'use']);
+});
+
 it('says why a fight of a quest was lost, and once more before it would lose it again', async () => {
   const name = 'Pete and the Titan';
   const titan = npc('n1', 'Titan', ['Attack'], { level: 60, steps: 1 });

@@ -82,8 +82,8 @@ const PASSIVE = 172;
 const RUN_FROM_ENERGY = 30;
 
 /** The game turns running off when the energy is used up, and leaves it off. */
-export const couldRun = (s: Snapshot) =>
-  !s.me.running && s.me.energy >= RUN_FROM_ENERGY && s.openTabs.includes('controls') && !s.window;
+export const couldRun = (s: Snapshot, least = RUN_FROM_ENERGY) =>
+  !s.me.running && s.me.energy >= least && s.openTabs.includes('controls') && !s.window;
 
 /** Press the button of a tab that sets a variable of the game. */
 async function setControl(
