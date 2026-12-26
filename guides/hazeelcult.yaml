@@ -1,0 +1,71 @@
+id: hazeelcult
+name: Hazeel Cult
+minutes: 20
+requires: { combat: 20 }
+risks: >-
+  Alomone (level 13) fights. The cultists around him (level 13) only fight those who attack or talk
+  to them. What is said to Clivet decides for good whether the family or the cult is helped
+skips:
+  1: the game never sets it
+  5: only those who join the cult come to it, and this guide helps the family
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Ceril Carnillean
+      at: '2565,3271,0'
+      choose: ["What's wrong?", "Yes, of course, I'd be happy to help."]
+  - id: valves
+    note: >-
+      Turn the five sewer valves around the mansion the right way: all to the right, but the one in
+      the middle to the left. The raft under the ground goes all the way then.
+    when: { stage: [2, 3], unheard: &turned [You turn the large metal valve to the left.] }
+    do: &valves
+      - { interact: Sewer valve, option: Turn-right, at: '2572,3263,0', exact: true }
+      - { interact: Sewer valve, option: Turn-right, at: '2562,3247,0', exact: true }
+      - { interact: Sewer valve, option: Turn-right, at: '2597,3263,0', exact: true }
+      - { interact: Sewer valve, option: Turn-right, at: '2609,3243,0', exact: true }
+      - { interact: Sewer valve, option: Turn-left, at: '2585,3245,0', exact: true }
+  - id: clivet
+    note: >-
+      Refuse to join the cult. The family's side takes one fight with Alomone and one ride on the
+      raft; the cult's takes a poisoning, two rides, and a hidden key and scroll.
+    when: { stage: [2, 3] }
+    do:
+      talk: Clivet
+      at: '2566,9683,0'
+      choose: ['What do you mean?', "You're crazy, I'd never help you."]
+  - id: alomone
+    when:
+      {
+        stage: [4, 6],
+        lacks: [Carnillean armour],
+        near: &hideout { at: '2606,9680,0', within: 16 },
+      }
+    do: { kill: Alomone, at: '2609,9670,0', loot: [Carnillean armour] }
+    done: { has: { Carnillean armour: 1 } }
+  - id: valves_again
+    note: Turn the five sewer valves, for a character that is not known to have done it.
+    when:
+      {
+        stage: [4, 6],
+        lacks: [Carnillean armour],
+        written: &refused [Obviously, I refused],
+        unheard: *turned,
+      }
+    do: *valves
+  - id: raft
+    when: { stage: [4, 6], lacks: [Carnillean armour], written: *refused }
+    do: { interact: Raft, option: Board, at: '2567,9679,0', exact: true }
+    danger: true
+    done: { near: *hideout }
+  - id: armour
+    when: { stage: 6, written: *refused }
+    needs: { Carnillean armour: 1 }
+    do: { talk: Ceril Carnillean, at: '2573,3268,1', wait: 3 }
+  - id: proof
+    note: Search the cupboard of the butler, next to Sir Ceril upstairs.
+    when: { stage: 7, written: *refused }
+    do:
+      - { interact: Cupboard, option: Open, at: '2573,3267,1', exact: true, maybe: true }
+      - { interact: Cupboard, option: Search, at: '2573,3267,1', exact: true, wait: 3 }
