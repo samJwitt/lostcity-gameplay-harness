@@ -1,0 +1,205 @@
+# From quests/quest_grail, areas/area_camelot, areas/area_entrana, areas/area_seers
+# (brother_galahad) and areas/area_taverly (lady_of_the_lake).
+id: grail
+name: Holy Grail
+requires:
+  quests: [arthur]
+  combat: 80
+  food: 12
+minutes: 75
+risks: >-
+  The Black Knight Titan (level 120, 142 hitpoints) stands in the way to the Grail castle, and only
+  a last blow with Excalibur beats him; with any other weapon he is whole again. Nobody gets to
+  Entrana with weapons or armour. Goblins (level 2 to 13) are around the sacks in Goblin Village
+items:
+  - item: Coins
+    count: 620
+    how: >-
+      500 for a new Excalibur from the Lady of the Lake, if it is lost, and 30 for each of four ships
+      to Karamja and back
+skips:
+  '6': the scripts never set it
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: King Arthur
+      at: '2764,3515,0'
+      choose: ['Tell me of this quest.', "I'd enjoy trying that."]
+  - id: merlin
+    when: { stage: 2 }
+    do:
+      - { interact: Door, option: Open, at: '2764,3503,1', exact: true, into: '2765,3503,1' }
+      - { talk: Merlin, at: '2767,3500,1', choose: ['Thank you for the advice.'] }
+      - &workshop_out {
+          interact: Door,
+          option: Open,
+          at: '2764,3503,1',
+          exact: true,
+          into: '2764,3503,1',
+        }
+  - id: workshop_out
+    note: Leave Merlin's workshop
+    when: { near: { at: '2768,3501,1', within: 5 }, cut_off: ['2764,3503,1'] }
+    do: *workshop_out
+  - id: crone
+    note: Ask the High Priest of Entrana about the Holy Grail, and hear out the crone who comes to him.
+    when: { stage: 3 }
+    arms: none
+    do:
+      talk: High Priest
+      at: '2851,3349,0'
+      choose: ['Ok, I will go searching.']
+  - id: excalibur
+    note: Buy Excalibur back from the Lady of the Lake for 500 coins.
+    when: { stage: [4, 7], lacks: [Excalibur] }
+    needs: { Coins: 500 }
+    do:
+      talk: The Lady of the Lake
+      at: '2924,3405,0'
+      choose: ['I seek the sword Excalibur.']
+    done: { has: { Excalibur: 1 } }
+  - id: napkin
+    when:
+      stage: [4, 7, 8, 9]
+      lacks: [Holy table napkin, Magic whistle, Holy grail]
+      # The realm of the Fisher King, as it is before Sir Percival is king and after that.
+      away: &realm
+        - { at: '2783,4704,0', within: 32 }
+        - { at: '2783,4704,1', within: 32 }
+        - { at: '2655,4704,0', within: 32 }
+        - { at: '2655,4704,1', within: 32 }
+        - { at: '2655,4704,2', within: 32 }
+    do:
+      talk: Galahad
+      at: '2612,3474,0'
+      choose:
+        - I seek an item from the realm of the Fisher King.
+        - I have lost the holy table napkin
+        - I'm on a quest to find the Holy Grail!
+        - Why did you leave?
+    done: { has: { Holy table napkin: 1 } }
+  - id: whistles
+    note: >-
+      Open the door on the top floor of Draynor Manor with the napkin in the bag, and pick up the two
+      whistles that appear behind it. One is for Sir Percival.
+    when: { stage: [4, 7, 8], away: *realm }
+    needs: { Holy table napkin: 1 }
+    do: &whistle
+      - { interact: Door, option: Open, at: '3106,3361,2', exact: true, into: '3106,3361,2' }
+      - { take: Magic whistle, at: '3107,3359,2' }
+      - { take: Magic whistle, at: '3107,3359,2' }
+      - &whistle_out {
+          interact: Door,
+          option: Open,
+          at: '3106,3361,2',
+          exact: true,
+          into: '3106,3362,2',
+        }
+    done: { has: { Magic whistle: 2 } }
+  - id: whistle
+    note: Get a whistle for the way to the Grail, from behind the same door
+    when: { stage: 9, lacks: [Magic whistle, Holy grail], away: *realm }
+    needs: { Holy table napkin: 1 }
+    do: *whistle
+    done: { has: { Magic whistle: 1 } }
+  - id: whistle_out
+    note: Leave the room with the whistles
+    when: { near: { at: '3107,3359,2', within: 3 }, cut_off: ['3106,3362,2'] }
+    do: *whistle_out
+  - id: retreat
+    note: Blow a whistle to get back to Karamja, because the food is running out before the Titan does
+    when:
+      { stage: [4, 7], near: { at: '2806,4718,0', within: 14 }, meals_below: 4, before: [retreat] }
+    do: &blow { interact: Magic whistle, option: Blow }
+    done: { away: *realm }
+  # On its own, so that a fight that was broken off does not go before getting out.
+  - id: wield
+    when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 } }
+    needs: { Excalibur: 1 }
+    do: { wear: Excalibur }
+    done: { wears: [Excalibur] }
+  - id: titan
+    note: Beat the Black Knight Titan with Excalibur; a whistle blown in the realm leads back to Karamja
+    when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 } }
+    danger: true
+    do: { kill: Black Knight Titan, at: '2791,4722,0' }
+    done: { away: { at: '2806,4718,0', within: 14 } }
+  - id: fisherman
+    note: Ask the fisherman how to get into the castle, and take the bell that lies before it then
+    when:
+      stage: [4, 7]
+      near: { at: '2783,4704,0', within: 32 }
+      cut_off: &castle ['2761,4692,0']
+      lacks: [Grail bell]
+    do:
+      - { talk: Fisherman, at: '2802,4706,0', choose: ['Any idea how to get into the castle?'] }
+      - { take: Grail bell, at: '2762,4694,0' }
+  - id: bell
+    note: Ring the bell while a Grail Maiden is within four tiles, behind the wall
+    when: { stage: [4, 7], near: { at: '2783,4704,0', within: 32 }, cut_off: *castle }
+    tries: 10
+    do:
+      - { go: true, at: '2762,4694,0', within: 0 }
+      - { interact: Grail bell, option: Ring, into: '2761,4692,0', wait: 6 }
+  - id: king
+    when: { stage: [4, 7], near: *realm }
+    do:
+      talk: The Fisher King
+      at: '2762,4688,1'
+      choose: ["You don't look too well."]
+  - id: ship
+    note: Go to the west coast of Karamja, where the six stone heads look
+    when:
+      {
+        stage: [4, 7],
+        away: &karamja [{ at: '2835,3140,0', within: 100 }, { at: '2950,3150,0', within: 20 }],
+      }
+    needs: { Magic whistle: 2, Excalibur: 1, Coins: 60 }
+    arms: back
+    danger: true
+    do: &ship { go: true, at: '2742,3236,0', within: 1 }
+  - id: cross
+    note: Blow the whistle where the six stone heads look
+    when: { stage: [4, 7] }
+    needs: { Magic whistle: 2, Excalibur: 1 }
+    meals: 10
+    do: &cross
+      - { go: true, at: '2742,3236,0', within: 1 }
+      - { interact: Magic whistle, option: Blow }
+  - id: leave
+    when: { stage: 8, near: *realm }
+    do: *blow
+    done: { away: *realm }
+  - id: percival
+    note: Open the sacks in Goblin Village, and give the whistle to Sir Percival who is in them
+    when: { stage: 8 }
+    needs: { Magic whistle: 2 }
+    do:
+      interact: Sacks
+      option: Open
+      at: '2960,3507,0'
+      choose: [Your father wishes to speak to you.]
+  - id: grail
+    when: { stage: 9, lacks: [Holy grail], near: *realm }
+    do: { take: Holy grail, at: '2649,4684,2' }
+    done: { has: { Holy grail: 1 } }
+  - id: home
+    when: { stage: 9, near: *realm }
+    do: *blow
+    done: { away: *realm }
+  - id: ship_again
+    note: Go to the west coast of Karamja again
+    when: { stage: 9, lacks: [Holy grail], away: *karamja }
+    needs: { Magic whistle: 1, Coins: 60 }
+    do: *ship
+  - id: return
+    note: Blow the whistle there again
+    when: { stage: 9, lacks: [Holy grail] }
+    needs: { Magic whistle: 1 }
+    do: *cross
+    done: { near: *realm }
+  - id: finish
+    when: { stage: 9 }
+    needs: { Holy grail: 1 }
+    do: { talk: King Arthur, at: '2764,3515,0' }

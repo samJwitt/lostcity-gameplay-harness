@@ -145,6 +145,7 @@ describe('a guide', () => {
     ]);
     // The egg is there, so nothing has to be paid any more.
     expect(itemsToGet(guide, [1], having('Egg'), null)).toEqual([]);
+    expect(itemsToGet(guide, [1], having(), { Egg: 1 })).toEqual([]);
   });
 
   it('leaves for later what comes after a place that lets nobody in with it', () => {

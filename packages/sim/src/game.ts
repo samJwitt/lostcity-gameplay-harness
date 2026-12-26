@@ -1153,7 +1153,9 @@ export class Game implements GameBridge {
 
   /** When it is there again: those that belong on the map come back. */
   #backOf(b: Being): number {
-    return b.until === Infinity ? this.tick + 50 : Infinity;
+    if (b.until !== Infinity) return Infinity;
+    const config = this.#land.creatures.get(b.type)?.config;
+    return this.tick + Number((config && get(config, 'respawnrate')) ?? 100);
   }
 
   /** Now and then it sets out for a place around its home, and goes as far as it gets. */
@@ -1521,14 +1523,14 @@ export class Game implements GameBridge {
     if (this.#shop) this.#window = 'shop';
   }
 
-  /** What the scripts make of the end of a creature. False if it goes on living. */
-  #fall(b: Being): boolean {
+  /** What the scripts make of the end of a creature. It is there until they take it away. */
+  #fall(b: Being): void {
     const category = this.#land.creatures.get(b.type)?.category;
     const usual = this.#land.library.has('ai_queue3,_') ? 'ai_queue3,_' : null;
     const script = b.type && (this.scripted.find('ai_queue3', b.type, category) ?? usual);
-    if (!script) this.drop('Bones', 1, b);
-    else this.scripted.atOnce(script, { npc: b });
-    return b.hp <= 0;
+    if (script) return this.scripted.atOnce(script, { npc: b });
+    this.drop('Bones', 1, b);
+    b.back = b.fights > 0 ? this.#backOf(b) : Infinity;
   }
 
   /** How likely the character is to hit a creature, and how hard. */
@@ -1562,8 +1564,8 @@ export class Game implements GameBridge {
     const own = b.type && this.scripted.find('ai_queue2', b.type);
     if (own) this.scripted.atOnce(own, { npc: b, last: damage });
     else b.hp -= damage;
-    if (b.hp <= 0 && this.#fall(b)) {
-      b.back = b.fights > 0 ? this.#backOf(b) : Infinity;
+    if (b.hp <= 0) this.#fall(b);
+    if (b.hp <= 0 || b.back > this.tick) {
       this.#job = null;
       this.counts.kills++;
     }

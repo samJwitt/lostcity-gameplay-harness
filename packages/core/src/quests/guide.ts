@@ -261,12 +261,14 @@ export function itemsToGet(
 ): { item: string; count: number; how: string; inBank: number; isLater: boolean }[] {
   const has = carried(s);
   const from = Math.min(...at);
-  // Steps that make something are over once it is there.
+  const isThere = ([item, n]: [string, number]) =>
+    countOf(has, item) + countOf(bank ?? {}, item) >= n;
+  // Steps that make something are over once it is there, or in the bank.
   const ahead = guide.steps.filter(
     ({ when, done }) =>
       (when.stage === undefined || Math.max(...[when.stage].flat()) >= from) &&
       !when.lacks?.some((item) => has[item]) &&
-      !(done?.has && Object.keys(lacking(done.has, s)).length === 0),
+      !(done?.has && Object.entries(done.has).every(isThere)),
   );
   const needed = (item: string) => ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0), 0);
   // What only comes after a place that nobody gets into with it stays in the bank until then.

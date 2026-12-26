@@ -335,6 +335,8 @@ param=rangebonus,7`;
 
     it('gets food out of the bank first, and again when it is eaten up', async () => {
       const { game, run } = fighter();
+      // Whoever is as strong as an ogre needs luck for so many of them.
+      for (const skill of ['strength', 'hitpoints']) game.gain(skill, 200_000);
       game.bank.set('Shrimps', 200);
       const report = await run('fight', {
         ...fight,

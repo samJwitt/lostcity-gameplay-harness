@@ -564,7 +564,10 @@ export class Scripted implements Host {
         this.window = { name: 'journal', text: [plain(a), ...wrap(plain(b)).slice(0, PAGE)] };
         return nothing();
       case 'proc,npc_death':
-        if (this.#about.npc) this.#about.npc.hp = 0;
+        if (this.#about.npc) {
+          this.#about.npc.hp = 0;
+          this.#world.remove(this.#about.npc);
+        }
         return nothing();
       case 'proc,openshop_activenpc':
       case 'proc,openshop':
