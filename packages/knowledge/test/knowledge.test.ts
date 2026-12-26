@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
 import {
@@ -13,6 +14,8 @@ import {
   readWorld,
 } from '../src/index.ts';
 import { Collision } from '../src/collision.ts';
+import { filesFrom } from '../src/content.ts';
+import { creatures } from '../src/creatures.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
 import type { Scenery } from '../src/scenery.ts';
@@ -137,6 +140,22 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
       ...{ name: 'searched', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
     });
     expect(searched).toMatchObject({ to: at(9, 5), quests: [] });
+  });
+
+  it('follows a double door that looks for its other half', () => {
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add(`[oploc1,double]
+loc_findallzone(loc_coord);
+while (.loc_findnext = true) {
+  if (.loc_category = double_door_right) {
+    mes("There it is.");
+  }
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const outcome = scripts.outcome('oploc1,double', {
+      ...{ name: 'double', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(outcome).toMatchObject({ to: at(9, 5), complete: true });
   });
 
   it('knows what fire takes, with and without the shield against it', () => {
@@ -331,6 +350,20 @@ describe('places', () => {
     expect(atlas.nearestBank(at(5, 5), who)).toMatchObject({ name: 'Hometown bank' });
   });
 
+  it('have the bank that is on the way to where someone goes', () => {
+    const file = path.join(dir, 'banks.sqlite');
+    buildKnowledge(files, file, 'abc');
+    const db = new DatabaseSync(file);
+    db.exec(`INSERT INTO place VALUES ('Next bank', 3210, 3202, 0, 1, 0, 0)`);
+    db.close();
+    const banks = new Atlas(file);
+    const [from, to] = [at(18, 2), at(30, 2)];
+    expect(banks.nearestBank(from, who)).toMatchObject({ name: 'Next bank' });
+    expect(banks.nearestBank(from, who, at(2, 2))).toMatchObject({ name: 'Next bank' });
+    expect(banks.nearestBank(to, who, at(55, 55))).toMatchObject({ name: 'Hometown bank' });
+    banks.close();
+  });
+
   it('say how many of something are near, or where the nearest is', () => {
     // The rocks are at 40,8, and a gem that lies about somewhere is not gathered.
     const gems = (from: Spot) => atlas.around('item', 'Pretty gem', from, 10, who);
@@ -394,6 +427,43 @@ describe('places', () => {
 
   it('say who attacks first', () => {
     expect(atlas.hunters).toEqual({ Ogre: { range: 3, hits: { 53: 5 } } });
+  });
+
+  it('say who attacks anyone, and who does although nobody can attack it', () => {
+    const all = new Map([
+      ['pack/npc.pack', '1=dog\n2=ghost\n3=guard'],
+      [
+        'scripts/all.npc',
+        `
+[dog]
+name=Dog
+op2=Attack
+huntmode=fierce
+huntrange=5
+[ghost]
+name=Ghost
+huntmode=fierce
+huntrange=2
+[guard]
+name=Guard
+huntmode=fierce
+huntrange=2
+`,
+      ],
+      [
+        'scripts/all.hunt',
+        `
+[fierce]
+type=player
+find_newmode=opplayer2
+check_nottoostrong=off
+`,
+      ],
+    ]);
+    const scripts = new Scripts({ files: () => [] });
+    scripts.add('[ai_opplayer2,ghost]\nnpc_say("Boo!");');
+    const hunts = [...creatures(openContent(filesFrom(all)), scripts).values()].map((c) => c.hunts);
+    expect(hunts).toEqual([{ range: 5, always: true }, { range: 2, always: true }, null]);
   });
 });
 

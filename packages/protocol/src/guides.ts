@@ -117,6 +117,8 @@ const doing = z
     on: z.string().optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),
+    /** With `kill`: only those of this combat level, where others have the same name. */
+    level: z.int().min(1).optional(),
     /** Where it is. Without it, whoever or whatever has the name and is nearest. */
     at: spot.optional(),
     /** Where to drive it. */

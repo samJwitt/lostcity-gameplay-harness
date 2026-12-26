@@ -237,7 +237,7 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at, times = 1, choose }: Doing,
+  { loot, at, level, times = 1, choose }: Doing,
   wanted: Record<string, number>,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
@@ -261,7 +261,7 @@ async function kill(
     ctx.ownDialogue = choose !== undefined;
     try {
       const fought = await fight.run(ctx, {
-        ...({ npc, area, style, food: null, until } as const),
+        ...({ npc, level, area, style, food: null, until } as const),
         ...{ loot: loot ?? null, most: wanted, talks: choose !== undefined },
       } as never);
       ctx.fighting = false;

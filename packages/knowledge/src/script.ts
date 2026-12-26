@@ -546,7 +546,7 @@ class Block {
     }
     if (word === 'while') {
       // Looking for the other half of a door. It does not matter which is found.
-      if (this.#peek(2) !== 'loc_findnext') throw new Unknown('while');
+      if (!/^\.?loc_findnext$/.test(this.#peek(2))) throw new Unknown('while');
       return this.#skip();
     }
     if (word === 'return') {

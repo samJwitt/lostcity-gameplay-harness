@@ -1,4 +1,11 @@
-import { isNoted, noted, unnoted, type ItemSlot, type Snapshot } from '@harness/protocol';
+import {
+  isNoted,
+  noted,
+  unnoted,
+  type ItemSlot,
+  type Snapshot,
+  type Spot,
+} from '@harness/protocol';
 import { isTool, named } from '../facts.ts';
 import { bankNear } from '../whereabouts.ts';
 import {
@@ -18,12 +25,12 @@ const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.
 const booth = (s: Snapshot) =>
   s.scenery.find((l) => l.name === 'Bank booth' && l.steps !== null && l.options.length > 0);
 
-async function open(ctx: Ctx): Promise<SkillEnd | null> {
+async function open(ctx: Ctx, to?: Spot): Promise<SkillEnd | null> {
   const { player } = ctx;
   let s = await player.state();
   if (isOpen(s)) return null;
   if (!booth(s) || booth(s)!.steps! > 15) {
-    const there = await travelTo(ctx, bankNear(player.world, s), 6);
+    const there = await travelTo(ctx, bankNear(player.world, s, s.me, to), 6);
     if (there.status !== 'done') return there;
     s = player.now!;
   }
@@ -123,6 +130,8 @@ export async function useBank(
   ctx: Ctx,
   which: (i: ItemSlot) => boolean,
   take: Take[] | ((holds: string[]) => Take[]) = [],
+  /** Where to go from there. */
+  to?: Spot,
 ): Promise<SkillEnd> {
   const { windows } = ctx;
   ctx.ownDialogue = ctx.windows = true;
@@ -133,7 +142,7 @@ export async function useBank(
     for (let visit = 0; visit < VISITS; visit++) {
       // Every time that the bank opens, it gives items. If it was open, nobody knows.
       let asNotes = isOpen(await ctx.player.state()) ? null : false;
-      const failed = await open(ctx);
+      const failed = await open(ctx, to);
       if (failed) return failed;
       ctx.progress(0.7, 'Using the bank');
       // The contents arrive just after the window.

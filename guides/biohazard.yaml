@@ -83,16 +83,10 @@ steps:
     danger: true
     do: { kill: Mourner, at: '2550,3325,1' }
     done: { has: { Key (mourners): 1 } }
-  - id: enter_store
-    when: { stage: [6, 7], lacks: [Distillator], reach: [*upstairs] }
-    do: { interact: Gate, option: Open, at: '2551,3325,1', into: *store }
   - id: crate
     when: { stage: [6, 7], lacks: [Distillator] }
     do: { interact: Crate, option: Search, at: '2554,3327,1', exact: true }
     done: { has: { Distillator: 1 } }
-  - id: leave_store
-    when: { stage: 7, reach: [*store] }
-    do: { interact: Gate, option: Open, at: '2551,3325,1', into: *upstairs }
   - id: back_over
     when: { stage: 7, reach: [*city] }
     do: { talk: Kilron, at: '2556,3266,0', choose: ['Yes I do.'] }

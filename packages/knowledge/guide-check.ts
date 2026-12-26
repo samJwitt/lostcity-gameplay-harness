@@ -246,6 +246,12 @@ export function checkGuides(
       if (living.length + things.length === 0 && !isCalled && !isItem && !isDriven) {
         wrong.push(`there is no "${about}" there`);
       }
+      if (
+        d.level &&
+        ![...living.map((s) => s.creature), ...people].some((c) => c.level === d.level)
+      ) {
+        wrong.push(`there is no "${about}" of level ${d.level}`);
+      }
       const wanted = d.talk ? 'Talk-to' : d.kill ? 'Attack' : option;
       const options = [
         ...people.flatMap((c) => c.options),

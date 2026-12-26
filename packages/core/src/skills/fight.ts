@@ -22,6 +22,8 @@ import { tally, type UntilArgs } from './until.ts';
 
 export interface FightArgs {
   npc: string;
+  /** Only those of this combat level. */
+  level?: number;
   area: string | null;
   style: 'attack' | 'strength' | 'defence' | 'ranged' | 'magic';
   /** To get out of the bank. */
@@ -272,7 +274,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const base = { name: 'the fighting place', x, z, level };
   ctx.fighting = true;
   await setStyle(ctx, style);
-  const isPrey = named(npc);
+  const isCalled = named(npc);
+  const isPrey = (n: NpcSeen) => isCalled(n) && n.level === (args.level ?? n.level);
   const learned = (s: Snapshot) => Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
   let kills = 0;
   let waited = 0;

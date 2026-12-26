@@ -19,6 +19,7 @@ import {
   plankBridges,
   agilityShortcuts,
   gnomeGate,
+  holyBarrier,
   shantayPass,
   tollGate,
 } from './passages.ts';
@@ -133,6 +134,7 @@ export function readWorld(content: Content) {
     ...crewLinks(content, spawns, scenery, closed),
     ...shantayPass(scenery, closed),
     ...gnomeGate(scenery),
+    ...holyBarrier(content, scenery, closed),
     ...agilityShortcuts(scenery, closed),
     ...tollGate(),
     ...altarPortals(content, scenery, closed),

@@ -1,0 +1,87 @@
+id: priestperil
+name: Priest in Peril
+minutes: 35
+requires: { combat: 40 }
+risks: >-
+  The temple guardian and one of the Monks of Zamorak, both of level 30, have to be killed. The
+  monk's spells hit for up to 8. The other monks, of level 17 to 30, do not attack first
+items:
+  - { item: Bucket, count: 1, how: '2 coins at general stores' }
+  - item: Rune essence
+    count: 50
+    how: >-
+      mined with a pickaxe in the rune essence mine, where Aubury in Varrock, 3253,3402, takes
+      anyone who has done Rune Mysteries; noted essence is not accepted
+steps:
+  - id: king
+    when: { stage: 0 }
+    needs: { Bucket: 1 }
+    do: { talk: King Roald, at: '3222,3476,0', choose: [Sure.] }
+  - id: knock
+    when: { stage: 1 }
+    do:
+      interact: Large door
+      option: Knock-at
+      at: 3408,3488,0
+      choose: [Roald sent me to check on Drezel., Sure.]
+  - id: dog
+    when: { stage: 2 }
+    do: { kill: Temple guardian, at: '3405,9902,0' }
+  - id: report
+    when: { stage: 3 }
+    do: { talk: King Roald, at: '3222,3476,0' }
+  # Half of the essence comes along now, so that one more way to the bank is enough.
+  - id: cell
+    when: { stage: 4 }
+    needs: { Bucket: 1, Rune essence: 23 }
+    meals: 3
+    do:
+      interact: Cell door
+      option: Talk-through
+      at: 3415,3489,2
+      choose: [Tell me anyway., 'Yes.']
+  - id: golden_key
+    when: { stage: 5, lacks: [Golden key, Iron key] }
+    meals: 3
+    do: { kill: Monk of Zamorak, level: 30, at: '3411,3489,0', loot: [Golden key] }
+    done: { has: { Golden key: 1 } }
+  - id: iron_key
+    note: >-
+      Use the Golden key on the monuments below the temple, around 3423,9890,0, until one gives an
+      Iron key for it.
+    when: { stage: 5, lacks: [Iron key] }
+    needs: { Golden key: 1 }
+    do: { use: Golden key, on: Monument, at: '3428,9890,0' }
+    done: { has: { Iron key: 1 } }
+  - id: water
+    when: { stage: [5, 6], lacks: [Bucket of water (murky), Bucket of water (blessed)] }
+    needs: { Bucket: 1 }
+    do: { use: Bucket, on: Well, at: '3423,9890,0' }
+    done: { has: { Bucket of water (murky): 1 } }
+  - id: unlock
+    when: { stage: 5 }
+    needs: { Iron key: 1 }
+    do: { use: Iron key, on: Cell door, at: '3415,3489,2' }
+  - id: bless
+    when: { stage: 6, lacks: [Bucket of water (blessed)] }
+    needs: { Bucket of water (murky): 1 }
+    do: { use: Bucket of water (murky), on: Drezel, at: '3417,3489,2' }
+    done: { has: { Bucket of water (blessed): 1 } }
+  - id: coffin
+    when: { stage: 6 }
+    needs: { Bucket of water (blessed): 1 }
+    do: { use: Bucket of water (blessed), on: Coffin, at: '3413,3486,2' }
+  - id: free
+    when: { stage: 7 }
+    do: { talk: Drezel, at: '3417,3489,2' }
+  - id: meet
+    when: { stage: 8 }
+    do: { talk: Drezel, at: '3440,9895,0' }
+  - id: essence
+    when: { stage: 10, has: { Rune essence: 1 } }
+    do: { use: Rune essence, on: Drezel, at: '3440,9895,0' }
+  - id: more_essence
+    note: Bring Drezel at 3440,9895,0 the rest of the 50 Rune essence. He says how many he still needs.
+    when: { stage: 10 }
+    needs: { Rune essence: 27 }
+    do: { use: Rune essence, on: Drezel, at: '3440,9895,0' }

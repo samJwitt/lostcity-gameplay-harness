@@ -70,6 +70,9 @@ function shoppingList(guide: Guide, lacks: Record<string, number>): string {
     .join('; ');
 }
 
+/** Where a step is done, as far as the guide says. */
+const placeOf = (step: GuideStep) => step.do.find(({ at }) => at !== undefined)?.at;
+
 /** What a step takes. Of what it makes, some may be there already. */
 function needsOf(step: GuideStep, s: Snapshot): Record<string, number> {
   const needs = step.needs ?? {};
@@ -176,7 +179,7 @@ async function fetch(
   const isWorthIt = (item: string) =>
     player.bank === null || Object.entries(player.bank).some(([b, n]) => n > 0 && willDo(item)(b));
   if (Object.keys(lacks).some(isWorthIt)) {
-    const kept = new Set([...guide.items.map((i) => i.item), ...keepFor(guide)]);
+    const kept = new Set(keepFor(guide, at));
     const slots = Object.entries(lacks).reduce(
       (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
       0,
@@ -197,6 +200,7 @@ async function fetch(
           return found === undefined ? [] : [{ item: found, amount }];
         });
       },
+      placeOf(step),
     );
     if (end.status !== 'done') return end;
   }
@@ -263,13 +267,18 @@ async function takeFood(
   ctx: Ctx,
   wanted: string,
   guide: Guide,
+  step: GuideStep,
   at: number[],
   least: Meals,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
   const kept = new Set(keepFor(guide, at));
-  const room = () => INVENTORY_SIZE - player.now!.inventory.length - SPARE;
   const count = () => player.now!.inventory.filter(player.isMeal).length;
+  const room = () => {
+    const free = INVENTORY_SIZE - player.now!.inventory.length;
+    // As many as the step itself asks for come before the free slots.
+    return Math.max(free - SPARE, Math.min(free, (step.meals ?? 0) - count()));
+  };
   const meals = count();
   if ((least !== 'full' && meals >= least) || (meals > 0 && room() <= 0)) return null;
   const none = () =>
@@ -291,6 +300,7 @@ async function takeFood(
         const later = all.filter(({ isLater }) => !isLater);
         return takeAlong(player, later, holds, room(), wanted);
       },
+      placeOf(step),
     );
     if (end.status !== 'done') return end;
     // The places that eating made free are filled again.
@@ -449,6 +459,8 @@ async function follow(
     if (!isPacked && !isHalfDone && !stage.at.includes(0)) {
       const all = itemsToGet(guide, stage.at, player.now!, player.bank)
         .filter(({ inBank, isLater }) => !isLater && (player.bank === null || inBank > 0))
+        // The steps themselves fetch what takes several goes.
+        .filter(({ item, count }) => world.stacks(item) || count <= INVENTORY_SIZE - SPARE)
         .map(({ item, count }) => [item, count] as const);
       isPacked = all.length === 0 || canComeBack(player);
       if (all.length > 0 && isPacked) {
@@ -483,7 +495,7 @@ async function follow(
     const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
     if (food && (step.danger || step.meals || isFight)) {
       const least = step.danger === 'far' ? 'full' : (step.meals ?? FEW_MEALS);
-      const failed = await takeFood(ctx, food, guide, stage.at, least);
+      const failed = await takeFood(ctx, food, guide, step, stage.at, least);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     const free = () => INVENTORY_SIZE - player.now!.inventory.length;

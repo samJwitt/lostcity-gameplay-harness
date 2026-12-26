@@ -509,6 +509,27 @@ describe('a step', () => {
     expect(actions.at(-1)).toEqual({ do: 'choose', option: 2 });
   });
 
+  it('fights only those of the level that the guide asks for', async () => {
+    const monk = (id: string, level: number, steps: number) =>
+      npc(id, 'Monk', ['Attack'], { level, steps });
+    const start = snapshot({ npcs: [monk('n1', 17, 1), monk('n2', 30, 4)] });
+    const { bridge, actions } = fakeBridge(start, (action, s) =>
+      action.do === 'interact'
+        ? {
+            npcs: s.npcs.filter(({ id }) => id !== action.target),
+            stats: { ...s.stats, strength: { level: 1, now: 1, xp: 1e6 } },
+          }
+        : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    const steps = [{ id: 'monk', when: {}, do: { kill: 'Monk', level: 30 } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
+    expect(actions.filter((a) => a.do === 'interact')).toMatchObject([{ target: 'n2' }]);
+  });
+
   it('does not look for somebody who was beaten before the fight began', async () => {
     const start = snapshot({ scenery: [thing('l1', 'Tomb', ['Search'])] });
     const { bridge, actions } = fakeBridge(start, (a) => ({

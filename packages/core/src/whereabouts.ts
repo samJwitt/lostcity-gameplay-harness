@@ -29,9 +29,9 @@ export function locate(world: World | null, s: Snapshot, text: string): FoundPla
   return world.find(text, s.me, traveller(s)) ?? findPlace(text, s.me);
 }
 
-/** The bank that is reached soonest from a place, or from here. */
-export function bankNear(world: World | null, s: Snapshot, at: Spot = s.me): FoundPlace {
-  const known = world?.nearestBank(at, traveller(s));
+/** The bank that is reached soonest from a place, or from here, or is on the way `to` another. */
+export function bankNear(world: World | null, s: Snapshot, at: Spot = s.me, to?: Spot): FoundPlace {
+  const known = world?.nearestBank(at, traveller(s), to);
   return known ?? { ...nearestPlace(at, (p) => p.bank === true)!, level: 0 };
 }
 

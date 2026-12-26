@@ -152,7 +152,8 @@ export interface World {
   places(): FoundPlace[];
   /** The nearest town or other named place, as the crow flies. */
   near(at: Spot): FoundPlace | null;
-  nearestBank(from: Spot, who: Traveller): FoundPlace | null;
+  /** The bank that is reached soonest, or that is the least way round for whoever goes on `to`. */
+  nearestBank(from: Spot, who: Traveller, to?: Spot): FoundPlace | null;
   /** All shops that can be got to, the nearest first. */
   shops(from: Spot, who: Traveller): Shop[];
   /**

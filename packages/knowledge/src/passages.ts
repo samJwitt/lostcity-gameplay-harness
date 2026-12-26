@@ -339,6 +339,22 @@ export function* gnomeGate(all: Scenery[]): Generator<Link> {
   }
 }
 
+/** The barrier below the temple on the Salve: out of it to Morytania, once Drezel allows it. */
+export function* holyBarrier(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const quest = questNames(content).get('priestperil');
+  for (const it of all) {
+    if (it.type.key !== 'pip_underground_wall_side_withportal' || !quest) continue;
+    const { level, x, z, type } = it;
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    for (const at of walls.around(it)) {
+      yield {
+        ...{ from: { level, ...at }, to: parseCoord('0_53_54_31_29'), use, cost: 6 },
+        ...{ answers: [], levels: {}, items: {}, quests: [quest] },
+      };
+    }
+  }
+}
+
 const HOT =
   'It leads into the desert. Without a full waterskin the heat takes hitpoints every one or two minutes, more so in armour. Shantay sells waterskins, which are filled at a fountain or sink.';
 
