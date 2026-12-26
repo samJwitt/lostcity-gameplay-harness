@@ -394,6 +394,8 @@ async function follow(
       );
     }
 
+    // Something else was done since, so what was broken off is begun afresh.
+    if (memory.open && memory.open.step !== step.id) memory.open = undefined;
     const before = player.now!;
     // Where the guide itself leads, the character may go, and nowhere else.
     const { mayEnterWilderness } = player;

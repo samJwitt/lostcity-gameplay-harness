@@ -169,6 +169,8 @@ interface Being extends Spot {
   angry: boolean;
   /** Where a script has sent it. */
   goal?: Tile | null;
+  /** The places that it walks to one after the other, how long it stays at each, and the next. */
+  rounds: { stops: (Tile & { wait: number })[]; next: number; at: number } | null;
   /** It is away until this tick. */
   back: number;
   nextHit: number;
@@ -274,6 +276,8 @@ export class Game implements GameBridge {
   #keys = 0;
   #base = { x: -SIZE, z: -SIZE };
   #walls!: Collision;
+  /** What stops looking. Worked out when somebody looks. */
+  #screens: Collision | null = null;
   #flags = new Int32Array(SIZE * SIZE);
   #steps: Int32Array | null = null;
   #path: Tile[] = [];
@@ -362,8 +366,23 @@ export class Game implements GameBridge {
         rolls: 0,
       },
       home: { x: b.x, z: b.z, level: b.level },
+      rounds: this.#roundsOf(b.type ?? ''),
       ...b,
     };
+  }
+
+  /** Some do not walk about, but go the same round again and again. */
+  #roundsOf(type: string): Being['rounds'] {
+    const lines = this.#land.creatures.get(type)?.config.lines ?? [];
+    if (!lines.some((l) => l.join() === 'defaultmode,patrol')) return null;
+    const stops = lines
+      .filter(([k]) => /^patrol\d+$/.test(k))
+      .map(([, v]) => {
+        const [spot = '', wait] = v.split(',');
+        const [, mx, mz, x, z] = spot.split('_').map(Number);
+        return { x: mx! * 64 + x!, z: mz! * 64 + z!, wait: Number(wait ?? 0) };
+      });
+    return stops.length > 0 ? { stops, next: 0, at: 0 } : null;
   }
 
   // The character
@@ -556,6 +575,12 @@ export class Game implements GameBridge {
         else if (it) it.count = 0;
         else if (item !== null) this.give(land.nameOf(item), Math.max(1, count), item);
       },
+      sees: (from, to) => {
+        if (from.level !== to.level) return false;
+        const area = { ...this.#base, level: this.me.level };
+        this.#screens ??= land.screens(area, this.#isOpen);
+        return from.level !== this.me.level || this.#screens.sees(from.level, from, to);
+      },
       things: (at, radius) => this.#things(at, radius),
       become: (thing, type, ticks) => {
         // Doors that open for a moment let only this character through.
@@ -649,7 +674,10 @@ export class Game implements GameBridge {
     const [lx, lz] = [x - this.#base.x, z - this.#base.z];
     if (lx >= 16 && lz >= 16 && lx < SIZE - 16 && lz < SIZE - 16) return;
     this.#base = { x: ((x >> 3) - 6) * 8, z: ((z >> 3) - 6) * 8 };
-    this.#beings = this.#all.filter((b) => b.level === level && far(b.home, this.me) <= SIZE);
+    const isHere = (b: Being) => b.level === level && far(b.home, this.me) <= SIZE;
+    // Those that a script has put there stay for their time.
+    const guests = this.#beings.filter((b) => b.until !== Infinity && b.back !== Infinity);
+    this.#beings = [...this.#all, ...guests].filter(isHere);
     // With other scenery there would be too many to look at in each tick.
     for (const t of this.#land.near(this.me, SIZE)) {
       if (!t.door || this.#seen.has(t.key)) continue;
@@ -663,6 +691,7 @@ export class Game implements GameBridge {
   #build(): void {
     const { level } = this.me;
     this.#walls = this.#land.walls({ ...this.#base, level }, this.#isOpen);
+    this.#screens = null;
     for (let x = 0; x < SIZE; x++) {
       for (let z = 0; z < SIZE; z++) {
         this.#flags[x * SIZE + z] = this.#walls.at(level, x + this.#base.x, z + this.#base.z);
@@ -892,6 +921,18 @@ export class Game implements GameBridge {
         b.x += Math.sign(b.goal.x - b.x);
         b.z += Math.sign(b.goal.z - b.z);
         if (b.x === b.goal.x && b.z === b.goal.z) b.goal = null;
+        continue;
+      }
+      if (b.rounds && !b.angry) {
+        const { rounds } = b;
+        const isWanted = this.#job && 'being' in this.#job && this.#job.being === b;
+        const to = rounds.stops[rounds.next]!;
+        if (isWanted || rounds.at > this.tick) continue;
+        b.x += Math.sign(to.x - b.x);
+        b.z += Math.sign(to.z - b.z);
+        if (b.x !== to.x || b.z !== to.z) continue;
+        rounds.next = (rounds.next + 1) % rounds.stops.length;
+        rounds.at = this.tick + to.wait;
         continue;
       }
       if (b.fights === 0 && !b.angry) {

@@ -152,6 +152,55 @@ describe('a guide', () => {
     expect(player.now!.inventory[1]!.name).toBe('Snake weed');
   });
 
+  it('slips past a character only while it is far enough away', async () => {
+    const sneaking = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'sneak',
+          when: {},
+          do: { go: true, at: '3104,3095,0', unseen: { by: 'Witch', within: 3 } },
+        },
+      ],
+    });
+    // She comes nearer first, and goes away afterwards.
+    let ticks = 0;
+    const witch = () => npc('n1', 'Witch', [], { x: 3106 + Math.abs(++ticks - 5) });
+    const set: number[] = [];
+    const { bridge, game } = fakeBridge(
+      snapshot({ npcs: [witch()] }),
+      (action, s) => {
+        if (action.do !== 'walk') return {};
+        set.push(s.npcs[0]!.x);
+        return { me: { ...s.me, x: action.x, z: action.z } };
+      },
+      () => ({ npcs: [witch()] }),
+    );
+    const steps = [1, 2, 3, 4].map((n) => ({ x: 3100 + n, z: 3095, level: 0 }));
+    const world = { route: () => ({ steps, short: 0 }) } as unknown as World;
+    const signal = new AbortController().signal;
+    const player = new Player(bridge, signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, sneaking.steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.me.x).toBe(3104);
+    // On the third tile, after three ticks, she can still not be within three of it.
+    expect(set).toEqual([3111]);
+  });
+
+  it('leaves out an enemy that may be dead already', async () => {
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'kill', when: {}, do: { kill: 'Rat', maybe: true } }],
+    });
+    const { bridge, actions } = fakeBridge(snapshot(), () => ({}));
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(actions).toEqual([]);
+  });
+
   it('says what is wrong with a step that does two things at once', () => {
     const step = { id: 'x', when: {}, do: { talk: 'Baker', take: 'Egg' } };
     expect(() => guideSchema.parse({ ...guide, steps: [step] })).toThrow('Exactly one of');

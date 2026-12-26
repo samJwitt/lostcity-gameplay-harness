@@ -4,7 +4,9 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spotKey, type Route, type Spot, type Traveller } from '@harness/protocol';
 import { Atlas, buildKnowledge, isCurrent, openContent, readWorld } from '../src/index.ts';
+import { Collision } from '../src/collision.ts';
 import { attackersAt } from '../src/gathering.ts';
+import type { Scenery } from '../src/scenery.ts';
 import { Scripts } from '../src/script.ts';
 import { files } from './world.ts';
 
@@ -278,5 +280,34 @@ describe('lookup', () => {
     expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
     expect(atlas.lookup('"; DROP', at(5, 5), who)).toMatch(/^Nothing/);
     expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);
+  });
+});
+
+describe('walls', () => {
+  const wall = (x: number, z: number, shape: number, angle = 0) =>
+    ({
+      ...{ level: 0, x, z, shape, angle },
+      type: { blocks: true, active: true, closedSides: 0, width: 1, length: 1 },
+    }) as unknown as Scenery;
+  const land = (...all: Scenery[]) => {
+    const walls = new Collision();
+    walls.open(0, 0, 0);
+    for (const it of all) walls.place(it);
+    return walls;
+  };
+
+  it('stop looking, but what stands on the last tile is seen', () => {
+    // A block at 5,5, and a wall on the west side of 9,5.
+    const walls = land(wall(5, 5, 10), wall(9, 5, 0));
+    const sees = (x: number, z: number, tx: number, tz: number) =>
+      walls.sees(0, { x, z }, { x: tx, z: tz });
+    expect([sees(3, 5, 7, 5), sees(3, 5, 5, 5), sees(3, 4, 7, 4)]).toEqual([false, true, true]);
+    expect([sees(8, 5, 9, 5), sees(9, 5, 8, 5), sees(8, 6, 9, 6)]).toEqual([false, false, true]);
+  });
+
+  it('are used from all sides but from behind their tile', () => {
+    const door = wall(5, 5, 0);
+    const from = [...land(door).around(door)].map(({ x, z }) => `${x},${z}`).sort();
+    expect(from).toEqual(['4,5', '5,4', '5,5', '5,6']);
   });
 });

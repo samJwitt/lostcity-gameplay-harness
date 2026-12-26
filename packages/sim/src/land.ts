@@ -275,6 +275,21 @@ export class Land {
     return [...new Map(all.map((l) => [spotKey(l.to), l])).values()];
   }
 
+  /** What stops looking in the loaded area, with these doors open. */
+  screens({ x, z, level }: Spot, isOpen: (door: Thing) => boolean): Collision {
+    const screens = new Collision();
+    for (let sx = x >> 6; sx <= (x + SIZE) >> 6; sx++) {
+      for (let sz = z >> 6; sz <= (z + SIZE) >> 6; sz++) screens.open(level, sx * 64, sz * 64);
+    }
+    const middle = { x: x + SIZE / 2, z: z + SIZE / 2, level };
+    for (const thing of this.near(middle, SIZE / 2)) {
+      const { config } = thing.type;
+      const isLow = get(config, 'blockrange') === 'no' || get(config, 'blockwalk') === 'no';
+      if (!isLow && !isOpen(thing)) screens.place(thing);
+    }
+    return screens;
+  }
+
   /** What stops walking in the loaded area, with these doors open. */
   walls({ x, z, level }: Spot, isOpen: (door: Thing) => boolean): Collision {
     const walls = new Collision();

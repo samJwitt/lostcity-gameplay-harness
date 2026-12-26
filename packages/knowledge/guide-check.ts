@@ -138,6 +138,9 @@ export function checkGuides(
     }
     if (d.press !== undefined && !buttons.has(d.press)) wrong.push(`no window has "${d.press}"`);
     if (d.cast && !spells.has(plain(d.cast))) wrong.push(`there is no spell "${d.cast}"`);
+    if (d.unseen && !creatures.some((c) => plain(c.name) === plain(d.unseen!.by))) {
+      wrong.push(`there is no "${d.unseen.by}" to hide from`);
+    }
     const who = d.talk ?? d.kill;
     const about = who ?? d.interact ?? d.on;
     if (about) {

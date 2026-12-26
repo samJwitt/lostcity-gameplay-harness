@@ -1,0 +1,173 @@
+id: ball
+name: Witch's House
+minutes: 25
+requires: { combat: 45 }
+risks: >-
+  the shapeshifter in the shed fights four times without a pause, at levels 19, 30, 42 and 53,
+  with 144 hitpoints in all. The witch in the garden harms nobody, but she takes the ball and the
+  key of the shed from whoever she sees, and puts him out
+items:
+  - { item: Cheese, count: 1, how: '4 coins at the Food Store in Port Sarim, 3014,3204' }
+  - { item: Leather gloves, count: 1, how: "6 coins at Thessalia's in Varrock, 3204,3417" }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Boy
+      at: 2928,3456,0
+      choose: ["What's the matter?", "Ok, I'll see what I can do."]
+  - id: cupboard
+    when: { stage: [1, 2], lacks: [Magnet], near: { at: '2900,9874,0', within: 2 } }
+    do:
+      - { interact: Cupboard, option: Open, at: '2898,9873,0', exact: true, maybe: true }
+      - { interact: Cupboard, option: Search, at: '2898,9873,0', exact: true }
+    done: { has: { Magnet: 1 } }
+  - id: cupboard_out
+    when: { stage: [1, 2], near: { at: '2900,9874,0', within: 2 } }
+    do: { interact: Gate, option: Open, at: '2902,9873,0', exact: true }
+  - id: gloves
+    note: The gate in the cellar hurts whoever touches it without gloves.
+    danger: true
+    when: { stage: [1, 2], lacks: [Magnet] }
+    needs: { Leather gloves: 1 }
+    do: { wear: Leather gloves }
+    done: { wears: [Leather gloves] }
+  - id: cellar
+    when:
+      {
+        stage: [1, 2],
+        lacks: [Magnet],
+        near:
+          &house [
+            { at: '2904,3473,0', within: 3 },
+            { at: '2904,3469,0', within: 3 },
+            { at: '2903,3472,1', within: 6 },
+            { at: '2906,9874,0', within: 3 },
+          ],
+      }
+    do: { interact: Gate, option: Open, at: '2902,9873,0', exact: true }
+  - id: diary
+    note: Whoever reads the diary after the back door is unlocked need not unlock it again.
+    when: { stage: [2, 3, 5], lacks: [Diary], before: [read], near: *house }
+    do: { take: Diary, at: '2900,3473,1' }
+    done: { has: { Diary: 1 } }
+  - id: mouse
+    note: Lure the mouse out with the cheese, and put the magnet on it. That unlocks the back door.
+    when: { stage: 2, near: *house }
+    needs: { Cheese: 1, Magnet: 1 }
+    do:
+      - { use: Cheese, on: Mouse hole, at: '2903,3466,0', within: 1 }
+      - { use: Magnet, on: Mouse, at: '2903,3466,0' }
+  - id: read
+    when: { stage: [3, 5], before: [read], has: { Diary: 1 } }
+    do: { interact: Diary, option: Read }
+  - id: out_back
+    when: { stage: [3, 5, 6], lacks: [Ball], near: *house }
+    do: { interact: Door, option: Open, at: '2901,3465,0', exact: true }
+  - id: fight
+    note: Kill the four forms of the experiment.
+    when:
+      {
+        stage: [3, 5],
+        near: &shed [{ at: '2936,3461,0', within: 2 }, { at: '2936,3465,0', within: 2 }],
+      }
+    do:
+      - { kill: Witches experiment, at: '2935,3462,0', maybe: true }
+      - { kill: Witches experiment second form, at: '2935,3462,0', maybe: true }
+      - { kill: Witches experiment third form, at: '2935,3462,0', maybe: true }
+      - { kill: Witches experiment fourth form, at: '2935,3462,0', maybe: true }
+  - id: ball
+    when: { stage: 6, lacks: [Ball], near: *shed }
+    do: { take: Ball, at: '2935,3460,0' }
+    done: { has: { Ball: 1 } }
+  - id: out_shed
+    when: { stage: 6, near: *shed }
+    do: { interact: Door, option: Open, at: '2934,3463,0', exact: true }
+  - id: out_front
+    when: { stage: 6, has: { Ball: 1 }, near: *house }
+    do: { interact: Door, option: Open, at: '2901,3473,0', exact: true }
+  - id: back
+    note: Go back behind the hedges, from one to the next while the witch is far away.
+    when:
+      {
+        stage: 6,
+        has: { Ball: 1 },
+        near:
+          &garden [
+            { at: '2904,3463,0', within: 3 },
+            { at: '2911,3463,0', within: 3 },
+            { at: '2918,3463,0', within: 3 },
+            { at: '2925,3463,0', within: 3 },
+            { at: '2930,3463,0', within: 3 },
+            { at: '2910,3469,0', within: 2 },
+            { at: '2910,3473,0', within: 2 },
+          ],
+      }
+    do:
+      - { go: true, at: '2929,3460,0', within: 0 }
+      - { go: true, at: '2923,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2915,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2907,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2903,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { interact: Door, option: Open, at: '2901,3465,0', exact: true }
+  - id: fountain
+    note: >-
+      Go round behind the hedges, from one to the next while the witch is far away, and look for the
+      key in the fountain.
+    when: { stage: [3, 5], lacks: [Key (witch shed)], near: *garden }
+    do:
+      - { go: true, at: '2903,3460,0', within: 0 }
+      - { go: true, at: '2909,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2917,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2925,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2933,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2933,3466,0', within: 0 }
+      - { go: true, at: '2927,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2921,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2914,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { interact: Fountain, option: Check, at: '2909,3470,0' }
+    done: { has: { Key (witch shed): 1 } }
+  - id: shed
+    note: Go on behind the hedges to the shed, and open it with the key.
+    when:
+      { stage: [3, 5], near: [{ at: '2910,3469,0', within: 2 }, { at: '2910,3473,0', within: 2 }] }
+    needs: { Key (witch shed): 1 }
+    do:
+      - { go: true, at: '2914,3466,0', within: 0 }
+      - { go: true, at: '2921,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2928,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2933,3466,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { use: Key (witch shed), on: Door, at: '2934,3463,0', exact: true }
+  - id: shed_along
+    note: Go along behind the hedges to the shed, and open it with the key.
+    when: { stage: [3, 5], near: *garden }
+    needs: { Key (witch shed): 1 }
+    do:
+      - { go: true, at: '2903,3460,0', within: 0 }
+      - { go: true, at: '2909,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2917,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2925,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2933,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { use: Key (witch shed), on: Door, at: '2934,3463,0', exact: true }
+  - id: shed_again
+    note: Go along behind the hedges to the shed, which now opens without a key.
+    when: { stage: 6, lacks: [Ball], near: *garden }
+    do:
+      - { go: true, at: '2903,3460,0', within: 0 }
+      - { go: true, at: '2909,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2917,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2925,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { go: true, at: '2933,3460,0', unseen: { by: Nora T. Hagg, within: 3 } }
+      - { interact: Door, option: Open, at: '2934,3463,0', exact: true }
+  - id: finish
+    when: { stage: 6, has: { Ball: 1 } }
+    do: { talk: Boy, at: '2928,3456,0', wait: 4 }
+  - id: key
+    when: { stage: [1, 2, 3, 5, 6], lacks: [Door key] }
+    do: { interact: Potted plant, option: Look-under, at: '2900,3474,0' }
+    done: { has: { Door key: 1 } }
+  - id: enter
+    danger: true
+    when: { stage: [1, 2, 3, 5, 6] }
+    needs: { Door key: 1 }
+    do: { interact: Door, option: Open, at: '2901,3473,0', exact: true }

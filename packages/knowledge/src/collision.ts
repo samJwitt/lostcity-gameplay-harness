@@ -102,6 +102,34 @@ export class Collision {
     return bits;
   }
 
+  /** Whether nothing stands in the way of looking from one tile to another, as in the game. */
+  sees(level: number, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    if (dx === 0 && dz === 0) return true;
+    if (this.at(level, from.x, from.z) & SCENERY) return false;
+    const isLong = Math.abs(dx) > Math.abs(dz);
+    const [wallX, wallZ] = [dx >= 0 ? W : E, dz >= 0 ? S : N];
+    const isShut = (x: number, z: number, wall: number) => {
+      // What stands on the last tile itself is seen.
+      const isLast = x === to.x && z === to.z;
+      return (this.at(level, x, z) & (isLast ? wall : wall | SCENERY)) !== 0;
+    };
+    // Along the longer side tile by tile, and a share of the other side with each, in 65536ths.
+    const [long, short] = isLong ? [dx, dz] : [dz, dx];
+    const slope = Math.trunc((short * 65536) / Math.abs(long));
+    let aside = (isLong ? from.z : from.x) * 65536 + 32768 + (short >= 0 ? 0 : -1);
+    for (let i = 1; i <= Math.abs(long); i++) {
+      const along = (isLong ? from.x : from.z) + i * Math.sign(long);
+      const now = Math.floor(aside / 65536);
+      const at = (side: number) => (isLong ? ([along, side] as const) : ([side, along] as const));
+      if (isShut(...at(now), isLong ? wallX : wallZ)) return false;
+      aside += slope;
+      const next = Math.floor(aside / 65536);
+      if (next !== now && isShut(...at(next), isLong ? wallZ : wallX)) return false;
+    }
+    return true;
+  }
+
   /** The tiles next to a piece of scenery from which it can be used. */
   *around(it: Scenery): Generator<{ x: number; z: number }> {
     const { level, x, z, shape, angle, type } = it;
@@ -122,6 +150,13 @@ export class Collision {
         const [byX, byZ] = [tx >= x && tx < x + width, tz >= z && tz < z + length];
         if (byX === byZ) continue;
         const [side, wall] = byZ ? (tx < x ? [8, E] : [2, W]) : tz < z ? [4, N] : [1, S];
+        if (shape === 0) {
+          // A straight wall is used from its own tile, across it and from both its ends, but not
+          // from behind its tile.
+          const to = tx < x ? 0 : tz > z ? 1 : tx > x ? 2 : 3;
+          if (to === (angle + 2) % 4) continue;
+          if (to !== angle && this.at(level, tx, tz) & wall) continue;
+        }
         // A wall that is the thing itself does not stand in the way of it.
         if (shape >= 4 && this.at(level, tx, tz) & wall) continue;
         if (!(closed & side)) yield { x: tx, z: tz };

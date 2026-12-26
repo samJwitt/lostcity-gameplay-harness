@@ -61,6 +61,8 @@ export interface World {
   calm(actor: Actor): void;
   /** It goes there, over so many ticks or at once. */
   send(actor: Actor, to: Spot, isAtOnce: boolean): void;
+  /** Whether nothing stands in the way of looking from one place to the other. */
+  sees(from: Spot, to: Spot): boolean;
   /** Items in the bag by their slots. */
   slot(n: number): { key: string; count: number } | null;
   putSlot(n: number, item: string | null, count: number): void;
@@ -80,12 +82,14 @@ interface Queued {
 
 /** Texts are shown in lines of about this length. */
 const LINE = 60;
-const wrap = (text: string): string[] => {
+/** About how wide a letter is, for texts that are broken by their width. */
+const LETTER = 6;
+const wrap = (text: string, most = LINE): string[] => {
   const lines: string[] = [];
   for (const part of text.split('|')) {
     let line = '';
     for (const word of part.split(' ')) {
-      if (line && line.length + word.length >= LINE) {
+      if (line && line.length + word.length >= most) {
         lines.push(line);
         line = '';
       }
@@ -138,6 +142,11 @@ export class Scripted implements Host {
   #later: { script: string; npc: Actor; last: number; at: number }[] = [];
   #texts = new Map<string, string>();
   #found: (Actor | Thing)[] = [];
+  /** A long text in lines, and how many of them go on a page. */
+  #lines: string[] = [];
+  #perPage = 1;
+  /** Whether a script that looks for players has still to be told of the only one. */
+  #isSeen = false;
   readonly #wanted = new Map<string, boolean>();
   readonly #variables: RegExp;
   /** Scripts that could not be run, for whoever writes the simulation. */
@@ -534,9 +543,10 @@ export class Scripted implements Host {
         return 1;
       case 'finduid':
       case 'p_finduid':
-      case 'lineofsight':
       case 'lineofwalk':
         return true;
+      case 'lineofsight':
+        return isSpot(a) && isSpot(b) && world.sees(a, b);
       case 'map_blocked':
         return false;
       case 'uid':
@@ -572,6 +582,14 @@ export class Scripted implements Host {
       case 'if_settext':
         this.#texts.set(key, plain(b));
         return null;
+      case 'split_init':
+        this.#lines = wrap(plain(a), Number(b) / LETTER);
+        this.#perPage = Number(c);
+        return null;
+      case 'split_pagecount':
+        return Math.ceil(this.#lines.length / this.#perPage);
+      case 'split_get':
+        return this.#lines[Number(a) * this.#perPage + Number(b)] ?? '';
       case 'if_openmain': {
         const own = [...this.#texts].filter(([part]) => part.startsWith(`${key}:`));
         this.window = { name: key, text: own.map(([, text]) => text).filter(Boolean) };
@@ -730,6 +748,8 @@ export class Scripted implements Host {
         return npc ? (this.#land.creatures.get(npc.type)?.name ?? '') : '';
       case 'npc_coord':
         return npc && { x: npc.x, z: npc.z, level: npc.level };
+      case 'npc_category':
+        return npc ? (this.#land.creatures.get(npc.type)?.category ?? null) : null;
       case 'npc_uid':
         return npc && this.#numberOf(npc);
       case 'npc_range':
@@ -772,6 +792,7 @@ export class Scripted implements Host {
       case 'npc_findallzone':
         this.#found = this.#near(a).filter((n) => far(n, a as Spot) <= Number(b ?? 8));
         return null;
+      case 'npc_huntnext':
       case 'npc_findnext': {
         const next = this.#found.shift() as Actor | undefined;
         if (next) this.#about = { ...this.#about, npc: next };
@@ -820,13 +841,23 @@ export class Scripted implements Host {
         if (found) this.#about = { ...this.#about, npc: found };
         return found !== undefined;
       }
-      case 'huntall':
-      case 'npc_huntall':
-        this.#found = [];
+      case 'huntall': {
+        const me = world.me();
+        // The last number asks for a clear view.
+        const isClear = Number(c) === 0 || (isSpot(a) && world.sees(a, me));
+        this.#isSeen = isSpot(a) && far(a, me) <= Number(b) && isClear;
         return null;
-      case 'huntnext':
-      case 'npc_huntnext':
-        return false;
+      }
+      case 'huntnext': {
+        const isNext = this.#isSeen;
+        this.#isSeen = false;
+        return isNext;
+      }
+      case 'npc_huntall':
+        this.#found = this.#near(a)
+          .filter((n) => far(n, a as Spot) <= Number(b))
+          .filter((n) => Number(c) === 0 || world.sees(a as Spot, n));
+        return null;
       case 'npc_sethunt':
         if (npc) world.attack(npc);
         return null;

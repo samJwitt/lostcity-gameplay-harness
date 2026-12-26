@@ -1,7 +1,7 @@
 import type { Doing, Entity, GuideStep, ItemSlot, Snapshot, Spot } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
-import { count, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
+import { couldRun, count, turnRunOn, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
 import { fight, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -24,6 +24,10 @@ const HUNT_MINUTES = 30;
 /** Sheep get away, and others are quicker. */
 const VAIN = 14;
 const MOST_TIMES = 60;
+/** Characters farther away than this are not in view. */
+const IN_VIEW = 15;
+/** Whoever goes a round is back within this time. */
+const WATCH_TICKS = 200;
 
 const plain = (text: string) =>
   text
@@ -242,6 +246,42 @@ async function kill(
   return null;
 }
 
+/**
+ * Go somewhere past a character who must not come near. It is waited for until it is so far away
+ * that it could not get there in time, even if it came straight at the way.
+ */
+async function slip(ctx: Ctx, goal: Spot, by: string, within: number): Promise<Problem> {
+  const { player } = ctx;
+  const isThere = (s: Snapshot) => s.me.level === goal.level && distance(s.me, goal) === 0;
+  // To be told to run would stop it on the way.
+  if (couldRun(player.now!)) await turnRunOn(player);
+  for (let waited = 0; waited < WATCH_TICKS; waited++) {
+    const s = player.now!;
+    if (isThere(s)) return null;
+    const way = player.world?.route(s.me, goal, traveller(s));
+    if (!way || way.short > 0) return `There is no way to ${goal.x},${goal.z},${goal.level}.`;
+    const watcher = s.npcs.find(named(by));
+    // The last tile is a hiding place.
+    const isClear = way.steps.slice(0, -1).every((tile, i) => {
+      const ticks = i + 1;
+      const far = watcher ? distance(watcher, tile) : IN_VIEW - ticks;
+      return far - ticks - 1 > within;
+    });
+    if (isClear) {
+      const { x, z } = goal;
+      for (let i = 0; i < TRIES && !isThere(player.now!); i++) {
+        await player.do({ do: 'walk', x, z }, (now) => (isThere(now) ? 'Arrived.' : null));
+      }
+      return isThere(player.now!) ? null : `${by} may have come in the way.`;
+    }
+    ctx.progress(null, `Waiting for ${by} to go away`);
+    ctx.patient = true;
+    await player.next();
+    ctx.patient = false;
+  }
+  return `${by} does not go away.`;
+}
+
 const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
 /** Whether there is a way from here to a tile, as the map has it. */
@@ -399,10 +439,14 @@ async function one(
     }
     return talkOn(ctx, choose, wait);
   }
+  if (doing.unseen && doing.at) {
+    return slip(ctx, doing.at, doing.unseen.by, doing.unseen.within);
+  }
   const about = talk ?? interact ?? on ?? null;
   const problem = await approach(ctx, about, doing);
   if (problem) return problem;
-  if (doing.maybe && about && !target(player.now!, about, doing)) return null;
+  const sought = about ?? doing.kill;
+  if (doing.maybe && sought && !target(player.now!, sought, doing)) return null;
   if (doing.make) {
     const [, amount = 1] = gets.find(([item]) => item === doing.make) ?? [];
     const left = amount - count(player.now!, doing.make);

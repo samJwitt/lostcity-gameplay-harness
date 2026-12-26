@@ -98,6 +98,11 @@ const doing = z
     into: spot.optional(),
     /** What to say when asked, as the game words it. With `kill`: who asks when it is beaten. */
     choose: z.array(z.string()).optional(),
+    /**
+     * With `go`: set out only once this character cannot come so near on the way, however it
+     * walks. For short stretches from one hiding place to the next.
+     */
+    unseen: z.strictObject({ by: z.string(), within: z.int().min(1).max(10) }).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
     /** The game goes on by itself for this many ticks after it. */
