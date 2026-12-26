@@ -287,7 +287,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
     // Some quests are another one for women.
     isWoman: seed % 2 === 0,
-    levels: { ...fights, ...advised, ...skilled?.skills, ...skills },
+    levels: { ...fights, ...skills, ...advised, ...skilled?.skills },
     bank: { ...Object.fromEntries(brought.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.

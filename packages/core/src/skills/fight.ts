@@ -39,6 +39,8 @@ export interface FightArgs {
   spells?: string[] | null;
   /** With magic: the first of these for which the level and the runes are there, all the time. */
   cast?: string[] | null;
+  /** What takes the place of `cast`, by the text with which the game says so. Maybe nothing. */
+  turns?: Record<string, string[]> | null;
   /** With magic or a bow: the tiles to fight from, out of reach of whoever is fought there. */
   from?: Spot[] | null;
   /** The prayers to have on: the next one as soon as somebody hurts it in spite of the first. */
@@ -427,6 +429,14 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let spells = style === 'magic' ? [...(args.spells ?? [])] : [];
   const isPost = (at: Spot | undefined, { me }: Snapshot) =>
     at !== undefined && me.x === at.x && me.z === at.z && me.level === at.level;
+  let turn = { cast: args.cast ?? [], seq: -1 };
+  /** Take note of what hurts them from now on. The text is soon gone from the list. */
+  const takeTurn = ({ messages }: Snapshot) => {
+    for (const [text, cast] of Object.entries(args.turns ?? {})) {
+      const said = messages.findLast((m) => m.text.includes(text));
+      if (said && said.seq > turn.seq) turn = { cast, seq: said.seq };
+    }
+  };
   const prayers = args.pray ?? [];
   let prayer = 0;
   /** Doses that gave no points. */
@@ -481,9 +491,13 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // Where only one may fight at a time, whoever began has to be dealt with first.
     const isRival = (n: NpcSeen) =>
       isBeset && n.target === 'me' && n.options.includes('Attack') && n.health !== 0;
-    const casts = (args.cast ?? []).find((spell) => canCast(player, spell));
+    takeTurn(s);
+    const casts = turn.cast.find((spell) => canCast(player, spell));
+    // Nothing that it has hurts them now, but that changes again.
+    const isIdle = !casts && !!args.turns;
     const range = style === 'ranged' ? BOW_RANGE : SPELL_RANGE;
-    const at = style === 'ranged' || casts || spells.length > 0 ? posts[post] : undefined;
+    const isAfar = style === 'ranged' || casts || isIdle || spells.length > 0;
+    const at = isAfar ? posts[post] : undefined;
     const hp = s.stats['hitpoints']?.now ?? 0;
     if (at) {
       const isNear = s.npcs.some((n) => isPrey(n) && distance(nearestTile(n, s.me), s.me) <= 1);
@@ -549,8 +563,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       ammo = s.worn.find(isAmmo)?.name ?? ammo;
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
-    // Out of reach, that is only for when somebody has got there all the same.
-    const isWarded = !at || isHurt;
+    // Out of reach, one against blows is only for when somebody has got there all the same.
+    const isShotAt = prayers.some((name) => !name.endsWith('Melee'));
+    const isWarded = !at || isHurt || isShotAt;
     const isDry = () => isWarded && vain < MOST_VAIN && couldDrink(player, prayers);
     if (isDry()) {
       if (!(await drink(player))) vain++;
@@ -560,6 +575,17 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     const ward = isWarded ? wards[prayer % wards.length] : undefined;
     if (ward) await pray(player, ward);
     let hitpoints = player.now!.stats['hitpoints']?.now ?? 0;
+    if (isIdle && isSought) {
+      const all = Object.values(args.turns!).flat();
+      if (!all.some((spell) => canCast(player, spell))) {
+        return blocked(`There are no runes left for ${all.join(', ')}.`);
+      }
+      ctx.patient = true;
+      await player.next();
+      ctx.patient = false;
+      if ((player.now!.stats['hitpoints']?.now ?? 0) < hitpoints) isHurt = true;
+      continue;
+    }
     let last: NpcSeen = prey;
     const before = learned(s);
     // The blow that killed it may have come at the end of the round before.
@@ -595,10 +621,13 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         }
         if (at && isSought && !isPost(at, now) && !isLured) return 'That led away from the place.';
         if (!spell) return null;
+        takeTurn(now);
+        if (casts && !turn.cast.includes(casts)) return 'Another spell is needed now.';
         if (learned(now) > before) castAt = Math.min(castAt, now.tick);
         return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
       },
     );
+    if (casts && !turn.cast.includes(casts) && !isDead(player.now!)) continue;
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset) continue;
     if (isDead(player.now!) && !isSought) continue;

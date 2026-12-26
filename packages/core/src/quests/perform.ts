@@ -327,6 +327,7 @@ async function kill(
   const byHand = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
   const spells = Array.isArray(by) ? by : null;
   const cast = by && 'cast' in by && isAble(player, by) ? by.cast : null;
+  const turns = (cast && by && 'cast' in by && by.turns) || null;
   const isShot = by !== undefined && 'bow' in by;
   const style = isShot ? 'ranged' : spells || cast ? 'magic' : byHand;
   // By hand, there is nothing to be had from standing behind something.
@@ -348,7 +349,7 @@ async function kill(
           most: wanted,
           talks: choose !== undefined,
           isOver: isTold,
-          ...{ spells, cast, from: posts, pray: pray ?? null },
+          ...{ spells, cast, turns, from: posts, pray: pray ?? null },
           forGuide: true,
         },
       } as never);

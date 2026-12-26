@@ -139,14 +139,19 @@ const doing = z
     /**
      * How to fight, with `kill`: with a bow, which is put away again afterwards, or with these
      * spells, the next one as soon as one has hit. With `cast`: with the first of these spells for
-     * which the level and the runes are there. Without it, and when the runes are used up, with
-     * what is in the hand.
+     * which the level and the runes are there. `turns` is for those who are only hurt by one thing
+     * at a time: once the game has said such a text, these spells are cast in place of the ones
+     * before, or none if the list is empty. Without `by`, and when the runes are used up, with what
+     * is in the hand.
      */
     by: z
       .union([
         z.strictObject({ bow: z.string(), arrows: z.string() }),
         z.array(z.string()).min(1),
-        z.strictObject({ cast: z.array(z.string()).min(1) }),
+        z.strictObject({
+          cast: z.array(z.string()).min(1),
+          turns: z.record(z.string(), z.array(z.string())).optional(),
+        }),
       ])
       .optional(),
     /**

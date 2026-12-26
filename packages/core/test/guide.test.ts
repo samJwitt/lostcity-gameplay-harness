@@ -1214,6 +1214,53 @@ describe('a fight from out of reach', () => {
     const actions = await fightWith(12, 3201);
     expect(actions).toEqual([{ do: 'interact', target: 'n1', option: 'Attack' }]);
   });
+
+  it('casts what hurts the enemy by what the game has said, and else waits', async () => {
+    const turns = { 'turns blue': ['Water strike'], 'turns orange': [] };
+    const { steps: changing } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'fight',
+          when: {},
+          do: { kill: 'Ogre', by: { cast: ['Fire strike'], turns }, from: '3200,3200,0' },
+        },
+      ],
+    });
+    const more = { ...spells, 'Water strike': { level: 5, runes: { 'Water rune': 1 } } };
+    const runes = ['Fire rune', 'Water rune'].map((name, i) => item(`i${i}`, name, ['Drop'], 99));
+    const ogre = npc('n1', 'Ogre', ['Attack'], { level: 5, health: 1, x: 3205, z: 3200 });
+    const start = snapshot({ inventory: runes, npcs: [ogre] });
+    const magic = (xp: number) => ({ ...start.stats, magic: { level: 13, now: 13, xp } });
+    const me = { ...start.me, x: 3200, z: 3200, level: 0 };
+    const said = (seq: number, text: string) => ({ messages: [{ seq, text, from: null }] });
+    const cast: string[] = [];
+    const { bridge } = fakeBridge(
+      { ...start, me, stats: magic(0) },
+      (a, s) => {
+        if (a.do !== 'cast') return {};
+        cast.push(`${a.spell} from ${s.messages[0]?.text ?? 'the start'}`);
+        const npcs = a.spell === 'Water strike' ? [{ ...ogre, health: 0 }] : [ogre];
+        return { stats: magic(40 * cast.length), npcs };
+      },
+      ({ tick }) =>
+        tick === 20 ? said(1, 'It turns orange.') : tick === 40 ? said(2, 'It turns blue.') : {},
+    );
+    const signal = new AbortController().signal;
+    const knows = { ...world, spells: more } as unknown as World;
+    const player = new Player(
+      bridge,
+      signal,
+      () => {},
+      () => knows,
+    );
+    await player.state();
+    const ctx = { player, fled: new Map(), progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, changing[0]!, freshMemory(1))).toBeNull();
+    expect(new Set(cast)).toEqual(
+      new Set(['Fire strike from the start', 'Water strike from It turns blue.']),
+    );
+  });
 });
 
 describe('what is used on something', () => {
