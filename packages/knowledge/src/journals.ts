@@ -130,6 +130,8 @@ function sidesOf(
   for (const [, name] of source.matchAll(/%(\w+)/g)) {
     if (name !== but && !known.has(name!)) known.set(name!, new Set([0, ...elsewhere(name!)]));
   }
+  // What is only asked whether it is still as at the beginning can be otherwise.
+  for (const values of known.values()) if (values.size === 1) values.add(1);
   let all = [new Map<string, number>()];
   for (const [name, values] of known) {
     if (all.length * values.size > MOST_PAGES) continue;

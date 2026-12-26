@@ -1,5 +1,5 @@
 import type { Content } from './content.ts';
-import { questVariables, type QuestVariable } from './quests.ts';
+import { partVariables, questVariables, type QuestVariable } from './quests.ts';
 
 /** A position as scripts have it. */
 export interface Coord {
@@ -126,7 +126,7 @@ export class Scripts {
   readonly #quests: Map<string, QuestVariable>;
 
   constructor(content: Pick<Content, 'files'>) {
-    this.#quests = questVariables(content);
+    this.#quests = new Map([...questVariables(content), ...partVariables(content)]);
     for (const { text } of content.files('rs2')) this.add(text);
     for (const { text } of content.files('constant')) {
       for (const [, name, value] of text.matchAll(/^\^(\w+)\s*=\s*(.+?)\s*$/gm)) {
@@ -185,16 +185,8 @@ export class Scripts {
    * for creatures without any.
    */
   fire(name: string, category: string | null): { bare: number; shielded: number } | null {
-    const seen = new Set(
-      ['ai_opplayer2', 'ai_applayer2'].flatMap((on) => [`${on},${name}`, `${on},_${category}`]),
-    );
     const [bare, shielded]: number[][] = [[], []];
-    // What is added in the loop is looked at as well.
-    for (const script of seen) {
-      const body = this.text(script);
-      for (const [, sign, next] of body.matchAll(/([~@])(\w+)/g)) {
-        seen.add(`${sign === '~' ? 'proc' : 'label'},${next}`);
-      }
+    for (const body of this.#attacks(name, category)) {
       const [, all, set, less] = FIRE.exec(body) ?? [];
       if (!all) continue;
       bare!.push(Number(all));
@@ -204,13 +196,45 @@ export class Scripts {
     return { bare: Math.max(...bare!), shielded: Math.max(...shielded!) };
   }
 
+  /** Whether a creature shoots or throws, without any spells. */
+  shoots(name: string, category: string | null): boolean {
+    const all = [...this.#attacks(name, category)].join('\n');
+    return /~npc_ranged_maxhit/.test(all) && !/~(npc_\w*spell\w*|playerhit_n_magic)/.test(all);
+  }
+
+  /** All that a creature may run to attack. */
+  *#attacks(name: string, category: string | null): Generator<string> {
+    const seen = new Set(
+      ['ai_opplayer2', 'ai_applayer2'].flatMap((on) => [`${on},${name}`, `${on},_${category}`]),
+    );
+    // What is added in the loop is looked at as well.
+    for (const script of seen) {
+      const body = this.text(script);
+      for (const [, sign, next] of body.matchAll(/([~@])(\w+)/g)) {
+        seen.add(`${sign === '~' ? 'proc' : 'label'},${next}`);
+      }
+      yield body;
+    }
+  }
+
   text(name: string): string {
     return this.#scripts.get(name)?.body ?? '';
   }
 
   /** What a script does with these answers, as far as it can be told without a running game. */
   outcome(name: string, use: Use, answers: string[] = []): Outcome {
-    const run = new Run(this.#scripts, this.#constants, this.#quests, use, answers);
+    const result = this.#try(name, use, answers, false);
+    const isKeyed = Object.keys(result.items).length > 0 && result.quests.length > 0;
+    if (!isKeyed) return result;
+    // Some doors want a key only from those who are not that far in the quest yet.
+    const bare = this.#try(name, use, answers, true);
+    const isSame =
+      JSON.stringify([bare.to, bare.opens]) === JSON.stringify([result.to, result.opens]);
+    return isSame ? { ...result, items: {} } : result;
+  }
+
+  #try(name: string, use: Use, answers: string[], isBare: boolean): Outcome {
+    const run = new Run(this.#scripts, this.#constants, this.#quests, use, answers, isBare);
     try {
       run.call(name, []);
     } catch (error) {
@@ -227,6 +251,8 @@ class Run {
   readonly #quests: Map<string, QuestVariable>;
   readonly #use: Use;
   readonly #answers: string[];
+  /** Nothing is carried. */
+  readonly #isBare: boolean;
   readonly outcome: Outcome = {
     to: null,
     complete: true,
@@ -249,12 +275,14 @@ class Run {
     quests: Map<string, QuestVariable>,
     use: Use,
     answers: string[],
+    isBare: boolean,
   ) {
     this.#scripts = scripts;
     this.#constants = constants;
     this.#quests = quests;
     this.#use = use;
     this.#answers = [...answers];
+    this.#isBare = isBare;
   }
 
   /** Whether something unknown stands for something, and not for nothing. */
@@ -301,7 +329,7 @@ class Run {
     const quest = this.#quests.get(name.slice(1));
     const complete = quest && this.constant(quest.complete);
     if (typeof complete !== 'number') return new Missing(name) as unknown as Value;
-    return new Progress(quest!.name, complete) as unknown as Value;
+    return new Progress(quest!.name, complete, quest!.isPart) as unknown as Value;
   }
 
   /** What something comes to for a character that has not begun any quest. Null if unknown. */
@@ -321,7 +349,12 @@ class Run {
   }
 
   /** Whether a comparison holds for a character that has done the quest. */
-  done({ quest, complete }: Progress, sign: string, orSame: boolean, than: number): boolean {
+  done(
+    { quest, complete, isPart }: Progress,
+    sign: string,
+    orSame: boolean,
+    than: number,
+  ): boolean {
     const holds = (at: number) =>
       sign === '='
         ? at === than
@@ -332,8 +365,9 @@ class Run {
     // If it is the same before the quest, it need not be done.
     if (holds(0) !== holds(complete)) {
       if (!this.outcome.quests.includes(quest)) this.outcome.quests.push(quest);
-      let from = complete;
-      while (holds(from - 1) === holds(complete)) from--;
+      // What only a part of it tells is never known on the way.
+      let from = isPart ? Number.MAX_SAFE_INTEGER : complete;
+      while (!isPart && holds(from - 1) === holds(complete)) from--;
       this.outcome.stages[quest] = Math.max(this.outcome.stages[quest] ?? 0, from);
     }
     return holds(complete);
@@ -346,6 +380,7 @@ class Run {
     const need = least ?? enough;
     // It may not matter, if the condition holds without it.
     if (need === null || !name) return new Missing(name) as unknown as Value;
+    if (this.#isBare && what === 'items') return least !== null;
     this.outcome[what][name] = Math.max(this.outcome[what][name] ?? 0, need);
     return least === null;
   }
@@ -423,6 +458,9 @@ class Run {
       case 'loc_param':
         if (word(a) === 'next_loc_stage' && this.#use.next) return this.#use.next;
         return new Missing(name) as unknown as Value;
+      // The part of a variable that has it all.
+      case 'getbit_range':
+        return a ?? null;
       case 'stat':
       case 'stat_base':
         return new Need('levels', word(a)) as unknown as Value;
@@ -441,7 +479,7 @@ class Run {
 const PAGE = /^~(mesbox|objbox|doubleobjbox|chatplayer|chatnpc\w*|(\w+_)?bas(_\w+)?)$/;
 /** Commands for pictures and sounds. */
 const SHOWS =
-  /^(mes|say|anim|loc_anim|npc_anim|npc_say|spotanim_\w+|sound_synth|facesquare|if_close)$/;
+  /^(%\w+|mes|say|anim|loc_anim|npc_anim|npc_say|spotanim_\w+|sound_synth|facesquare|if_close)$/;
 const CHOICE = /^~p_choice(\d)(_header)?$/;
 const LEADS = /^@multi(\d)$/;
 
@@ -456,9 +494,11 @@ class Missing {
 class Progress {
   readonly quest: string;
   readonly complete: number;
-  constructor(quest: string, complete: number) {
+  readonly isPart: boolean;
+  constructor(quest: string, complete: number, isPart = false) {
     this.quest = quest;
     this.complete = complete;
+    this.isPart = isPart;
   }
 }
 /** How high a level is, or how many of an item are carried: enough, it is assumed. */
@@ -598,7 +638,10 @@ class Block {
     this.#need(';');
   }
 
-  /** Whether an `if` only shows, says or sounds something. Then its condition is jumped over. */
+  /**
+   * Whether an `if` only shows, says or sounds something, or keeps something in mind. Then its
+   * condition is jumped over.
+   */
   #isIdle(): boolean {
     const start = this.#at;
     // What is looked for is something else than what is used.
@@ -632,7 +675,7 @@ class Block {
     if (quests.length === before) return yes;
     const end = this.#at;
     this.#at = start;
-    if (this.#run.anew(() => this.#expression() === true) === yes) {
+    if (this.#run.anew(() => known(this.#expression()) === true) === yes) {
       quests.length = before;
       this.#run.outcome.stages = earlier;
     }

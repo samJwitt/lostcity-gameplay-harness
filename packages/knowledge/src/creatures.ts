@@ -27,11 +27,11 @@ export interface Creature {
 
 const WANDER = 5;
 
-/** As the game works it out, in npc_combat_melee.rs2. */
-function hardestBlow(config: Config): number {
-  const strength = Number(get(config, 'strength') ?? 1) + 9;
-  const bonus = Number(param(config, 'strengthbonus') ?? 0) + 64;
-  return Math.floor((strength * bonus + 320) / 640);
+/** As the game works it out, in npc_combat_melee.rs2 and npc_combat_ranged.rs2. */
+function hardest(config: Config, skill: 'strength' | 'ranged', extra: string): number {
+  const level = Number(get(config, skill) ?? 1) + 9;
+  const bonus = Number(param(config, extra) ?? 0) + 64;
+  return Math.floor((level * bonus + 320) / 640);
 }
 
 /** Whoever opens a shop only in a conversation, and what to answer. Reviewed by hand. */
@@ -73,10 +73,14 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
     const range = Number(get(config, 'huntrange') ?? 0);
     const level = Number(get(config, 'vislevel')) || 0;
     const category = get(config, 'category') ?? null;
-    const blow = hardestBlow(config);
+    const blow = hardest(config, 'strength', 'strengthbonus');
     const fire = scripts.fire(key, category);
-    // Spells and arrows can only be guessed.
-    const guess = scripts.fightsOwnWay(key, category) ? 2 + Math.ceil(level / 3) : 0;
+    // Spells can only be guessed.
+    const guess = scripts.shoots(key, category)
+      ? hardest(config, 'ranged', 'rangebonus')
+      : scripts.fightsOwnWay(key, category)
+        ? 2 + Math.ceil(level / 3)
+        : 0;
     all.set(id, {
       id,
       key,

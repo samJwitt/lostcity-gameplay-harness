@@ -1,0 +1,86 @@
+id: troll
+name: Troll Stronghold
+minutes: 40
+requires: { quests: [death], skills: { agility: 15 }, combat: 90, gear: Adamant, food: 14 }
+risks: >-
+  Dad, the Troll Champion (level 101, 120 hitpoints, hits up to 27), has to be beaten, and one Troll
+  General (level 113, 140 hitpoints, hits up to 38) and the sleeping guard Twig (level 71, 90
+  hitpoints, hits up to 14) for their keys. All trolls attack whoever comes near, whatever the
+  level. Thrower Trolls (level 68) throw rocks from the ledge on the way to the stronghold. Climbing
+  hurts whoever slips. With thieving 30 the key can be stolen from Twig instead
+items:
+  - { item: Coins, count: 12, how: 'the price of the climbing boots at Tenzing, 2820,3556' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Denulth
+      at: '2896,3528,0'
+      choose:
+        - How goes your fight with the trolls?
+        - Is there anything I can do to help?
+        - I'll get Godric back!
+  - id: boots
+    when: { stage: [10, 20, 30], lacks: [Climbing boots] }
+    danger: far
+    needs: { Coins: 12 }
+    do:
+      talk: Tenzing
+      at: '2820,3556,0'
+      choose: [Can I buy some Climbing boots?, 'OK, sounds good.', 'Nothing, thanks!']
+    done: { has: { Climbing boots: 1 } }
+  - id: dad
+    note: Climb up behind Tenzing's house to the arena, and beat Dad, the Troll Champion.
+    when: { stage: 10 }
+    danger: far
+    needs: { Climbing boots: 1 }
+    do:
+      - &shoes { wear: Climbing boots }
+      - { go: true, at: '2896,3618,0' }
+      - &arena
+        interact: Arena Entrance
+        option: Open
+        at: '2897,3618,0'
+        exact: true
+        into: '2898,3618,0'
+      - { kill: Dad, at: '2911,3612,0', choose: ["I'll be going now."] }
+  - id: general
+    note: >-
+      Go on through the exit of the arena and the cave to the stronghold, and kill a Troll General
+      on its top floor for the key of the prison.
+    when: { stage: 20, lacks: [Prison key] }
+    danger: true
+    meals: 10
+    needs: { Climbing boots: 1 }
+    do:
+      - *shoes
+      - { kill: Troll General, at: '2831,10086,2', loot: [Prison key] }
+    done: { has: { Prison key: 1 } }
+  - id: prison
+    when: { stage: 20 }
+    danger: true
+    meals: 1
+    needs: { Prison key: 1 }
+    do:
+      interact: Prison Door
+      option: Unlock
+      at: '2848,10107,1'
+      exact: true
+      into: '2848,10107,1'
+  - id: twig
+    when: { stage: 30, lacks: [Cell key 1] }
+    danger: true
+    meals: 3
+    needs: { Climbing boots: 1 }
+    do:
+      - *shoes
+      - { kill: Twig, at: '2833,10079,0', loot: [Cell key 1] }
+    done: { has: { Cell key 1: 1 } }
+  - id: godric
+    when: { stage: 30 }
+    danger: true
+    meals: 1
+    do: { interact: Cell Door, option: Unlock, at: '2832,10078,0', exact: true }
+  - id: finish
+    when: { stage: 40 }
+    do: { talk: Dunstan, at: '2919,3574,0' }

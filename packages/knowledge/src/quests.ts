@@ -6,7 +6,18 @@ export interface QuestVariable {
   name: string;
   /** What the variable is when the quest is done. */
   complete: string;
+  /** It is only a part of the quest: nothing is known of it but how it is at the end. */
+  isPart?: true;
 }
+
+/**
+ * Variables that hold how far a part of a quest is, which has to be done before the end. Doors that
+ * ask for them stand open afterwards.
+ */
+const PARTS: Record<string, { key: string; complete: string }> = {
+  // Finding the secret way, for the doors of the sherpa.
+  death_map: { key: 'death', complete: 'death_scouted_area' },
+};
 
 const LISTED = /send_quest_progress_colour\(questlist:(\w+),\s*%(\w+),\s*\^(\w+)\)/g;
 
@@ -31,4 +42,15 @@ export function questVariables(content: Pick<Content, 'files'>): Map<string, Que
     }
   }
   return all;
+}
+
+/** The variables for parts of quests. */
+export function partVariables(content: Pick<Content, 'files'>): Map<string, QuestVariable> {
+  const names = questNames(content);
+  return new Map(
+    Object.entries(PARTS).flatMap(([variable, { key, complete }]) => {
+      const name = names.get(key);
+      return name ? [[variable, { name, complete, isPart: true }]] : [];
+    }),
+  );
 }

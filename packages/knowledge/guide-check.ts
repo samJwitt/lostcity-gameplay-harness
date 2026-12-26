@@ -147,8 +147,8 @@ export function checkGuides(
       ['agility', 'mining', 'woodcutting', 'strength', 'thieving'].map((s) => [s, 99]),
     ),
   };
-  // Some only talk when they are beaten.
-  const triggers = [...library.names()].filter((n) => /^(op|ap|ai_queue3,)/.test(n));
+  // Some only talk when they are beaten, or nearly.
+  const triggers = [...library.names()].filter((n) => /^(op|ap|ai_queue[23],)/.test(n));
   // Such as a ladder that comes only by magic.
   const built = placed(library, 'loc_add').flatMap(({ key, ...spot }) => {
     const type = world.types.get(key);
@@ -201,14 +201,25 @@ export function checkGuides(
     return plain([...all].map((n) => library.source(n)).join(' '));
   }
 
-  /** `parts` are the parts of the map that the guide itself finds a way into. */
-  function doing(d: Doing, isFirst: boolean, isDriven: boolean, parts: Spot[]): string[] {
+  /**
+   * `parts` are the parts of the map that the guide itself finds a way into. `laden` carries what
+   * the guide needs, which opens some ways and closes others.
+   */
+  function doing(
+    d: Doing,
+    isFirst: boolean,
+    isDriven: boolean,
+    parts: Spot[],
+    laden: Traveller,
+  ): string[] {
     const wrong: string[] = [];
     const { at, exact, option } = d;
     const isNear = (s: Spot) => !at || far(s, at) <= (exact ? 0 : NEARBY);
     const keys: string[] = [];
     if (at && isFirst) {
-      const shorts = [LUMBRIDGE, ...parts].map((s) => atlas.route(s, at, expert)?.short);
+      const shorts = [LUMBRIDGE, ...parts].flatMap((s) =>
+        [expert, laden].map((who) => atlas.route(s, at, who)?.short),
+      );
       const short = Math.min(...shorts.map((n) => n ?? Infinity));
       if (short === Infinity) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
       else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
@@ -324,6 +335,9 @@ export function checkGuides(
     const ids = new Set(guide.steps.map((s) => s.id));
     if (ids.size < guide.steps.length) tell('two steps have the same id');
     const places = ({ reach = [], cut_off = [] }: Condition) => [...reach, ...cut_off];
+    // Some ways need what the guide brings, such as shoes to climb in.
+    const needed = guide.steps.flatMap(({ needs }) => Object.entries(needs ?? {}));
+    const laden = { ...expert, items: { ...Object.fromEntries(needed), Coins: 1000 } };
     const parts = guide.steps.flatMap(({ when, done }) => [...places(when), ...places(done ?? {})]);
     for (const step of guide.steps) {
       const { when, needs, done } = step;
@@ -360,7 +374,7 @@ export function checkGuides(
         const isFirst = i === 0 && !step.when.near;
         // Whoever has been driven somewhere is there now.
         const isDriven = step.do.slice(0, i).some((p) => p.drive !== undefined && p.drive === d.on);
-        doing(d, isFirst, isDriven, parts).forEach((w) => tell(`${step.id}: ${w}`));
+        doing(d, isFirst, isDriven, parts, laden).forEach((w) => tell(`${step.id}: ${w}`));
       });
     }
     const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));

@@ -221,6 +221,40 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
       ...{ name: 'searched', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
     });
     expect(searched).toMatchObject({ to: at(9, 5), quests: [] });
+    // Some want a key only as long as they are locked.
+    scripts.add(`[oploc1,unlocked]
+if (%tale < 2) {
+  if (inv_total(inv, key) = 0) {
+    mes("It is locked.");
+    return;
+  }
+  %tale = 2;
+}
+p_teleport(movecoord(coord, -1, 0, 0));`);
+    const unlocked = scripts.outcome('oploc1,unlocked', {
+      ...{ name: 'unlocked', next: null, at: at(10, 5), loc: at(10, 5), angle: 0, shape: 0 },
+    });
+    expect(unlocked).toMatchObject({ to: at(9, 5), items: {}, stages: { 'A Short Tale': 2 } });
+  });
+
+  it('knows who throws things, for which there are rules, and who casts spells', () => {
+    const text = `[ai_applayer2,thrower]
+~throw_rock;
+
+[proc,throw_rock]
+def_int $most = ~npc_ranged_maxhit;
+
+[ai_applayer2,wizard]
+~npc_ranged_maxhit;
+~npc_cast_spell(windstrike);`;
+    const scripts = new Scripts({
+      files: (kind) => (kind === 'rs2' ? [{ file: 'x.rs2', text }] : []),
+    });
+    expect(['thrower', 'wizard', 'rat'].map((name) => scripts.shoots(name, null))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('follows a double door that looks for its other half', () => {
