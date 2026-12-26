@@ -1187,6 +1187,36 @@ describe('a light step', () => {
   });
 });
 
+describe('a foe that a click calls up', () => {
+  it('is not waited for once it attacks, nor run away from', async () => {
+    const doing = [
+      { interact: 'Trapdoor', option: 'Open', wait: 100 },
+      { kill: 'Demon', choose: ['Go.'] },
+    ];
+    const steps = [{ id: 'demon', when: {}, do: doing }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    let calls = 0;
+    let stands = false;
+    const start = snapshot({ scenery: [thing('l1', 'Trapdoor', ['Open'])] });
+    const { bridge } = fakeBridge(start, (action, s) => {
+      if (action.do !== 'interact') return { dialogue: null };
+      if (action.option === 'Attack') {
+        return { dialogue: { text: ['Mercy!'], choices: ['Go.'], canContinue: false } };
+      }
+      calls = s.tick;
+      return { npcs: [npc('n1', 'Demon', ['Attack'], { level: 99, steps: 1, target: 'me' })] };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const told = { progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    const ctx = { ...told, player, fighting: false };
+    await player.state();
+    player.watch = (s) => void (stands ||= ctx.fighting && s.npcs.length > 0);
+    expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
+    expect(stands).toBe(true);
+    expect(player.now!.tick - calls).toBeLessThan(20);
+  });
+});
+
 describe('a step that was broken off', () => {
   it('goes on from where something was clicked, however far the way to it was', async () => {
     const steps = [

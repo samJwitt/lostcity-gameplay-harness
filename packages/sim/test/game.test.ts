@@ -131,13 +131,13 @@ param=rangebonus,7`;
     const { game } = play({
       start: at(3225, 3231),
       danger: true,
-      items: ['Pot', 'Bucket', 'Shortbow', 'Bread', 'Bones'],
+      items: ['Pot', 'Bucket', 'Oak logs', 'Bread', 'Bones'],
     });
     for (let i = 0; i < 400 && game.deaths === 0; i++) game.step();
     expect(game.deaths).toBe(1);
     expect(game.damage['Ogre']).toBeGreaterThanOrEqual(10);
     expect(game.bag).toHaveLength(3);
-    expect(game.bag[0]!.name).toBe('Shortbow');
+    expect(game.bag[0]!.name).toBe('Oak logs');
     expect(game.loot).toHaveLength(2);
   });
 

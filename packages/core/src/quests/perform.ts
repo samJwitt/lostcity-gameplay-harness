@@ -89,6 +89,7 @@ async function converse(
   choose: string[],
   pause: number,
   answered: () => void = () => {},
+  foe?: string,
 ): Promise<Problem> {
   const { player } = ctx;
   const wanted = choose.map(plain);
@@ -99,6 +100,7 @@ async function converse(
     if (!dialogue) {
       // The game waits for a number, which is for the next part of the step.
       if (player.now!.asksAmount) return null;
+      if (foe && isAttackedBy(player.now!, foe)) return null;
       if (++silent > pause) {
         // What is still to be asked may wait until the window has been looked at.
         if (!player.now!.window || wanted.every((w) => said.has(w))) return null;
@@ -131,6 +133,9 @@ async function converse(
   }
   return 'The talk does not end.';
 }
+
+const isAttackedBy = (s: Snapshot, npc: string) =>
+  s.npcs.some((n) => n.target === 'me' && named(npc)(n));
 
 const visible = (s: Snapshot): Entity[] => [...s.npcs, ...s.scenery];
 
@@ -652,9 +657,9 @@ export async function perform(
       const { x, z, level } = player.now!.me;
       Object.assign(open, { acted: lastMessage(player.now!), from: { x, z, level } });
     };
-    const isFightNext = step.do[part + 1]?.kill !== undefined;
+    const foe = step.do[part + 1]?.kill;
     // Whoever is to be fought next may come before that.
-    ctx.prey = step.do[part + 1]?.kill ?? null;
+    ctx.prey = foe ?? null;
     const came = () => cameAbout(player, doing, open, memory);
     // Next to those who attack, going on through a door is better than running off from it.
     const { hurry } = ctx;
@@ -663,7 +668,7 @@ export async function perform(
     const worn = isChange ? player.now!.worn.map((i) => i.name) : [];
     const deed = doing.feel
       ? feel(ctx, doing.feel, memory)
-      : one(ctx, doing, gets, had, click, isTold, isFightNext, came, memory);
+      : one(ctx, doing, gets, had, click, isTold, foe, came, memory);
     const problem = await deed.finally(() => {
       ctx.hurry = hurry;
     });
@@ -727,18 +732,20 @@ async function shakeOff(ctx: Ctx): Promise<void> {
   }
 }
 
-/** Read on whatever a click has led to. */
+/** Read on whatever a click has led to. A foe that it calls up is not run away from. */
 async function talkOn(
   ctx: Ctx,
   choose: string[],
   wait: number,
+  foe?: string,
   pause = PAUSE_TICKS,
 ): Promise<Problem> {
   const { hurry } = ctx;
   // It is soon over, so nobody has to be fought or fled from for it.
   ctx.ownDialogue = ctx.hurry = true;
+  ctx.fighting = foe !== undefined;
   try {
-    return await converse(ctx, choose, Math.max(pause, wait));
+    return await converse(ctx, choose, Math.max(pause, wait), undefined, foe);
   } finally {
     ctx.ownDialogue = false;
     ctx.hurry = hurry;
@@ -814,7 +821,7 @@ async function one(
   had: string[],
   acted: () => void,
   isTold: () => boolean,
-  isFightNext: boolean,
+  foe: string | undefined,
   came: () => boolean | null,
   memory: QuestMemory,
 ): Promise<SkillEnd | Problem> {
@@ -893,7 +900,7 @@ async function one(
     const begin = () => kill(ctx, doing.kill!, doing, wanted, isOver);
     const failed = await (by && 'bow' in by ? shoot(ctx, by, begin) : begin());
     // Whoever comes next is not run away from either.
-    ctx.fighting = isFightNext;
+    ctx.fighting = foe !== undefined;
     // Broken off for want of food: whoever still fights has nothing to say.
     return failed ?? (wait > 0 && !isFought(player.now!) ? talkOn(ctx, choose, wait) : null);
   }
@@ -955,7 +962,7 @@ async function one(
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
       // The same talk follows at once, so its end need not be waited for.
       const isAgain = talk !== undefined && doing.times !== undefined && i < times - 1;
-      const stopped = await talkOn(ctx, choose, wait, isAgain ? 1 : undefined);
+      const stopped = await talkOn(ctx, choose, wait, foe, isAgain ? 1 : undefined);
       ctx.ownDialogue = true;
       if (stopped) return stopped;
       if (isSaid()) return null;

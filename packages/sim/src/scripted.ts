@@ -289,13 +289,20 @@ export class Scripted implements Host {
     return names.find((n) => library.has(n)) ?? null;
   }
 
-  /** Whether a script is part of a quest, so that nothing else may stand in for it. */
+  /**
+   * Whether a script is part of a quest, so that nothing else may stand in for it. Some call one of
+   * a quest's own, such as a ladder that puts a prisoner at its top.
+   */
   isOfQuest(script: string): boolean {
     const known = this.#wanted.get(script);
     if (known !== undefined) return known;
     const { library } = this.#land;
     const is =
       library.file(script).startsWith('quests/') ||
+      [...library.source(script).matchAll(/~(\w+)/g)].some(
+        ([, name]) =>
+          library.has(`proc,${name}`) && library.file(`proc,${name}`).startsWith('quests/'),
+      ) ||
       [...library.reach(script, 40)].some(
         (s) => !s.startsWith('proc,') && this.#variables.test(library.source(s)),
       );
@@ -939,6 +946,8 @@ export class Scripted implements Host {
         return this.#land.itemParam(key, 'category') ?? null;
       case 'lc_category':
         return this.#land.types.get(key)?.category ?? null;
+      case 'oc_tradeable':
+        return this.#land.itemParam(key, 'tradeable') !== 'no';
       case 'oc_members':
         return this.#land.itemParam(key, 'members') === 'yes';
 

@@ -281,6 +281,11 @@ const shortcuts: Record<string, [from: string, east: number, north: number, leve
     ['0_40_54_38_21', 5, 0, 20],
     ['0_40_54_43_21', -5, 0, 20],
   ],
+  // The log over the river in the east of Karamja. Who falls in comes ashore on the other side.
+  zq_logbalance: [
+    ['0_45_47_26_41', 4, 0, 1],
+    ['0_45_47_30_41', -4, 0, 1],
+  ],
   // In the dungeon of Brimhaven.
   karam_dungeon_bamboo_logbalance1: [['0_41_148_58_34', 5, 0, 30]],
   karam_dungeon_bamboo_logbalance3: [['0_41_148_63_34', -5, 0, 1]],

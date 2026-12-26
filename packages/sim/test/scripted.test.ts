@@ -4,7 +4,7 @@ import type { Land } from '../src/land.ts';
 import { Scripted, type Actor, type World } from '../src/scripted.ts';
 
 /** Only what these scripts ask for. */
-function scripted(text: string, more: object = {}) {
+function scripted(text: string, more: object = {}, facts: object = {}) {
   const file = { file: 'x.rs2', text: text.replace(/^ +/gm, '') };
   const library = new Library({ files: (kind: string) => (kind === 'rs2' ? [file] : []) } as never);
   const land = {
@@ -15,6 +15,7 @@ function scripted(text: string, more: object = {}) {
     nameOf: (item: string) => item,
     item: (name: string) => ({ stacks: name === 'coins' }),
     itemParam: (item: string) => (item === 'sword' ? 'weapon' : null),
+    ...facts,
   } as unknown as Land;
   const world = {
     tick: () => now,
@@ -119,6 +120,20 @@ describe('a script of a character', () => {
     expect(game.get('missed')).toBe(1);
     game.answer(1);
     expect(game.get('cake')).toBe(1);
+  });
+
+  it('looks up places in lists as well', () => {
+    const lookUp = (table: string, key: string) =>
+      table === 'roots' ? { '0_50_50_1_2': '7' }[key] : '';
+    const game = scripted(
+      `
+      [oploc1,root]
+      %cake = enum(coord, int, roots, 0_50_50_1_2);`,
+      { me: () => ({ x: 0, z: 0, level: 0 }) },
+      { lookUp },
+    );
+    game.start('oploc1,root', {});
+    expect(game.get('cake')).toBe(7);
   });
 });
 

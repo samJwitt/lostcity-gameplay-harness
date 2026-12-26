@@ -278,8 +278,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.
-  const worn = [`${gear} longsword`, `${gear} platebody`];
-  game.worn.push(...worn);
+  const arms = [`${gear} longsword`, `${gear} platebody`];
+  game.worn.push(...arms);
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   const random = numbers(seed + 1);
   const breaks = values.broken ? BREAKS : 0;
@@ -309,12 +309,12 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     if (isDoomed) {
       isDoomed = false;
       game.die(0);
-      // What the guide asks for is brought once more, and coins for the way as at the start.
+      // What the guide asks for, food and arms are bought once more, and coins for the way.
       for (const { item, count } of guide.items) game.bank.set(item, count);
       const own = guide.items.find(({ item }) => item === 'Coins')?.count ?? 0;
       game.bank.set('Coins', own + coins);
-      // So are the weapon and the armour, if it asks for any.
-      if (guide.requires.gear) game.worn.push(...worn);
+      game.bank.set(food, FOOD);
+      game.worn.push(...arms);
       // The harness did not see that, so it has to look again.
       player.bank = null;
     }

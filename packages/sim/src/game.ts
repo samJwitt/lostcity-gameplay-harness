@@ -69,8 +69,6 @@ const SAIL_TICKS = 12;
 const ARROWS_KEPT = 0.8;
 /** Things on the ground are gone after two minutes. */
 const LOOT_TICKS = 200;
-/** What a character that dies keeps: the three best, most precious first. */
-const PRECIOUS = ['Shortbow', 'Bronze sword', 'Wooden shield', 'Bronze pickaxe', 'Bronze axe'];
 
 /** What new characters have when they leave Tutorial Island, or near enough. */
 export const STARTER = [
@@ -498,16 +496,22 @@ export class Game implements GameBridge {
     this.#load();
   }
 
-  /** The character dies, and wakes up in Lumbridge with a few of its things. */
+  /** The character dies, and wakes up in Lumbridge with the few things that are worth most. */
   die(keeps = 3): void {
     this.deaths++;
     this.#say('Oh dear you are dead!');
-    const worth = (name: string) => (PRECIOUS.indexOf(name) + 99) % 99;
     const worn = this.worn.map((name) => ({ name, count: this.#wornCount(name) }));
-    const all = [...this.bag, ...worn].sort((a, b) => worth(a.name) - worth(b.name));
+    const worth = ({ name }: Slot) => this.#land.item(name).value;
+    const all = [...this.bag, ...worn].sort((a, b) => worth(b) - worth(a));
     this.scripted.stop();
-    for (const it of all.slice(keeps)) this.drop(it.name, it.count);
-    this.bag = all.slice(0, keeps);
+    const kept: Slot[] = [];
+    for (const it of all) {
+      // Of a pile, only so many are kept.
+      const n = Math.min(it.count, keeps - kept.reduce((sum, k) => sum + k.count, 0));
+      if (n > 0) kept.push({ ...it, count: n });
+      if (it.count > n) this.drop(it.name, it.count - n);
+    }
+    this.bag = kept;
     this.worn = [];
     this.#quiver.clear();
     this.#poison = 0;

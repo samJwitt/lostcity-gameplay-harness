@@ -291,7 +291,7 @@ export function checkGuides(
         : scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));
       // Some come only when they are called, or grow by a spell, and are nowhere on the map.
       const isCalled =
-        (people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name)) ||
+        people.some((c) => !world.spawns.some((s) => s.creature.key === c.key)) ||
         (!who &&
           [...world.types.values()].some((t) => plain(t.name ?? '') === name) &&
           !scenery.some((s) => plain(s.type.name ?? '') === name));

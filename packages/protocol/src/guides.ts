@@ -285,7 +285,7 @@ export const guideSchema = z.strictObject({
     quests: z.array(z.string()).default([]),
     skills: z.record(z.string(), z.int().min(2).max(99)).default({}),
     quest_points: z.int().default(0),
-    /** A combat level at which its fights go well, from their strength. */
+    /** A combat level at which its fights go well, from their strength, in what shops sell for it. */
     combat: z.int().min(3).max(126).default(3),
     /** Hitpoints that each meal should heal, where one bag of food has to last for long. */
     food: z.int().min(3).max(20).optional(),

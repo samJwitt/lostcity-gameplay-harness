@@ -261,7 +261,8 @@ export class Land {
     const named = (text: string) =>
       text.startsWith('^') ? String(this.library.constant(text.slice(1)) ?? text) : text;
     const isIt = (v: string) => v.startsWith(`${key},`) || named(v.split(',')[0]!) === key;
-    const found = lines.find(([k, v]) => k === 'val' && isIt(v));
+    // Of two with the same key, the last one counts.
+    const found = lines.findLast(([k, v]) => k === 'val' && isIt(v));
     return found?.[1].slice(found[1].indexOf(',') + 1) ?? lines.find(([k]) => k === 'default')?.[1];
   }
 

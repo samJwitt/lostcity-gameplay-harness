@@ -1,0 +1,222 @@
+id: grandtree
+name: The Grand Tree
+minutes: 60
+requires: { skills: { agility: 25 }, combat: 90, food: 12, gear: Adamant }
+risks: >-
+  Glough sets a Black Demon (level 172, 157 hitpoints) on whoever goes down his trapdoor. It does not
+  leave the cave under the tree. Glough has the stronghold closed to humans for a while. Femi, at its
+  gate, brings in for nothing whoever has helped her with her boxes, and takes 1,000 coins from
+  whoever has not
+items:
+  - { item: Coins, count: 30, how: 'for the ship from Karamja to Ardougne' }
+steps:
+  - id: start
+    note: King Narnode leads down into the roots of the tree, and back up.
+    when: { stage: 0 }
+    do:
+      talk: King Narnode Shareen
+      at: &king 2465,3496,0
+      choose: ["You seem worried, what's up?", "I'd be happy to help!"]
+      wait: 15
+  - id: lost_sample
+    note: The bark sample is lost, and the King has another one.
+    when: { stage: 10, lacks: [Bark sample] }
+    do: { talk: King Narnode Shareen, at: *king }
+    done: { has: { Bark sample: 1 } }
+  - id: hazelmere
+    when: { stage: 10 }
+    needs: { Bark sample: 1 }
+    do: { talk: Hazelmere, at: '2677,3086,1' }
+  - id: message
+    note: Tell the King what Hazelmere's scroll says.
+    when: { stage: 20 }
+    do:
+      talk: King Narnode Shareen
+      at: *king
+      choose:
+        - I think so!
+        - A man came to me with the King's seal.
+        - I gave the man Daconia rocks.
+        - And Daconia rocks will kill the tree!
+        - None of the above.
+  - id: glough
+    when: { stage: 30 }
+    do: { talk: Glough, at: &glough '2477,3463,1' }
+  - id: news
+    when: { stage: 40 }
+    do: { talk: King Narnode Shareen, at: *king }
+  - id: prisoner
+    when: { stage: 50 }
+    do: { talk: Charlie, at: &charlie '2464,3498,3' }
+  - id: cupboard
+    note: Search the cupboard in Glough's house.
+    when: { stage: 60 }
+    do:
+      - { interact: Cupboard, option: Open, at: &cupboard '2477,3464,1', maybe: true }
+      - { interact: Cupboard, option: Search, at: *cupboard }
+  - id: jail
+    note: Talk to Charlie from inside the jail, and then the King comes and lets the character out.
+    when: { stage: 70, near: { at: '2464,3496,3', within: 0 } }
+    do: { talk: Charlie, at: '2464,3496,3', wait: 20 }
+  - id: accuse
+    note: Tell Glough what was found. He has the character locked up, and the King lets it out.
+    when: { stage: 70 }
+    do: { talk: Glough, at: *glough, wait: 20 }
+  - id: fly
+    note: Leave by glider, which crashes on Karamja.
+    when: { stage: 80, away: { at: '2945,3035,0', within: 60 } }
+    needs: { Coins: 30 }
+    do:
+      talk: Gnome pilot
+      at: 2465,3500,3
+      choose: [Take me to Karamja please!]
+      wait: 10
+  - id: gate
+    note: Say the password at the gate of the shipyard. It is Ka-Lu-Min.
+    when: { stage: 80, cut_off: [&yard '2955,3025,0'] }
+    do:
+      interact: Gate
+      option: Open
+      at: &yard_gate 2944,3041,0
+      choose: [Glough sent me., Ka., Lu., Min.]
+      into: 2945,3041,0
+      wait: 6
+  - id: foreman
+    when: { stage: [80, 90], reach: [*yard], lacks: [Lumber order] }
+    do:
+      talk: Foreman
+      at: 2998,3043,0
+      choose: [Sadly his wife is no longer with us!, He loves worm holes., Anita.]
+      wait: 15
+  - id: sneak_in
+    note: >-
+      The gate of the stronghold is closed to humans. Femi brings the character in with her cart.
+    when:
+      {
+        stage: 90,
+        away:
+          [
+            { at: '2440,3450,0', within: 64 },
+            { at: '2440,3450,1', within: 64 },
+            { at: '2440,3450,2', within: 64 },
+            { at: '2440,3450,3', within: 64 },
+          ],
+      }
+    do: { talk: Femi, at: '2461,3380,0', choose: ["OK then, I'll pay."], wait: 10 }
+  - id: ask_charlie
+    when: { stage: 90 }
+    do: { talk: Charlie, at: *charlie }
+  - id: key
+    when: { stage: [100, 110], lacks: [Glough's key, Invasion plans] }
+    do: { talk: Anita, at: '2389,3514,1' }
+    done: { has: { Glough's key: 1 } }
+  - id: plans
+    when: { stage: [100, 110], lacks: [Invasion plans] }
+    needs: { Glough's key: 1 }
+    do: { use: Glough's key, on: Closed chest, at: '2482,3463,1' }
+    done: { has: { Invasion plans: 1 } }
+  - id: show_plans
+    when: { stage: 110 }
+    needs: { Invasion plans: 1 }
+    do: { talk: King Narnode Shareen, at: *king }
+  - id: pillars
+    note: Lay the twigs on the pillars in Glough's house, each on the one with its letter.
+    when:
+      stage: 120
+      has: { Twigs (T): 1, Twigs (U): 1, Twigs (Z): 1, Twigs (O): 1 }
+    do:
+      - { use: Twigs (T), on: Pillar, at: '2485,3467,2', exact: true }
+      - { use: Twigs (U), on: Pillar, at: '2486,3467,2', exact: true }
+      - { use: Twigs (Z), on: Pillar, at: '2487,3467,2', exact: true }
+      - { use: Twigs (O), on: Pillar, at: '2488,3467,2', exact: true }
+  - id: twigs
+    note: Some twigs are gone, and the King has more.
+    when: { stage: 120 }
+    do: { talk: King Narnode Shareen, at: *king }
+  - id: demon
+    note: >-
+      Go down the trapdoor in Glough's house. He comes along, and sets a Black Demon on the
+      character.
+    danger: far
+    when: { stage: 130 }
+    do:
+      - { interact: Trapdoor, option: Open, at: &trapdoor '2486,3464,2', wait: 30 }
+      - { kill: Black Demon, at: '2485,9866,0' }
+  - id: down
+    note: Go down the trapdoor in Glough's house again.
+    when: { stage: [140, 150], away: { at: &roots '2464,9890,0', within: 60 } }
+    do: { interact: Trapdoor, option: Open, at: *trapdoor, wait: 5 }
+  - id: tell
+    note: The King is in the cave as well, and sends a guard to look.
+    when: { stage: 140 }
+    do: { talk: King Narnode Shareen, at: *roots, wait: 15 }
+  - id: rock
+    when: { stage: 150, has: { Daconia rock: 1 } }
+    do: { talk: King Narnode Shareen, at: *roots, wait: 5 }
+  - id: root_1
+    note: The last rock is in one of fifteen roots, another one for everybody.
+    when: { stage: 150, before: [root_1] }
+    do: &root_1 { interact: Root, option: Search, at: '2465,9891,0', exact: true }
+  - id: root_2
+    when: { stage: 150, before: [root_2] }
+    do: &root_2 { interact: Root, option: Search, at: '2468,9890,0', exact: true }
+  - id: root_3
+    when: { stage: 150, before: [root_3] }
+    do: &root_3 { interact: Root, option: Search, at: '2467,9896,0', exact: true }
+  - id: root_4
+    when: { stage: 150, before: [root_4] }
+    do: &root_4 { interact: Root, option: Search, at: '2473,9897,0', exact: true }
+  - id: root_5
+    when: { stage: 150, before: [root_5] }
+    do: &root_5 { interact: Root, option: Search, at: '2481,9904,0', exact: true }
+  - id: root_6
+    when: { stage: 150, before: [root_6] }
+    do: &root_6 { interact: Root, option: Search, at: '2490,9889,0', exact: true }
+  - id: root_7
+    when: { stage: 150, before: [root_7] }
+    do: &root_7 { interact: Root, option: Search, at: '2485,9885,0', exact: true }
+  - id: root_8
+    when: { stage: 150, before: [root_8] }
+    do: &root_8 { interact: Root, option: Search, at: '2456,9886,0', exact: true }
+  - id: root_9
+    when: { stage: 150, before: [root_9] }
+    do: &root_9 { interact: Root, option: Search, at: '2457,9881,0', exact: true }
+  - id: root_10
+    when: { stage: 150, before: [root_10] }
+    do: &root_10 { interact: Root, option: Search, at: '2467,9872,0', exact: true }
+  - id: root_11
+    when: { stage: 150, before: [root_11] }
+    do: &root_11 { interact: Root, option: Search, at: '2455,9874,0', exact: true }
+  - id: root_12
+    when: { stage: 150, before: [root_12] }
+    do: &root_12 { interact: Root, option: Search, at: '2443,9878,0', exact: true }
+  - id: root_13
+    when: { stage: 150, before: [root_13] }
+    do: &root_13 { interact: Root, option: Search, at: '2439,9881,0', exact: true }
+  - id: root_14
+    when: { stage: 150, before: [root_14] }
+    do: &root_14 { interact: Root, option: Search, at: '2444,9893,0', exact: true }
+  - id: root_15
+    when: { stage: 150, before: [root_15] }
+    do: &root_15 { interact: Root, option: Search, at: '2452,9893,0', exact: true }
+  - id: roots
+    note: Search all the roots once more.
+    when: { stage: 150 }
+    do:
+      [
+        *root_1,
+        *root_2,
+        *root_3,
+        *root_4,
+        *root_5,
+        *root_6,
+        *root_7,
+        *root_8,
+        *root_9,
+        *root_10,
+        *root_11,
+        *root_12,
+        *root_13,
+        *root_14,
+        *root_15,
+      ]

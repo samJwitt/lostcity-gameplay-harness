@@ -493,6 +493,14 @@ describe('gather', () => {
       /^NOT STARTED YET: No Cow lives within .* of Lumbridge\. The near/,
     );
     expect(t.actions).toEqual([]);
+    // One that was called up is there all the same.
+    const cow = npc('n1', 'Cow', ['Attack'], { level: 2, steps: 1, target: 'me' });
+    const called = fakeBridge(snapshot({ npcs: [cow] }), () => ({ npcs: [] }));
+    const fought = await runSkill(map(0)(called), 'fight', {
+      ...args,
+      until: { ...never, minutes: 0.01 },
+    });
+    expect(fought.reason).not.toContain('NOT STARTED YET');
   });
 
   it('goes back from the bank to where it worked, not to the middle of the place', async () => {

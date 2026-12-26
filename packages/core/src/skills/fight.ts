@@ -273,7 +273,8 @@ function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace
   // Some only come because of a quest, and are there already.
   if (s.npcs.some(named(npc))) return null;
   const found = world?.around('npc', npc, place, AREA + 8, traveller(s));
-  if (!found || found.here > 0) return null;
+  // Whoever was called up lives nowhere, and is there.
+  if (!found || found.here > 0 || s.npcs.some(named(npc))) return null;
   const { nearest } = found;
   const where = nearest
     ? ` The nearest is at ${nearest.x},${nearest.z},${nearest.level}, near ${nearest.name}.`
