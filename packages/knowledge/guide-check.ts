@@ -18,7 +18,8 @@ const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
 const plain = (text: string) =>
   text
     .toLowerCase()
-    .replace(/<[^>]*>/g, ' ')
+    // Not what is less than something.
+    .replace(/<(?! )[^<>\n]*>/g, ' ')
     .replace(/[^a-z\d]+/g, ' ')
     .trim();
 const far = (a: Spot, b: Spot) =>

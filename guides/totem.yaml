@@ -1,0 +1,99 @@
+id: totem
+name: Tribal Totem
+minutes: 15
+requires: { skills: { thieving: 21 }, combat: 25 }
+risks: spiders, snakes and monkeys of up to level 24 live beside the road to Brimhaven
+items:
+  - { item: Coins, count: 90, how: 'three trips by ship, for 30 coins each' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    needs: { Coins: 60 }
+    do:
+      talk: Kangai Mau
+      at: 2791,3182,0
+      choose: ["I'm in search of adventure!", 'Ok, I will get it back.']
+  - id: label
+    when: { stage: 1, lacks: [Address label] }
+    do: { interact: Crate, option: Investigate, at: '2650,3273,0', exact: true }
+    done: { has: { Address label: 1 } }
+  - id: swap
+    when: { stage: 1 }
+    needs: { Address label: 1 }
+    do: { use: Address label, on: Crate, at: '2650,3271,0', exact: true }
+  - id: deliver
+    when: { stage: 2 }
+    do:
+      talk: RPDT employee
+      at: 2644,3274,0
+      choose: ['So, when are you going to deliver this crate?']
+  - id: down
+    when: { stage: 4, has: { Totem: 1 }, near: { at: '2635,3321,1', within: 5 } }
+    do: { interact: Staircase, option: Climb-down, at: '2631,3322,1' }
+  - id: out
+    when: { stage: 4, has: { Totem: 1 }, near: { at: '2630,3323,0', within: 3 } }
+    do: { interact: Door, option: Open, at: '2634,3323,0', exact: true }
+  - id: finish
+    when: { stage: 4, has: { Totem: 1 } }
+    needs: { Coins: 30 }
+    do: { talk: Kangai Mau, at: '2791,3182,0', wait: 4 }
+  - id: chest
+    when: { stage: 4, near: { at: '2635,3321,1', within: 5 } }
+    do:
+      - { interact: Chest, option: Open, at: '2638,3324,1', maybe: true }
+      - { interact: Chest, option: Search, at: '2638,3324,1' }
+    done: { has: { Totem: 1 } }
+  - id: stairs
+    note: Look for the trap in the stairs, which then stays shut.
+    when:
+      stage: 4
+      near: { at: '2630,3323,0', within: 3 }
+      unheard: [there is a trap in these stairs]
+    do: { interact: Stairs, option: Investigate, at: '2631,3322,0' }
+  - id: up
+    when: { stage: 4, near: { at: '2630,3323,0', within: 3 } }
+    do: { interact: Stairs, option: Climb-up, at: '2631,3322,0', wait: 6 }
+  - id: door
+    when:
+      stage: 4
+      near: { at: '2639,3325,0', within: 5 }
+      heard: [The combination seems correct!]
+    do: { interact: Door, option: Open, at: '2634,3323,0', exact: true }
+  - id: lock
+    note: Set the four letters of the lock to K, U, R and T. Each begins at A, and A comes after Z.
+    when:
+      stage: 4
+      near: { at: '2639,3325,0', within: 5 }
+      unheard: [This combination is incorrect.]
+    do:
+      - { interact: Door, option: Open, at: '2634,3323,0', exact: true }
+      - { press: 765, times: 10 }
+      - { press: 766, times: 6 }
+      - { press: 768, times: 9 }
+      - { press: 770, times: 7 }
+      - { press: 774 }
+  - id: lock_again
+    note: >-
+      Set the lock to K, U, R and T once more. Opening it anew leaves the last letter off by 16 if
+      it was at Q or later, although it shows an A. Ten steps on, close and open, and it is at A.
+    when: { stage: 4, near: { at: '2639,3325,0', within: 5 } }
+    do:
+      - { interact: Door, option: Open, at: '2634,3323,0', exact: true }
+      - { press: 771, times: 10 }
+      - { press: Close Window }
+      - { interact: Door, option: Open, at: '2634,3323,0', exact: true }
+      - { press: 765, times: 10 }
+      - { press: 766, times: 6 }
+      - { press: 768, times: 9 }
+      - { press: 770, times: 7 }
+      - { press: 774 }
+  - id: teleport
+    when: { stage: [3, 4] }
+    do:
+      talk: Wizard Cromperty
+      at: 2683,3326,0
+      choose:
+        - So what have you invented?
+        - Can I be teleported please?
+        - Yes, that sounds good. Teleport me!
+      wait: 10
