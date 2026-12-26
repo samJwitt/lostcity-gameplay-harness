@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '@harness/protocol';
 import { doorTowards, Pilot, tutorialStep } from '../src/index.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
@@ -267,18 +267,17 @@ describe('Pilot', () => {
 
   it('begins nothing while the world loads, but does not stop for it', async () => {
     const t = island(() => false);
-    const pilot = new Pilot({ bridge: t.bridge });
-    const later = () => new Promise((done) => setTimeout(done, 30));
+    // It tries for ever, without the long breaks.
+    const sleep = () => new Promise<void>((done) => setTimeout(done, 1));
+    const pilot = new Pilot({ bridge: t.bridge, sleep });
     pilot.tick(true, false, false);
-    await later();
+    await new Promise((done) => setTimeout(done, 30));
     expect(t.actions).toEqual([]);
     pilot.tick(true);
-    await later();
-    const { length } = t.actions;
-    expect(length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(t.actions.length).toBeGreaterThan(0), 5000);
     pilot.tick(true, false, false);
-    await later();
-    expect(t.actions.length).toBeGreaterThan(length);
+    const { length } = t.actions;
+    await vi.waitFor(() => expect(t.actions.length).toBeGreaterThan(length), 5000);
     pilot.tick(false);
   });
 
