@@ -76,6 +76,8 @@ export interface Outcome {
   items: Record<string, number>;
   /** The quests that have to be done. */
   quests: string[];
+  /** What the game asks at the end of what could be followed: the choices that it offers. */
+  asks: string[];
 }
 
 /** A shop that a script opens. The shares are thousandths of what an item is worth. */
@@ -171,9 +173,9 @@ export class Scripts {
     return this.#scripts.get(name)?.body ?? '';
   }
 
-  /** What a script does, as far as it can be told without a running game. */
-  outcome(name: string, use: Use): Outcome {
-    const run = new Run(this.#scripts, this.#constants, this.#quests, use);
+  /** What a script does with these answers, as far as it can be told without a running game. */
+  outcome(name: string, use: Use, answers: string[] = []): Outcome {
+    const run = new Run(this.#scripts, this.#constants, this.#quests, use, answers);
     try {
       run.call(name, []);
     } catch (error) {
@@ -189,6 +191,7 @@ class Run {
   readonly #constants: Map<string, string>;
   readonly #quests: Map<string, QuestVariable>;
   readonly #use: Use;
+  readonly #answers: string[];
   readonly outcome: Outcome = {
     to: null,
     complete: true,
@@ -197,6 +200,7 @@ class Run {
     levels: {},
     items: {},
     quests: [],
+    asks: [],
   };
   #steps = 0;
 
@@ -205,11 +209,23 @@ class Run {
     constants: Map<string, string>,
     quests: Map<string, QuestVariable>,
     use: Use,
+    answers: string[],
   ) {
     this.#scripts = scripts;
     this.#constants = constants;
     this.#quests = quests;
     this.#use = use;
+    this.#answers = [...answers];
+  }
+
+  /** What comes of the next answer, given all choices with what they stand for. */
+  choose(args: Value[]): Value {
+    const answer = this.#answers.shift();
+    if (answer === undefined) {
+      this.outcome.asks = args.filter((a, i) => i % 2 === 0 && typeof a === 'string') as string[];
+      throw new Unknown('a choice');
+    }
+    return args[args.indexOf(answer) + 1] ?? null;
   }
 
   call(name: string, args: Value[]): Value {
@@ -339,6 +355,11 @@ class Run {
     }
   }
 }
+
+/** What only shows something to read. */
+const PAGE = /^~(mesbox|objbox|doubleobjbox|chatplayer|chatnpc\w*)$/;
+const CHOICE = /^~p_choice(\d)(_header)?$/;
+const LEADS = /^@multi(\d)$/;
 
 /** The result of a command that is not known here. Fine as long as nothing hangs on it. */
 class Missing {
@@ -603,6 +624,16 @@ class Block {
     if (text.startsWith('$')) return this.#env.get(text) ?? null;
     if (text.startsWith('^')) return this.#run.constant(text.slice(1));
     if (text.startsWith('%')) return this.#run.variable(text);
+    if (PAGE.test(text)) {
+      this.#args();
+      return null;
+    }
+    const [, count] = CHOICE.exec(text) ?? [];
+    if (count) return this.#run.choose(this.#args().slice(0, 2 * Number(count)));
+    if (LEADS.test(text)) {
+      this.#run.call(`label,${word(this.#run.choose(this.#args()))}`, []);
+      throw new Returned(null);
+    }
     if (text.startsWith('~')) return this.#run.call(`proc,${text.slice(1)}`, this.#args());
     if (text.startsWith('@')) {
       this.#run.call(`label,${text.slice(1)}`, this.#args());

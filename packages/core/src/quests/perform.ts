@@ -93,8 +93,11 @@ function target(
   return found;
 }
 
-const inBag = (s: Snapshot, name: string): ItemSlot | undefined =>
-  s.inventory.find((i) => plain(i.name) === plain(name));
+/** Something in the bag. Things of the same name take turns: some only look the same. */
+const inBag = (s: Snapshot, name: string, used?: Map<string, number>): ItemSlot | undefined =>
+  s.inventory
+    .filter((i) => plain(i.name) === plain(name))
+    .sort((a, b) => (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0))[0];
 
 /** Go to where a step is done, unless what it is about is in reach already. */
 async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Problem> {
@@ -129,7 +132,7 @@ async function act(
   let problem = `${name} is not in view.`;
   for (let i = 0; i < TRIES; i++) {
     const s = player.now!;
-    const found = target(s, name, doing, used) ?? (doing.at ? undefined : inBag(s, name));
+    const found = target(s, name, doing, used) ?? (doing.at ? undefined : inBag(s, name, used));
     if (!found) {
       await player.next();
       continue;

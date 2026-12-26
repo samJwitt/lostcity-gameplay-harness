@@ -1213,7 +1213,8 @@ export class Game implements GameBridge {
       const used = this.bag.find((b) => b.name === job.item);
       if (!used) return;
       const script = this.scripted.find('oplocu', type.key, type.category);
-      const about = { loc: job.thing, used: this.#keyOf(used) };
+      const usedSlot = this.bag.indexOf(used);
+      const about = { loc: job.thing, used: this.#keyOf(used), usedSlot };
       const at = this.#land.station(job.thing);
       // Cooking is cooking, although quests know some of what is cooked.
       const uses = (r: Recipe) => r.how.use.some(([a, b]) => a === job.item && b === null);
@@ -1264,7 +1265,8 @@ export class Game implements GameBridge {
       const used = this.bag.find((q) => q.name === item);
       const category = this.#land.creatures.get(b.type)?.category;
       const script = this.scripted.find('opnpcu', b.type, category);
-      const about = { npc: b, used: used ? this.#keyOf(used) : null };
+      const usedSlot = this.bag.findIndex((q) => q === used);
+      const about = { npc: b, used: used ? this.#keyOf(used) : null, usedSlot };
       if (!this.#scripts(script, about, true)) this.#say('Nothing interesting happens.');
       return;
     }
@@ -1957,7 +1959,10 @@ export class Game implements GameBridge {
     const [used, on] = [this.#keyOf(a), this.#keyOf(b)];
     const own = this.scripted.find('opheldu', on);
     const other = own ? null : this.scripted.find('opheldu', used);
-    const about = own ? { used, slot: on } : { used: on, slot: used };
+    const [i, j] = [item, target].map((id) => Number(id.slice(1))) as [number, number];
+    const about = own
+      ? { used, usedSlot: i, slot: on, last: j }
+      : { used: on, usedSlot: j, slot: used, last: i };
     const isKnown = this.#land.recipes.some((r) =>
       r.how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
     );
@@ -2040,7 +2045,7 @@ export class Game implements GameBridge {
     const it = this.bag[index];
     if (!it?.count) return refuse('stale', 'It is gone.');
     const key = this.#keyOf(it);
-    const about = { slot: key };
+    const about = { slot: key, last: index };
     const script = this.#scriptFor('held', key, option);
     // Some things do more than fall to the ground.
     const dropped = this.scripted.find('opheld5', key, this.#land.itemParam(key, 'category'));

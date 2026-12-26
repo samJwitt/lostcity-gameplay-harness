@@ -24,7 +24,10 @@ export interface About {
   used?: string | null;
   /** The item in the bag that was clicked. */
   slot?: string | null;
+  /** The number of its slot, or of the button. */
   last?: number;
+  /** The slot of the item that was used on something. */
+  usedSlot?: number;
 }
 
 /** What the scripts do to the simulated game. */
@@ -538,9 +541,10 @@ export class Scripted implements Host {
         return this.#about.used ?? null;
       case 'last_item':
         return this.#about.slot ?? null;
+      case 'last_useslot':
+        return this.#about.usedSlot ?? 0;
       case 'last_int':
       case 'last_slot':
-      case 'last_useslot':
       case 'last_com':
         return this.#about.last ?? 0;
       case 'mes':

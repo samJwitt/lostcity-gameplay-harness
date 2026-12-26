@@ -38,6 +38,7 @@ describe('the content', () => {
     const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));
     expect([...kinds].sort()).toEqual([
       'Broken fence Climb-over',
+      'Cave Search',
       'Gate Open', // the toll gate, which is always there
       'Gnome pilot Talk-to',
       'Ladder Climb-down',
@@ -123,6 +124,12 @@ describe('routes', () => {
         .steps.filter((s) => Math.abs(s.x - 3225) <= 3 && Math.abs(s.z - 3230) <= 3).length;
     expect(near(3)).toBe(0);
     expect(near(126)).toBeGreaterThan(0);
+  });
+
+  it('know what to answer where the way in asks', () => {
+    const inside = { x: 3210, z: 9610, level: 0 };
+    const [by] = atlas.route(at(8, 42), inside, who)!.steps.flatMap((s) => s.by ?? []);
+    expect(by).toMatchObject({ name: 'Cave', answers: ['I will go in.'] });
   });
 
   it('take a ship for those who can pay for it', () => {

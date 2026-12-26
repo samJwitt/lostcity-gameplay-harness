@@ -30,6 +30,7 @@ import { useBank } from './bank.ts';
 import {
   blocked,
   closeWindow,
+  count,
   done,
   INVENTORY_SIZE,
   isFull,
@@ -158,14 +159,32 @@ async function fetch(
   );
 }
 
-/** Everything that the steps of a guide handle. */
-const keepFor = (guide: Guide) =>
-  guide.steps.flatMap((s) => [
+/** Everything that the steps of a guide handle, and what ships and tolls take on the way. */
+const keepFor = (guide: Guide) => [
+  'Coins',
+  ...guide.steps.flatMap((s) => [
     ...Object.keys(s.needs ?? {}),
     ...Object.keys(s.when.has ?? {}),
     ...Object.keys(s.done?.has ?? {}),
     ...s.do.flatMap((d) => [d.use, d.wear].filter((name) => name !== undefined)),
-  ]);
+  ]),
+];
+
+/** Coins for the way there and back, when a ship or a toll asks for some and the bank has them. */
+async function takeFare(ctx: Ctx, problem: string): Promise<boolean> {
+  const { player } = ctx;
+  const fare = Number(/^The way to .* takes (\d+) Coins\.$/.exec(problem)?.[1] ?? 0);
+  const { bank } = player;
+  if (fare === 0 || (bank !== null && (bank['Coins'] ?? 0) + count(player.now!, 'Coins') < fare)) {
+    return false;
+  }
+  const end = await useBank(
+    ctx,
+    () => false,
+    (holds) => (holds.includes('Coins') ? [{ item: 'Coins', amount: 2 * fare }] : []),
+  );
+  return end.status === 'done' && count(player.now!, 'Coins') >= fare;
+}
 
 export interface QuestArgs {
   quest: string;
@@ -181,8 +200,10 @@ async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<Sk
   const end = await useBank(
     ctx,
     (i) => !kept.has(i.name) && !isTool(i.name),
-    () => {
-      const item = findFood(player.world, player.bank, wanted);
+    // On the first visit, nobody knows yet what else is in the bank.
+    (holds) => {
+      const inBank = Object.fromEntries(holds.map((name) => [name, 1]));
+      const item = findFood(player.world, inBank, wanted);
       const room = INVENTORY_SIZE - player.now!.inventory.length - SPARE;
       return item && room > 0 ? [{ item, amount: Math.min(MEALS, room) }] : [];
     },
@@ -310,6 +331,7 @@ async function follow(
       player.mayEnterWilderness = mayEnterWilderness;
       ctx.fighting = false;
     });
+    if (typeof problem === 'string' && (await takeFare(ctx, problem))) continue;
     if (problem !== null && typeof problem !== 'string') {
       return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };
     }

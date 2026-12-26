@@ -47,6 +47,8 @@ const first = [
   '0 56 40: 17 10 0',
   // A ladder that only a quest opens.
   '0 45 56: 18 10 0',
+  // A cave that asks before it lets anyone in.
+  '0 8 40: 19 10 0',
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
@@ -88,7 +90,7 @@ export const files = filesFrom(
       'maps/labels.txt':
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n3634=shrine',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n3634=shrine',
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker',
       'pack/obj.pack':
@@ -151,6 +153,9 @@ name=Crate
 [quest_ladder]
 name=Ladder
 op1=Climb-up
+[cave]
+name=Cave
+op1=Search
 [broken_fence]
 name=Broken fence
 op1=Climb-over
@@ -360,6 +365,14 @@ loc_del(100);
 ~send_quest_progress_colour(questlist:tale, %tale, ^tale_complete);
 ~send_quest_progress_colour(questlist:grandtree, %grandtree, ^grandtree_complete);
 
+[oploc1,cave]
+~mesbox("It is dark in there.");
+@multi2("I will go in.", enter_cave, "No, thanks.", leave_cave);
+[label,enter_cave]
+~mesbox("You climb down.");
+p_telejump(0_50_150_10_10);
+[label,leave_cave]
+mes("You go away.");
 [oploc1,quest_ladder]
 if (%tale < ^tale_complete) {
   mes("Not yet.");

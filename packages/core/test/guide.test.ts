@@ -111,6 +111,29 @@ describe('a guide', () => {
     expect(talks).toBe(3);
   });
 
+  it('tries each of several things in the bag that look the same', async () => {
+    const herbs = ['i0', 'i1'].map((id) => item(id, 'Herb', ['Identify']));
+    const { bridge } = fakeBridge(snapshot({ inventory: herbs }), (a, s) => {
+      const isIt = a.do === 'interact' && a.target === 'i1';
+      const inventory = isIt ? [herbs[0]!, item('i1', 'Snake weed')] : s.inventory;
+      return { inventory, messages: [{ seq: s.tick, text: 'You look at the herb.' }] };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.next();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'look', when: { stage: 1 }, done: { has: { 'Snake weed': 1 } } },
+          do: { interact: 'Herb', option: 'Identify' },
+        },
+      ],
+    });
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(player.now!.inventory[1]!.name).toBe('Snake weed');
+  });
+
   it('says what is wrong with a step that does two things at once', () => {
     const step = { id: 'x', when: {}, do: { talk: 'Baker', take: 'Egg' } };
     expect(() => guideSchema.parse({ ...guide, steps: [step] })).toThrow('Exactly one of');

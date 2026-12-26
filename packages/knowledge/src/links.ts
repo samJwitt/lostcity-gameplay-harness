@@ -33,6 +33,7 @@ export interface Door extends Coord {
 }
 
 const CLIMB = 6;
+const MOST_ANSWERS = 3;
 /** Walls and doors, straight and diagonal. */
 const isDoor = ({ shape, type }: Scenery) => type.blocks && (shape < 4 || shape === 9);
 /** Parts of random events and games, which come and go. */
@@ -79,8 +80,24 @@ function inside(type: SceneryType, use: Use, scripts: Scripts): [string, Outcome
   }
   return [
     '',
-    { to: null, complete: true, opens: false, becomes: null, levels: {}, items: {}, quests: [] },
+    {
+      ...{ to: null, complete: true, opens: false, becomes: null },
+      ...{ levels: {}, items: {}, quests: [], asks: [] },
+    },
   ];
+}
+
+/** What comes of using something, with every way to answer what is asked. */
+function* replies(
+  trigger: string,
+  use: Use,
+  scripts: Scripts,
+  answers: string[] = [],
+): Generator<[string[], Outcome]> {
+  const outcome = scripts.outcome(trigger, use, answers);
+  if (outcome.asks.length === 0 || outcome.to || answers.length >= MOST_ANSWERS) {
+    yield [answers, outcome];
+  } else for (const a of outcome.asks) yield* replies(trigger, use, scripts, [...answers, a]);
 }
 
 /** A broken fence is climbed on to its own tile, which can only be walked off. */
@@ -88,6 +105,8 @@ const canLand = (walls: Collision, { level, x, z }: Scenery, { to, complete }: O
   to !== null &&
   (walls.canStand(to.level, to.x, to.z) ||
     (complete && to.level === level && to.x === x && to.z === z && walls.exits(level, x, z) !== 0));
+
+const way = ({ from, to }: Link) => JSON.stringify([from, to]);
 
 /** Ladders, stairs, trapdoors, stiles and whatever else moves the character by itself. */
 export function* findLinks(
@@ -101,29 +120,36 @@ export function* findLinks(
     const { type, level, x, z, angle, shape } = it;
     if (doors.has(it) || NOT_THERE.test(type.key) || !type.options.some(Boolean)) continue;
     const loc = { level, x, z };
+    /** Where it leads without any questions, so that nobody asks for the way in vain. */
+    const plain = new Set<string>();
+    const asked: Link[] = [];
     for (const [i, option] of type.options.entries()) {
-      const trigger = option && scripts.trigger(i + 1, type.key, type.category);
+      // Talks with what is no character are reviewed by hand, as those with characters are.
+      if (!option || option === 'Talk-to') continue;
+      const trigger = scripts.trigger(i + 1, type.key, type.category);
       if (!trigger) continue;
       for (const at of walls.around(it)) {
         const from = { level, ...at };
         const use = { name: type.key, next: type.next, at: from, loc, angle, shape };
-        const first: Outcome = scripts.outcome(trigger, use);
-        const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
-        const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
-        const { to, levels, items, quests } = through;
-        if (!to || !canLand(walls, it, through)) continue;
-        if (to.level === level && to.x === from.x && to.z === from.z) continue;
-        yield {
-          from,
-          to,
-          use: { ...loc, name: type.name ?? '', option: then, npc: false },
-          answers: [],
-          cost: CLIMB,
-          levels,
-          items,
-          ...(quests.length > 0 && { quests }),
-        };
+        for (const [answers, first] of replies(trigger, use, scripts)) {
+          const opened = !first.to && first.becomes ? types.get(first.becomes) : undefined;
+          const [then, through] = opened ? inside(opened, use, scripts) : [option, first];
+          const { to, levels, items, quests } = through;
+          if (!to || !canLand(walls, it, through)) continue;
+          if (to.level === level && to.x === from.x && to.z === from.z) continue;
+          const link: Link = {
+            ...{ from, to, answers, cost: CLIMB, levels, items },
+            use: { ...loc, name: type.name ?? '', option: then, npc: false },
+            ...(quests.length > 0 && { quests }),
+          };
+          if (answers.length > 0) asked.push(link);
+          else {
+            plain.add(way(link));
+            yield link;
+          }
+        }
       }
     }
+    yield* asked.filter((link) => !plain.has(way(link)));
   }
 }
