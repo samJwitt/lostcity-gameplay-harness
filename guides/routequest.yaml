@@ -1,0 +1,248 @@
+id: routequest
+name: In Search of the Myreque
+minutes: 45
+requires:
+  quests: [druidspirit]
+  skills: { agility: 25 }
+  combat: 75
+  advised: { prayer: 16 }
+risks: >-
+  A Skeleton Hellhound, level 97 with 55 hitpoints, has to be killed below the swamp. Mort Myre is
+  full of ghasts that nobody sees, and that spoil food or hit for 1 to 3. The boatman only lets
+  those take his boat who show him a Druid pouch with at least 5 harvests in it, and each ghast that
+  comes near on the way uses up one. Who has lost the pouch of Nature Spirit cannot get another. A
+  wrong answer to the guard Curpile ends in a knock on the head, back in Mort'ton, and the boat
+  costs 10 coins each time
+items:
+  - { item: Steel longsword, count: 1, how: 500 coins at the sword shop in Varrock }
+  - { item: Steel sword, count: 2, how: 325 coins each at the sword shop in Varrock }
+  - { item: Steel dagger, count: 1, how: 125 coins at the sword shop in Varrock }
+  - { item: Steel mace, count: 1, how: 225 coins at the mace shop in Falador }
+  - { item: Steel warhammer, count: 1, how: 'smithed from 3 Steel bars, with Smithing 39' }
+  - item: Plank
+    count: 6
+    how: 'they lie in the wilderness, such as at 3154,3659,0 (level 18), and at 2553,3575,0'
+  - { item: Nails, count: 30, how: 'smithed from Steel bars, two from each, with Smithing 34' }
+  - { item: Hammer, count: 1, how: 1 coin at a general store }
+  - { item: Coins, count: 20, how: 10 for the boat each time }
+  - item: Silver sickle(b)
+    count: 1
+    how: >-
+      from Nature Spirit; another Silver sickle is blessed when it is used on the Grotto at
+      3441,9740,0, below 3440,3337,0
+  - item: Druid pouch (empty)
+    count: 1
+    how: from Nature Spirit; a filled one does as well
+steps:
+  - id: start
+    when: { stage: 0 }
+    meals: 10
+    needs: &all
+      Steel longsword: 1
+      Steel sword: 2
+      Steel dagger: 1
+      Steel mace: 1
+      Steel warhammer: 1
+      Plank: 6
+      Nails: 30
+      Hammer: 1
+      Coins: 20
+      Silver sickle(b): 1
+      Druid pouch (empty): 1
+    do:
+      talk: Vanstrom Klause
+      at: 3503,3477,0
+      choose:
+        - Why do they need help? Are they in trouble?
+        - Perhaps I could help you out here.
+        - Yes, I'll do it!
+  # He asks for the weapons first, then for the pouch, and then takes three of the six planks.
+  - id: boatman_here
+    when:
+      stage: [5, 10, 15]
+      near: { at: '3522,3285,0', within: 40 }
+      has: &shown { Druid pouch (filled): 5, Plank: 6, Steel longsword: 1, Steel sword: 2 }
+    do: &boatman
+      talk: Cyreg Paddlehorn
+      at: 3522,3284,0
+      choose:
+        - Well, I guess they'll just die without weapons.
+        - Resourceful enough to get their own steel weapons?
+        - If you don't tell me, their deaths are on your head!
+        - What kind of a man are you to say that you don't care?
+        - Give wooden planks to Cyreg.
+  - id: pray
+    note: Pray at the Altar in the temple, 3416,3488,0, for the sickle takes prayer points.
+    when: { stage: [5, 10, 15], heard: [You need some prayer points], before: [pray] }
+    do: { interact: Altar, option: Pray-at, at: '3416,3488,0', wait: 3 }
+  # Six logs, branches and bushes are in reach of one spell there, on the way to the boat.
+  - id: harvest
+    danger: true
+    tries: 10
+    note: >-
+      Stand at 3414,3360,0 in the swamp and use "Cast Bloom" of the Silver sickle(b). Pick whatever
+      has bloomed within half a minute, and fill the Druid pouch, which takes three things at a time.
+      The boatman wants to see 5 harvests in it, and ghasts on the way use some up.
+    when: { stage: [5, 10, 15] }
+    needs: *all
+    do:
+      - { go: true, at: '3414,3360,0', within: 0 }
+      - { interact: Silver sickle(b), option: Cast Bloom, wait: 4 }
+      - { interact: A golden pear bush, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Budding branch, option: Take-cutting, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Fungi on log, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
+      - { interact: Druid pouch (empty), option: Fill, maybe: true, wait: 2, times: 2 }
+      - { interact: Druid pouch (filled), option: Fill, maybe: true, wait: 2, times: 2 }
+    done: { has: { Druid pouch (filled): 8 } }
+  - id: boatman
+    when: { stage: [5, 10, 15] }
+    needs: *shown
+    do: *boatman
+  - id: boat
+    when: { stage: 20 }
+    needs: &bridge { Plank: 3, Nails: 30, Hammer: 1, Coins: 10 }
+    do: &sail
+      interact: Swamp Boaty
+      option: Board
+      at: 3523,3284,0
+      choose: ["Yes, I'll pay ten gold."]
+      into: 3498,3380,0
+      wait: 15
+  - id: bridge
+    note: >-
+      Climb the Tree at 3502,3426,0, repair the three boards of the Rope bridge north of it, each
+      with a Plank and 10 Nails, and climb down the Tree at 3502,3431,0.
+    when: { stage: 25 }
+    needs: { Hammer: 1 }
+    do:
+      - *sail
+      - { interact: Tree, option: Climb up, at: '3502,3426,0', exact: true, into: '3502,3427,0' }
+      - interact: Rope bridge
+        option: Repair
+        at: 3502,3428,0
+        exact: true
+        into: 3502,3428,0
+        wait: 4
+      - interact: Rope bridge
+        option: Walk-here
+        at: 3502,3428,0
+        exact: true
+        into: 3502,3428,0
+        wait: 4
+      - interact: Rope bridge
+        option: Repair
+        at: 3502,3429,0
+        exact: true
+        into: 3502,3429,0
+        wait: 4
+      - interact: Rope bridge
+        option: Walk-here
+        at: 3502,3429,0
+        exact: true
+        into: 3502,3429,0
+        wait: 4
+      - interact: Rope bridge
+        option: Repair
+        at: 3502,3430,0
+        exact: true
+        into: 3502,3430,0
+        wait: 4
+      - interact: Rope bridge
+        option: Walk-here
+        at: 3502,3430,0
+        exact: true
+        into: 3502,3430,0
+        wait: 4
+      - { interact: Tree, option: Climb down, at: '3502,3431,0', exact: true, into: '3503,3432,0' }
+  # Three of these six questions, each with one right answer.
+  - id: guard
+    when: { stage: 52 }
+    needs:
+      &arms {
+        Steel longsword: 1,
+        Steel sword: 2,
+        Steel dagger: 1,
+        Steel mace: 1,
+        Steel warhammer: 1,
+      }
+    do:
+      talk: Curpile Fyod
+      at: 3508,3440,0
+      choose:
+        - I've come to help the Myreque, I've brought weapons.
+        - Polmafi Ferdygris
+        - Cyreg Paddlehorn
+        - Drakan
+        - Ivan Strom
+        - Veliaf Hurtz
+        - Sani Piliu
+  # From here the way to Canifis is open on foot.
+  - id: doors
+    when: { stage: 55 }
+    meals: 10
+    do: { interact: Wooden doors, option: Open, at: '3509,3447,0', into: '3500,9811,0' }
+  # Until the ambush, the way behind the stalagmite leads to level 3, and later to level 0.
+  - id: leader
+    when: { stage: 60 }
+    do:
+      - &squeeze
+        interact: Stalagmite
+        option: Squeeze-past
+        at: 3492,9824,0
+        into: 3505,9832,3
+      - { talk: Veliaf Hurtz, at: '3506,9838,3', choose: ['Ok, thanks.'] }
+  - id: harold
+    when: { stage: 65, before: [harold] }
+    do: [*squeeze, { talk: Harold Evans, at: '3504,9837,3', choose: ['Ok, thanks.'] }]
+  - id: sani
+    when: { stage: 65, before: [sani] }
+    do: [*squeeze, { talk: Sani Piliu, at: '3508,9837,3', choose: ['Ok, thanks.'] }]
+  - id: radigad
+    when: { stage: 65, before: [radigad] }
+    do: [*squeeze, { talk: Radigad Ponfit, at: '3509,9831,3', choose: ['Ok, thanks.'] }]
+  - id: polmafi
+    when: { stage: 65, before: [polmafi] }
+    do: [*squeeze, { talk: Polmafi Ferdygris, at: '3514,9838,3', choose: ['Ok, thanks.'] }]
+  - id: ivan
+    when: { stage: 65, before: [ivan] }
+    do: [*squeeze, { talk: Ivan Strom, at: '3513,9843,3', choose: ['Ok, thanks.'] }]
+  - id: weapons
+    note: >-
+      Give the weapons to Veliaf Hurtz at 3506,9838,3, once all five others have been spoken to.
+      What follows ends with a Skeleton Hellhound that attacks.
+    danger: true
+    when: { stage: 65 }
+    needs: *arms
+    do: &report [*squeeze, { talk: Veliaf Hurtz, at: '3506,9838,3', wait: 30 }]
+  - id: report
+    danger: true
+    when: { stage: 70 }
+    do: *report
+  - id: hound
+    danger: true
+    when: { stage: 80 }
+    do:
+      - &back
+        interact: Stalagmite
+        option: Squeeze-past
+        at: 3492,9824,0
+        into: 3505,9832,0
+      - { kill: Skeleton Hellhound, at: '3506,9834,0' }
+  - id: way_out
+    when: { stage: 85 }
+    do:
+      - *back
+      - talk: Veliaf Hurtz
+        at: 3506,9838,0
+        choose: [How do I get out of here?, 'Ok, thanks.']
+  - id: wall
+    when: { stage: 90 }
+    do: { interact: Wall, option: Search, at: '3480,9837,0', into: '3480,9838,0' }
+  - id: ladder
+    when: { stage: 95 }
+    do: { interact: Ladder, option: Climb-up, at: '3477,9846,0' }
+  # He becomes a stranger as soon as he is spoken to.
+  - id: stranger
+    tries: 5
+    when: { stage: [97, 100] }
+    do: { talk: Vanstrom Klause, at: '3503,3477,0' }
