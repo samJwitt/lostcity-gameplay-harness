@@ -342,14 +342,15 @@ steps:
     when:
       stage: *brew
       unwritten: *alive
-      lacks: [Unfinished potion, Vial (guam and jangerberries), Potion (ogre), Magic ogre potion]
+      lacks:
+        [Unfinished potion (guam), Vial (guam and jangerberries), Potion (ogre), Magic ogre potion]
     needs: { Vial of water: 1, Guam leaf: 1, Jangerberries: 1 }
     do: { use: Guam leaf, on: Vial of water }
-    done: { has: { Unfinished potion: 1 } }
+    done: { has: { Unfinished potion (guam): 1 } }
   - id: mix
-    when: { stage: *brew, unwritten: *alive, has: { Unfinished potion: 1 } }
+    when: { stage: *brew, unwritten: *alive, has: { Unfinished potion (guam): 1 } }
     needs: { Jangerberries: 1 }
-    do: { use: Jangerberries, on: Unfinished potion }
+    do: { use: Jangerberries, on: Unfinished potion (guam) }
     done: { has: { Vial (guam and jangerberries): 1 } }
   - id: brew
     when: { stage: *brew, unwritten: *alive, has: { Vial (guam and jangerberries): 1 } }

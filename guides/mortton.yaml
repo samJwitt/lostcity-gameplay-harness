@@ -1,10 +1,11 @@
 id: mortton
 name: Shades of Mortton
-minutes: 55
+minutes: 50
 requires:
   quests: [priestperil]
   skills: { herblore: 15, crafting: 20, firemaking: 5 }
-  combat: 60
+  combat: 70
+  food: 12
 risks: >-
   Loar Shades of level 40 roam all over Mort'ton and around the temple. They attack whoever comes
   within 3 tiles, one after the other, hit for up to 4 and now and then take a level of strength
