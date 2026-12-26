@@ -34,6 +34,9 @@ export function journalText(
     },
     own(name, args) {
       if (name === 'command,testbit') return nothing(Number(bit(Number(args[1]))));
+      const [, helper] = /^proc,(\w+)$/.exec(name) ?? [];
+      const told = helper && args.length === 0 ? read(`~${helper}`) : 0;
+      if (told) return nothing(told);
       if (name === 'proc,quest_journal') said = plainText(String(args[1] ?? ''));
       else if (!/^proc,(send_quest|music|if_|quest_journal)/.test(name)) return undefined;
       return nothing();
@@ -81,10 +84,28 @@ const number = (library: Library, text: string): number | null => {
   return typeof value === 'number' && Number.isInteger(value) ? value : null;
 };
 
+/** What a script tells apart where it switches by a variable, without the switches inside that. */
+export function casesOf(source: string, variable: string): string[] {
+  const starts = source.matchAll(new RegExp(`switch_int\\s*\\(\\s*%${variable}\\s*\\)\\s*{`, 'g'));
+  return [...starts].flatMap(({ 0: start, index }) => {
+    const cases: string[] = [];
+    let depth = 1;
+    // What is in quotes may have anything in it.
+    const rest = source.slice(index + start.length);
+    for (const [part, list] of rest.matchAll(/"[^"]*"|[{}]|\bcase\s+([^:]+):/g)) {
+      if (part === '{') depth++;
+      else if (part === '}' && --depth === 0) break;
+      else if (list && depth === 1) cases.push(...list.split(',').map((c) => c.trim()));
+    }
+    return cases;
+  });
+}
+
 /**
  * What a page compares each variable with, but for one, and how these can go together. First comes
  * how all are at the beginning. For those that it only looks at in parts, `elsewhere` tells what
- * other scripts compare them with.
+ * other scripts compare them with. A variable of which a little script reads a part, such as
+ * `~death_get_map`, goes by the name of that script.
  */
 function sidesOf(
   library: Library,
@@ -94,10 +115,11 @@ function sidesOf(
 ): Map<string, number>[] {
   const known = new Map<string, Set<number>>();
   const source = library.source(`if_button,questlist:${key}`);
-  for (const [, name, text] of source.matchAll(/%(\w+)\s*(?:[<>]=?|[=!])\s*(\^\w+|\d+)/g)) {
+  for (const [, read, text] of source.matchAll(/(%\w+|~\w+)\s*(?:[<>]=?|[=!])\s*(\^\w+|\d+)/g)) {
+    const name = read!.replace('%', '');
     const value = number(library, text!);
     if (name === but || value === null) continue;
-    known.set(name!, (known.get(name!) ?? new Set([0])).add(value));
+    known.set(name, (known.get(name) ?? new Set([0])).add(value));
   }
   // Some variables hold several things that are so or not, each by itself.
   for (const [, name, text] of source.matchAll(/testbit\(%(\w+), *(\^\w+|\d+)\)/g)) {
@@ -144,14 +166,11 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
     if (complete === null) continue;
     const values = new Set([0, complete]);
     const uses = new RegExp(`%${variable}\\s*(?:[<>]=?|[=!])\\s*(\\^\\w+|\\d+)`, 'g');
-    const cases = new RegExp(`switch_int\\s*\\(\\s*%${variable}\\s*\\)`);
     for (const script of scripts) {
       const source = library.source(script);
       if (!source.includes(`%${variable}`)) continue;
       const all = [...source.matchAll(uses)].map((m) => m[1]!);
-      if (cases.test(source)) {
-        for (const [, list] of source.matchAll(/case\s+([^:]+):/g)) all.push(...list!.split(','));
-      }
+      all.push(...casesOf(source, variable));
       for (const text of all) {
         const value = number(library, text.trim());
         if (value !== null && value >= 0 && value <= complete) values.add(value);

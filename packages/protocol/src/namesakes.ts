@@ -89,6 +89,11 @@ const all: [id: number, key: string, name: string][] = [
   [2957, 'druid_pouch_empty', 'Druid pouch (empty)'],
   [2958, 'druid_pouch', 'Druid pouch (filled)'],
   [2967, 'filliman_journal', 'Journal (Filliman)'],
+  [3109, 'death_cannonball_red', 'Stone ball (red)'],
+  [3110, 'death_cannonball_blue', 'Stone ball (blue)'],
+  [3111, 'death_cannonball_yellow', 'Stone ball (yellow)'],
+  [3112, 'death_cannonball_purple', 'Stone ball (purple)'],
+  [3113, 'death_cannonball_green', 'Stone ball (green)'],
   [3128, 'tbwt_burnt_jogre_bones_in_raw_karambwanji_paste', 'Pasty jogre bones (burnt)'],
   [3129, 'tbwt_burnt_jogre_bones_in_cooked_karambwanji_paste', 'Pasty jogre bones (burnt, cooked)'],
   [3130, 'tbwt_burnt_jogre_bones_marinated_in_karambwanji', "Marinated j' bones (burnt)"],
@@ -111,6 +116,7 @@ const all: [id: number, key: string, name: string][] = [
   [3223, 'regicide_barrel_naphtha_quicklime_mix', 'Naphtha mix (quicklime)'],
   [3606, 'trail_clue_medium_riddle007_key', 'Key (clue 7)'],
   [3608, 'trail_clue_medium_riddle008_key', 'Key (clue 8)'],
+  [4084, 'trollromance_toboggon_waxed', 'Sled (waxed)'],
 ];
 
 const byId = new Map(all.map(([id, , name]) => [id, name]));

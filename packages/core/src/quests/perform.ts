@@ -77,6 +77,8 @@ async function converse(
   for (let page = 0; page < MOST_PAGES;) {
     const { dialogue } = player.now!;
     if (!dialogue) {
+      // The game waits for a number, which is for the next part of the step.
+      if (player.now!.asksAmount) return null;
       if (++silent > pause) {
         // What is still to be asked may wait until the window has been looked at.
         if (!player.now!.window || wanted.every((w) => said.has(w))) return null;
@@ -613,13 +615,20 @@ export async function finishTalk(ctx: Ctx, guide: Guide, memory: QuestMemory): P
 }
 
 /** Press a button in the window that is open. */
-async function push(ctx: Ctx, which: string | number, acted: () => void): Promise<Problem> {
+async function push(
+  ctx: Ctx,
+  which: string | number,
+  acted: () => void,
+  patience = 0,
+): Promise<Problem> {
   const { player } = ctx;
-  for (let i = 0; i < PAUSE_TICKS && !player.now!.window; i++) await player.next();
+  const isIt = (b: { component: number; text: string }) =>
+    typeof which === 'number' ? b.component === which : plain(b.text) === plain(which);
+  const find = () => player.now!.window?.buttons.find(isIt);
+  // Some come only after a while, when it is the player's turn.
+  for (let i = 0; i < Math.max(PAUSE_TICKS, patience) && !find(); i++) await player.next();
   const buttons = player.now!.window?.buttons ?? [];
-  const button = buttons.find((b) =>
-    typeof which === 'number' ? b.component === which : plain(b.text) === plain(which),
-  );
+  const button = find();
   if (!button) {
     const all = buttons.map((b) => b.text || b.component).join(', ');
     return player.now!.window
@@ -684,11 +693,22 @@ async function one(
   if (press !== undefined) {
     for (let i = 0; i < times; i++) {
       const next = player.now!.tick + wait;
-      const failed = await push(ctx, press, acted);
+      const failed = await push(ctx, press, acted, wait);
       if (failed) return failed;
       // What the window shows goes on by itself, so the beat has to be right.
       while (i < times - 1 && player.now!.tick < next) await player.next();
     }
+    return talkOn(ctx, choose, wait);
+  }
+  if (doing.enter !== undefined) {
+    for (let i = 0; i < Math.max(PAUSE_TICKS, wait) && !player.now!.asksAmount; i++) {
+      await player.next();
+    }
+    if (!player.now!.asksAmount) return 'Nothing asks for a number.';
+    acted();
+    await player.do({ do: 'amount', value: doing.enter }, (now) =>
+      now.asksAmount ? null : 'Said.',
+    );
     return talkOn(ctx, choose, wait);
   }
   if (doing.unseen && doing.at) {

@@ -60,8 +60,9 @@ export function betterGear(s: Snapshot): ItemSlot[] {
   return [...best.values()].map((b) => b.slot);
 }
 
+/** A sled is held too, once it is ridden. */
 export const wearOption = (slot: ItemSlot) =>
-  slot.options.find((o) => /^(wield|wear|equip)$/i.test(o));
+  slot.options.find((o) => /^(wield|wear|equip|ride)$/i.test(o));
 
 /** Things that could not be put on, so as not to try again and again. */
 const refused = new WeakMap<Player, Set<string>>();

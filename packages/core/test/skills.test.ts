@@ -812,6 +812,21 @@ describe('reflexes', () => {
     expect(other.report.status).toBe('done');
   });
 
+  it('does not run for ever from what follows it but cannot hurt it', async () => {
+    const thrower = (x: number) => bear({ level: 90, x: x + 6 });
+    const t = fakeBridge(
+      snapshot({ npcs: [thrower(3100)] }),
+      (a, s) => (a.do === 'walk' ? at(s, a.x, a.z) : {}),
+      (s) => ({ npcs: [thrower(s.me.x)] }),
+    );
+    const long = { limit_seconds: 1, condition: '' };
+    expect(await runSkill(player(t), 'wait', long)).toMatchObject({ status: 'done' });
+    // It ran once, for as long as it may, and not again and again.
+    const ran = actions(t, 'walk').length;
+    expect(ran).toBeGreaterThan(0);
+    expect(ran).toBeLessThan(40);
+  });
+
   it('runs from what is far too strong, then goes on', async () => {
     const t = fakeBridge(snapshot({ npcs: [bear()] }), (a, s) =>
       a.do === 'walk' ? { npcs: [], ...at(s, a.x, a.z) } : {},

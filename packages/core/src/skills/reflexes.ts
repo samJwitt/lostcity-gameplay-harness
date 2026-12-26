@@ -56,6 +56,8 @@ export function reflexes(ctx: Ctx): Guard {
   let ranAt = -Infinity;
   const vainly = new Map<string, number>();
   let flights = 0;
+  /** Those who go after the character, but do not get at it, such as from a ledge. */
+  const harmless = new Set<string>();
   let same = 0;
   let before = '';
   const visited = new Set<string>();
@@ -100,7 +102,9 @@ export function reflexes(ctx: Ctx): Guard {
       player.disturbed = true;
       return;
     }
+    if (news.some((e) => e.type === 'hp' && e.to < e.from)) harmless.clear();
     const enemy = s.npcs
+      .filter((n) => !harmless.has(n.id))
       .filter((n) => n.target === 'me' && n.level > 0 && distance(n, s.me) <= 10)
       .sort((a, b) => b.level - a.level)[0];
     if (enemy && news.some((e) => e.type === 'hp' && e.to < e.from)) {
@@ -111,6 +115,13 @@ export function reflexes(ctx: Ctx): Guard {
       const { name, level, x, z } = enemy;
       ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
       await flee(player, ctx.goal);
+      const hp = player.now!.stats['hitpoints']?.now ?? 0;
+      // Whoever is right behind the character has only missed.
+      const isAfar = player.now!.npcs.some(
+        (n) => n.id === enemy.id && n.target === 'me' && distance(n, player.now!.me) > 2,
+      );
+      const isHarmless = isAfar && hp >= (s.stats['hitpoints']?.now ?? 0);
+      if (isHarmless) harmless.add(enemy.id);
       const left = `with ${player.now!.stats['hitpoints']?.now} hitpoints left`;
       const from = `${enemy.name}, level ${enemy.level}`;
       if (ctx.fighting && !ctx.comesBack) {
@@ -119,7 +130,7 @@ export function reflexes(ctx: Ctx): Guard {
         const why = `${describeFoe(player.world, enemy)}${food ? ` ${food}.` : ''}`;
         throw new Interrupted(`Ran away from ${from}, ${left}.${why}`);
       }
-      if (++flights >= MOST_FLIGHTS) {
+      if (!isHarmless && ++flights >= MOST_FLIGHTS) {
         throw new Interrupted(`Had to run away ${flights} times, last from ${from}, ${left}.`);
       }
       // Safe again, so the skill goes on.

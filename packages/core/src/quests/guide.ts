@@ -242,7 +242,7 @@ export const nextStep = (
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, buy, at, owner, choose, loot } =
     doing;
-  const { press, cast, remove, drive, to, level } = doing;
+  const { press, enter, cast, remove, drive, to, level } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
   const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
   if (owner) return `Only the owner can do this: ${owner}`;
@@ -257,6 +257,7 @@ function describeDoing(doing: Doing): string {
   if (buy) return `Buy ${buy}${where}`;
   if (make) return `Make ${make}`;
   if (press !== undefined) return `Press ${press}`;
+  if (enter !== undefined) return `Enter ${enter}`;
   if (cast) return `Cast ${cast}${on ? ` on ${on}` : ''}${where}`;
   if (remove) return `Take off ${remove === true ? 'everything' : remove}`;
   return `Go${where}`;

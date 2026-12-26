@@ -59,7 +59,8 @@ export interface World {
   halt(): void;
   /** The character is seen to do something. */
   animate(): void;
-  drop(item: string, count: number, at: Spot): void;
+  /** Puts something on the ground, for so many ticks if that is not the usual time. */
+  drop(item: string, count: number, at: Spot, ticks?: number): void;
   actors(): Actor[];
   /** Puts a character there, which leaves after so many ticks. */
   add(type: string, at: Spot, ticks: number): Actor | null;
@@ -355,8 +356,13 @@ export class Scripted implements Host {
   get parts(): { id: number; text: string[]; buttons: Part[] } | null {
     const all = this.window && this.#land.windows.get(this.window.name);
     if (!all) return null;
+    // What is in a hidden part is not there either.
+    const isHidden = (p: Part): boolean => {
+      const around = all.parts.find((q) => q.key === p.layer);
+      return (this.#hidden.get(p.key) ?? p.hidden) || (around !== undefined && isHidden(around));
+    };
     const parts = all.parts
-      .filter((p) => !(this.#hidden.get(p.key) ?? p.hidden))
+      .filter((p) => !isHidden(p))
       .map((p) => ({ ...p, text: this.#texts.get(p.key) ?? p.text }));
     return {
       id: all.id,
@@ -548,7 +554,9 @@ export class Scripted implements Host {
       case 'command,p_arrivedelay':
         return this.#pause(1);
       case 'command,p_pausebutton':
-        return this.#pause(1);
+        return this.#hold();
+      case 'command,p_countdialog':
+        return this.#count();
       case 'command,world_delay':
       case 'command,npc_delay':
         return this.#pause(Number(a ?? 0) + 1, true);
@@ -645,6 +653,19 @@ export class Scripted implements Host {
 
   *#pause(ticks: number, free = false): Running {
     yield { kind: 'ticks', ticks, free };
+    return [];
+  }
+
+  /** Wait for the button to go on with in the open window, if it has one. */
+  *#hold(): Running {
+    const isThere = this.parts?.buttons.some((b) => b.kind === 'continue');
+    yield isThere ? { kind: 'button' } : { kind: 'ticks', ticks: 1 };
+    return [];
+  }
+
+  *#count(): Running {
+    const last = yield { kind: 'number' };
+    this.#about = { ...this.#about, last };
     return [];
   }
 
@@ -1127,6 +1148,13 @@ export class Scripted implements Host {
       }
       case 'obj_del':
         obj?.clear();
+        return null;
+      case 'inv_dropitem':
+        if (a === 'inv' && isSpot(b)) {
+          const n = Math.min(Number(args[3]), world.count('inv', String(c)));
+          world.take(String(c), n);
+          if (n > 0) world.drop(String(c), n, b, Number(args[4]));
+        }
         return null;
       case 'obj_add':
         // What a character has not got is written as nothing.

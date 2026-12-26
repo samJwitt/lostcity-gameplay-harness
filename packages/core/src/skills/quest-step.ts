@@ -546,7 +546,7 @@ async function follow(
       const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
-    if (step.bag && !isHalfDone) {
+    if (step.bag === 'none' && !isHalfDone) {
       const failed = await emptyBag(ctx, guide, step);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
@@ -566,6 +566,8 @@ async function follow(
     const held = memory.held?.[step.id];
     if (held && getsSomething && free() === 0) await clear(player, held, gets);
     while (step.room && free() < step.room && (await makeRoom(player)));
+    // What was brought can be fetched again, once it is its turn.
+    if (step.room && free() < step.room && !isHalfDone) await emptyBag(ctx, guide, step);
     if (step.room && free() < step.room) {
       return blocked(
         `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. Put away what is not needed.${told()}`,

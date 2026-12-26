@@ -62,6 +62,8 @@ export interface Part {
   /** What the menu says of a button without a text. */
   action: string;
   hidden: boolean;
+  /** The part that it is in, or null. */
+  layer: string | null;
   /** For toggles and choices: the variable that it sets, and to what. */
   sets: { variable: string; value: number } | null;
 }
@@ -175,6 +177,7 @@ export class Land {
               text: get(c, 'text') ?? '',
               action: get(c, 'option') ?? get(c, 'buttontext') ?? '',
               hidden: get(c, 'hide') === 'yes',
+              layer: get(c, 'layer') ? `${name}:${get(c, 'layer')}` : null,
               sets: variable && value ? { variable, value: Number(value) } : null,
             };
           });

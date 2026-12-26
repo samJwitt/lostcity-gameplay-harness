@@ -504,13 +504,13 @@ export class Game implements GameBridge {
   }
 
   /** Put something on the ground, here unless told otherwise. What stacks lies in one pile. */
-  drop(name: string, count = 1, at: Spot = this.me, key?: string): void {
+  drop(name: string, count = 1, at: Spot = this.me, key?: string, ticks = LOOT_TICKS): void {
     const { x, z, level } = at;
     const isSame = (g: Slot & Spot) => g.name === name && g.key === key && far(g, at) === 0;
     const pile = this.#land.item(name).stacks && this.loot.find((g) => isSame(g));
     if (pile && pile.level === level) return void (pile.count += count);
     const id = `g${++this.#keys}`;
-    const until = this.tick + LOOT_TICKS;
+    const until = this.tick + ticks;
     this.loot.push({ id, name, count, x, z, level, until, ...(key !== undefined && { key }) });
   }
 
@@ -587,7 +587,7 @@ export class Game implements GameBridge {
       animate: () => {
         this.#animates = this.tick + ANIMATION_TICKS;
       },
-      drop: (item, count, at) => this.drop(land.nameOf(item), count, at, item),
+      drop: (item, count, at, ticks) => this.drop(land.nameOf(item), count, at, item, ticks),
       actors: () => this.#beings.filter((b) => b.back <= this.tick && b.type !== ''),
       add: (type, { x, z, level }, ticks) => {
         const c = land.creatures.get(type);
@@ -2130,7 +2130,7 @@ export class Game implements GameBridge {
         openTabs: ['inventory', 'controls', 'combat', 'magic', 'quests'],
         flashingTab: null,
       },
-      ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null },
+      ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null || wait?.kind === 'number' },
       messages: this.#messages,
     } satisfies Snapshot);
   }
@@ -2175,6 +2175,10 @@ export class Game implements GameBridge {
         } else if (this.#talk?.makes) this.#pick(this.#talk.makes, a.component);
         return ok;
       case 'amount':
+        if (this.scripted.wait?.kind === 'number') {
+          this.scripted.answer(a.value);
+          return ok;
+        }
         if (this.#asks === null) return refuse('not_open', 'Nothing asks for an amount.');
         if (typeof this.#asks === 'string') this.#withdraw(this.#asks, a.value);
         else this.#start(this.#asks.makes, this.#asks.at, a.value);

@@ -104,6 +104,8 @@ const actions = {
   make: z.string(),
   /** Press a button in the open window: by its text, or by its number if it shows none. */
   press: z.union([z.string(), z.int()]),
+  /** Type a number when the game asks for one, such as how much to bet. */
+  enter: z.int().min(0),
   /** Cast a spell, on what `on` says if it needs that. */
   cast: z.string(),
   /** Take off something that is worn, or everything: `arms: back` puts that on again. */

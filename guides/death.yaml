@@ -1,0 +1,151 @@
+id: death
+name: Death Plateau
+minutes: 35
+requires: {}
+risks: >-
+  nothing has to be fought. Trolls (level 67 and more) throw rocks at whoever goes up the main path to
+  the plateau, north of the danger sign. The secret way does not lead past them. Harold is bet 101
+  coins. With the Blurberry special in him, he loses every time
+items:
+  - { item: Bread, count: 10, how: 'baked, or sold at the bakery stalls of Ardougne for 12 coins' }
+  - { item: Trout, count: 10, how: 'cooked, which takes cooking 15 and for the fish fishing 20' }
+  - { item: Iron bar, count: 1, how: 'smelted, which takes smithing 15' }
+  - { item: Asgarnian ale, count: 1, how: '2 coins at the inn of Burthorpe, 2906,3537' }
+  - {
+      item: Blurberry special,
+      count: 1,
+      how: '30 coins at the Blurberry Bar in the Grand Tree of the gnomes, 2482,3489,1',
+    }
+  - { item: Coins, count: 101, how: 'to bet. They come back with 100 more' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Denulth
+      at: '2896,3528,0'
+      choose: ['Do you have any quests for me?', 'No but perhaps I could try and find one?']
+  - id: saba
+    when:
+      stage: [10, 20, 30, 40, 50, 55, 60, 70]
+      unwritten: [that there is a sherpa living nearby, "I found the sherpa's house"]
+    do:
+      talk: Saba
+      at: '2270,4759,0'
+      choose: ['Do you know of another way up Death Plateau?']
+  - id: tenzing
+    when: { written: [that there is a sherpa living nearby] }
+    do:
+      - &front { interact: Door, option: Open, at: '2822,3555,0', exact: true, into: '2821,3555,0' }
+      - { talk: Tenzing, at: '2820,3556,0', choose: ["OK, I'll get those for you."] }
+  - id: dunstan
+    when:
+      written: [Tenzing gave me his climbing boots]
+      unwritten: [Dunstan will help me if I get his son signed up, I have given Dunstan]
+    do: &dunstan { talk: Dunstan, at: '2919,3574,0' }
+  - id: certificate
+    when: { written: [Dunstan will help me if I get his son signed up], lacks: [Certificate] }
+    do: { talk: Denulth, at: '2896,3528,0' }
+    done: { has: { Certificate: 1 } }
+  - id: son
+    when: { written: [Denulth gave me a certificate] }
+    needs: { Certificate: 1, Iron bar: 1 }
+    do: *dunstan
+  - id: boots_again
+    when:
+      written: [I will need an Iron bar for the boots, I have given Dunstan the certificate]
+      lacks: [Climbing boots, Spiked boots]
+    do: [*front, { talk: Tenzing, at: '2820,3556,0' }]
+    done: { has: { Climbing boots: 1 } }
+  - id: spikes
+    when:
+      written: [I will need an Iron bar for the boots, I have given Dunstan the certificate]
+      lacks: [Spiked boots]
+    needs: { Iron bar: 1, Climbing boots: 1 }
+    do: *dunstan
+    done: { has: { Spiked boots: 1 } }
+  - id: supplies
+    when: { has: { Spiked boots: 1 }, unwritten: [I gave Tenzing the ten loaves] }
+    needs: { Spiked boots: 1, Bread: 10, Trout: 10 }
+    do: [*front, { talk: Tenzing, at: '2820,3556,0', wait: 4 }]
+  - id: scout
+    when: { written: [I need to check that the secret way is safe] }
+    do:
+      - *front
+      - { interact: Door, option: Open, at: '2820,3557,0', exact: true, into: '2820,3558,0' }
+      - { go: true, at: '2867,3609,0', within: 1, wait: 3 }
+  - id: eohric
+    when: { stage: 10 }
+    do:
+      talk: Eohric
+      at: '2902,3565,1'
+      choose: ["I'm looking for the guard that was on last night."]
+  - id: harold
+    when: { stage: 20 }
+    do:
+      - &room { interact: Door, option: Open, at: '2906,3543,1', exact: true, into: '2906,3542,1' }
+      - talk: Harold
+        at: '2905,3539,1'
+        choose: ["You're the guard that was on duty last night?"]
+  - id: weakness
+    when: { stage: 30 }
+    do: { talk: Eohric, at: '2902,3565,1' }
+  - id: ale
+    when: { stage: 40 }
+    needs: { Asgarnian ale: 1, Blurberry special: 1, Coins: 101 }
+    do:
+      - *room
+      - &drink
+        talk: Harold
+        at: '2905,3539,1'
+        choose: [Can I buy you a drink?]
+        wait: 10
+  - id: special
+    when: { stage: 50, unheard: [Now THAT hit the spot!] }
+    needs: { Blurberry special: 1 }
+    do: [*room, *drink]
+    done: { heard: [Now THAT hit the spot!] }
+  - id: gamble
+    note: Bet 101 coins with Harold, one more than he has. He is drunk now, and loses.
+    when: { stage: 50 }
+    needs: { Coins: 101 }
+    do:
+      - *room
+      - { talk: Harold, at: '2905,3539,1', choose: ['Would you like to gamble?'] }
+      - { enter: 101 }
+      - { press: Roll Dice!, wait: 15 }
+      - { press: Continue..., wait: 15 }
+  - id: iou_again
+    when: { stage: 55, lacks: [Iou] }
+    do: [*room, { talk: Harold, at: '2905,3539,1' }]
+    done: { has: { Iou: 1 } }
+  - id: iou
+    when: { stage: 55 }
+    do: { interact: Iou, option: Read }
+  - id: balls
+    note: >-
+      Put the stone balls on the mechanism as the combination says: green at 2895,3564, red at
+      2894,3563, purple at 2895,3563, blue at 2894,3562 and yellow at 2895,3562.
+    when: { stage: 60 }
+    room: 5
+    do:
+      - { take: Stone ball (red), at: '2893,3565,0' }
+      - { take: Stone ball (blue), at: '2893,3564,0' }
+      - { take: Stone ball (purple), at: '2893,3563,0' }
+      - { take: Stone ball (green), at: '2893,3562,0' }
+      - { take: Stone ball (yellow), at: '2893,3561,0' }
+      - { use: Stone ball (green), on: Stone Mechanism, at: '2895,3564,0', exact: true }
+      - { use: Stone ball (red), on: Stone Mechanism, at: '2894,3563,0', exact: true }
+      - { use: Stone ball (purple), on: Stone Mechanism, at: '2895,3563,0', exact: true }
+      - { use: Stone ball (blue), on: Stone Mechanism, at: '2894,3562,0', exact: true }
+      - { use: Stone ball (yellow), on: Stone Mechanism, at: '2895,3562,0', exact: true }
+  - id: map_again
+    when: { stage: 70, lacks: [Secret way map], unheard: [You give Denulth the map] }
+    do: [*front, { talk: Tenzing, at: '2820,3556,0' }]
+    done: { has: { Secret way map: 1 } }
+  - id: combination_again
+    when: { stage: 70, lacks: [Combination], unheard: [You give Denulth the combination] }
+    do: [*room, { talk: Harold, at: '2905,3539,1' }]
+    done: { has: { Combination: 1 } }
+  - id: finish
+    when: { stage: 70 }
+    do: { talk: Denulth, at: '2896,3528,0' }
