@@ -2764,6 +2764,8 @@ export class Game implements GameBridge {
       this.#window = 'lamp';
       this.#wish = null;
       return ok;
+    } else if (option === 'Drink' && this.#scripts(script, about, true)) {
+      return ok;
     } else if (option === 'Drink') {
       const doses = Number(/\((\d)\)$/.exec(it.name)?.[1] ?? 1);
       // The same slot holds what is left.

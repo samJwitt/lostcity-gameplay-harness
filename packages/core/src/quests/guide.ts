@@ -377,7 +377,7 @@ export function lowOnPoints(world: World, steps: GuideStep[], s: Snapshot): stri
   const names = new Set(steps.flatMap((step) => step.do.flatMap((d) => d.pray ?? [])));
   const known = [...names].filter((name) => level >= (world.prayers[name]?.level ?? Infinity));
   if (known.length === 0 || now >= level * ENOUGH_POINTS) return null;
-  return `PRAYER: only ${now} of ${level} points are left for ${known.join(' and ')}. An altar fills them up. Without points the fights go on without it.`;
+  return `PRAYER: only ${now} of ${level} points are left for ${known.join(' and ')}. An altar fills them up, and a dose of a Prayer potion gives back 7 and a quarter of the level. Without points the fights go on without it.`;
 }
 
 /** What is known of a quest that the goal asks for, for the model. */

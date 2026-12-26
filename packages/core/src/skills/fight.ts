@@ -7,7 +7,7 @@ import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
-import { canPray, isPraying, pray, stopPraying } from './prayer.ts';
+import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
   count,
@@ -63,6 +63,8 @@ const IDLE_TICKS = 5;
 /** So long whoever is in view gets to come out before the character goes in. */
 const DOOR_TICKS = 10;
 const FRUITLESS = 8;
+/** Whatever a drink does not help with, it is not tried more often. */
+const MOST_VAIN = 3;
 /** Turns for one heap of loot, those that make room for it too. */
 const MOST_LOOT = 8;
 const LOOT = /^(coins|.* rune|.* arrow|uncut .*)$/i;
@@ -336,7 +338,9 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   if (!args.pray) return fightOn(ctx, args);
   const { player } = ctx;
   try {
-    return await fightOn(ctx, args);
+    const end = await fightOn(ctx, args);
+    if (!isDrained(player, args.pray)) return end;
+    return { ...end, reason: `${end.reason} The prayer points have run out.` };
   } finally {
     const { guard } = player;
     player.guard = null;
@@ -425,6 +429,8 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     at !== undefined && me.x === at.x && me.z === at.z && me.level === at.level;
   const prayers = args.pray ?? [];
   let prayer = 0;
+  /** Doses that gave no points. */
+  let vain = 0;
   const posts = args.from ?? [];
   let post = 0;
   let isHurt = false;
@@ -544,8 +550,14 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
     // Out of reach, that is only for when somebody has got there all the same.
+    const isWarded = !at || isHurt;
+    const isDry = () => isWarded && vain < MOST_VAIN && couldDrink(player, prayers);
+    if (isDry()) {
+      if (!(await drink(player))) vain++;
+      continue;
+    }
     const wards = prayers.filter((name) => canPray(player, name));
-    const ward = at && !isHurt ? undefined : wards[prayer % wards.length];
+    const ward = isWarded ? wards[prayer % wards.length] : undefined;
     if (ward) await pray(player, ward);
     let hitpoints = player.now!.stats['hitpoints']?.now ?? 0;
     let last: NpcSeen = prey;
@@ -572,6 +584,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         if (isDead(now)) return 'It is dead.';
         if (args.isOver?.()) return 'It is over.';
         if (isSpent(now)) return 'No food is left.';
+        if (isDry()) return 'The prayer points run out.';
         const left = now.stats['hitpoints']?.now ?? 0;
         const isHurtNow = left < hitpoints;
         hitpoints = left;

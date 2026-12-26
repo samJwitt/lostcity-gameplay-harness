@@ -9,7 +9,8 @@
  *                                    With --broken, each is broken off a dozen times. With
  *                                    --hand, all fights are by hand and without prayers. With
  *                                    --combat <level>, that is tried in place of the guide's. With
- *                                    --die <step>, the character dies as that step begins
+ *                                    --die <step>, the character dies as that step begins.
+ *                                    With --without <item>, that is not in the bank
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
@@ -71,6 +72,7 @@ const { values, positionals } = parseArgs({
     die: { type: 'string' },
     hand: { type: 'boolean', default: false },
     combat: { type: 'string' },
+    without: { type: 'string', multiple: true, default: [] },
     story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
@@ -276,7 +278,9 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     names.push(name);
   }
   const isNeeded = (item: string) => guide.steps.some((s) => s.needs?.[item]);
-  const brought = guide.items.filter(({ item }) => skilled || isNeeded(item));
+  const brought = guide.items
+    .filter(({ item }) => skilled || isNeeded(item))
+    .filter(({ item }) => !values.without.includes(item));
   const fit = values.combat ? combat : Math.max(FIT, combat);
   const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
   const { game, player } = open({

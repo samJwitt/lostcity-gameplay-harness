@@ -14,6 +14,7 @@ import {
 import { Atlas, buildKnowledge, filesFrom, Library, openContent } from '@harness/knowledge';
 import { fillUp } from '../../core/src/skills/prayer.ts';
 import { files } from '../../knowledge/test/world.ts';
+import { guideSchema } from '@harness/protocol';
 import { Game, Land, type GameOptions } from '../src/index.ts';
 import { Tables } from '../src/tables.ts';
 
@@ -453,6 +454,95 @@ param=rangebonus,7`;
       expect(game.look().prayers).toEqual([97]);
       for (let i = 0; i < 5 * now + 5; i++) game.step();
       expect(game.look()).toMatchObject({ prayers: [], stats: { prayer: { now: 0, level } } });
+    });
+
+    describe('with a prayer potion', () => {
+      const way = { pray: ['Invisible Shield'], until: { ...until, count: 4 } };
+      const drinks = (points: number) => {
+        const items = ['Prayer potion(2)', ...Array<string>(12).fill('Shrimps')];
+        const all = fighter({ items });
+        const { game } = all;
+        game.gain('prayer', 100_000);
+        const now = () => game.look().stats['prayer']!.now;
+        game.scripted.start('if_button,prayer:prayer_shield', {});
+        while (now() > points) game.step();
+        if (points > 0) game.scripted.start('if_button,prayer:prayer_shield', {});
+        const left: number[] = [];
+        const act = game.act.bind(game);
+        game.act = async (a) => {
+          if (a.do === 'interact' && a.option === 'Drink') left.push(now());
+          return act(a);
+        };
+        return { ...all, left };
+      };
+
+      it('drinks when the points are nearly gone, dose by dose, and says when none are left', async () => {
+        const { game, run, left } = drinks(8);
+        const report = await run('fight', { ...fight, ...way, until: { ...until, count: 12 } });
+        expect(left).toEqual([5, 5]);
+        expect(game.bag.map((i) => i.name)).toContain('Vial');
+        expect(report).toMatchObject({ status: 'done' });
+        expect(report.reason).toContain('The prayer points have run out.');
+      });
+
+      it('drinks before all else when there are no points at the start', async () => {
+        const { game, run, left } = drinks(0);
+        await run('fight', { ...fight, ...way, until: { ...until, count: 1 } });
+        expect(left[0]).toBe(0);
+        expect(game.damage).toEqual({ Ogre: 0 });
+      });
+
+      it('does not drink with enough points, or without the level for the prayer', async () => {
+        const { run, left } = drinks(30);
+        await run('fight', { ...fight, ...way, until: { ...until, count: 1 } });
+        expect(left).toEqual([]);
+        const { game, run: novice } = fighter({ items: ['Prayer potion(2)'] });
+        await novice('fight', { ...fight, ...way, until: { ...until, count: 1 } });
+        expect(game.has('Prayer potion(2)')).toBe(1);
+      });
+
+      it('gets potions of any doses for a guide, and eats before a step that leaves no time', async () => {
+        const step = { id: 'go', when: {}, rested: true, do: { go: true, at: '3210,3210,0' } };
+        const wants = { 'Prayer potion(1)': 2 };
+        const guide = guideSchema.parse({
+          ...{
+            id: atlas.quests[0]!.key,
+            name: atlas.quests[0]!.name,
+            minutes: 1,
+            requires: { quests: [] },
+            risks: 'none',
+          },
+          items: [{ item: 'Prayer potion(1)', count: 2, how: 'x' }],
+          steps: [{ ...step, wants }],
+        });
+        const world = new Atlas(path.join(dir, 'knowledge.sqlite'), [guide]);
+        const { game } = play({ items: ['Shrimps', 'Shrimps', 'Shrimps'] });
+        for (const n of [1, 2]) game.bank.set(`Prayer potion(${n})`, 1);
+        const player = new Player(game, new AbortController().signal, undefined, () => world);
+        game.hp = 4;
+        await runSkill(player, 'quest_step', { quest: guide.name, food: null });
+        expect(game.bag.map((i) => i.name)).toEqual(
+          expect.arrayContaining(['Prayer potion(1)', 'Prayer potion(2)']),
+        );
+        expect(game.hp).toBeGreaterThan(9);
+        world.close();
+      });
+
+      it('goes on fighting and eating when a drink does nothing', async () => {
+        const { game, run, left } = drinks(0);
+        const act = game.act.bind(game);
+        game.act = async (a) =>
+          a.do === 'interact' && a.option === 'Drink'
+            ? (left.push(0), { ok: true as const })
+            : act(a);
+        game.hp = 25;
+        const since = game.tick;
+        const report = await run('fight', { ...fight, ...way, until: { ...until, count: 1 } });
+        expect(report.status).toBe('done');
+        expect(left.length).toBe(3);
+        expect(game.has('Shrimps')).toBeLessThan(12);
+        expect(game.tick - since).toBeLessThan(600);
+      });
     });
 
     it('tries the next prayer when one does not help', async () => {

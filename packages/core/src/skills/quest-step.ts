@@ -189,11 +189,13 @@ async function fetch(
       : itemsToGet(guide, at, player.now!, player.bank).filter(
           ({ item }) => !(item in needs) && !(item in wants),
         );
-  /** What only helps is asked for as far as the bank has it. */
+  const isInReach = !!player.world?.nearestBank(player.now!.me, traveller(player.now!));
+  /** What only helps is asked for as far as the bank has it, and never where there is none. */
   const held = () => {
     const { bank } = player;
+    if (!isInReach) return {};
     if (!bank) return wants;
-    const has = (item: string) => count(player.now!, item) + (bank[item] ?? 0);
+    const has = (item: string) => countOf(carried(player.now!), item) + countOf(bank, item);
     const all = Object.entries(wants).map(([item, n]) => [item, Math.min(n, has(item))] as const);
     return Object.fromEntries(all.filter(([, n]) => n > 0));
   };
@@ -225,9 +227,18 @@ async function fetch(
         const room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;
         const soon = later().filter(({ isLater }) => !isLater);
         wanted.push(...takeAlong(player, soon, holds, room, isFed ? food : null));
+        const inside = player.now!.window?.items ?? [];
         return wanted.flatMap(({ item, amount }) => {
-          const found = holds.includes(item) ? item : holds.find(willDo(item));
-          return found === undefined ? [] : [{ item: found, amount }];
+          let left = amount;
+          // Of a potion, there may be some with four doses and some with three.
+          return [item, ...holds.filter((name) => name !== item && willDo(item)(name))]
+            .map((name) => ({ item: name, held: inside.find((i) => i.name === name)?.count ?? 0 }))
+            .map(({ item: name, held }) => {
+              const some = Math.min(left, held);
+              left -= some;
+              return { item: name, amount: some };
+            })
+            .filter((some) => some.amount > 0);
         });
       },
       placeOf(step),
@@ -588,6 +599,7 @@ async function follow(
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
       memory.fed = !!food && player.now!.inventory.some(player.isMeal);
     }
+    if (step.rested) await recover(player, 1);
     const isHopeless = isFight && memory.lost === step.id && !hasMeal(player);
     const warned = isHopeless
       ? warnOnce(player, `${quest.key} ${step.id}`, again(ctx, guide))

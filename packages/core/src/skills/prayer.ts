@@ -7,9 +7,14 @@ import { travelTo } from './travel.ts';
 
 /** The game answers this soon to a button that was pressed. */
 const ANSWER_TICKS = 2;
+/** Nor does it take longer until a drink helps. */
+const DRINK_TICKS = 3;
 /** So many tiles farther to walk, at most. */
 const DETOUR = 60;
 const ALTAR = 'altar';
+/** With so few points left it is time to drink: they last half a minute, and a dose is no waste. */
+const DRINK_AT = 5;
+const POTION = /^Prayer potion ?\(\d\)$/;
 
 const pointsOf = (s: Snapshot) => s.stats['prayer']?.now ?? 0;
 
@@ -51,6 +56,33 @@ export async function pray(player: Player, prayer: string): Promise<void> {
 export async function stopPraying(player: Player): Promise<void> {
   const on = player.now!.prayers ?? [];
   if (on.length > 0) await toggle(player, on);
+}
+
+/** Whether one of these could be used, if there were points left. */
+export const isDrained = (player: Player, prayers: string[]): boolean =>
+  pointsOf(player.now!) === 0 && prayers.some((p) => knows(player, p));
+
+/** Whether the points are nearly gone, and there is a potion against that in the bag. */
+export const couldDrink = (player: Player, prayers: string[]): boolean =>
+  pointsOf(player.now!) <= DRINK_AT &&
+  prayers.some((p) => knows(player, p)) &&
+  player.now!.inventory.some((i) => POTION.test(i.name));
+
+/**
+ * Drink a dose of a prayer potion, from the one with the fewest. False if that gave no points: it
+ * does not wait for them, as there may be a need to eat.
+ */
+export async function drink(player: Player): Promise<boolean> {
+  const s = player.now!;
+  const [potion] = s.inventory
+    .filter((i) => POTION.test(i.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!potion) return false;
+  const isBetter = () => pointsOf(player.now!) > pointsOf(s);
+  await player.do({ do: 'interact', target: potion.id, option: 'Drink' }, (now) =>
+    isBetter() ? 'Drunk.' : now.tick >= s.tick + DRINK_TICKS ? 'It gave no points.' : null,
+  );
+  return isBetter();
 }
 
 /**

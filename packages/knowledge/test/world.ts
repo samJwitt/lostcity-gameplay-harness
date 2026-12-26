@@ -404,6 +404,14 @@ stackable=yes
 [antipoison2]
 name=Antipoison(2)
 iop1=Drink
+[prayerdose2]
+name=Prayer potion(2)
+iop1=Drink
+[prayerdose1]
+name=Prayer potion(1)
+iop1=Drink
+[vial]
+name=Vial
 [bow]
 name=Shortbow
 weight=1kg
@@ -465,6 +473,14 @@ if (%tale = 1) {
 
 [oploc1,_prayer_altar]
 stat_add(prayer, sub(stat_base(prayer), stat(prayer)), 0);
+
+[opheld1,prayerdose2]
+inv_setslot(inv, last_slot, prayerdose1, 1);
+stat_heal(prayer, 7, 25);
+
+[opheld1,prayerdose1]
+inv_setslot(inv, last_slot, vial, 1);
+stat_heal(prayer, 7, 25);
 
 [if_button,prayer:prayer_shield]
 if (%prayer14 = 1 | stat(prayer) < 1) {
