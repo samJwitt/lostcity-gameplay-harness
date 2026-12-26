@@ -2,7 +2,7 @@ import type { Doing, Snapshot, Spot, Tile } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { couldRun, turnRunOn, type Ctx } from '../skills/skill.ts';
 import { travelTo } from '../skills/travel.ts';
-import { traveller } from '../whereabouts.ts';
+import { byOpenWays } from '../whereabouts.ts';
 
 /** More than this, and it leads nowhere. */
 const MOST_STEPS = 400;
@@ -43,7 +43,7 @@ export async function drive(ctx: Ctx, doing: Doing): Promise<string | null> {
   /** Whether the game has taken it on from there: to where nobody can just walk. */
   const isTaken = (animal: Tile | undefined) =>
     !animal ||
-    (way(animal) === null && !player.world?.reaches(to, spot(animal), traveller(player.now!)));
+    (way(animal) === null && !player.world?.reaches(to, spot(animal), byOpenWays(player.now!)));
   const all = () => {
     const { me, npcs } = player.now!;
     return npcs.filter(named(name)).sort((a, b) => distance(me, a) - distance(me, b));

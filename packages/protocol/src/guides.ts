@@ -143,7 +143,10 @@ const doing = z
     feel: z.array(z.array(lane).min(2)).min(1).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),
-    /** The game goes on by itself for this many ticks after it. */
+    /**
+     * The game goes on by itself for this many ticks after it. With `press` and `times`: from one
+     * press to the next, exactly.
+     */
     wait: z.int().min(1).max(200).optional(),
     /**
      * Do it this often. Without it, a step that is to bring something is done again until there

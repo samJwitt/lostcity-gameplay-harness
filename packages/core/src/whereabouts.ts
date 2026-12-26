@@ -12,6 +12,12 @@ export const traveller = (s: Snapshot): Traveller => ({
   ...(s.quests?.at && { stages: s.quests.at }),
 });
 
+/**
+ * The same, but without the doors that open for a quest that is under way. Whoever goes by those
+ * has to use them, so what lies behind them is not open yet.
+ */
+export const byOpenWays = (s: Snapshot): Traveller => ({ ...traveller(s), stages: {} });
+
 const isCoordinates = (text: string) => /^[(\s]*\d/.test(text);
 const isHandWritten = (text: string) =>
   places.some((p) => p.name.toLowerCase() === text.trim().toLowerCase());

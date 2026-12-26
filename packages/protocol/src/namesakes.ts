@@ -68,6 +68,10 @@ const all: [id: number, key: string, name: string][] = [
   [2840, 'trail_clue_medium_riddle005_key', 'Key (clue 5)'],
   [3164, 'tbwt_sliced_banana_in_karamja_rum', 'Karamjan rum (with banana slices)'],
   [3165, 'tbwt_banana_in_karamja_rum', 'Karamjan rum (with a banana)'],
+  [3218, 'regicide_barrel_lid', 'Barrel bomb (no fuse)'],
+  [3219, 'regicide_barrel_lid_fused', 'Barrel bomb (fused)'],
+  [3222, 'regicide_barrel_naphtha_sulphar_mix', 'Naphtha mix (sulphur)'],
+  [3223, 'regicide_barrel_naphtha_quicklime_mix', 'Naphtha mix (quicklime)'],
   [3606, 'trail_clue_medium_riddle007_key', 'Key (clue 7)'],
   [3608, 'trail_clue_medium_riddle008_key', 'Key (clue 8)'],
 ];

@@ -18,7 +18,7 @@ import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import { DISTURBED, type Player, type Until } from '../player.ts';
-import { traveller } from '../whereabouts.ts';
+import { byOpenWays, traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
 import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 
@@ -381,7 +381,7 @@ const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 function isOpenTo({ world }: Player, now: Snapshot, spot: Spot): boolean {
   const { me } = now;
   if (me.level === spot.level && distance(me, spot) === 0) return true;
-  return world?.route(me, spot, traveller(now))?.short === 0;
+  return world?.route(me, spot, byOpenWays(now))?.short === 0;
 }
 
 /** A door is behind the character. It may be attacked there at once, and never come to rest. */
@@ -410,7 +410,7 @@ function cameAbout(player: Player, doing: Doing, open: OpenStep) {
   }
   // Doors that open for nobody without more ado are walls on the map, so there is no way back.
   if (!player.world) return null;
-  const back = player.world.route(s.me, open.from, traveller(s));
+  const back = player.world.route(s.me, open.from, byOpenWays(s));
   return back === null || back.short > 0;
 }
 
@@ -572,8 +572,11 @@ async function one(
   }
   if (press !== undefined) {
     for (let i = 0; i < times; i++) {
+      const next = player.now!.tick + wait;
       const failed = await push(ctx, press, acted);
       if (failed) return failed;
+      // What the window shows goes on by itself, so the beat has to be right.
+      while (i < times - 1 && player.now!.tick < next) await player.next();
     }
     return talkOn(ctx, choose, wait);
   }
@@ -615,8 +618,8 @@ async function one(
     return talkOn(ctx, choose, wait);
   }
   if (!about) {
-    // Nothing to do but to wait there.
-    for (let i = 0; i < wait; i++) {
+    // Nothing to do but to wait there, for something that may be heard.
+    for (let i = 0; i < wait * (doing.times ?? 1) && !isMet(); i++) {
       ctx.patient = true;
       await player.next();
       ctx.patient = false;

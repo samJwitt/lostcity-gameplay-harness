@@ -402,6 +402,49 @@ describe('a guide', () => {
     expect(actions.map((a) => a.do)).toEqual(['interact', 'interact']);
   });
 
+  it('presses a button to the beat that the guide gives', async () => {
+    const button = { component: 7, text: 'Add coal' };
+    const window = { component: 1, design: false, text: [], buttons: [button], items: [] };
+    const pressed: number[] = [];
+    const { bridge } = fakeBridge(snapshot({ window } as never), (a, s) => {
+      if (a.do === 'press') pressed.push(s.tick);
+      return {};
+    });
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'stoke', when: {}, do: { press: 'Add coal', times: 3, wait: 5 } }],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(pressed.map((tick) => tick - pressed[0]!)).toEqual([0, 5, 10]);
+  });
+
+  it('waits no longer than until it has got what it waits for', async () => {
+    const { bridge, game } = fakeBridge(
+      snapshot(),
+      () => ({}),
+      (s) => (s.tick === 30 ? { inventory: [item('i1', 'Letter', ['Read'])] } : {}),
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'post',
+          when: {},
+          do: { go: true, wait: 50, times: 4 },
+          done: { has: { Letter: 1 } },
+        },
+      ],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.tick).toBeLessThan(35);
+  });
+
   it('leaves out an enemy that may be dead already', async () => {
     const { steps } = guideSchema.parse({
       ...guide,
