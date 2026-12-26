@@ -1,0 +1,65 @@
+id: druid
+name: Druidic Ritual
+minutes: 20
+requires: { combat: 20 }
+risks: >-
+  the Cauldron of Thunder is in the dungeon south of Taverley, among skeletons of level 22 and 25
+items:
+  - item: Raw beef
+    count: 1
+    how: 'cows drop it; Wydin in Port Sarim sells 1, at 3014,3204'
+  - item: Raw chicken
+    count: 1
+    how: 'chickens drop it; Wydin in Port Sarim sells 1, at 3014,3204'
+  - item: Raw rat meat
+    count: 1
+    how: 'giant rats of level 3 and 6 drop it, as in Lumbridge swamp at 3194,3203'
+  - item: Raw bear meat
+    count: 1
+    how: 'bears of level 19 and 21 drop it, as at 2966,3474 east of Taverley'
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Kaqemeex
+      at: 2924,3486,0
+      choose: ["I'm in search of a quest.", 'Ok, I will try and help.']
+  - id: sanfew
+    when: { stage: 1 }
+    do:
+      talk: Sanfew
+      at: 2897,3426,1
+      choose:
+        - I've been sent to help purify the Varrock stone circle.
+        - Ok, I'll do that then.
+  - id: beef
+    danger: true
+    when: { stage: 2, lacks: [Enchanted beef] }
+    needs: { Raw beef: 1 }
+    do: { use: Raw beef, on: Cauldron of Thunder, at: '2893,9831,0' }
+    done: { has: { Enchanted beef: 1 } }
+  - id: chicken
+    danger: true
+    when: { stage: 2, lacks: [Enchanted chicken] }
+    needs: { Raw chicken: 1 }
+    do: { use: Raw chicken, on: Cauldron of Thunder, at: '2893,9831,0' }
+    done: { has: { Enchanted chicken: 1 } }
+  - id: rat
+    danger: true
+    when: { stage: 2, lacks: [Enchanted rat] }
+    needs: { Raw rat meat: 1 }
+    do: { use: Raw rat meat, on: Cauldron of Thunder, at: '2893,9831,0' }
+    done: { has: { Enchanted rat: 1 } }
+  - id: bear
+    danger: true
+    when: { stage: 2, lacks: [Enchanted bear] }
+    needs: { Raw bear meat: 1 }
+    do: { use: Raw bear meat, on: Cauldron of Thunder, at: '2893,9831,0' }
+    done: { has: { Enchanted bear: 1 } }
+  - id: meats
+    when: { stage: 2 }
+    needs: { Enchanted beef: 1, Enchanted chicken: 1, Enchanted rat: 1, Enchanted bear: 1 }
+    do: { talk: Sanfew, at: '2897,3426,1' }
+  - id: finish
+    when: { stage: 3 }
+    do: { talk: Kaqemeex, at: '2924,3486,0' }
