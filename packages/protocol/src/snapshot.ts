@@ -156,6 +156,8 @@ export interface Snapshot {
   side: OpenWindow | null;
   tab: Tab;
   openTabs: Tab[];
+  /** The variables of the prayers that are on, as the client shows them in its tab. */
+  prayers?: number[];
   /** A tab icon that flashes because the game wants it opened. */
   flashingTab: Tab | null;
   /** The game's instructions on Tutorial Island: the title, then the text. */

@@ -15,10 +15,11 @@ const STATIONS: Record<string, string> = {
   pottery_oven: 'pottery oven',
   watersource: 'water',
   sand_pit: 'sand pit',
+  prayer_altar: 'altar',
 };
 /** These want a quest done first, or are part of one. */
 const NOT_FOR_ALL =
-  /^(cooksquestrange|viking_|doric_anvil|furnace_legendsquest|furnace_upass|newbie|castlewars|murder|mortton)/;
+  /^(cooksquestrange|viking_|doric_anvil|furnace_legendsquest|furnace_upass|newbie|castlewars|murder|mortton|mm_|regicide_)/;
 const TANNER = 'tanner';
 /** What the ruins with an altar are called here, by the talisman that opens them. */
 export const ruinsOf = (talisman: string) => `ruins for the ${talisman}`;

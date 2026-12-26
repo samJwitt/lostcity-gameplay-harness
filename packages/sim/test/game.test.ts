@@ -12,6 +12,7 @@ import {
   runSkill,
 } from '@harness/core';
 import { Atlas, buildKnowledge, filesFrom, Library, openContent } from '@harness/knowledge';
+import { fillUp } from '../../core/src/skills/prayer.ts';
 import { files } from '../../knowledge/test/world.ts';
 import { Game, Land, type GameOptions } from '../src/index.ts';
 import { Tables } from '../src/tables.ts';
@@ -373,6 +374,102 @@ param=rangebonus,7`;
       expect(new Set(cast)).toEqual(new Set(spells));
       expect(cast[0]).toBe('Air Dart');
       expect([game.has('Air rune'), game.has('Earth rune')]).toEqual([0, 0]);
+    });
+
+    it('casts from behind a table, where nobody gets at the character', async () => {
+      // The ogre walks straight at whoever it is after, and does not find the way around.
+      const table = Array.from({ length: 11 }, (_, i) => `0 ${19 + i} 33: 11 10 0`).join('\n');
+      const read = (folder: string, file: string) => {
+        const text = files.read(folder, file);
+        if (file === 'all.loc') return text.replace('name=Crate', 'name=Crate\nblockrange=no');
+        if (file !== 'm50_50.jm2') return text;
+        return text.replace('==== LOC ====', `==== LOC ====\n${table}`);
+      };
+      const game = new Game(new Land({ ...files, read }), {
+        ...{ start: at(3225, 3236), danger: true, openDoors: 0, random: () => 0.45 },
+        items: ['Air rune'],
+      });
+      const player = new Player(game, new AbortController().signal, undefined, () => atlas);
+      game.give('Air rune', 300);
+      for (const skill of ['magic', 'attack', 'defence', 'hitpoints']) game.gain(skill, 1_000_000);
+      game.hp = game.level('hitpoints');
+      const seen: string[] = [];
+      const act = game.act.bind(game);
+      game.act = (a) => {
+        if (a.do === 'cast') seen.push(`${game.me.x},${game.me.z}`);
+        return act(a);
+      };
+      const cast = ['Earth Dart', 'Air Dart'];
+      const way = { style: 'magic', cast, from: [at(3225, 3236)], forGuide: true };
+      const report = await runSkill(player, 'fight', {
+        ...fight,
+        ...way,
+        until: { ...until, count: 1 },
+      });
+      expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+      expect(new Set(seen)).toEqual(new Set(['3225,3236']));
+      expect(game.damage).toEqual({});
+    });
+
+    it('prays for as long as the fight lasts, or the points do', async () => {
+      const { game, player, run } = fighter();
+      const way = { pray: ['Invisible Shield'], until: { ...until, count: 1 } };
+      expect(atlas.prayers['Invisible Shield']).toEqual({ level: 5, variable: 97 });
+      // Without the level, it goes on without it.
+      await run('fight', { ...fight, ...way });
+      expect(game.damage['Ogre']).toBeGreaterThan(0);
+
+      game.gain('prayer', 100_000);
+      const on = new Set<string>();
+      let before: number | null = null;
+      const act = game.act.bind(game);
+      game.act = (a) => {
+        if (a.do === 'interact') on.add(`${a.option} ${game.look().prayers}`);
+        if (a.do === 'interact') before ??= game.damage['Ogre']!;
+        return act(a);
+      };
+      expect(await run('fight', { ...fight, ...way })).toMatchObject({ status: 'done' });
+      expect([...on]).toEqual(['Attack 97']);
+      expect(game.damage['Ogre']).toBe(before);
+      expect(player.now!.prayers).toEqual([]);
+      const { now, level } = player.now!.stats['prayer']!;
+      expect(now).toBeLessThan(level);
+
+      // With no more points, it goes off by itself.
+      game.scripted.start('if_button,prayer:prayer_shield', {});
+      expect(game.look().prayers).toEqual([97]);
+      for (let i = 0; i < 5 * now + 5; i++) game.step();
+      expect(game.look()).toMatchObject({ prayers: [], stats: { prayer: { now: 0, level } } });
+    });
+
+    it('tries the next prayer when one does not help', async () => {
+      const { game, run } = fighter();
+      game.gain('prayer', 100_000);
+      const seen: string[] = [];
+      const act = game.act.bind(game);
+      game.act = (a) => {
+        if (a.do === 'interact') seen.push(`${game.look().prayers}`);
+        return act(a);
+      };
+      const pray = ['Invisible Cloak', 'Invisible Shield'];
+      await run('fight', { ...fight, pray, until: { ...until, count: 2 } });
+      expect(new Set(seen)).toEqual(new Set(['95', '97']));
+      expect(game.look().prayers).toEqual([]);
+    });
+
+    it('turns off a prayer that was left on, and fills up at an altar on the way', async () => {
+      const { game, player, run } = play();
+      game.gain('prayer', 100_000);
+      game.scripted.start('if_button,prayer:prayer_shield', {});
+      for (let i = 0; i < 200; i++) game.step();
+      expect(game.look().prayers).toEqual([97]);
+      await run('wait', { ticks: 1 });
+      expect(player.now!.prayers).toEqual([]);
+      const { level } = player.now!.stats['prayer']!;
+      expect(player.now!.stats['prayer']!.now).toBeLessThan(level / 2);
+      const ctx = { player, progress: () => {} } as never;
+      await fillUp(ctx, ['Invisible Shield'], at(3215, 3215));
+      expect(player.now!.stats['prayer']!.now).toBe(level);
     });
 
     it('gets food out of the bank first, and again when it is eaten up', async () => {

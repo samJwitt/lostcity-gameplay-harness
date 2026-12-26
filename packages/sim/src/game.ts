@@ -56,7 +56,8 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { blow, chanceOfBeast, guard, rate, STYLES, type Fighter, type Style } from './blows.ts';
+import { blow, chanceOfBeast, guard, rate, STYLES, usual } from './blows.ts';
+import type { Fighter, Style } from './blows.ts';
 import { Scripted, WORN_SLOTS, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
@@ -471,9 +472,16 @@ export class Game implements GameBridge {
     return level;
   }
 
+  /** What it is worth now: points are lost in a fight or in prayer, and drinks add some. */
+  levelNow(skill: string): number {
+    return skill === 'hitpoints' ? this.hp : this.level(skill) + (this.#swayed.get(skill) ?? 0);
+  }
+  readonly #swayed = new Map<string, number>();
+
   get combatLevel(): number {
     const [a, s, d, h] = ['attack', 'strength', 'defence', 'hitpoints'].map((n) => this.level(n));
-    return Math.floor((d! + h!) / 4 + (a! + s!) * 0.325);
+    const prayer = Math.floor(this.level('prayer') / 2);
+    return Math.floor((d! + h! + prayer) / 4 + (a! + s!) * 0.325);
   }
 
   gain(skill: string, xp: number): void {
@@ -527,6 +535,9 @@ export class Game implements GameBridge {
     const worth = ({ name }: Slot) => this.#land.item(name).value;
     const all = [...this.bag, ...worn].sort((a, b) => worth(b) - worth(a));
     this.scripted.stop();
+    this.#swayed.clear();
+    for (const { key } of this.#land.prayers) this.scripted.set(key, 0);
+    this.scripted.set('prayer_drain_effect', 0);
     const kept: Slot[] = [];
     for (const it of all) {
       // Of a pile, only so many are kept.
@@ -614,13 +625,18 @@ export class Game implements GameBridge {
       },
       isWoman: this.#o.isWoman,
       level: (skill, isNow) =>
-        isNow && skill === 'hitpoints' ? this.hp : skill in this.#xp ? this.level(skill) : 1,
+        !(skill in this.#xp) ? 1 : isNow ? this.levelNow(skill) : this.level(skill),
       gain: (skill, xp) => {
         if (skill in this.#xp) this.gain(skill, xp);
       },
       heal: (points) => {
         this.hp = Math.min(this.level('hitpoints'), this.hp + points);
       },
+      sway: (skill, by) => {
+        if (skill in this.#xp)
+          this.#swayed.set(skill, this.levelNow(skill) + by - this.level(skill));
+      },
+      bonus: (setting) => this.#fighter.bonus(setting),
       hurt: (points) => {
         this.hp -= points;
         if (this.hp <= 0) this.die();
@@ -1011,7 +1027,7 @@ export class Game implements GameBridge {
       if (was.isOther) Object.assign(being, being.home, { hp: being.most, angry: false });
       this.#turned.delete(being);
     }
-    if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
+    if (this.tick % 100 === 0) this.#mend();
     if (this.#sails) {
       if (this.tick < this.#sails.at) return;
       this.#window = null;
@@ -1119,7 +1135,7 @@ export class Game implements GameBridge {
     const isBeside = (at: Tile) =>
       this.#job!.option === 'Attack'
         ? touches(this.#walls, being.level, being, at)
-        : far(at, being) <= 1;
+        : gap(being, at) <= 1;
     if (isBeside(this.#path.at(-1) ?? this.me)) return;
     const to = this.#besideBeing(being);
     if (to && isBeside(to.at) && this.#walkTo(to.at)) return;
@@ -1153,6 +1169,14 @@ export class Game implements GameBridge {
       if (!this.#opened.delete(t.key)) this.#opened.add(t.key);
     }
     this.#build();
+  }
+
+  /** Every minute, each skill is one point nearer to what it is as a rule. Not so the prayers. */
+  #mend(): void {
+    this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
+    for (const [skill, by] of this.#swayed) {
+      if (skill !== 'prayer') this.#swayed.set(skill, by - Math.sign(by));
+    }
   }
 
   #fight(): void {
@@ -1392,7 +1416,7 @@ export class Game implements GameBridge {
   /** What the levels and the things worn are worth in a fight. */
   get #fighter(): Fighter {
     return {
-      level: (skill) => this.level(skill),
+      level: (skill) => this.levelNow(skill),
       bonus: (name) =>
         this.worn.reduce((sum, item) => sum + Number(this.#settingOfItem(item, name) ?? 0), 0),
       trains: this.#bow ? BOW_STYLES[this.#style.value]! : this.#style.trains,
@@ -1419,10 +1443,18 @@ export class Game implements GameBridge {
     return this.#o.random() < (config ? chanceOfBeast(config, this.#fighter, style) : 0.5);
   }
 
+  /** A prayer keeps off all that is done in one way of fighting, as `check_protect_prayer` has it. */
+  #isWardedOff(b: Being, style?: Style): boolean {
+    const config = this.#land.creatures.get(b.type)?.config;
+    const by = style ?? (config && usual(config));
+    const against = by === 'magic' ? 'prayer12' : by === 'range' ? 'prayer13' : 'prayer14';
+    return config !== undefined && this.scripted.get(against) === 1;
+  }
+
   /** A creature attacks, and may miss. True if it was the end. */
   #hurt(b: Being, most = b.hit, style?: Style): boolean {
     this.#hitBy = { being: b, at: this.tick };
-    const isHit = this.#isHitBy(b, style);
+    const isHit = this.#isHitBy(b, style) && !this.#isWardedOff(b, style);
     // Little is known of those from random events.
     const least = b.type === '' ? 1 : 0;
     const hit = isHit ? least + Math.floor(this.#o.random() * (most + 1 - least)) : 0;
@@ -1826,7 +1858,7 @@ export class Game implements GameBridge {
     if (b.back > this.tick) this.#job = null;
     if (b.back > this.tick) return;
     const isFight = option === 'Attack' && item === undefined;
-    const isBeside = isFight ? touches(this.#walls, b.level, b, this.me) : far(b, this.me) <= 1;
+    const isBeside = isFight ? touches(this.#walls, b.level, b, this.me) : gap(b, this.me) <= 1;
     const isNear = isBeside || this.#isInReach(job) || this.#isWithinHail(b, option);
     if (!isNear) return;
     if (item !== undefined) {
@@ -2164,7 +2196,7 @@ export class Game implements GameBridge {
     }));
     const stats = Object.keys(this.#xp).map((name): [string, Stat] => {
       const level = this.level(name);
-      const now = name === 'hitpoints' ? this.hp : level;
+      const now = this.levelNow(name);
       return [name, { level, now, xp: Math.floor(this.#xp[name]!) }];
     });
     const { wait, window: page } = this.scripted;
@@ -2279,17 +2311,27 @@ export class Game implements GameBridge {
             ? window(147, { buttons: [runButton, ...this.#emotes()] })
             : this.#tab === 'combat'
               ? window(5855, { buttons: styleButtons })
-              : this.#tab === 'quests'
-                ? window(638, {
-                    buttons: this.#land.quests.map(({ name }, i) => ({
-                      ...{ component: QUESTS.first + i, kind: 'press' as const },
-                      ...{ text: name, sets: null },
+              : this.#tab === 'prayer'
+                ? window(5608, {
+                    buttons: this.#land.prayers.map(({ component, variable }) => ({
+                      ...{ component, kind: 'toggle' as const, text: '' },
+                      sets: { variable, value: 1 },
                     })),
                   })
-                : null,
+                : this.#tab === 'quests'
+                  ? window(638, {
+                      buttons: this.#land.quests.map(({ name }, i) => ({
+                        ...{ component: QUESTS.first + i, kind: 'press' as const },
+                        ...{ text: name, sets: null },
+                      })),
+                    })
+                  : null,
       ...{
         tab: this.#tab,
-        openTabs: ['inventory', 'controls', 'combat', 'magic', 'quests'],
+        openTabs: ['inventory', 'controls', 'combat', 'magic', 'quests', 'prayer'],
+        prayers: this.#land.prayers
+          .filter(({ key }) => this.scripted.get(key) === 1)
+          .map(({ variable }) => variable),
         flashingTab: null,
       },
       ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null || wait?.kind === 'number' },
@@ -2311,6 +2353,7 @@ export class Game implements GameBridge {
         return ok;
       case 'press':
         if (this.scripted.window && this.scripted.press(a.component)) return ok;
+        if (this.#tab === 'prayer' && this.#prays(a.component)) return ok;
         if (a.component >= QUESTS.first) {
           const quest = this.#land.quests[a.component - QUESTS.first];
           if (quest) this.scripted.start(`if_button,questlist:${quest.key}`, {});
@@ -2373,6 +2416,13 @@ export class Game implements GameBridge {
       .filter((p) => p.kind === 'press' && this.#land.library.has(`if_button,${p.key}`))
       .filter((p) => this.#land.library.source(`if_button,${p.key}`).includes('emote'))
       .map((p) => ({ component: p.id, kind: 'press', text: p.text || p.action, sets: null }));
+  }
+
+  /** Turn a prayer on or off, as the game's own scripts do it. False if it is no button for one. */
+  #prays(component: number): boolean {
+    const prayer = this.#land.prayers.find((p) => p.component === component);
+    if (prayer) this.scripted.start(`if_button,${prayer.button}`, {});
+    return prayer !== undefined;
   }
 
   /** Take the runes for a spell. False if there are too few. */

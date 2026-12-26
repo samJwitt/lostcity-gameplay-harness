@@ -7,6 +7,7 @@ import { wearBest } from './gear.ts';
 import { make } from './make.ts';
 import { questStep } from './quest-step.ts';
 import { reclaim } from './reclaim.ts';
+import { stopPraying } from './prayer.ts';
 import { getFree, isCaught } from './random-events.ts';
 import { reflexes } from './reflexes.ts';
 import { shop } from './shop.ts';
@@ -129,6 +130,8 @@ export async function runSkill(
       };
       if (!ctx.windows) await closeWindow(player);
       if (couldRun(player.now!)) await turnRunOn(player);
+      // They are left from a fight that was broken off.
+      if (!player.now!.npcs.some((n) => n.target === 'me')) await stopPraying(player);
       // Before going to the bank too, or it would be put away.
       const busy = player.now!.window ?? player.now!.dialogue;
       if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);

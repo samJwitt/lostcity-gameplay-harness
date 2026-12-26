@@ -194,6 +194,8 @@ export interface World {
   readonly foes: Record<string, Record<number, { hitpoints: number; hit: number }>>;
   /** The spells for fighting: the level that each takes, and the runes for one cast. */
   readonly spells: Record<string, { level: number; runes: Record<string, number> }>;
+  /** The prayers: the level that each takes, and the variable that says whether it is on. */
+  readonly prayers: Record<string, { level: number; variable: number }>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /** All quests in the game's list. */

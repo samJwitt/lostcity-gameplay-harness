@@ -7,7 +7,8 @@
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
  *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand.
  *                                    With --broken, each is broken off a dozen times. With
- *                                    --hand, no fight is done from out of reach. With
+ *                                    --hand, all fights are by hand and without prayers. With
+ *                                    --combat <level>, that is tried in place of the guide's. With
  *                                    --die <step>, the character dies as that step begins
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
@@ -69,6 +70,7 @@ const { values, positionals } = parseArgs({
     broken: { type: 'boolean', default: false },
     die: { type: 'string' },
     hand: { type: 'boolean', default: false },
+    combat: { type: 'string' },
     story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
@@ -256,9 +258,9 @@ const mealThatHeals = (least: number): string =>
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
   const { skills, advised, food: heals, gear = 'Iron' } = guide.requires;
-  // Out of reach where the guide knows a way for that, and by hand if asked to.
-  const afar = values.hand ? undefined : guide.requires.afar;
-  const { combat } = afar ?? guide.requires;
+  // From out of reach or with a prayer, where the guide knows such a way, unless told not to.
+  const skilled = values.hand ? undefined : guide.requires.skilled;
+  const combat = Number(values.combat ?? (skilled ?? guide.requires).combat);
   const food = heals === undefined ? 'Trout' : mealThatHeals(heals);
   /** What it asks for, and what that asks for. */
   const quests = new Set(guide.requires.quests);
@@ -274,14 +276,14 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     names.push(name);
   }
   const isNeeded = (item: string) => guide.steps.some((s) => s.needs?.[item]);
-  const brought = guide.items.filter(({ item }) => afar || isNeeded(item));
-  const fit = Math.max(FIT, combat);
+  const brought = guide.items.filter(({ item }) => skilled || isNeeded(item));
+  const fit = values.combat ? combat : Math.max(FIT, combat);
   const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
   const { game, player } = open({
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
     // Some quests are another one for women.
     isWoman: seed % 2 === 0,
-    levels: { ...fights, ...advised, ...afar?.skills, ...skills },
+    levels: { ...fights, ...advised, ...skilled?.skills, ...skills },
     bank: { ...Object.fromEntries(brought.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.

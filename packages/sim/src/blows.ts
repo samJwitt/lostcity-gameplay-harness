@@ -32,7 +32,7 @@ function beast(config: Config, skill: string, bonus: string): number {
 }
 
 /** The scripts write it as `^slash_style`. */
-const usual = (config: Config): Style =>
+export const usual = (config: Config): Style =>
   STYLES.find((style) => param(config, 'damagetype')?.startsWith(`^${style}`)) ?? 'crush';
 
 /** The number that a creature has to beat to hit somebody, as `pvm_defence_roll` has it. */

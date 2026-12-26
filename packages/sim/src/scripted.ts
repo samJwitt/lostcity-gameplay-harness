@@ -59,6 +59,10 @@ export interface World {
   gain(skill: string, xp: number): void;
   heal(points: number): void;
   hurt(points: number): void;
+  /** A skill other than hitpoints is worth that much more or less for a while. */
+  sway(skill: string, by: number): void;
+  /** What all that is worn adds to a setting, such as what makes prayers last. */
+  bonus(setting: string): number;
   say(text: string): void;
   move(to: Spot): void;
   /** The character stops what it is doing. */
@@ -570,6 +574,8 @@ export class Scripted implements Host {
     }
     if (variable.startsWith('npc_'))
       return this.#about.npc?.own?.get(variable) ?? this.#start(variable);
+    // As equip.rs2 has it.
+    if (variable === 'prayer_drain_resistance') return 60 + 2 * this.#world.bonus('prayerbonus');
     return this.variables.get(variable) ?? this.#start(variable);
   }
 
@@ -649,6 +655,11 @@ export class Scripted implements Host {
         return nothing(this.#about.npc ? this.#world.isHitBy(this.#about.npc, Number(a)) : false);
       case 'proc,pvm_defence_roll':
         return nothing(this.#world.defends(Number(a)));
+      // How strong the player is in a fight is reckoned elsewhere, and pictures are not shown.
+      case 'proc,player_combat_stat':
+      case 'proc,headicon_add':
+      case 'proc,headicon_del':
+        return nothing();
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
@@ -958,13 +969,11 @@ export class Scripted implements Host {
         world.gain(key, Number(b) / 10);
         return null;
       case 'stat_heal':
-        if (a === 'hitpoints') {
-          world.heal(Number(b) + Math.floor((world.level(key, false) * Number(c)) / 100));
-        }
-        return null;
+      case 'stat_add':
+      case 'stat_boost':
       case 'stat_sub':
       case 'stat_drain':
-        if (a === 'hitpoints') world.hurt(Number(b));
+        this.#sway(name, key, Number(b), Number(c ?? 0));
         return null;
       case 'damage':
         if (a === 'player') world.hurt(Number(c));
@@ -1014,6 +1023,7 @@ export class Scripted implements Host {
         if (isSpot(a)) world.move(a);
         return null;
       case 'p_stopaction':
+      case 'p_clearpendingaction':
         world.halt();
         return null;
       case 'p_exactmove':
@@ -1307,6 +1317,23 @@ export class Scripted implements Host {
         // A word without anything in brackets is only a name.
         if (args.length > 0) this.unknown.add(name);
         return undefined;
+    }
+  }
+
+  /** So many points of a skill and so many percent, of what it is now or of what it is as a rule. */
+  #sway(how: string, skill: string, points: number, percent: number): void {
+    const world = this.#world;
+    const [now, usual] = [world.level(skill, true), world.level(skill, false)];
+    const of = how === 'stat_add' || how === 'stat_sub' ? now : usual;
+    const by = points + Math.floor((of * percent) / 100);
+    if (how === 'stat_sub' || how === 'stat_drain') {
+      const less = Math.min(by, now);
+      if (skill === 'hitpoints') world.hurt(less);
+      else world.sway(skill, -less);
+    } else if (skill === 'hitpoints') world.heal(by);
+    else {
+      const most = { stat_heal: usual, stat_boost: usual + by }[how] ?? Infinity;
+      world.sway(skill, Math.max(0, Math.min(by, most - now)));
     }
   }
 

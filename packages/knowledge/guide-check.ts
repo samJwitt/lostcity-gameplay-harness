@@ -287,6 +287,9 @@ export function checkGuides(
         if (!atlas.spells[spell]) wrong.push(`there is no spell "${spell}" for fighting`);
       }
     }
+    for (const prayer of d.pray ?? []) {
+      if (!atlas.prayers[prayer]) wrong.push(`there is no prayer "${prayer}"`);
+    }
     for (const spot of d.from ?? []) {
       const why = exposed(d, spot);
       if (why) wrong.push(`${spot.x},${spot.z},${spot.level} is no safe place: ${why}`);

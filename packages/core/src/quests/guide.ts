@@ -351,19 +351,23 @@ export function itemsToGet(
     .filter(({ count }) => count > 0);
 }
 
+const TAKES: Record<string, string> = { magic: ' and the runes', ranged: ' and the arrows' };
+
 /** From which level its fights go well, in words. */
-export function fightsFrom({ requires: { combat, afar } }: Guide): string {
-  if (!afar) return `from combat level ${combat}`;
-  const skills = Object.entries(afar.skills).map(([skill, level]) => `${skill} ${level}`);
-  return `from combat level ${combat} by hand, or from ${afar.combat} with ${skills.join(' and ')} and what these take`;
+export function fightsFrom({ requires: { combat, skilled } }: Guide): string {
+  if (!skilled) return `from combat level ${combat}`;
+  const skills = Object.entries(skilled.skills).map(
+    ([skill, level]) => `${skill} ${level}${TAKES[skill] ?? ''}`,
+  );
+  return `from combat level ${combat}, or from ${skilled.combat} with ${skills.join(' and ')}`;
 }
 
 /** How many combat levels the character is short of what its fights take. */
-export function strain({ requires: { combat, afar } }: Guide, s: Snapshot): number {
+export function strain({ requires: { combat, skilled } }: Guide, s: Snapshot): number {
   const isAble =
-    afar &&
-    Object.entries(afar.skills).every(([skill, level]) => (s.stats[skill]?.level ?? 1) >= level);
-  const least = isAble ? Math.min(afar.combat, combat) : combat;
+    skilled &&
+    Object.entries(skilled.skills).every(([skill, level]) => (s.stats[skill]?.level ?? 1) >= level);
+  const least = isAble ? Math.min(skilled.combat, combat) : combat;
   return Math.max(0, least - s.me.combatLevel);
 }
 

@@ -22,6 +22,7 @@ import type { Site } from './gathering.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
 import type { ShopType } from './shops.ts';
+import type { Prayer } from './prayers.ts';
 import type { Aimed } from './spells.ts';
 
 interface SubjectRow {
@@ -114,6 +115,7 @@ export class Atlas implements World {
   readonly hits: World['hits'] = {};
   readonly foes: World['foes'] = {};
   readonly spells: World['spells'];
+  readonly prayers: World['prayers'];
 
   constructor(file: string, guides: readonly Guide[] = []) {
     this.guides = guides;
@@ -145,6 +147,9 @@ export class Atlas implements World {
     for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
     this.spells = Object.fromEntries(
       json<Aimed>('spell').map(({ spell, level, runes }) => [spell, { level, runes }]),
+    );
+    this.prayers = Object.fromEntries(
+      json<Prayer>('prayer').map(({ name, level, variable }) => [name, { level, variable }]),
     );
     this.foods = Object.fromEntries(
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),

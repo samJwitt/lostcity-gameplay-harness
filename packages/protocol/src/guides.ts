@@ -155,6 +155,12 @@ const doing = z
      * `packages/knowledge/safe-spots.ts` lists them.
      */
     from: z.union([spot.transform((s) => [s]), z.array(spot).min(1)]).optional(),
+    /**
+     * With `kill`: a prayer that is on for as long as the fight lasts, such as `Protect from Melee`.
+     * Of several, the next one is tried when somebody hurts the character in spite of the first.
+     * Without the level or any points, the fight goes on without it.
+     */
+    pray: z.union([z.string().transform((s) => [s]), z.array(z.string()).min(1)]).optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),
     /** With `kill`: only those of this combat level, where others have the same name. */
@@ -227,6 +233,7 @@ const doing = z
   .refine((d) => !d.from || (d.kill !== undefined && d.by !== undefined), {
     error: '`from` only goes with `kill` and `by`.',
   })
+  .refine((d) => !d.pray || d.kill !== undefined, { error: '`pray` only goes with `kill`.' })
   .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
     error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,
   });
@@ -303,11 +310,11 @@ export const guideSchema = z.strictObject({
     quest_points: z.int().default(0),
     /** A combat level at which its fights go well, from their strength, in what shops sell for it. */
     combat: z.int().min(3).max(126).default(3),
-    /** The same with the spells or arrows that its steps want, and the skills that these take. */
-    afar: z
+    /** The same for whoever has the skills for the spells, arrows or prayers that its steps name. */
+    skilled: z
       .strictObject({
         combat: z.int().min(3).max(126),
-        skills: z.partialRecord(z.enum(['magic', 'ranged']), z.int().min(1).max(99)),
+        skills: z.partialRecord(z.enum(['magic', 'ranged', 'prayer']), z.int().min(1).max(99)),
       })
       .optional(),
     /** Hitpoints that each meal should heal, where one bag of food has to last for long. */

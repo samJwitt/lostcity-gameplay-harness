@@ -531,7 +531,7 @@ steps:
     done: { has: { Stake: 1 } }
 ```
 
-The next step is the first whose `when` holds and whose `done` does not. `stage` is the game's own number for how far the quest is. `do` is one of `talk`, `interact`, `use`, `take`, `kill`, `make`, `go`, `wear` and `owner`, or a short list of them.
+The next step is the first whose `when` holds and whose `done` does not. `stage` is the game's own number for how far the quest is. `do` is one of `talk`, `interact`, `use`, `take`, `kill`, `make`, `go`, `wear` and `owner`, or a short list of them. A fight can be done with a bow or spells (`by`), from tiles where the enemy cannot get at the character (`from`), and with a protection prayer (`pray`). `guides/README.md` says how to find such tiles.
 
 `pnpm knowledge` checks (`packages/knowledge/guide-check.ts`) that:
 
@@ -814,7 +814,7 @@ Reflexes, random events, death recovery, supervisor, no-progress ladder, notific
 
 Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character deals with all twelve kinds of random events, at work and on the way (`pnpm sim events`), though with bad luck it sometimes loses hitpoints to a strange plant. On December 24, 2026, `pnpm sim soak 72 --seed 11 --seconds 3400` got through 72 hours, which take about 15 minutes: every day a server restart, a network drop, a stuck page and two hours without the model, and once a goal that nobody can reach. There was one death among about 1,000 random events, and at most 59 minutes without experience while there was a goal. It does not show the daily page reload, because the stuck page is reloaded before a day has passed; only a unit test does. Earlier runs showed four faults, now mended: without a goal the reflexes were off, so the character died of random events; what random events gave passed for progress, so a hopeless goal was kept for ever; nobody looked after the character during breaks, so strange boxes filled the bag; and a mime or maze that came in the middle of running away ended the job.
 
-**Not tried on the real server:** every random event but the swarm and the friendly visitors, poison, teleports, and the messages that go with them. The simulated game has poison and teleports, with the numbers of the game's own scripts.
+**Not tried on the real server:** every random event but the swarm and the friendly visitors, poison, teleports, and the messages that go with them; prayers, which the bridge reads from the buttons in their tab; and fights from a place that the enemy cannot get to. The simulated game has poison and teleports, with the numbers of the game's own scripts.
 
 ### M6. Strategist and quests
 Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
@@ -848,7 +848,7 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Three limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Three limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.

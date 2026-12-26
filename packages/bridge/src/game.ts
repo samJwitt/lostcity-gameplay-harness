@@ -14,6 +14,7 @@ import { createWorld, type Target } from './world.ts';
 
 const QUESTS = 2;
 const INVENTORY = 3;
+const PRAYERS = 5;
 const WORN = 4;
 const MAGIC = 6;
 const USE_ITEM = 102;
@@ -192,6 +193,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
       window: windows.window(client.mainModalId),
       side: windows.window(sideRoot()),
       tab: tabs[client.activeIcon] ?? 'inventory',
+      ...prayers(),
       openTabs: tabs.filter((_, i) => (client.sideIcon[i] ?? -1) !== -1),
       flashingTab: tabs[flashing] ?? null,
       tutorial: tutorial(),
@@ -199,6 +201,15 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
       asksAmount: client.dialogInputOpen,
       messages: [...messages],
     };
+  }
+
+  /** The buttons in the tab glow while their variables have the value that they stand for. */
+  function prayers(): Pick<Snapshot, 'prayers'> {
+    const list = windows.buttons(windows.parts(client.sideIcon[PRAYERS] ?? -1));
+    const sets = list.flatMap((b) => (b.kind === 'toggle' && b.sets ? [b.sets] : []));
+    if (sets.length === 0) return {};
+    const isOn = (s: (typeof sets)[number]) => client.var[s.variable] === s.value;
+    return { prayers: sets.filter(isOn).map((s) => s.variable) };
   }
 
   /** Red is not begun, yellow is begun and green is done. The headings are no buttons. */

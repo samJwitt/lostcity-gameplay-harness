@@ -26,6 +26,7 @@ import {
 } from '../skills/skill.ts';
 import { canCast, fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
+import { fillUp } from '../skills/prayer.ts';
 import { openShop, trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -307,7 +308,7 @@ const canFightFrom = (player: Player, { by, from }: Pick<Doing, 'by' | 'from'>) 
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at: home, by, from, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
+  { loot, at: home, by, from, pray, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
   wanted: Record<string, number>,
   /** The game has said what the step waits for. */
   isTold: () => boolean,
@@ -347,7 +348,7 @@ async function kill(
           most: wanted,
           talks: choose !== undefined,
           isOver: isTold,
-          ...{ spells, cast, from: posts },
+          ...{ spells, cast, from: posts, pray: pray ?? null },
           forGuide: true,
         },
       } as never);
@@ -898,6 +899,7 @@ async function one(
   if (!doing.at && isVain()) return null;
   // Whoever fights from out of reach goes straight there, and not to the enemy.
   const [post] = canFightFrom(player, doing) ? doing.from! : [];
+  if (doing.pray) await fillUp(ctx, doing.pray, post ?? doing.at);
   const problem = await approach(ctx, about, post ? { ...doing, at: post } : doing);
   if (problem) return problem;
   if (isVain()) return null;

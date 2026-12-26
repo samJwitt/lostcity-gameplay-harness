@@ -17,11 +17,13 @@ import {
   readQuests,
   readFoods,
   readAimed,
+  readPrayers,
   readTeleports,
   readWorld,
   squareOf,
   parseConfigs,
   type Aimed,
+  type Prayer,
   type Config,
   type Creature,
   type Files,
@@ -100,6 +102,7 @@ export class Land {
   readonly rocks: ReadonlyMap<string, [low: number, high: number]>;
   /** The spells that are cast on something. */
   readonly aimed: readonly Aimed[];
+  readonly prayers: readonly Prayer[];
   /** The windows by their names in the scripts, with all their parts. */
   readonly windows: ReadonlyMap<string, { id: number; parts: Part[] }>;
   /** The game's own scripts. */
@@ -162,6 +165,7 @@ export class Land {
     this.foods = readFoods(content);
     this.teleports = readTeleports(content);
     this.aimed = readAimed(content);
+    this.prayers = readPrayers(content);
     const ores = [...content.configs('dbrow').values()].map((c) => {
       const data = c.lines.filter(([k]) => k === 'data').map(([, v]) => v.split(','));
       const [, low, high] = data.find(([name]) => name === 'rock_successchance') ?? [];

@@ -30,9 +30,10 @@ import { isScreen, sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 import { readAimed } from './spells.ts';
+import { readPrayers } from './prayers.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 14;
+export const SCHEMA = 15;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -55,6 +56,7 @@ const TABLES = `
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
   CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER) STRICT;
   CREATE TABLE spell (json TEXT NOT NULL) STRICT;
+  CREATE TABLE prayer (json TEXT NOT NULL) STRICT;
   CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
@@ -394,6 +396,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const recipe of made.recipes) put('recipe', JSON.stringify(recipe));
   for (const [food, heals] of Object.entries(readFoods(content))) put('food', food, heals);
   for (const spell of readAimed(content)) if (spell.most) put('spell', JSON.stringify(spell));
+  for (const prayer of readPrayers(content)) put('prayer', JSON.stringify(prayer));
 
   const library = new Library(content);
   const quests = readQuests(content, library);

@@ -159,6 +159,17 @@ describe('act', () => {
     });
   });
 
+  it('reads from the buttons in their tab which prayers are on', async () => {
+    const t = setup();
+    expect((await t.look()).prayers).toBeUndefined();
+    t.client.sideIcon[5] = 10;
+    const prayer = (id: number, variable: number) =>
+      com(id, { buttonType: 4, scripts: [[5, variable, 0]], scriptOperand: [1] });
+    t.show(layer(10, 11, 12), prayer(11, 95), prayer(12, 97));
+    Object.assign(t.client.var, { 95: 0, 97: 1 });
+    expect((await t.look()).prayers).toEqual([97]);
+  });
+
   it('uses the menu entry a player would click', async () => {
     const t = setup();
     const typecode = t.scenery(52, 50, 3);

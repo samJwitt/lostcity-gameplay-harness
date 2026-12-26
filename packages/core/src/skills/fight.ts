@@ -7,6 +7,7 @@ import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
+import { canPray, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
   count,
@@ -40,6 +41,8 @@ export interface FightArgs {
   cast?: string[] | null;
   /** With magic or a bow: the tiles to fight from, out of reach of whoever is fought there. */
   from?: Spot[] | null;
+  /** The prayers to have on: the next one as soon as somebody hurts it in spite of the first. */
+  pray?: string[] | null;
   /**
    * For a guide, which knows how to go on: with a bow, shoot as fast as it goes. With a bow or with
    * spells, stop when the food is eaten up, with the arrows picked up.
@@ -56,6 +59,7 @@ const AREA = 25;
 const WAIT_TICKS = 50;
 /** A guide knows where those with its loot live, but some, such as imps, are all over the place. */
 const HUNT_TICKS = 300;
+const IDLE_TICKS = 5;
 /** So long whoever is in view gets to come out before the character goes in. */
 const DOOR_TICKS = 10;
 const FRUITLESS = 8;
@@ -327,7 +331,25 @@ function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace
   return `No ${npc} lives within ${AREA + 8} tiles of ${place.name}.${where}`;
 }
 
+/** However a fight ends, the prayers that were for it end too. */
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
+  if (!args.pray) return fightOn(ctx, args);
+  const { player } = ctx;
+  try {
+    return await fightOn(ctx, args);
+  } finally {
+    const { guard } = player;
+    player.guard = null;
+    try {
+      await stopPraying(player);
+    } catch {
+      // Whoever may not play any more cannot do that either, and is told so by what ended it.
+    }
+    player.guard = guard;
+  }
+}
+
+async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const { npc, style } = args;
   const start = { s: await player.state(), at: Date.now() };
@@ -401,8 +423,11 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let spells = style === 'magic' ? [...(args.spells ?? [])] : [];
   const isPost = (at: Spot | undefined, { me }: Snapshot) =>
     at !== undefined && me.x === at.x && me.z === at.z && me.level === at.level;
+  const prayers = args.pray ?? [];
+  let prayer = 0;
   const posts = args.from ?? [];
   let post = 0;
+  let isHurt = false;
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -479,6 +504,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
       .filter((n) => (at && isInSight(player, n, range)) || (n.steps !== null && isAimable(n)))
       .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
+    // Points are too few to wait with.
+    if (!prey && waited === IDLE_TICKS && prayers.length > 0) await stopPraying(player);
     if (!prey && at) {
       if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be shot at from here.`);
       ctx.patient = true;
@@ -516,6 +543,11 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       ammo = s.worn.find(isAmmo)?.name ?? ammo;
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
+    // Out of reach, that is only for when somebody has got there all the same.
+    const wards = prayers.filter((name) => canPray(player, name));
+    const ward = at && !isHurt ? undefined : wards[prayer % wards.length];
+    if (ward) await pray(player, ward);
+    let hitpoints = player.now!.stats['hitpoints']?.now ?? 0;
     let last: NpcSeen = prey;
     const before = learned(s);
     // The blow that killed it may have come at the end of the round before.
@@ -540,6 +572,14 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         if (isDead(now)) return 'It is dead.';
         if (args.isOver?.()) return 'It is over.';
         if (isSpent(now)) return 'No food is left.';
+        const left = now.stats['hitpoints']?.now ?? 0;
+        const isHurtNow = left < hitpoints;
+        hitpoints = left;
+        if (isHurtNow) isHurt = true;
+        if (isHurtNow && ward && wards.length > 1 && isPraying(player, ward)) {
+          prayer++;
+          return 'That prayer does not help.';
+        }
         if (at && isSought && !isPost(at, now) && !isLured) return 'That led away from the place.';
         if (!spell) return null;
         if (learned(now) > before) castAt = Math.min(castAt, now.tick);

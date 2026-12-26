@@ -1,19 +1,20 @@
 id: arena
 name: Fight Arena
 minutes: 30
-requires: { combat: 85, food: 14, afar: { combat: 40, skills: { magic: 13 } } }
+requires: { combat: 85, food: 14, skilled: { combat: 40, skills: { magic: 13 } } }
 risks: >-
   three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
-  (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13), whose arena stays
-  shut until he is dead, but for a teleport. None of them shoots or casts, and the arena has tiles
-  behind its skeletons and fences where they cannot get at anybody. With Magic 13 and the runes for
-  Fire strike, which hits up to 8, all three are fought from there, in 80 to 120 casts. That takes
-  few hitpoints at any combat level from 40. By hand they do about 100 to 250 damage to somebody
-  with 85 in all fighting skills, an Iron platebody and an Iron longsword. Bouncer's attacks are
-  stabs: at Defence 85 every second one hits an Iron platebody, every third a Rune platebody, and
-  every sixth rune armour from head to foot. The Khazard armour, worse than iron, is worn only until
-  the cell keys are got. The guard lets whoever left back in. After the fights General Khazard
-  (level 112, 170 hitpoints) attacks, but he need not be fought. Guards of level 23 are all around
+  (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13), whose arena
+  stays shut until he is dead, but for a teleport. None of them shoots or casts, and the arena has
+  tiles behind its skeletons and fences where they cannot get at anybody. With Magic 13 and the
+  runes for Fire strike, which hits up to 8, all three are fought from there, in 80 to 120 casts.
+  That takes few hitpoints at any combat level from 40. By hand they do about 100 to 250 damage to
+  somebody with 85 in all fighting skills, an Iron platebody and an Iron longsword. Bouncer's
+  attacks are stabs: at Defence 85 every second one hits an Iron platebody, every third a Rune
+  platebody, and every sixth rune armour from head to foot. The Khazard armour, worse than iron,
+  is worn only until the cell keys are got. The guard lets whoever left back in. After the fights
+  General Khazard (level 112, 170 hitpoints) attacks, but he need not be fought. Guards of level
+  23 are all around
 items:
   - item: Coins
     count: 5
@@ -39,6 +40,7 @@ steps:
       - { talk: Jeremy Servil, at: '2602,3154,0', wait: 20 }
       - {
           kill: Khazard Ogre,
+          pray: Protect from Melee,
           at: '2604,3168,0',
           by: &spells { cast: [Fire strike] },
           from: &far_side ['2605,3156,0', '2595,3170,0'],
@@ -56,6 +58,7 @@ steps:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
       - {
           kill: Khazard Scorpion,
+          pray: Protect from Melee,
           at: '2606,3159,0',
           by: *spells,
           from: &corner ['2605,3156,0', '2605,3169,0'],
@@ -67,7 +70,14 @@ steps:
     meals: 0
     do:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
-      - { kill: Bouncer, at: '2606,3162,0', by: *spells, from: *corner, wait: 10 }
+      - {
+          kill: Bouncer,
+          pray: Protect from Melee,
+          at: '2606,3162,0',
+          by: *spells,
+          from: *corner,
+          wait: 10,
+        }
   - id: agreement
     when: { stage: 11, near: *arena }
     danger: endure
@@ -85,8 +95,23 @@ steps:
     danger: endure
     do:
       - { talk: Hengrad, at: '2598,3142,0', wait: 45 }
-      - { kill: Khazard Scorpion, at: '2606,3159,0', by: *spells, from: *corner, wait: 10 }
-      - { kill: Bouncer, maybe: true, at: '2606,3162,0', by: *spells, from: *corner, wait: 10 }
+      - {
+          kill: Khazard Scorpion,
+          pray: Protect from Melee,
+          at: '2606,3159,0',
+          by: *spells,
+          from: *corner,
+          wait: 10,
+        }
+      - {
+          kill: Bouncer,
+          maybe: true,
+          pray: Protect from Melee,
+          at: '2606,3162,0',
+          by: *spells,
+          from: *corner,
+          wait: 10,
+        }
   - id: drunk
     when:
       stage: 2
@@ -124,7 +149,14 @@ steps:
     arms: back
     do:
       - { use: Khazard cell keys, on: Prison Door, at: '2617,3167,0', exact: true, wait: 45 }
-      - { kill: Khazard Ogre, at: '2604,3168,0', by: *spells, from: *far_side, wait: 10 }
+      - {
+          kill: Khazard Ogre,
+          pray: Protect from Melee,
+          at: '2604,3168,0',
+          by: *spells,
+          from: *far_side,
+          wait: 10,
+        }
   - id: enter_arena
     when: { stage: [6, 8], near: *inside }
     arms: back

@@ -575,7 +575,7 @@ describe('places', () => {
     const bow = atlas.recipes.find((r) => r.product === 'Oak shortbow');
     expect(bow).toMatchObject({ tools: ['Knife'], how: { buttons: { 1: 8874, x: 8871 } } });
     const all = atlas.stations(at(5, 5), who);
-    expect(all.map((s) => s.kind).toSorted()).toEqual(['anvil', 'range']);
+    expect(all.map((s) => s.kind).toSorted()).toEqual(['altar', 'anvil', 'range']);
     expect(all[0]!.bank?.steps).toBeLessThan(15);
     expect(atlas.foods).toEqual({ Shrimps: 3 });
   });

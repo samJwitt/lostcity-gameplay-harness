@@ -49,6 +49,7 @@ const first = [
   '0 45 56: 18 10 0',
   // A cave that asks before it lets anyone in.
   '0 8 40: 19 10 0',
+  '0 10 20: 20 10 0',
   '==== NPC ====',
   '0 25 30: 1',
   '0 60 30: 2',
@@ -91,13 +92,14 @@ export const files = filesFrom(
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'maps/multiway.csv': '',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n3634=shrine',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n3634=shrine',
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker',
       'pack/obj.pack':
         '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow',
+      'pack/varp.pack': '95=prayer12\n97=prayer14',
       'pack/interface.pack':
-        '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25',
+        '8871=skill_multi2:makex_a\n8872=skill_multi2:make10_a\n8873=skill_multi2:make5_a\n8874=skill_multi2:make1_a\n8875=skill_multi2:makex_b\n8876=skill_multi2:make10_b\n8877=skill_multi2:make5_b\n8878=skill_multi2:make1_b\n824=glidermap:com_22\n827=glidermap:com_25\n5623=prayer:prayer_shield\n5621=prayer:prayer_cloak',
       'scripts/questlist.if': `
 [title]
 type=text
@@ -110,6 +112,18 @@ text=A Short Tale
 type=text
 buttontype=normal
 text=The Grand Tree
+`,
+      'scripts/interface/prayer.if': `
+[prayer_cloak]
+type=graphic
+buttontype=toggle
+script1op1=pushvar,prayer12
+script1=eq,1
+[prayer_shield]
+type=graphic
+buttontype=toggle
+script1op1=pushvar,prayer14
+script1=eq,1
 `,
       'scripts/interface/magic.if': `
 [air_dart]
@@ -129,6 +143,8 @@ actiontarget=npc
 action=Wind Strike
 `,
       'scripts/all.constant': `
+^prayer_shield = 1
+^prayer_cloak = 2
 ^air_dart = 1
 ^earth_dart = 2
 ^wind_strike = 3
@@ -201,6 +217,10 @@ category=cooking_oven
 [anvil]
 name=Anvil
 category=anvil
+[altar]
+name=Altar
+op1=Pray-at
+category=prayer_altar
 [shrine]
 name=Strange shrine
 op1=Touch
@@ -302,6 +322,16 @@ data=levelrequired,1
 data=runesrequired,airrune,1
 data=experience,55
 data=maxhit,2
+[prayer_cloak]
+table=prayers
+data=prayer,^prayer_cloak
+data=name,Invisible Cloak
+data=level,3
+[prayer_shield]
+table=prayers
+data=prayer,^prayer_shield
+data=name,Invisible Shield
+data=level,5
 [air_dart_spell]
 table=magic_spell_table
 data=spell,^air_dart
@@ -432,6 +462,32 @@ if (%tale = 1) {
 [proc,update_questlist]
 ~send_quest_progress_colour(questlist:tale, %tale, ^tale_complete);
 ~send_quest_progress_colour(questlist:grandtree, %grandtree, ^grandtree_complete);
+
+[oploc1,_prayer_altar]
+stat_add(prayer, sub(stat_base(prayer), stat(prayer)), 0);
+
+[if_button,prayer:prayer_shield]
+if (%prayer14 = 1 | stat(prayer) < 1) {
+  %prayer14 = 0;
+  return;
+}
+%prayer14 = 1;
+%prayer12 = 0;
+settimer(prayer_tires, 5);
+
+[if_button,prayer:prayer_cloak]
+%prayer12 = sub(1, %prayer12);
+%prayer14 = 0;
+
+[timer,prayer_tires]
+if (%prayer14 = 0) {
+  cleartimer(prayer_tires);
+  return;
+}
+stat_sub(prayer, 1, 0);
+if (stat(prayer) = 0) {
+  %prayer14 = 0;
+}
 
 [oploc1,cave]
 ~mesbox("It is dark in there.");
