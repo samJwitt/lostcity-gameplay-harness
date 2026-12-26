@@ -1,5 +1,6 @@
 import {
   inWilderness,
+  namesakes,
   type Condition,
   type Doing,
   type Guide,
@@ -121,6 +122,8 @@ export function checkGuides(
       .filter((n) => n !== undefined)
       .map(plain),
   );
+  // What is in brackets may be left out, if any of them will do.
+  for (const { name } of namesakes.values()) items.add(plain(name.replace(/ \(.*$/, '')));
   const itemKeys = (name: string) =>
     [...objs.keys()].filter((k) => plain(itemName(k) ?? '') === plain(name));
   const objIds = content.pack('obj');
@@ -317,7 +320,12 @@ export function checkGuides(
     for (const step of guide.steps) {
       const { when, needs, done } = step;
       const named = [when.has, needs, done?.has].flatMap((i) => Object.keys(i ?? {}));
-      for (const item of [...named, ...(when.lacks ?? []), ...(done?.wears ?? [])]) {
+      for (const item of [
+        ...named,
+        ...(when.lacks ?? []),
+        ...(done?.any ?? []),
+        ...(done?.wears ?? []),
+      ]) {
         if (!items.has(plain(item))) tell(`${step.id}: there is no item "${item}"`);
       }
       for (const item of Object.keys(needs ?? {})) {

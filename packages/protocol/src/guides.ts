@@ -38,6 +38,8 @@ const condition = z.strictObject({
   has: amounts.optional(),
   /** Items of which there are none in the bag, nor worn. */
   lacks: z.array(z.string()).optional(),
+  /** At least one of these is in the bag, or worn. */
+  any: z.array(z.string()).optional(),
   wears: z.array(z.string()).optional(),
   /** There are fewer things to eat in the bag than this. For food that is given on the way. */
   meals_below: z.int().min(1).max(20).optional(),
@@ -77,7 +79,10 @@ const actions = {
   talk: z.string(),
   /** Choose an option of a character, of scenery, or of something in the bag. */
   interact: z.string(),
-  /** Use something from the bag on a character, on scenery, or on something else in the bag. */
+  /**
+   * Use something from the bag on a character, on scenery, or on something else in the bag. The
+   * name may leave out what is in brackets, as in "Scorpion cage (empty)", if any of them will do.
+   */
   use: z.string(),
   /** Pick something up from the ground. It is waited for if it is not there. */
   take: z.string(),
@@ -200,6 +205,8 @@ const step = z
     do: z.union([doing.transform((d) => [d]), z.array(doing).min(1)]),
     /** Without it, the step is done once `when` no longer holds. */
     done: condition.optional(),
+    /** Once it is done, these texts count as not heard, because what they say is no longer so. */
+    forget: z.array(z.string()).optional(),
   })
   .refine((s) => s.do.length <= 3 || s.note !== undefined, {
     error: 'A step of so many parts needs a note.',

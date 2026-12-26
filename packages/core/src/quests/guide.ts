@@ -24,6 +24,8 @@ export interface QuestMemory {
   heard?: string[] | undefined;
   /** The page of the quest in the journal, as it was last read. */
   journal?: string | undefined;
+  /** Messages up to this one are not listened to again. */
+  silent?: number | undefined;
   /** What was worn, and is in the bank or in the bag for a while. Lasts as long. */
   laid?: string[] | undefined;
   /** Lanes that have held or given way. The ground stays the same for the whole quest. */
@@ -61,10 +63,17 @@ export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
     s.dialogue?.text.join(' '),
     ...(s.dialogue?.choices ?? []),
     s.window?.text.join(' '),
-    ...s.messages.map((m) => m.text),
+    ...s.messages.filter((m) => m.seq > (memory.silent ?? -1)).map((m) => m.text),
   ].map((text) => spoken(text ?? ''));
   const news = open.filter((text) => said.some((t) => t.includes(spoken(text).trim())));
   if (news.length > 0) memory.heard = [...new Set([...(memory.heard ?? []), ...news])];
+}
+
+/** Take back what was heard, if a step has made it untrue. */
+export function forget({ forget: texts }: GuideStep, s: Snapshot, memory: QuestMemory): void {
+  if (!texts) return;
+  memory.heard = memory.heard?.filter((text) => !texts.includes(text));
+  memory.silent = s.messages.at(-1)?.seq;
 }
 
 const plain = (text: string) =>
@@ -126,7 +135,7 @@ export const willDo = (asked: string) => {
 };
 
 /** How many there are of what will do. */
-const countOf = (all: Record<string, number>, asked: string) => {
+export const countOf = (all: Record<string, number>, asked: string) => {
   const does = willDo(asked);
   return Object.entries(all).reduce((sum, [name, n]) => sum + (does(name) ? n : 0), 0);
 };
@@ -153,6 +162,7 @@ export function holds(
   if (c.has && Object.keys(lacking(c.has, s)).length > 0) return false;
   const has = carried(s);
   if (c.lacks?.some((item) => countOf(has, item) > 0)) return false;
+  if (c.any && !c.any.some((item) => countOf(has, item) > 0)) return false;
   if (c.wears && !c.wears.every((item) => s.worn.some((w) => willDo(item)(w.name)))) return false;
   if (c.meals_below && s.inventory.filter(isFood).length >= c.meals_below) return false;
   const isIn = (areas: NonNullable<Condition['near']>) =>

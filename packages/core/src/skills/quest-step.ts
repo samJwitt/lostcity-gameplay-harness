@@ -10,8 +10,10 @@ import {
   type World,
 } from '@harness/protocol';
 import {
+  countOf,
   describeStep,
   findQuest,
+  forget,
   freshMemory,
   guideFor,
   halfDone,
@@ -27,7 +29,7 @@ import {
 } from '../quests/guide.ts';
 import { clear, finishTalk, perform } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
-import type { Player } from '../player.ts';
+import { carried, type Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { freeSlot, isHarmless, makeRoom, recover } from './fight.ts';
@@ -114,13 +116,13 @@ async function lookUp(
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
   const heard = stage.at.includes(0) ? undefined : before?.heard;
-  const { laid, lanes } = before ?? {};
+  const { laid, lanes, silent } = before ?? {};
   // Some steps lead on through several stages, and may be broken off between them.
   const step = guideFor(player.world!, quest)?.steps.find((g) => g.id === before?.open?.step);
   const goesOn = [step?.when.stage ?? []].flat().some((n) => at.includes(n));
   const memory = isSame
     ? before
-    : { ...freshMemory(at[0]!), heard, laid, lanes, ...(goesOn && { open: before?.open }) };
+    : { ...freshMemory(at[0]!), heard, laid, lanes, silent, ...(goesOn && { open: before?.open }) };
   memory.journal = stage.text;
   player.quests.set(quest.key, memory);
   player.stages[quest.name] = memory.at;
@@ -232,6 +234,7 @@ const keepFor = (guide: Guide, at: number[] = [0]) => [
       ...Object.keys(s.needs ?? {}),
       ...Object.keys(s.when.has ?? {}),
       ...Object.keys(s.done?.has ?? {}),
+      ...(s.done?.any ?? []),
       ...s.do.flatMap((d) => [d.use, d.wear].filter((name) => name !== undefined)),
     ]),
 ];
@@ -467,7 +470,7 @@ async function follow(
         .filter(({ inBank, isLater }) => !isLater && (player.bank === null || inBank > 0))
         // The steps themselves fetch what takes several goes.
         .filter(({ item, count }) => world.stacks(item) || count <= INVENTORY_SIZE - SPARE)
-        .map(({ item, count }) => [item, count] as const);
+        .map(({ item, count }) => [item, count + countOf(carried(player.now!), item)] as const);
       isPacked = all.length === 0 || canComeBack(player);
       if (all.length > 0 && isPacked) {
         await fetch(ctx, guide, step, Object.fromEntries(all), stage.at, food);
@@ -475,7 +478,8 @@ async function follow(
       }
     }
     // What a step is meant to get may be in the bank already.
-    const gets = step.done?.has ?? {};
+    const has = step.done?.any?.find((item) => (player.bank?.[item] ?? 0) > 0);
+    const gets = { ...step.done?.has, ...(has !== undefined && { [has]: 1 }) };
     const stored = Object.fromEntries(
       Object.entries(lacking(gets, player.now!)).filter(
         ([item, n]) => (player.bank?.[item] ?? 0) >= n,
@@ -535,6 +539,7 @@ async function follow(
       return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };
     }
     if (!memory.after.includes(step.id) && problem === null) memory.after.push(step.id);
+    if (problem === null) forget(step, player.now!, memory);
     const now = await lookUp(player, quest);
     found = now;
     const isOver =

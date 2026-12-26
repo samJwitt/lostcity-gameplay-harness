@@ -1,0 +1,324 @@
+# From quests/quest_scorpcatcher, quests/quest_barcrawl, areas/area_seers (thormac and seer),
+# areas/area_barbarian_outpost, areas/area_taverly/dungeon and the bartenders of ten bars.
+id: scorpcatcher
+name: Scorpion Catcher
+requires:
+  skills: { prayer: 31 }
+  combat: 70
+minutes: 100
+risks: >-
+  One scorpion is deep in the dungeon of Taverley, behind a gate for which a prisoner there has the
+  key. The way leads past the Jailer (level 47), blue dragons (level 111), whose breath burns, and
+  poison spiders (level 64), whose bite poisons. Another scorpion is inside of the Barbarian Outpost,
+  where nobody gets in without Alfred Grimhand's Barcrawl, a drink in each of ten bars from Yanille
+  to Varrock. The drinks take away up to a tenth of attack, defence and other skills for some
+  minutes, and one a quarter of the hitpoints. Whoever loses the barcrawl card, as in a death,
+  begins the crawl again
+items:
+  - { item: Coins, count: 268, how: '208 for the ten drinks and 60 for two ships' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Thormac
+      at: '2702,3405,3'
+      choose:
+        - What do you need assistance with?
+        - So how would I go about catching them then?
+        - Ok, I will do it then
+  - id: cage
+    when:
+      stage: [1, 2, 3]
+      lacks: &cages
+        - Scorpion cage (empty)
+        - Scorpion cage (dungeon)
+        - Scorpion cage (dungeon and outpost)
+        - Scorpion cage (dungeon and monastery)
+        - Scorpion cage (outpost)
+        - Scorpion cage (outpost and monastery)
+        - Scorpion cage (monastery)
+        - Scorpion cage (full)
+    do: { talk: Thormac, at: '2702,3405,3', choose: ["I've lost my cage."] }
+    done: { any: *cages }
+  - id: hint
+    when: { stage: 1 }
+    do: { talk: Seer, at: '2702,3475,0', choose: [I need to locate some scorpions.] }
+  - id: jailer
+    when:
+      stage: [2, 3]
+      lacks: &dungeon
+        - Scorpion cage (dungeon)
+        - Scorpion cage (dungeon and outpost)
+        - Scorpion cage (dungeon and monastery)
+        - Scorpion cage (full)
+        - Dusty key
+    do: { kill: Jailer, at: '2933,9693,0', loot: [Jail key] }
+    done: { any: [Jail key, Dusty key] }
+  - id: prisoner
+    note: Open the cell at 2931,9690,0 with the Jail key, and ask Velrak the explorer for the Dusty key
+    when: { stage: [2, 3], has: { Jail key: 1 }, lacks: *dungeon }
+    danger: true
+    do:
+      - { use: Jail key, on: Door, at: '2931,9690,0', exact: true, wait: 4 }
+      - talk: Velrak the explorer
+        at: '2931,9685,0'
+        choose: ['So... do you know anywhere good to explore?', 'Yes please!']
+      - { interact: Door, option: Open, at: '2931,9690,0', exact: true, wait: 4 }
+    done: { has: { Dusty key: 1 } }
+  - id: dungeon
+    note: Open the gate at 2924,9803,0 with the Dusty key, go through the old wall at 2875,9799,0, catch the scorpion there and come out again
+    when:
+      stage: [2, 3]
+      lacks:
+        - Scorpion cage (dungeon)
+        - Scorpion cage (dungeon and outpost)
+        - Scorpion cage (dungeon and monastery)
+        - Scorpion cage (full)
+    needs: { Dusty key: 1 }
+    danger: true
+    do:
+      - { use: Dusty key, on: Gate, at: '2924,9803,0', exact: true, into: '2923,9803,0', wait: 4 }
+      - { interact: Old wall, option: Search, at: '2875,9799,0', into: '2875,9798,0', wait: 4 }
+      - { use: Scorpion cage, on: Kharid Scorpion, at: '2877,9796,0' }
+      - &out { interact: Old wall, option: Search, at: '2875,9799,0', into: '2875,9799,0', wait: 4 }
+  - id: out
+    note: Come out from behind the old wall
+    when: { stage: [2, 3], near: { at: '2877,9793,0', within: 5 }, cut_off: ['2875,9799,0'] }
+    do: *out
+  - id: monastery
+    note: Join the order of the monks at the monastery west of Edgeville, and catch the scorpion on its upper floor
+    when:
+      stage: [2, 3]
+      lacks:
+        - Scorpion cage (dungeon and monastery)
+        - Scorpion cage (outpost and monastery)
+        - Scorpion cage (monastery)
+        - Scorpion cage (full)
+    do:
+      - talk: Abbot Langley
+        at: '3058,3484,0'
+        choose:
+          - How do I get further into the monastery?
+          - Well can I join your order?
+          - Can you heal me? I'm injured.
+      - { interact: Ladder, option: Climb-up, at: '3057,3483,0', exact: true }
+      - { use: Scorpion cage, on: Kharid Scorpion, at: '3058,3488,1' }
+  - id: card
+    when:
+      stage: [2, 3]
+      lacks:
+        - Barcrawl card
+        - Scorpion cage (dungeon and outpost)
+        - Scorpion cage (outpost)
+        - Scorpion cage (outpost and monastery)
+        - Scorpion cage (full)
+      unheard: &member [you can come in now, Ello friend]
+    do:
+      talk: Barbarian guard
+      at: '2544,3567,0'
+      choose:
+        - I want to come through this gate.
+        - Looks can be deceiving, I am in fact a barbarian.
+    done: { has: { Barcrawl card: 1 } }
+    forget:
+      - The Official Alfred Grimhand Barcrawl!
+      - You are too drunk to be able to read the barcrawl card
+      - 'BlueMoon Inn - Completed!'
+      - "You buy some Uncle Humphrey's Gutrot"
+      - "Blurberry's Bar - Completed!"
+      - 'You buy a Fire Toad Blast'
+      - "Dead Man's Chest - Completed!"
+      - 'serves you a glass of strange thick dark liquid'
+      - 'Dragon Inn - Completed!'
+      - 'hands you a small glass and sets light to the contents'
+      - 'Flying Horse Inn - Completed!'
+      - 'hands you a shot of Heart Stopper'
+      - 'Foresters Arms - Completed!'
+      - 'gives you a glass of Liverbane Ale'
+      - 'Jolly Boar Inn - Completed!'
+      - 'You buy a pint of Olde Suspiciouse'
+      - 'Karamja Spirits Bar - Completed!'
+      - 'You buy some Ape Bite Liqueur'
+      - 'Rising Sun Inn - Completed!'
+      - 'You buy a Hand of Death cocktail'
+      - 'Rusty Anchor Inn - Completed!'
+      - 'You buy a Black Skull Ale'
+  - id: read
+    note: Read the barcrawl card, which says which bars are still to be visited
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - The Official Alfred Grimhand Barcrawl!
+        - You are too drunk to be able to read the barcrawl card
+    do: { interact: Barcrawl card, option: Read }
+  - id: blurberry
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - "Blurberry's Bar - Completed!"
+        - 'You buy a Fire Toad Blast'
+    needs: { Coins: 10 }
+    do:
+      talk: Blurberry
+      at: '2480,3490,1'
+  - id: horse
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Flying Horse Inn - Completed!'
+        - 'hands you a shot of Heart Stopper'
+    needs: { Coins: 8 }
+    do:
+      talk: Bartender
+      at: '2575,3320,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: dragon
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Dragon Inn - Completed!'
+        - 'hands you a small glass and sets light to the contents'
+    needs: { Coins: 12 }
+    do:
+      talk: Bartender
+      at: '2556,3078,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: deadman
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - "Dead Man's Chest - Completed!"
+        - 'serves you a glass of strange thick dark liquid'
+    needs: { Coins: 45 }
+    do:
+      talk: Bartender
+      at: '2797,3155,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: karamja
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Karamja Spirits Bar - Completed!'
+        - 'You buy some Ape Bite Liqueur'
+    needs: { Coins: 7 }
+    do:
+      talk: Zambo
+      at: '2925,3143,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: anchor
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Rusty Anchor Inn - Completed!'
+        - 'You buy a Black Skull Ale'
+    needs: { Coins: 38 }
+    do:
+      talk: Bartender
+      at: '3045,3257,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: sun
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Rising Sun Inn - Completed!'
+        - 'You buy a Hand of Death cocktail'
+    needs: { Coins: 70 }
+    do:
+      talk: Barmaid
+      at: '2957,3370,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: bluemoon
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'BlueMoon Inn - Completed!'
+        - "You buy some Uncle Humphrey's Gutrot"
+    needs: { Coins: 50 }
+    do:
+      talk: Bartender
+      at: '3226,3399,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: jollyboar
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Jolly Boar Inn - Completed!'
+        - 'You buy a pint of Olde Suspiciouse'
+    needs: { Coins: 10 }
+    do:
+      talk: Bartender
+      at: '3277,3488,0'
+      choose: ["I'm doing Alfred Grimhands Barcrawl."]
+  - id: foresters
+    when:
+      stage: [2, 3]
+      has: { Barcrawl card: 1 }
+      unheard:
+        - you can come in now
+        - Ello friend
+        - You are too drunk to be able to read the barcrawl card
+        - 'Foresters Arms - Completed!'
+        - 'gives you a glass of Liverbane Ale'
+    needs: { Coins: 18 }
+    do:
+      talk: Bartender
+      at: '2690,3493,0'
+      choose: ["I'm doing Alfred Grimhand's Barcrawl."]
+  - id: guard
+    when: { stage: [2, 3], has: { Barcrawl card: 1 }, unheard: *member }
+    do: { talk: Barbarian guard, at: '2544,3567,0' }
+  - id: outpost
+    note: Go into the outpost by the gate at 2545,3569,0, catch the scorpion there and come out again
+    when:
+      stage: [2, 3]
+      lacks:
+        - Scorpion cage (dungeon and outpost)
+        - Scorpion cage (outpost)
+        - Scorpion cage (outpost and monastery)
+        - Scorpion cage (full)
+    do:
+      - { interact: Gate, option: Open, at: '2545,3569,0', exact: true, within: 2, wait: 4 }
+      - { use: Scorpion cage, on: Kharid Scorpion, at: '2552,3570,0' }
+      - { interact: Gate, option: Open, at: '2545,3569,0', exact: true, wait: 4 }
+  - id: finish
+    when: { stage: [2, 3], has: { Scorpion cage (full): 1 } }
+    do: { talk: Thormac, at: '2702,3405,3' }

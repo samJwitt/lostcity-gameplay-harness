@@ -297,7 +297,8 @@ export class Player {
       }
 
       // A step or two can start and end between two looks.
-      const moved = now.me.x !== before.me.x || now.me.z !== before.me.z;
+      const moved =
+        now.me.x !== before.me.x || now.me.z !== before.me.z || now.me.level !== before.me.level;
       const busy = moved || now.me.moving || now.me.animating;
       const changed =
         news.length > 0 ||

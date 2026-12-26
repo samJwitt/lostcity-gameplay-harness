@@ -3,6 +3,7 @@ import { callItem, guideSchema, type QuestFacts, type Spot, type World } from '@
 import {
   belowAdvice,
   findQuest,
+  forget,
   freshMemory,
   holds,
   itemsToGet,
@@ -185,6 +186,31 @@ describe('a guide', () => {
     const inBank = (bank: Record<string, number>) => itemsToGet(chop, [1], having(), bank)[0];
     expect(inBank({ 'Mithril axe': 1 })?.inBank).toBe(1);
     expect(inBank({ 'Iron pickaxe': 1 })?.inBank).toBe(0);
+  });
+
+  it('is content with any of several things, and does not listen to what is no longer so', () => {
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'cage', when: {}, do: { talk: 'Thormac' }, done: { any: ['Cage (a)', 'Cage (b)'] } },
+        { id: 'crawl', when: { unheard: ['signed by Zambo'] }, do: { talk: 'Zambo' } },
+        { id: 'again', when: {}, do: { talk: 'Guard' }, forget: ['signed by Zambo'] },
+      ],
+    });
+    const crawl = { ...guide, steps };
+    const memory = freshMemory(1);
+    const s = (...bag: string[]) => ({
+      ...having(...bag),
+      messages: [{ seq: 7, text: 'It is signed by Zambo.', from: null }],
+    });
+    const next = (...bag: string[]) => nextStep(crawl, [1], s(...bag) as never, memory)?.id;
+    expect([next(), next('Cage (c)'), next('Cage (b)')]).toEqual(['cage', 'cage', 'crawl']);
+    listen(crawl, s('Cage (b)') as never, memory);
+    expect(next('Cage (b)')).toBe('again');
+    forget(steps[2]!, s() as never, memory);
+    // The old message is still in view.
+    listen(crawl, s() as never, memory);
+    expect(next('Cage (b)')).toBe('crawl');
   });
 
   it('asks until it has heard what it wants to know, and then no more', async () => {
@@ -630,7 +656,7 @@ describe('a step', () => {
     expect(new Set(next.now!.inventory.map((i) => i.name))).toEqual(new Set(['Rope', 'Raw cod']));
   });
 
-  it('leaves a door alone when there is a way to what lies behind it', async () => {
+  it('clicks a door only while there is no way to what lies behind it', async () => {
     const spots = { at: '3102,3095,0', into: '3103,3095,0' };
     const [step] = guideSchema.parse({
       ...guide,
@@ -641,21 +667,26 @@ describe('a step', () => {
         },
       ],
     }).steps;
-    const open = async (short: number) => {
+    const open = async (needed: number) => {
+      let clicks = 0;
       const start = snapshot({ scenery: [thing('l1', 'Door', ['Open'])] });
       const says = { text: ['It opens.'], choices: [], canContinue: true };
-      const { bridge, actions } = fakeBridge(start, (a) => ({
-        dialogue: a.do === 'interact' ? says : null,
-      }));
-      const world = { route: () => ({ steps: [], cost: 0, short }) } as unknown as World;
+      const { bridge } = fakeBridge(start, (a) => {
+        if (a.do === 'interact') clicks++;
+        return { dialogue: a.do === 'interact' ? says : null };
+      });
+      const route = () => ({ steps: [], cost: 0, short: clicks < needed ? 1 : 0 });
+      const world = { route } as unknown as World;
       const player = new Player(bridge, new AbortController().signal, undefined, () => world);
       await player.state();
       const ctx = { player, progress: () => {} } as unknown as Ctx;
       expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
-      return actions.filter((a) => a.do === 'interact').length;
+      return clicks;
     };
     expect(await open(0)).toBe(0);
     expect(await open(1)).toBe(1);
+    // A fight or bad luck kept it shut.
+    expect(await open(3)).toBe(3);
   });
 });
 

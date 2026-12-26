@@ -131,6 +131,10 @@ const inBag = (s: Snapshot, name: string, used?: Map<string, number>): ItemSlot 
     .filter((i) => plain(i.name) === plain(name))
     .sort((a, b) => (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0))[0];
 
+/** What a guide calls by the name alone may have something in brackets after it. */
+const toUse = (s: Snapshot, name: string): ItemSlot | undefined =>
+  inBag(s, name) ?? s.inventory.find((i) => i.name.startsWith(`${name} (`));
+
 /** Go to where a step is done, unless what it is about is in reach already. */
 async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Problem> {
   const { player } = ctx;
@@ -168,6 +172,8 @@ async function act(
   how: (id: string, found: Entity | ItemSlot) => Parameters<Ctx['player']['do']>[0],
   /** When each was used last. The next one is somebody else's turn. */
   used: Map<string, number>,
+  /** Whether it has come about, or null if that is not known. */
+  came: () => boolean | null,
   until?: Until,
 ): Promise<Problem> {
   const { player } = ctx;
@@ -189,8 +195,8 @@ async function act(
     }
     used.set(found.id, s.tick);
     const outcome = await player.do(how(found.id, found), until);
-    const isBrokenOff = outcome.reason === DISTURBED && doing.into !== undefined;
-    if (isBrokenOff && !isOpenTo(player, player.now!, doing.into!)) continue;
+    // A fight came in between, and the door is still shut.
+    if (outcome.reason === DISTURBED && came() === false) continue;
     if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
     // The game may only say something, and that may be all that was to come of it.
     problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
@@ -459,13 +465,14 @@ export async function perform(
     if (part > 0 && isBeaten && step.do.some((d) => d.kill)) continue;
     const click = () => void (open.acted = lastMessage(player.now!));
     const isFightNext = step.do[part + 1]?.kill !== undefined;
+    const came = () => cameAbout(player, doing, open);
     // Next to those who attack, going on through a door is better than running off from it.
     const { hurry } = ctx;
     ctx.hurry ||= step.danger !== undefined && !doing.kill;
     const worn = doing.wear || doing.remove ? player.now!.worn.map((i) => i.name) : [];
     const deed = doing.feel
       ? feel(ctx, doing.feel, memory)
-      : one(ctx, doing, gets, had, click, isTold, isFightNext);
+      : one(ctx, doing, gets, had, click, isTold, isFightNext, came);
     const problem = await deed.finally(() => {
       ctx.hurry = hurry;
     });
@@ -573,6 +580,7 @@ async function one(
   acted: () => void,
   isTold: () => boolean,
   isFightNext: boolean,
+  came: () => boolean | null,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
@@ -662,7 +670,10 @@ async function one(
   try {
     let vain = 0;
     const used = new Map<string, number>();
-    for (let i = 0; i < times && (i === 0 || !isMet()); i++) {
+    // A door may have stayed shut because of a fight, or because luck decides.
+    const isOver = (i: number) =>
+      into ? i >= TRIES || isOpenTo(player, player.now!, into) : i >= times || isMet();
+    for (let i = 0; i === 0 || !isOver(i); i++) {
       if (doing.maybe && !isThere(about)) break;
       if (i > 0 && gets.length > 0 && isFull(player.now!)) await clear(player, had, wanted);
       const before = JSON.stringify(player.now!.inventory);
@@ -673,12 +684,13 @@ async function one(
         (id, found) => {
           acted();
           if (cast) return { do: 'cast', spell: cast, target: id };
-          if (use) return { do: 'use', item: inBag(player.now!, use)?.id ?? '', target: id };
+          if (use) return { do: 'use', item: toUse(player.now!, use)?.id ?? '', target: id };
           const wanted = plain(talk ? 'Talk-to' : (option ?? ''));
           const name = found.options.find((o) => plain(o) === wanted);
           return { do: 'interact', target: id, option: name ?? option ?? '' };
         },
         used,
+        came,
         doing.into && isThrough(player, doing.into),
       );
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
@@ -689,7 +701,7 @@ async function one(
         if (JSON.stringify(player.now!.inventory) !== before) vain = 0;
         else if (++vain >= VAIN) return `It does not bring ${gets.map(([n]) => n).join(', ')}.`;
       }
-      if (use && !inBag(player.now!, use)) break;
+      if (use && !toUse(player.now!, use)) break;
     }
     return null;
   } finally {
