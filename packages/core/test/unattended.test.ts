@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
 import type { Snapshot, World } from '@harness/protocol';
 import { Notices, NotPlaying, Operator, Pilot, Player, runSkill, Store } from '../src/index.ts';
@@ -232,8 +232,12 @@ describe('Progress', () => {
 });
 
 describe('Operator without anyone watching', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
   function setup(chat: (r: ChatRequest) => Error | null, reply: [string, object] = ['wait', wait]) {
     let now = 1_000_000;
+    // Skills go by the same clock, or it would matter how fast this computer is.
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
     const requests: string[] = [];
     let ready = false;
     const model: ModelProvider = {
@@ -311,7 +315,7 @@ describe('Operator without anyone watching', () => {
       'no_progress',
       expect.stringContaining('rainbow'),
     );
-    expect(o.store.timeline()).toContainEqual(
+    expect(o.store.timeline(1000)).toContainEqual(
       expect.objectContaining({ text: 'find the end of the rainbow', status: 'blocked' }),
     );
 
