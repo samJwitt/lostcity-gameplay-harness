@@ -102,7 +102,20 @@ export function checkGuides(
     const type = world.types.get(key);
     return type ? [{ ...spot, type }] : [];
   });
-  const scenery = [...world.scenery, ...built];
+  /** What things are turned into when they are used, such as a closed chest into an open one. */
+  const turns = new Map<string, typeof types>();
+  for (const name of library.names()) {
+    const [, key] = /^oploc\w,(\w+)$/.exec(name) ?? [];
+    if (!key || !world.types.has(key)) continue;
+    const others = [...library.source(name).matchAll(/[(,] *(\w+)/g)].flatMap(
+      ([, word]) => world.types.get(word!) ?? [],
+    );
+    turns.set(key, [...(turns.get(key) ?? []), ...others]);
+  }
+  const turned = world.scenery.flatMap((s) =>
+    (turns.get(s.type.key) ?? []).map((type) => ({ ...s, type })),
+  );
+  const scenery = [...world.scenery, ...built, ...turned];
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const spells = new Set<string>();
