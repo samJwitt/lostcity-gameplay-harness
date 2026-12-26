@@ -1,0 +1,106 @@
+id: demon
+name: Demon Slayer
+free: true
+minutes: 25
+requires: { combat: 20 }
+risks: >-
+  About ten dark wizards of level 7 and 20, who cast spells, stand around Delrith (level 27) in the
+  stone circle. Zombies of level 24 are near the key in the sewer
+items:
+  - { item: Coins, count: 1, how: 'for the gypsy' }
+  - item: Bones
+    count: 25
+    how: >-
+      dropped by most creatures that are killed, such as chickens, cows and goblins; they do not
+      stack in the bag
+  - { item: Bucket, count: 1, how: '2 coins at a general store, such as in Lumbridge or Varrock' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    needs: { Coins: 1 }
+    do:
+      talk: Gypsy
+      at: 3203,3424,0
+      choose:
+        - Ok, here you go.
+        - Very interesting. What does that Aaargh bit mean?
+        - Who's Delrith?
+        - Okay, where is he? I'll kill him for you!
+        - Where can I find Silverlight?
+        - Okay, thanks. I'll do my best to stop the demon.
+  - id: prysin
+    when: { stage: 1 }
+    do:
+      talk: Sir Prysin
+      at: 3204,3473,0
+      choose:
+        - Gypsy Aris said I should come and talk to you.
+        - I need to find Silverlight.
+        - He's back and unfortunately I've got to deal with him.
+        - So give me the keys!
+        - Where can I find Captain Rovin?
+        - Well I'd better go key hunting.
+  - id: more_bones
+    note: Bring Traiborn the rest of the 25 bones.
+    when: { stage: [2, 3, 28], lacks: [Key (Traiborn)], heard: [I still need more.] }
+    needs: { Bones: 1 }
+    do: { talk: Traiborn, at: '3112,3162,1' }
+    done: { has: { Key (Traiborn): 1 } }
+  - id: bones
+    note: Ask Traiborn for his key, and give him 25 bones for it.
+    when: { stage: [2, 3, 28], lacks: [Key (Traiborn)] }
+    needs: { Bones: 25 }
+    do:
+      talk: Traiborn
+      at: 3112,3162,1
+      choose:
+        - I need to get a key given to you by Sir Prysin.
+        - Well, have you got any keys knocking around?
+        - I'll get the bones for you.
+    done: { has: { Key (Traiborn): 1 } }
+  - id: rovin
+    when: { stage: [2, 3, 28], lacks: [Key (Captain Rovin)] }
+    do:
+      talk: Captain Rovin
+      at: 3204,3496,2
+      choose:
+        - Yes I know, but this is important.
+        - There's a demon who wants to invade this city.
+    done: { has: { Key (Captain Rovin): 1 } }
+  - id: water
+    when: { stage: [2, 3, 28], lacks: [Key (drain), Bucket of water] }
+    needs: { Bucket: 1 }
+    do: { use: Bucket, on: Sink, at: '3224,3494,0' }
+    done: { has: { Bucket of water: 1 } }
+  - id: drain
+    note: >-
+      Wash the key down the drain outside the palace kitchen, and pick it up in the sewer, where it
+      lies for three minutes.
+    when: { stage: [2, 3, 28], lacks: [Key (drain)] }
+    needs: { Bucket of water: 1 }
+    do:
+      - { use: Bucket of water, on: Drain, at: '3225,3495,0' }
+      - { take: Key (drain), at: '3225,9897,0' }
+    done: { has: { Key (drain): 1 } }
+  - id: silverlight
+    when: { stage: [2, 3, 28] }
+    needs: { Key (Traiborn): 1, Key (Captain Rovin): 1, Key (drain): 1 }
+    do: { talk: Sir Prysin, at: '3204,3473,0' }
+  - id: lost_sword
+    note: Tell Sir Prysin that Silverlight is lost, and he has it again.
+    when: { stage: 29, lacks: [Silverlight] }
+    do:
+      talk: Sir Prysin
+      at: 3204,3473,0
+      choose: ["No, I'm afraid I've lost Silverlight."]
+    done: { has: { Silverlight: 1 } }
+  - id: wield
+    when: { stage: 29 }
+    needs: { Silverlight: 1 }
+    do: { wear: Silverlight }
+    done: { wears: [Silverlight] }
+  - id: delrith
+    note: Beat Delrith with Silverlight in hand, and say the incantation.
+    danger: true
+    when: { stage: 29, wears: [Silverlight] }
+    do: { kill: Delrith, at: '3229,3369,0', choose: [Carlem Aber Camerinthum Purchai Gabindo] }

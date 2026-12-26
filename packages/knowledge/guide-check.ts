@@ -40,18 +40,16 @@ export interface Findings {
   alike: string[];
 }
 
-type Things = ReturnType<typeof readWorld>['types'];
-type Thing = Things extends Map<unknown, infer T> ? T : never;
-
-/** What the scripts build at places of their own, such as a ladder that comes only by magic. */
-function built(library: Library, types: ReadonlyMap<string, Thing>): (Spot & { type: Thing })[] {
+/** What the scripts put at places of their own with a command, and where that is. */
+function placed(library: Library, command: 'loc_add' | 'obj_add'): (Spot & { key: string })[] {
   return [...library.names()].flatMap((name) =>
-    [...library.source(name).matchAll(/\bloc_add\((\^?\w+), *(\w+)/g)].flatMap((m) => {
+    [
+      ...library.source(name).matchAll(new RegExp(`\\b${command}\\((\\^?\\w+), *(\\w+)`, 'g')),
+    ].flatMap((m) => {
       const [, place, key] = m;
       const at = place!.startsWith('^') ? library.constant(place!.slice(1)) : place!;
       const spot = typeof at === 'string' && /^\d+(_\d+){4}$/.test(at) ? parseCoord(at) : at;
-      const type = types.get(key!);
-      return type && spot && typeof spot === 'object' && 'level' in spot ? [{ ...spot, type }] : [];
+      return spot && typeof spot === 'object' && 'level' in spot ? [{ ...spot, key: key! }] : [];
     }),
   );
 }
@@ -82,7 +80,10 @@ export function checkGuides(
   const itemKeys = (name: string) =>
     [...objs.keys()].filter((k) => plain(itemName(k) ?? '') === plain(name));
   const objIds = content.pack('obj');
-  const ground = world.ground.map((g) => ({ ...g, name: itemName(objIds.get(g.id) ?? '') ?? '' }));
+  const ground = [
+    ...world.ground.map((g) => ({ ...g, key: objIds.get(g.id) ?? '' })),
+    ...placed(library, 'obj_add'),
+  ].map((g) => ({ ...g, name: itemName(g.key) ?? '' }));
   const creatures = [...world.npcs.values()];
   const types = [...world.types.values()];
   const expert: Traveller = {
@@ -93,7 +94,12 @@ export function checkGuides(
   };
   // Some only talk when they are beaten.
   const triggers = [...library.names()].filter((n) => /^(op|ap|ai_queue3,)/.test(n));
-  const scenery = [...world.scenery, ...built(library, world.types)];
+  // Such as a ladder that comes only by magic.
+  const built = placed(library, 'loc_add').flatMap(({ key, ...spot }) => {
+    const type = world.types.get(key);
+    return type ? [{ ...spot, type }] : [];
+  });
+  const scenery = [...world.scenery, ...built];
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const spells = new Set<string>();
