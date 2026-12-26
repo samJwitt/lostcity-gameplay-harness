@@ -22,6 +22,8 @@ import { parseCoord } from './src/script.ts';
 const NEARBY = 14;
 /** Something is used from beside it. */
 const BESIDE = 3;
+/** Stands for a name or a number that a script fills in. */
+const FILLED = 'filledin';
 const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
 
 const plain = (text: string) =>
@@ -114,8 +116,21 @@ export function checkGuides(
       for (const said of [get(c, 'text'), get(c, 'option')]) if (said) buttons.add(said);
     }
   }
-  /** All that the game may ever say. */
-  const allSaid = plain([...library.names()].map((n) => library.source(n)).join(' '));
+  /** All that the game may ever say. What is filled in when it is said has a mark for it. */
+  const allSaid = plain(
+    [...library.names()]
+      .map((n) => library.source(n).replace(/<[$~][^<>]*>/g, ` ${FILLED} `))
+      .join(' '),
+  );
+  /** Whether somebody may say this, with some name or number where one is filled in. */
+  const isSaid = (text: string): boolean => {
+    const said = plain(text);
+    const around = [...said.matchAll(/[a-z\d]+/g)].map(({ 0: word, index }) =>
+      [said.slice(0, index), FILLED, said.slice(index + word.length)].join(''),
+    );
+    // One word alone could be anything.
+    return [said, ...(said.includes(' ') ? around : [])].some((t) => allSaid.includes(t));
+  };
 
   /** All that may be said when these are used. */
   function talk(keys: string[]): string {
@@ -234,7 +249,7 @@ export function checkGuides(
         ...(c?.heard ?? []),
         ...(c?.unheard ?? []),
       ])) {
-        if (!allSaid.includes(plain(text))) tell(`${step.id}: nobody ever says "${text}"`);
+        if (!isSaid(text)) tell(`${step.id}: nobody ever says "${text}"`);
       }
       for (const spot of [...places(when), ...places(done ?? {})]) {
         if (atlas.reaches(spot, spot, expert)) continue;

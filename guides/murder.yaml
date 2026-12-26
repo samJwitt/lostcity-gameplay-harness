@@ -1,0 +1,238 @@
+id: murder
+name: Murder Mystery
+minutes: 16
+requires: {}
+items:
+  - item: Pot
+    count: 1
+    how: about 1 coin at any general store. Flour is in a barrel in the mansion
+steps:
+  # The murderer is one of six, and another one for each player. The thread on the window leaves two
+  # of them, and their finger prints tell which of the two it was.
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Guard, at: &guard '2741,3562,0', choose: ["Sure, I'll help."] }
+  - id: solved
+    when: { stage: 1, has: { Killers' print: 1 }, heard: [indisputable evidence] }
+    do: { talk: Guard, at: *guard, choose: ['I know who did it!'], wait: 8 }
+  - id: salesman
+    when: { stage: 1, unheard: [all bought a bottle, indisputable evidence] }
+    do:
+      talk: Poison Salesman
+      at: '2737,3491,0'
+      choose:
+        - Talk about the Murder Mystery Quest
+        - Who did you sell Poison to at the house?
+  - id: thread
+    when:
+      stage: 1
+      lacks: [Criminals' thread (green), Criminals' thread (red), Criminals' thread (blue)]
+    do: { interact: Smashed window, option: Investigate, at: '2747,3577,0' }
+  # The one whose finger prints are on the dagger lies about the poison.
+  - id: ask_anna
+    when: { stage: 1, heard: [exact match to Anna], unheard: [let his compost heap fester] }
+    do: { talk: Anna, at: '2734,3575,0', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_anna
+    when: { stage: 1, heard: [exact match to Anna, let his compost heap fester] }
+    do: { interact: Sinclair family compost heap, option: Investigate, at: '2730,3572,0' }
+  - id: ask_david
+    when: { stage: 1, heard: [exact match to David], unheard: [a nest of spiders upstairs] }
+    do: { talk: David, at: '2739,3581,0', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_david
+    when: { stage: 1, heard: [exact match to David, a nest of spiders upstairs] }
+    do: { interact: "Spiders' nest", option: Investigate, at: '2740,3574,1' }
+  - id: ask_bob
+    when: { stage: 1, heard: [exact match to Bob], unheard: [a problem with the beehive] }
+    do: { talk: Bob, at: '2748,3559,0', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_bob
+    when: { stage: 1, heard: [exact match to Bob, a problem with the beehive] }
+    do: { interact: Sinclair family beehive, option: Investigate, at: '2730,3559,0' }
+  - id: ask_carol
+    when: { stage: 1, heard: [exact match to Carol], unheard: [but the drain outside was] }
+    do: { talk: Carol, at: '2734,3581,1', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_carol
+    when: { stage: 1, heard: [exact match to Carol, but the drain outside was] }
+    do: { interact: Sinclair mansion drain, option: Investigate, at: '2736,3573,0' }
+  - id: ask_elizabeth
+    when:
+      {
+        stage: 1,
+        heard: [exact match to Elizabeth],
+        unheard: [a nest of mosquitos under the fountain],
+      }
+    do: { talk: Elizabeth, at: '2746,3581,1', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_elizabeth
+    when: { stage: 1, heard: [exact match to Elizabeth, a nest of mosquitos under the fountain] }
+    do: { interact: Sinclair family fountain, option: Investigate, at: '2747,3563,0' }
+  - id: ask_frank
+    when: { stage: 1, heard: [exact match to Frank], unheard: [to clean that family crest outside] }
+    do: { talk: Frank, at: '2742,3577,0', choose: ["Why'd you buy poison the other day?"] }
+  - id: check_frank
+    when: { stage: 1, heard: [exact match to Frank, to clean that family crest outside] }
+    do: { interact: Sinclair family crest, option: Investigate, at: '2746,3573,0' }
+  # Finger prints: flour goes on what somebody has touched, and flypaper on the flour.
+  - id: compare_anna
+    when: { stage: 1, has: { Unknown print: 1, Annas' print: 1 } }
+    do: { use: Annas' print, on: Unknown print }
+  - id: compare_david
+    when: { stage: 1, has: { Unknown print: 1, Davids' print: 1 } }
+    do: { use: Davids' print, on: Unknown print }
+  - id: compare_bob
+    when: { stage: 1, has: { Unknown print: 1, Bobs' print: 1 } }
+    do: { use: Bobs' print, on: Unknown print }
+  - id: compare_carol
+    when: { stage: 1, has: { Unknown print: 1, Carols' print: 1 } }
+    do: { use: Carols' print, on: Unknown print }
+  - id: compare_elizabeth
+    when: { stage: 1, has: { Unknown print: 1, Elizabeths' print: 1 } }
+    do: { use: Elizabeths' print, on: Unknown print }
+  - id: compare_frank
+    when: { stage: 1, has: { Unknown print: 1, Franks' print: 1 } }
+    do: { use: Franks' print, on: Unknown print }
+  - id: print_dagger
+    when: { stage: 1, has: { Criminals' dagger (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Criminals' dagger (with flour) }
+  - id: print_anna
+    when: { stage: 1, has: { Silver necklace (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver necklace (with flour) }
+  - id: print_david
+    when: { stage: 1, has: { Silver book (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver book (with flour) }
+  - id: print_bob
+    when: { stage: 1, has: { Silver cup (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver cup (with flour) }
+  - id: print_carol
+    when: { stage: 1, has: { Silver bottle (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver bottle (with flour) }
+  - id: print_elizabeth
+    when: { stage: 1, has: { Silver needle (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver needle (with flour) }
+  - id: print_frank
+    when: { stage: 1, has: { Silver pot (with flour): 1, Flypaper: 1 } }
+    do: { use: Flypaper, on: Silver pot (with flour) }
+  - id: dust_dagger
+    when:
+      stage: 1
+      has: { Criminals' dagger: 1, Pot of flour: 1 }
+      lacks: [Unknown print]
+      unheard: &unknown
+        - exact match to Anna
+        - exact match to David
+        - exact match to Bob
+        - exact match to Carol
+        - exact match to Elizabeth
+        - exact match to Frank
+    do: { use: Pot of flour, on: Criminals' dagger }
+  - id: dust_anna
+    when:
+      stage: 1
+      has: { Silver necklace: 1, Pot of flour: 1 }
+      lacks: [Annas' print]
+      unheard: [clears Anna of the crime, exact match to Anna]
+    do: { use: Pot of flour, on: Silver necklace }
+  - id: dust_david
+    when:
+      stage: 1
+      has: { Silver book: 1, Pot of flour: 1 }
+      lacks: [Davids' print]
+      unheard: [clears David of the crime, exact match to David]
+    do: { use: Pot of flour, on: Silver book }
+  - id: dust_bob
+    when:
+      stage: 1
+      has: { Silver cup: 1, Pot of flour: 1 }
+      lacks: [Bobs' print]
+      unheard: [clears Bob of the crime, exact match to Bob]
+    do: { use: Pot of flour, on: Silver cup }
+  - id: dust_carol
+    when:
+      stage: 1
+      has: { Silver bottle: 1, Pot of flour: 1 }
+      lacks: [Carols' print]
+      unheard: [clears Carol of the crime, exact match to Carol]
+    do: { use: Pot of flour, on: Silver bottle }
+  - id: dust_elizabeth
+    when:
+      stage: 1
+      has: { Silver needle: 1, Pot of flour: 1 }
+      lacks: [Elizabeths' print]
+      unheard: [clears Elizabeth of the crime, exact match to Elizabeth]
+    do: { use: Pot of flour, on: Silver needle }
+  - id: dust_frank
+    when:
+      stage: 1
+      has: { Silver pot: 1, Pot of flour: 1 }
+      lacks: [Franks' print]
+      unheard: [clears Frank of the crime, exact match to Frank]
+    do: { use: Pot of flour, on: Silver pot }
+  - id: dagger
+    when:
+      stage: 1
+      lacks: [Unknown print, Criminals' dagger, Criminals' dagger (with flour)]
+      unheard: *unknown
+    do: { take: Criminals' dagger, at: '2746,3578,0' }
+    done: { has: { Criminals' dagger: 1 } }
+  - id: flypaper
+    when: { stage: 1, lacks: [Flypaper], unheard: *unknown }
+    do:
+      interact: Sacks
+      option: Investigate
+      at: '2731,3582,0'
+      choose: ['Yes, it might be useful.']
+    done: { has: { Flypaper: 3 } }
+  - id: flour
+    when: { stage: 1, lacks: [Pot of flour], unheard: *unknown }
+    needs: { Pot: 1 }
+    do: { interact: Barrel of flour, option: Take From, at: '2735,3582,0' }
+    done: { has: { Pot of flour: 1 } }
+  - id: search_anna
+    when:
+      stage: 1
+      has: { Criminals' thread (green): 1 }
+      lacks: [Silver necklace, Silver necklace (with flour), Annas' print]
+      unheard: [clears Anna of the crime, exact match to Anna]
+    do: { interact: Annas' barrel, option: Search, at: '2733,3575,0', exact: true }
+    done: { has: { Silver necklace: 1 } }
+  - id: search_david
+    when:
+      stage: 1
+      has: { Criminals' thread (green): 1 }
+      lacks: [Silver book, Silver book (with flour), Davids' print]
+      heard: [clears Anna of the crime]
+      unheard: *unknown
+    do: { interact: Davids' barrel, option: Search, at: '2733,3578,1', exact: true }
+    done: { has: { Silver book: 1 } }
+  - id: search_bob
+    when:
+      stage: 1
+      has: { Criminals' thread (red): 1 }
+      lacks: [Silver cup, Silver cup (with flour), Bobs' print]
+      unheard: [clears Bob of the crime, exact match to Bob]
+    do: { interact: Bobs' barrel, option: Search, at: '2733,3578,0', exact: true }
+    done: { has: { Silver cup: 1 } }
+  - id: search_carol
+    when:
+      stage: 1
+      has: { Criminals' thread (red): 1 }
+      lacks: [Silver bottle, Silver bottle (with flour), Carols' print]
+      heard: [clears Bob of the crime]
+      unheard: *unknown
+    do: { interact: Carols' barrel, option: Search, at: '2733,3581,1', exact: true }
+    done: { has: { Silver bottle: 1 } }
+  - id: search_elizabeth
+    when:
+      stage: 1
+      has: { Criminals' thread (blue): 1 }
+      lacks: [Silver needle, Silver needle (with flour), Elizabeths' print]
+      unheard: [clears Elizabeth of the crime, exact match to Elizabeth]
+    do: { interact: Elizabeths' barrel, option: Search, at: '2747,3581,1', exact: true }
+    done: { has: { Silver needle: 1 } }
+  - id: search_frank
+    when:
+      stage: 1
+      has: { Criminals' thread (blue): 1 }
+      lacks: [Silver pot, Silver pot (with flour), Franks' print]
+      heard: [clears Elizabeth of the crime]
+      unheard: *unknown
+    do: { interact: Franks' barrel, option: Search, at: '2747,3577,1', exact: true }
+    done: { has: { Silver pot: 1 } }

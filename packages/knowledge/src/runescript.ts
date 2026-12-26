@@ -85,6 +85,9 @@ function tokens(source: string): Token[] {
       const end = endOfText(source, i + 1);
       all.push({ kind: 'text', text: source.slice(i + 1, end) });
       i = end + 1;
+    } else if (c === "'" && source[i + 2] === "'") {
+      all.push({ kind: 'text', text: source[i + 1]! });
+      i += 3;
     } else {
       isWord.lastIndex = i;
       // The colon after a case is no part of what it is for.
@@ -404,6 +407,10 @@ function pure(name: string, args: Value[]): Value | undefined {
       return String(a ?? '').toLowerCase();
     case 'string_length':
       return String(a ?? '').length;
+    case 'string_indexof_char':
+      return String(a ?? '').indexOf(String(b ?? ''));
+    case 'string_indexof_string':
+      return String(b ?? '').indexOf(String(a ?? ''));
     case 'substring':
       return String(a ?? '').slice(n(b), n(c));
     case 'movecoord':

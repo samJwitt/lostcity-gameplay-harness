@@ -54,6 +54,14 @@ describe('scripts of the game', () => {
     expect(run(text, 'opnpc1,cook', [], { cook: 5 }).calls).toEqual(['mes(Go away.)']);
   });
 
+  it('take texts apart at a letter', () => {
+    const text = `
+      [proc,main]
+      def_string $name = "Annas' print";
+      return(substring($name, 0, calc(string_indexof_char($name, ' ') - 2)));`;
+    expect(run(text, 'proc,main').values).toEqual(['Anna']);
+  });
+
   it('do not go on for ever', () => {
     expect(() => run('[proc,x]\nwhile (1 = 1) { mes("a"); }', 'proc,x')).toThrow('does not end');
   });

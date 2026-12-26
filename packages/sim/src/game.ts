@@ -2060,16 +2060,24 @@ export class Game implements GameBridge {
       return ok;
     }
     const [used, on] = [this.#keyOf(a), this.#keyOf(b)];
-    const own = this.scripted.find('opheldu', on);
-    const other = own ? null : this.scripted.find('opheldu', used);
     const [i, j] = [item, target].map((id) => Number(id.slice(1))) as [number, number];
-    const about = own
-      ? { used, usedSlot: i, slot: on, last: j }
-      : { used: on, usedSlot: j, slot: used, last: i };
+    const asClicked = { used, usedSlot: i, slot: on, last: j };
+    const turned = { used: on, usedSlot: j, slot: used, last: i };
+    const ofKind = (key: string) => {
+      const category = this.#land.itemParam(key, 'category');
+      return category ? this.scripted.find('opheldu', `_${category}`) : null;
+    };
+    // For scripts of a whole category, the engine has the two items the other way round.
+    const [script, about] = [
+      [this.scripted.find('opheldu', on), asClicked] as const,
+      [this.scripted.find('opheldu', used), turned] as const,
+      [ofKind(on), turned] as const,
+      [ofKind(used), asClicked] as const,
+    ].find(([found]) => found !== null) ?? [null, asClicked];
     const isKnown = this.#land.recipes.some((r) =>
       r.how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
     );
-    if (isKnown || !this.#scripts(own ?? other, about, true)) this.#offer(a.name, b.name, null);
+    if (isKnown || !this.#scripts(script, about, true)) this.#offer(a.name, b.name, null);
     return ok;
   }
 
