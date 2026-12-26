@@ -25,6 +25,7 @@ import { parseCondition, unmet } from './conditions.ts';
 import { Conversation } from './conversation.ts';
 import { closing, describe, describeReport, duration, fighting } from './describe.ts';
 import { Memory } from './memory.ts';
+import { windowChoices } from '../skills/skill.ts';
 import { missing, parseGoal, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 import { Progress } from './progress.ts';
 import { appraise, weigh } from './worth.ts';
@@ -1047,7 +1048,9 @@ export class Operator {
     const talk = this.#talk;
     // An open question of the game comes first, and it is still there if the model was away.
     const line = closing(ahead !== null);
-    const isAsked = !ahead && (player.now!.dialogue?.choices.length ?? 0) > 0;
+    const { dialogue } = player.now!;
+    const open = (dialogue?.choices ?? windowChoices(player.now!)).length;
+    const isAsked = !ahead && open > 0;
     if (!isAsked && !talk.news.endsWith(line)) talk.tell(line);
 
     for (let attempt = 1; ; attempt++) {

@@ -78,11 +78,13 @@ export const operatorTools = [
     npc: z.string().describe('Name, or an ID from NEAR such as n4'),
     purpose: z.string(),
   }),
-  job('choose', 'Pick an option in the open dialogue.', {
-    option: z.int().min(1).max(5).describe('Option number as shown in SCREEN'),
+  job('choose', 'Pick an option in the open dialogue or window.', {
+    option: z.int().min(1).max(25).describe('Option number as shown in SCREEN'),
   }),
-  job('interact', 'One-off action on something visible.', {
-    target: z.string().describe('ID from NEAR, such as l7 or g3'),
+  job('interact', 'One-off action on something visible or in the bag.', {
+    target: z
+      .string()
+      .describe('ID from NEAR, such as l7 or g3, or the name of something in the bag'),
     option: z.string().describe('Menu option as shown in brackets'),
   }),
   job('use_item', 'Use an inventory item on a target.', {

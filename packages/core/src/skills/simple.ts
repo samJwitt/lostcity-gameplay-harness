@@ -1,12 +1,15 @@
-import type { Entity, ItemSlot, Snapshot } from '@harness/protocol';
+import type { Button, Entity, ItemSlot, Snapshot } from '@harness/protocol';
 import { named } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { wearBest, wearOption } from './gear.ts';
 import {
   blocked,
+  confirmation,
   count,
   done,
   isFull,
+  listChoices,
+  windowChoices,
   words,
   type Ctx,
   type Skill,
@@ -71,12 +74,38 @@ export const talk: Skill<{ npc: string }> = {
   },
 };
 
+/** Pick something in a window, and confirm it if the window asks for that. */
+async function pick(ctx: Ctx, button: Button): Promise<SkillEnd> {
+  const { player } = ctx;
+  const heard: string[] = [];
+  const press = ({ component }: Button) =>
+    player.do({ do: 'press', component }, (s, news) => {
+      heard.push(...words(news));
+      return !s.window ? 'Closed.' : words(news).length > 0 ? 'Answered.' : null;
+    });
+  await press(button);
+  const confirm = confirmation(player.now!);
+  // If it was refused, there is nothing to confirm.
+  if (confirm && heard.length === 0) await press(confirm);
+  if (player.now!.window) {
+    return blocked(`${button.text}: ${heard.join(' ') || 'nothing came of it.'}`);
+  }
+  // What came of it is said just after.
+  if (!player.now!.dialogue) await player.next();
+  if (player.now!.dialogue) return readOn(ctx);
+  return done(`Chosen: ${button.text}. ${heard.join(' ')}`.trim());
+}
+
 export const choose: Skill<{ option: number }> = {
   windows: true,
   check: (s, { option }) =>
-    s.dialogue?.choices[option - 1] ? null : `There is no choice ${option} open.`,
+    (s.dialogue?.choices ?? windowChoices(s))[option - 1]
+      ? null
+      : `There is no choice ${option} open.`,
   async run(ctx, { option }) {
     ctx.ownDialogue = true;
+    const s = ctx.player.now!;
+    if (!s.dialogue) return pick(ctx, windowChoices(s)[option - 1]!);
     await ctx.player.do({ do: 'choose', option });
     return readOn(ctx);
   },
@@ -92,6 +121,8 @@ async function act(ctx: Ctx, action: Parameters<Ctx['player']['do']>[0]): Promis
   });
   const text = [outcome.reason, ...heard].filter(Boolean).join(' ');
   if (outcome.status !== 'ok') return blocked(text);
+  const choices = listChoices(player.now!);
+  if (choices) return done(`${player.now!.window!.text.join(' ')} Now choose: ${choices}`);
   return done(text || 'Done.');
 }
 

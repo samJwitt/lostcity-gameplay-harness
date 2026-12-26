@@ -3,7 +3,8 @@ import type { Entity, Snapshot, World } from '@harness/protocol';
 import { distance, isFood, oreIn, recipes, resources } from '../facts.ts';
 import { bagOf, describeMake, together, timesWith, type Holdings } from '../recipes.ts';
 import { describeFood } from '../food.ts';
-import { INVENTORY_SIZE, isFull } from '../skills/skill.ts';
+import { describeLamp } from '../random-events.ts';
+import { INVENTORY_SIZE, isFull, listChoices } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
@@ -146,6 +147,8 @@ export function describe(
   lines.push(
     `BAG ${s.inventory.length}/${INVENTORY_SIZE}: ${items.join(', ') || 'empty'}${isFull(s) ? '. FULL' : ''}`,
   );
+  const lamp = describeLamp(s);
+  if (lamp) lines.push(lamp);
   if (s.worn.length > 0) lines.push(`WORN ${s.worn.map((i) => i.name).join(', ')}`);
 
   const seen = [
@@ -169,7 +172,9 @@ export function describe(
     const choices = s.dialogue.choices.map((c, i) => `${i + 1}. ${c}`);
     screen.push(`dialogue "${s.dialogue.text.join(' ')}" ${choices.join(' ')}`.trim());
   }
-  if (s.window) screen.push(`window "${s.window.text.slice(0, 6).join(' ')}"`);
+  if (s.window) {
+    screen.push(`window "${s.window.text.slice(0, 6).join(' ')}" ${listChoices(s)}`.trim());
+  }
   lines.push(`SCREEN ${screen.join(' · ') || 'no dialogue, no window'}`);
 
   const nearest = bankNear(world, s);

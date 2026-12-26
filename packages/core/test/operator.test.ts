@@ -209,6 +209,27 @@ describe('Operator', () => {
     expect(last(o.requests[0]!)).toContain('SCREEN no dialogue, no window');
   });
 
+  it('says what a lamp is for, and what can be picked in a window', async () => {
+    const o = setup(['interact', { target: 'Lamp', option: 'Rub' }], wait);
+    o.t.game.now = { ...o.t.game.now, inventory: [item('i0', 'Lamp', ['Rub', 'Drop'])] };
+    const button = (component: number, text: string) => ({
+      ...{ component, text, kind: 'press' as const, sets: null },
+    });
+    const buttons = [button(1, 'Advance Attack'), button(2, 'Advance Magic'), button(3, 'Confirm')];
+    const { act } = o.t.bridge;
+    o.t.bridge.act = (a) => {
+      if (a.do === 'interact') {
+        const window = { component: 9, text: ['Choose'], buttons, items: [], design: false };
+        o.t.game.now = { ...o.t.game.now, window };
+      }
+      return act(a);
+    };
+    o.operator.setGoal('get rich');
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[0]!)).toMatch(/LAMP .*one skill of your choice/);
+    expect(last(o.requests[1]!)).toContain('window "Choose" 1. Advance Attack 2. Advance Magic\n');
+  });
+
   it('does not forget what danger stopped, even over a restart', async () => {
     const o = setup(['bank', { why: 'The bag is full.', deposit: 'all', withdraw: [] }], wait);
     o.t.game.now = { ...o.t.game.now, inventory: [item('i5', 'Logs')] };

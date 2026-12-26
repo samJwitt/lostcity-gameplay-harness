@@ -1,4 +1,4 @@
-import type { GameEvent, Snapshot, Tile, World } from '@harness/protocol';
+import type { Button, GameEvent, Snapshot, Tile, World } from '@harness/protocol';
 import type { Player } from '../player.ts';
 
 export interface SkillEnd {
@@ -82,6 +82,26 @@ export async function turnRunOn(player: Player): Promise<void> {
   if (tab) await player.send({ do: 'tab', tab });
   await player.next();
 }
+
+const CONFIRM = /^confirm$/i;
+/** With more buttons than this, a window is no question. */
+const MOST_CHOICES = 25;
+
+/** What can be picked in the open window, such as the skill that a lamp is to train. */
+export function windowChoices(s: Snapshot): Button[] {
+  const all = (s.window?.buttons ?? []).filter(
+    (b) => b.kind === 'press' && b.text && !CONFIRM.test(b.text),
+  );
+  return s.window?.design || all.length > MOST_CHOICES ? [] : all;
+}
+
+export const listChoices = (s: Snapshot) =>
+  windowChoices(s)
+    .map((b, i) => `${i + 1}. ${b.text}`)
+    .join(' ');
+
+/** The button that makes a choice in the open window final, if it has one. */
+export const confirmation = (s: Snapshot) => s.window?.buttons.find((b) => CONFIRM.test(b.text));
 
 export const words = (news: GameEvent[]) =>
   news.flatMap((e) => (e.type === 'message' || e.type === 'dialogue_opened' ? [e.text] : []));

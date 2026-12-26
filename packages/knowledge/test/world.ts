@@ -280,6 +280,9 @@ stackable=yes
 [box]
 name=Strange box
 iop1=Open
+[lamp]
+name=Lamp
+iop1=Rub
 [pickaxe]
 name=Bronze pickaxe
 cost=10

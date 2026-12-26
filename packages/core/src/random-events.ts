@@ -85,6 +85,17 @@ export const inMaze = inSquare(45, 71);
 export const MAZE_END: Spot = { x: 2910, z: 4576, level: 0 };
 
 /** Friendly random events. They want a word, and get unpleasant when ignored. */
+/** What a genie gives. */
+const LAMP = 'Lamp';
+const LAMP_XP = 10;
+
+/** Says what the lamp in the bag is good for, because nothing else in the game does. */
+export function describeLamp(s: Snapshot): string | null {
+  const lamp = s.inventory.find((i) => i.name === LAMP && i.options.includes('Rub'));
+  if (!lamp) return null;
+  return `LAMP Rubbing the ${LAMP} in the bag gives ${LAMP_XP} xp for each level that a skill has, in one skill of your choice. It is used up by that. interact with target "${LAMP}" and option "Rub" asks for the skill. No bank takes it.`;
+}
+
 export const visitors = new Set(['Genie', 'Drunken Dwarf', 'Mysterious Old Man']);
 
 /** Whether a random event is going on, which gives things and takes the character places. */

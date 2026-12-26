@@ -210,7 +210,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const state = () =>
     tally(args.until, r.skill, start, { s: player.now!, at: Date.now(), count: got() });
   const bank = bankNear(player.world, start.s);
-  const junk = start.s.inventory.some(unneeded(start.s, r));
+  const junk = start.s.inventory
+    .filter((i) => !player.unbankable.has(i.name))
+    .some(unneeded(start.s, r));
   if (args.when_full === 'bank' && junk && distance(bank, start.s.me) <= BANK_NEAR) {
     const rid = await visitBank(ctx, r);
     if (rid.status !== 'done') return rid;

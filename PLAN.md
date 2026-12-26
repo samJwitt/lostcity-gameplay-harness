@@ -466,7 +466,7 @@ These run every tick and can interrupt any skill. They are in `packages/core/src
 
 **Random events** (`packages/core/src/random-events.ts` and `skills/random-events.ts`; `pnpm knowledge` checks their IDs against the pinned content). The server rolls every 500 ticks (5 minutes): 1 in 24, or 1 in 12 after staying in the same area. Expect one every one to two hours on average, so on a months-long run there will be thousands.
 
-- **Harmless if answered:** genie, drunken dwarf, mysterious old man. Talk to them promptly; ignoring the genie teleports the character to a random place.
+- **Harmless if answered:** genie, drunken dwarf, mysterious old man. Talk to them promptly; ignoring the genie teleports the character to a random place. The genie gives a lamp, which no bank takes. The state says what it is good for, and the model picks the skill in its window.
 - **Hostile:** swarm, rock golem, river troll, tree spirit, zombie, shade, watchman. The server picks one that is too strong for the character, so it always runs.
 - **Tool and place hazards:** gas from rocks, whirlpool, lost axe head or pickaxe head, poisonous chest. Stop, move away, or recover the part.
 - **Puzzles:** strange box (it multiplies in the inventory until solved), mime, maze. The state holds the answer to each, so no screenshot is needed.

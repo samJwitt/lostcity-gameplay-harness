@@ -97,6 +97,8 @@ export class Player {
   readonly plants = new Map<string, { since: number; asked: number }>();
   /** What the model was warned of. If it asks for the same again, it gets it. */
   told = new Set<string>();
+  /** What a bank has refused to take. */
+  readonly unbankable = new Set<string>();
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
   /** The way that is being walked, for the owner to see. */

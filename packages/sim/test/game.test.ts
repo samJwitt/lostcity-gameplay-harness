@@ -483,6 +483,30 @@ describe('the simulated game', () => {
     expect(game.bag).toEqual([{ name: 'Coins', count: 80 }]);
   });
 
+  it('has a lamp that trains the skill that is picked, and that no bank takes', async () => {
+    const { game, player, run } = play();
+    game.give('Lamp');
+    game.give('Oak logs');
+    const everything = { deposit: 'all', withdraw: [] };
+    const banked = await run('bank', everything);
+    expect(banked).toMatchObject({ status: 'done', reason: /No bank takes Lamp/ });
+    expect(game.bank.get('Oak logs')).toBe(1);
+    // It is known now, so nobody tries again.
+    game.give('Oak logs');
+    expect(await run('bank', everything)).toMatchObject({ status: 'done' });
+    expect(game.bag).toEqual([{ name: 'Lamp', count: 1 }]);
+
+    const asked = await run('interact', { target: 'Lamp', option: 'Rub' });
+    expect(asked).toMatchObject({ status: 'done', reason: /Now choose: 1\. Advance / });
+    const option = Number(/(\d+)\. Advance cooking/.exec(asked.reason)![1]);
+    const before = player.now!.stats['cooking']!.xp;
+    const chosen = await run('choose', { option });
+    expect(chosen).toMatchObject({ status: 'done', reason: /granted/, xp: { cooking: 10 } });
+    expect(player.now!.stats['cooking']!.xp).toBe(before + 10);
+    expect(game.bag).toEqual([]);
+    expect(player.now!.window).toBeNull();
+  });
+
   it('plays the same game for the same numbers', async () => {
     const same = async () => {
       let n = 7;

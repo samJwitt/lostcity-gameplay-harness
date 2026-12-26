@@ -42,7 +42,7 @@ describe('operator tools', () => {
     ['trade', '{}', 'unknown tool'],
     ['choose', '{"why":"x","option":', 'not valid JSON'],
     ['choose', '{"why":"x"}', 'option'],
-    ['choose', '{"why":"x","option":9}', 'option'],
+    ['choose', '{"why":"x","option":99}', 'option'],
     ['choose', '{"why":"x","option":1,"extra":true}', 'extra'],
   ])('refuses %s %s', (name, args, reason) => {
     const result = parseOperatorCall(name, args);

@@ -106,6 +106,8 @@ const MIMED = ['Cry', 'Think', 'Laugh', 'Dance', 'Climb Rope', 'Lean on air', 'G
 );
 const COLOURS = ['Red', 'Blue', 'Yellow'];
 const BOX_BUTTONS = [6560, 6561, 6562];
+/** The window of a genie's lamp. The buttons for the skills follow the first. */
+const LAMP = { window: 2808, first: 2812, confirm: 2831 };
 
 interface Being extends Spot {
   key: number;
@@ -225,7 +227,9 @@ export class Game implements GameBridge {
   #path: Tile[] = [];
   #job: Job | null = null;
   #talk: Talk | null = null;
-  #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | null = null;
+  #window: 'bank' | 'map' | 'ship' | 'box' | 'shop' | 'anvil' | 'lamp' | null = null;
+  /** The skill that is picked for a lamp. */
+  #wish: string | null = null;
   #making: Making | null = null;
   /** What the anvil shows. */
   #smithy: Recipe[] = [];
@@ -1211,28 +1215,39 @@ export class Game implements GameBridge {
                   ...{ component, kind: 'press' as const, text: '', sets: null },
                 })),
               })
-            : this.#window === 'shop' && this.#shop
-              ? window(3824, {
-                  text: [this.#shop.name],
-                  items: [...this.#stock(this.#shop)].map(([name, count], i) => ({
-                    ...{ id: `b${i}`, name, count },
-                    options: ['Value', 'Buy 1', 'Buy 5', 'Buy 10'],
-                  })),
+            : this.#window === 'lamp'
+              ? window(LAMP.window, {
+                  text: ['Choose the stat you wish to be advanced!', 'Confirm'],
+                  buttons: [
+                    ...Object.keys(this.#xp).map((name, i) => ({
+                      ...{ component: LAMP.first + i, kind: 'press' as const },
+                      ...{ text: `Advance ${name}`, sets: null },
+                    })),
+                    { component: LAMP.confirm, kind: 'press', text: 'Confirm', sets: null },
+                  ],
                 })
-              : this.#window === 'map'
-                ? window(MAP_WINDOW, {
-                    buttons: this.#flights.map(({ press }) => ({
-                      ...{ component: press!, kind: 'press' as const, text: '', sets: null },
+              : this.#window === 'shop' && this.#shop
+                ? window(3824, {
+                    text: [this.#shop.name],
+                    items: [...this.#stock(this.#shop)].map(([name, count], i) => ({
+                      ...{ id: `b${i}`, name, count },
+                      options: ['Value', 'Buy 1', 'Buy 5', 'Buy 10'],
                     })),
                   })
-                : this.#window === 'anvil'
-                  ? window(ANVIL_WINDOW, {
-                      items: this.#smithy.map(({ product: name, makes: count }, i) => ({
-                        ...{ id: `b${i}`, name, count },
-                        options: ['Make', 'Make 5', 'Make 10'],
+                : this.#window === 'map'
+                  ? window(MAP_WINDOW, {
+                      buttons: this.#flights.map(({ press }) => ({
+                        ...{ component: press!, kind: 'press' as const, text: '', sets: null },
                       })),
                     })
-                  : this.#window && window(3281),
+                  : this.#window === 'anvil'
+                    ? window(ANVIL_WINDOW, {
+                        items: this.#smithy.map(({ product: name, makes: count }, i) => ({
+                          ...{ id: `b${i}`, name, count },
+                          options: ['Make', 'Make 5', 'Make 10'],
+                        })),
+                      })
+                    : this.#window && window(3281),
       side:
         this.#window === 'bank' || this.#window === 'shop'
           ? window(5063, { items: this.#slots('s') })
@@ -1268,7 +1283,18 @@ export class Game implements GameBridge {
         else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
         } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
-        else if (this.#window === 'map') {
+        else if (this.#window === 'lamp') {
+          if (a.component !== LAMP.confirm) {
+            this.#wish = Object.keys(this.#xp)[a.component - LAMP.first] ?? null;
+          } else if (!this.#wish) {
+            this.#say('You need to choose which skill you wish to be advanced.');
+          } else {
+            this.#window = null;
+            this.#take('Lamp', 1);
+            this.gain(this.#wish, this.level(this.#wish) * 10);
+            this.#talk = { text: 'Your wish has been granted!', choices: [] };
+          }
+        } else if (this.#window === 'map') {
           const link = this.#flights.find((l) => l.press === a.component);
           if (link) return this.#goBy(link);
         } else if (this.#talk?.makes) this.#pick(this.#talk.makes, a.component);
@@ -1456,6 +1482,7 @@ export class Game implements GameBridge {
       }
       const count = amount === 'All' ? most : Math.min(most, Number(amount));
       if (kind === 'b') this.#withdraw(name, count);
+      else if (name === 'Lamp') this.#say('A magical force prevents you from banking this item!');
       else {
         this.#take(name, count);
         this.bank.set(name, (this.bank.get(name) ?? 0) + count);
@@ -1516,6 +1543,10 @@ export class Game implements GameBridge {
       this.hp = Math.min(this.level('hitpoints'), this.hp + (this.#land.foods[it.name] ?? 3));
     else if (option === 'Open' && it.name === 'Strange box') {
       this.#ask();
+      return ok;
+    } else if (option === 'Rub' && it.name === 'Lamp') {
+      this.#window = 'lamp';
+      this.#wish = null;
       return ok;
     } else if (option === 'Drink') {
       const doses = Number(/\((\d)\)$/.exec(it.name)?.[1] ?? 1);

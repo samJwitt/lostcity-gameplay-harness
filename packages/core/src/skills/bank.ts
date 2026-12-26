@@ -1,7 +1,7 @@
 import type { ItemSlot, Snapshot } from '@harness/protocol';
 import { isTool, named } from '../facts.ts';
 import { bankNear } from '../whereabouts.ts';
-import { blocked, count, done, type Ctx, type Skill, type SkillEnd } from './skill.ts';
+import { blocked, count, done, words, type Ctx, type Skill, type SkillEnd } from './skill.ts';
 import { travelTo } from './travel.ts';
 
 const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.test(t)) ?? false;
@@ -36,6 +36,9 @@ async function open(ctx: Ctx): Promise<SkillEnd | null> {
   return blocked('The bank did not open.');
 }
 
+/** What the game says about things that no bank takes, such as a genie's lamp. */
+const REFUSED = /prevents you from banking|can('|no)?t bank/i;
+
 const bagged = (s: Snapshot) => (s.side?.items ?? []).filter((i) => i.options.some(isDeposit));
 const isDeposit = (o: string) => /^deposit all$/i.test(o);
 
@@ -44,7 +47,9 @@ async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<numbe
   let stacks = 0;
   const tried = new Set<string>();
   for (;;) {
-    const next = bagged(player.now!).find((i) => which(i) && !tried.has(i.name));
+    const next = bagged(player.now!).find(
+      (i) => which(i) && !tried.has(i.name) && !player.unbankable.has(i.name),
+    );
     if (!next) return stacks;
     tried.add(next.name);
     const total = (s: Snapshot) =>
@@ -53,7 +58,13 @@ async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<numbe
         .reduce((n, i) => n + i.count, 0);
     await player.do(
       { do: 'interact', target: next.id, option: next.options.find(isDeposit)! },
-      (now) => (total(now) === 0 ? 'Deposited.' : null),
+      (now, news) => {
+        if (words(news).some((t) => REFUSED.test(t))) {
+          player.unbankable.add(next.name);
+          return 'Refused.';
+        }
+        return total(now) === 0 ? 'Deposited.' : null;
+      },
     );
     if (isOpen(player.now!) && total(player.now!) === 0) stacks++;
   }
@@ -114,7 +125,11 @@ export async function useBank(
       if (!isOpen(ctx.player.now!)) continue;
       ctx.player.bank = Object.fromEntries(inside().map((i) => [i.name, i.count]));
       await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
-      const summary = `Deposited ${stacks} kinds of items.`;
+      const kept = ctx.player.now!.inventory.filter(
+        (i) => which(i) && ctx.player.unbankable.has(i.name),
+      );
+      const names = [...new Set(kept.map((i) => i.name))].join(', ');
+      const summary = `Deposited ${stacks} kinds of items.${names ? ` No bank takes ${names}.` : ''}`;
       return problems.length > 0 ? blocked(`${problems.join(' ')} ${summary}`) : done(summary);
     }
     return blocked('The bank closed each time before all was done.');
