@@ -21,20 +21,23 @@ function runs(text: string): Set<string> {
 }
 
 /** How much two texts have in common, from 0 to 1. */
-export function likeness(a: string, b: string): number {
-  const [x, y] = [runs(a), runs(b)];
+function likeness(x: Set<string>, y: Set<string>): number {
   const both = [...x].filter((r) => y.has(r)).length;
   return both / (x.size + y.size - both);
 }
 
 /**
  * The stages at which the journal says this. There may be several, because the game does not
- * always write something new.
+ * always write something new. Lines that no known page has tell nothing: some journals write of
+ * many things that do not hang together, in more ways than can be listed.
  */
 export function stagesFor(quest: QuestFacts, text: string): number[] {
-  const scores = quest.stages.map(({ at, texts }) => ({
+  const pages = quest.stages.map(({ at, texts }) => ({ at, texts: texts.map(runs) }));
+  const known = new Set(pages.flatMap((p) => p.texts.flatMap((t) => [...t])));
+  const said = new Set([...runs(text)].filter((r) => known.has(r)));
+  const scores = pages.map(({ at, texts }) => ({
     at,
-    score: Math.max(...texts.map((t) => likeness(t, text))),
+    score: Math.max(...texts.map((t) => likeness(t, said))),
   }));
   const best = Math.max(0, ...scores.map((s) => s.score));
   if (best < ALIKE) return [];

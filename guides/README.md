@@ -12,6 +12,7 @@ One file for each quest, written from the game's own scripts at the pinned commi
 6. What takes a second player is an `owner` step: the harness neither trades nor chats.
 7. What differs from player to player, such as who the murderer is, is told apart with `heard`.
 8. A door that only a quest opens is a wall on the map. `reach` and `cut_off` ask whether there is a way from here to a place, so a step can be meant for one side of it. That is also how a guide finds its way on after a fall. A step that depends on luck has `tries`.
+9. Steps that several quests have in common are in `parts/<name>.yaml`, a plain list of steps. `{ part: <name>, when: … }` puts them into a guide, each with these conditions besides its own. The items they need are listed in every guide that uses them.
 
 ## Testing one
 

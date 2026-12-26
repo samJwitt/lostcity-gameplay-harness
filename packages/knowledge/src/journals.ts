@@ -167,19 +167,23 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
     const complete = number(library, `^${quest.complete}`) ?? number(library, quest.complete);
     if (complete === null) continue;
     const values = new Set([0, complete]);
+    const counted = new Set<number>();
     const uses = new RegExp(`%${variable}\\s*(?:[<>]=?|[=!])\\s*(\\^\\w+|\\d+)`, 'g');
+    const counts = new RegExp(`%${variable}\\s*=\\s*add\\(\\s*%${variable}\\s*,\\s*1\\s*\\)`);
     for (const script of scripts) {
       const source = library.source(script);
       if (!source.includes(`%${variable}`)) continue;
       const all = [...source.matchAll(uses)].map((m) => m[1]!);
       all.push(...casesOf(source, variable));
+      // What is counted up one by one, such as votes, may be at any number.
+      if (counts.test(source)) for (let n = 1; n < complete; n++) counted.add(n);
       for (const text of all) {
         const value = number(library, text.trim());
         if (value !== null && value >= 0 && value <= complete) values.add(value);
       }
     }
     const sides = sidesOf(library, key, variable, compared);
-    const all = [...values]
+    const written = [...new Set([...values, ...counted])]
       .sort((a, b) => a - b)
       .map((at) => {
         const pages = sides.map((side) => {
@@ -190,6 +194,12 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
         });
         return { at, usual: pages[0] ?? [], pages: new Set(pages.flat() as string[]) };
       });
+    // Of what is counted, only those matter that the journal tells apart.
+    const all = written.filter(
+      ({ at, usual }, i) =>
+        values.has(at) ||
+        !written.some((w, j) => (j < i || values.has(w.at)) && w.usual.join() === usual.join()),
+    );
     // Of what depends on other things too, a page that is there at any stage says nothing. The
     // others count for all of the stages at which they are.
     const isUsual = (text: string) => all.some(({ usual }) => usual.includes(text));

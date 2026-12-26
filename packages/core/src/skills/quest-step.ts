@@ -175,8 +175,9 @@ async function fetch(
   food: string | null,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
+  // Where nobody gets with other things, none are taken along.
   const later = () =>
-    step.light
+    step.light || step.bag
       ? []
       : itemsToGet(guide, at, player.now!, player.bank).filter(({ item }) => !(item in needs));
   const missing = () => lacking(needs, player.now!);
@@ -325,7 +326,7 @@ async function takeFood(
       (i) => !isUseful(i),
       // On the first visit, nobody knows yet what else is in the bank.
       (holds) => {
-        const later = step.light ? [] : itemsToGet(guide, at, player.now!, player.bank);
+        const later = step.light || step.bag ? [] : itemsToGet(guide, at, player.now!, player.bank);
         const soon = later.filter(({ isLater }) => !isLater);
         return takeAlong(player, soon, holds, room(), wanted);
       },
@@ -351,7 +352,9 @@ async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillE
   const { player } = ctx;
   const brought = new Set(guide.items.map(({ item }) => item));
   const own = new Set(keepFor(guide).filter((item) => !brought.has(item)));
-  const isOver = (i: ItemSlot) => !player.isMeal(i) && !own.has(i.name) && !step.needs?.[i.name];
+  // At the bank, nothing shows that it can be eaten.
+  const meals = new Set(player.now!.inventory.filter(player.isMeal).map((i) => i.name));
+  const isOver = ({ name }: ItemSlot) => !meals.has(name) && !own.has(name) && !step.needs?.[name];
   if (!player.now!.inventory.some(isOver)) return null;
   const end = await useBank(ctx, isOver);
   return end.status === 'done' ? null : end;
@@ -596,6 +599,7 @@ async function follow(
       .finally(() => {
         player.mayEnterWilderness = mayEnterWilderness;
         ctx.fighting = false;
+        ctx.prey = null;
       });
     if (problem === null && memory.lost === step.id) memory.lost = undefined;
     if (typeof problem === 'string' && (await takeFare(ctx, problem))) continue;

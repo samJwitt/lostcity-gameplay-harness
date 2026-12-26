@@ -459,6 +459,46 @@ describe('a guide', () => {
     expect(actions.map((a) => a.do)).toEqual(['walk', ...Array(4).fill('interact')]);
   });
 
+  it.each([undefined, 'Hare'])('goes where something points, until it is there', async (on) => {
+    const hare = { x: 3131, z: 3072 };
+    const seek = { seek: 'Charm', option: 'Ask', ...(on && { on }) };
+    const [step] = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'hunt', when: {}, do: seek }],
+    }).steps;
+    let seq = 0;
+    const say = ({ me }: Snapshot) => {
+      const [dx, dz] = [hare.x - me.x, hare.z - me.z];
+      const side = (by: number, plus: string, minus: string) =>
+        by > 0 ? plus : by < 0 ? minus : '';
+      const isThere = Math.max(Math.abs(dx), Math.abs(dz)) < 4;
+      const way = `${side(dz, 'north', 'south')}-${side(dx, 'east', 'west')}`;
+      const text = isThere ? 'It is here!' : `It is to the ${way.replace(/^-|-$/g, '')}.`;
+      return { messages: [{ seq: ++seq, text }] };
+    };
+    const { bridge, actions, game } = fakeBridge(
+      snapshot({
+        inventory: [item('i1', 'Charm', ['Ask'])],
+        npcs: [npc('n1', 'Hare', [], hare)],
+      }),
+      (action, s) =>
+        action.do === 'walk'
+          ? { me: { ...s.me, x: action.x, z: action.z } }
+          : action.do === 'interact'
+            ? say(s)
+            : {},
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).toBeNull();
+    const { x, z } = game.now.me;
+    expect(Math.max(Math.abs(x - hare.x), Math.abs(z - hare.z))).toBeLessThan(4);
+    const asked = actions.filter((a) => a.do === 'interact').length;
+    // What is in view is gone to at once. Else each answer halves the ground.
+    expect(asked).toBeLessThanOrEqual(on ? 2 : 6);
+  });
+
   it('uses the key again if a meal came between it and the door', async () => {
     const use = { use: 'Key', on: 'Door', at: '3105,3095,0', into: '3106,3095,0' };
     const steps = [{ id: 'door', when: {}, danger: true, do: use }];
@@ -665,6 +705,27 @@ describe('a step', () => {
     await player.state();
     expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
     expect(actions.filter((a) => a.do === 'interact')).toMatchObject([{ target: 'n2' }]);
+  });
+
+  it('fights on until the game says that it is over, though others have died before', async () => {
+    let kills = 0;
+    const yields = { text: ['Enough! You have won.'], choices: [], canContinue: true };
+    const ghost = () => npc(`n${kills}`, 'Ghost', ['Attack'], { steps: 1 });
+    const { bridge, actions } = fakeBridge(snapshot({ npcs: [ghost()] }), (action) => {
+      if (action.do === 'continue') return { dialogue: null };
+      if (action.do !== 'interact') return {};
+      kills++;
+      return { npcs: [ghost()], ...(kills === 3 && { dialogue: yields }) };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const steps = [{ id: 'g', when: {}, do: { kill: 'Ghost', says: 'You have won' } }];
+    const duel = guideSchema.parse({ ...guide, steps });
+    const memory = freshMemory(1);
+    player.listen = (s) => listen(duel, s, memory);
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    expect(await perform(ctx as never, duel.steps[0]!, memory)).toBeNull();
+    expect(actions.filter((a) => a.do === 'interact')).toHaveLength(3);
   });
 
   it('does not look for somebody who was beaten before the fight began', async () => {
@@ -1211,6 +1272,11 @@ describe('quests', () => {
     expect(say('I should talk to the old man by the river about his lost boat.')).toEqual([1]);
     expect(say('I found the boat. I should bring it back to the old man.')).toEqual([2, 3]);
     expect(say('Something else entirely is written on this page of the book.')).toEqual([]);
+    const more =
+      'The miller has my word, his wife has my hat, and nobody has seen the cat for days.';
+    expect(say(`I should talk to the old man by the river about his lost boat. ${more}`)).toEqual([
+      1,
+    ]);
   });
 });
 

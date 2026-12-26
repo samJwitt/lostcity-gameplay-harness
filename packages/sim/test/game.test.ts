@@ -655,6 +655,28 @@ param=rangebonus,7`;
     expect(await ask(3222)).toEqual(['Let me out!', 3220]);
   });
 
+  it('turns somebody into something else for a while', async () => {
+    const script = 'scripts/quests/quest_tale/curse.rs2';
+    const text = '[opnpc1,smith]\nnpc_changetype(ogre, 5);';
+    const cursed = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? [script.slice('scripts/'.length)] : []),
+      ],
+      read: (folder, file) => (`${folder}/${file}` === script ? text : files.read(folder, file)),
+    });
+    const game = new Game(cursed, { start: at(3218, 3230), danger: false, random: () => 0.5 });
+    const bert = (await game.snapshot()).npcs.find((n) => n.name === 'Bert')!;
+    await game.act({ do: 'interact', target: bert.id, option: 'Talk-to' });
+    const names = new Set<string>();
+    let name = '';
+    for (let tick = 0; tick < 25; tick++) {
+      name = (await game.snapshot()).npcs.find((n) => n.id === bert.id)?.name ?? name;
+      names.add(name);
+    }
+    expect([[...names], name]).toEqual([['Bert', 'Ogre'], 'Bert']);
+  });
+
   it('is good enough for the live check', async () => {
     const { game, player } = play({ start: at(3245, 3245) });
     const check = new LiveCheck();

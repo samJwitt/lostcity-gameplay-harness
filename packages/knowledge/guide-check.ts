@@ -226,7 +226,7 @@ export function checkGuides(
     }
     const off = d.remove === true ? undefined : d.remove;
     const bow = d.by && 'bow' in d.by ? [d.by.bow, d.by.arrows] : [];
-    const handled = [d.use, d.take, d.wear, off, d.make, d.buy];
+    const handled = [d.use, d.take, d.seek, d.wear, off, d.make, d.buy];
     for (const item of [...handled, ...(d.loot ?? []), ...bow]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
@@ -261,7 +261,7 @@ export function checkGuides(
       wrong.push(`there is no "${d.unseen.by}" to hide from`);
     }
     const who = d.talk ?? d.kill;
-    const about = who ?? d.interact ?? d.drive ?? d.on;
+    const about = who ?? d.interact ?? d.drive ?? d.seek ?? d.on;
     if (about) {
       const name = plain(about);
       const people = creatures.filter((c) => plain(c.name) === name);

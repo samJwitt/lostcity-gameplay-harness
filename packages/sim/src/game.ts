@@ -296,7 +296,7 @@ export class Game implements GameBridge {
   /** When something that a script took out of the way is back. */
   readonly #standsAgain = new Set<number>();
   /** Characters that are of another type for some time, such as sheep that were shorn. */
-  readonly #turned = new Map<Being, { type: string; until: number }>();
+  readonly #turned = new Map<Being, { type: string; until: number; isOther: boolean }>();
   #built: (Thing & { until: number })[] = [];
   readonly #land: Land;
   readonly #o: Required<GameOptions>;
@@ -556,6 +556,10 @@ export class Game implements GameBridge {
         }
         this.bag = this.bag.filter((b) => b.count > 0);
       },
+      store: (item, count) => {
+        const name = land.nameOf(item);
+        this.bank.set(name, (this.bank.get(name) ?? 0) + count);
+      },
       free: () => BAG - this.bag.length,
       weight: () => this.#weight,
       worn: (slot) => {
@@ -610,11 +614,15 @@ export class Game implements GameBridge {
         being.back = this.#backOf(being);
       },
       bury: (actor) => this.#bury(beingOf(actor)),
-      change: (actor, type, ticks) => {
+      change: (actor, type, ticks, isOther) => {
         const being = beingOf(actor);
-        const was = { type: being.type, until: this.tick + ticks };
-        this.#turn(being, type);
-        this.#turned.set(being, was);
+        const was = this.#turned.get(being)?.type ?? being.type;
+        const until = this.tick + ticks;
+        this.#turn(being, type, isOther);
+        // Whoever was put there by a script is gone after that time.
+        if (being.until !== Infinity) being.until = until;
+        else if (type === was) this.#turned.delete(being);
+        else this.#turned.set(being, { type: was, until, isOther });
       },
       attack: (actor) => {
         beingOf(actor).angry = this.#o.danger;
@@ -672,6 +680,7 @@ export class Game implements GameBridge {
         const { x, z } = goal ?? (isTurning ? being : (stops[next] ?? being));
         return { x, z, level };
       },
+      leads: (from, to) => from.level === to.level && this.#walls.leads(from.level, from, to),
       things: (at, radius) => this.#things(at, radius),
       become: (thing, type, ticks) => {
         // Doors that open for a moment let only this character through.
@@ -707,13 +716,16 @@ export class Game implements GameBridge {
     return this.#screens.all.sees(level, from, to);
   }
 
-  /** Make another type of character out of one. */
-  #turn(being: Being, type: string): void {
+  /** Somebody turns into another kind, maybe with its health. What has been lost of it stays lost. */
+  #turn(being: Being, type: string, isOther: boolean): void {
     const c = this.#land.creatures.get(type);
     if (!c) return;
     const { id: kind, name, options, level: fights } = c;
     const hunts = this.#o.danger ? c.hunts : null;
     Object.assign(being, { type, kind, name, options, fights, hit: c.hit, blow: c.blow, hunts });
+    if (!isOther) return;
+    being.hp = Math.max(0, c.hitpoints - (being.most - being.hp));
+    being.most = c.hitpoints;
   }
 
   /** From where something is used: next to it, or for some things from anywhere in sight of it. */
@@ -950,7 +962,8 @@ export class Game implements GameBridge {
     this.scripted.step();
     for (const [being, was] of this.#turned) {
       if (this.tick < was.until) continue;
-      this.#turn(being, was.type);
+      this.#turn(being, was.type, was.isOther);
+      if (was.isOther) Object.assign(being, being.home, { hp: being.most, angry: false });
       this.#turned.delete(being);
     }
     if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);

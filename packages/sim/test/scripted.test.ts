@@ -8,7 +8,8 @@ function scripted(text: string, more: object = {}) {
   const file = { file: 'x.rs2', text: text.replace(/^ +/gm, '') };
   const library = new Library({ files: (kind: string) => (kind === 'rs2' ? [file] : []) } as never);
   const land = {
-    ...{ library, windows: new Map(), vacant: new Set(), creatures: new Map(), usual: () => '4' },
+    ...{ library, windows: new Map(), vacant: new Set(), usual: () => '4' },
+    creatures: new Map([['ogre', { config: { lines: [['strength', '40']] } }]]),
     quests: [{ variable: 'cake' }],
     types: new Map([['opendoor', { key: 'opendoor' }]]),
     nameOf: (item: string) => item,
@@ -184,6 +185,38 @@ describe('a script about scenery', () => {
     });
     game.start('apnpc1,hermit', {});
     expect([near, game.wait]).toEqual([[4], null]);
+  });
+
+  it('reckons a share as the game does, from the levels of the creature', () => {
+    const game = scripted('[ai_queue3,ogre]\n%cake = scale(15, 100, npc_stat(strength));');
+    game.atOnce('ai_queue3,ogre', { npc: { type: 'ogre' } as Actor });
+    expect(game.get('cake')).toBe(6);
+  });
+
+  it('heals by a share of the whole', () => {
+    const healed: number[] = [];
+    const more = { heal: (n: number) => healed.push(n), level: () => 40 };
+    scripted('[oploc1,bed]\nstat_heal(hitpoints, 2, 50);', more).start('oploc1,bed', {});
+    expect(healed).toEqual([22]);
+  });
+
+  it('puts somebody only where one could walk straight to', () => {
+    const me = { x: 10, z: 10, level: 0 };
+    const more = {
+      random: Math.random,
+      me: () => me,
+      isBlocked: () => false,
+      sees: () => true,
+      leads: (_: object, to: { x: number }) => to.x > 10,
+    };
+    const game = scripted(
+      '[oploc1,bed]\n%cake = coordx(map_findsquare(coord, 1, 2, 0));\n%egg = coordx(map_findsquare(coord, 1, 2, 2));',
+      more,
+    );
+    for (let i = 0; i < 20; i++) {
+      game.start('oploc1,bed', {});
+      expect(Number(game.get('cake'))).toBeGreaterThan(10);
+    }
   });
 
   it('counts what is worn, by kind', () => {

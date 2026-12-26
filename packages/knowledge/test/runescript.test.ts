@@ -107,6 +107,15 @@ describe('guides in files', () => {
     ]);
     expect(() => parseGuide(text + step, 'b.yaml')).toThrow('its name should be too');
   });
+  it('take in the steps that several of them have in common, with more conditions', () => {
+    const parts = { inn: "- { id: beer, when: { lacks: [Beer] }, do: { talk: 'Barman' } }" };
+    const step = '  - { part: inn, when: { stage: 2, lacks: [Wine] } }';
+    const read = (name: string) => parts[name as 'inn'];
+    expect(parseGuide(text + step, 'a.yaml', read).steps).toMatchObject([
+      { id: 'beer', when: { stage: 2, lacks: ['Wine', 'Beer'] } },
+    ]);
+    expect(() => parseGuide(text + step, 'a.yaml')).toThrow('there is no part inn');
+  });
   it('say where they are wrong', () => {
     const step = '  - { id: go, when: { stage: 0 }, do: { fly: true } }';
     expect(() => parseGuide(text + step, 'a.yaml')).toThrow(/a\.yaml: steps\.0/);

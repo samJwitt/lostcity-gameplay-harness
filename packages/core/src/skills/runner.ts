@@ -100,6 +100,8 @@ export async function runSkill(
       within: null,
       ownDialogue: false,
       fighting: false,
+      prey: null,
+      loses: false,
       comesBack: false,
       hurry: false,
       goal: null,

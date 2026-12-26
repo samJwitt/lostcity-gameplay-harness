@@ -28,6 +28,10 @@ export interface Ctx {
   ownDialogue: boolean;
   /** This skill is a fight, so being attacked is no surprise. */
   fighting: boolean;
+  /** Whom it is with. Some look like a nuisance to run from, as they show no level. */
+  prey: string | null;
+  /** The game wants this fight to be lost, and nobody dies of it. */
+  loses: boolean;
   /** This fight goes on after running away, because it gets more food. */
   comesBack: boolean;
   /** Going somewhere: go on past danger while there is health for it. */

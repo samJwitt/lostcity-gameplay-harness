@@ -31,6 +31,7 @@ import { byOpenWays, traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
 import { hasSaid, holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 import { Rounds, slipBy } from './rounds.ts';
+import { seek } from './seek.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -266,8 +267,10 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at, by, level, times = 1, choose }: Doing,
+  { loot, at, by, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
   wanted: Record<string, number>,
+  /** The game has said what the step waits for. */
+  isTold: () => boolean,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const looted = () => (loot ?? []).reduce((n, item) => n + count(player.now!, item), 0);
@@ -288,6 +291,7 @@ async function kill(
   const { ownDialogue } = ctx;
   let isAnswered = false;
   let isOver: boolean;
+  ctx.loses = lose === true;
   do {
     ctx.ownDialogue = choose !== undefined;
     try {
@@ -297,6 +301,7 @@ async function kill(
           loot: loot ?? null,
           most: wanted,
           talks: choose !== undefined,
+          isOver: isTold,
           spells,
           forGuide: true,
         },
@@ -313,8 +318,9 @@ async function kill(
       isOver = isAnswered || fought.reason !== TALKS;
     } finally {
       ctx.ownDialogue = ownDialogue;
+      ctx.loses = false;
     }
-  } while ((loot ? !has() : !isOver) && Date.now() < end);
+  } while ((loot ? !has() : !isOver) && !isTold() && Date.now() < end);
   return null;
 }
 
@@ -605,6 +611,8 @@ export async function perform(
     if (part > 0 && isBeaten && step.do.some((d) => d.kill)) continue;
     const click = () => void (open.acted = lastMessage(player.now!));
     const isFightNext = step.do[part + 1]?.kill !== undefined;
+    // Whoever is to be fought next may come before that.
+    ctx.prey = step.do[part + 1]?.kill ?? null;
     const came = () => cameAbout(player, doing, open, memory);
     // Next to those who attack, going on through a door is better than running off from it.
     const { hurry } = ctx;
@@ -788,6 +796,7 @@ async function one(
       : slip(ctx, doing.at, by, within);
   }
   if (doing.drive) return drive(ctx, doing);
+  if (doing.seek) return seek(ctx, doing);
   const about = talk ?? interact ?? on ?? null;
   const problem = await approach(ctx, about, doing);
   if (problem) return problem;
@@ -805,7 +814,9 @@ async function one(
   if (doing.buy) return buy(ctx, doing.buy, doing.at, wanted[doing.buy] ?? 1);
   if (doing.kill) {
     const { by } = doing;
-    const begin = () => kill(ctx, doing.kill!, doing, wanted);
+    const since = lastMessage(player.now!);
+    const isOver = () => (says ? hasSaid(memory, says, since) : isTold());
+    const begin = () => kill(ctx, doing.kill!, doing, wanted, isOver);
     const failed = await (by && 'bow' in by ? shoot(ctx, by, begin) : begin());
     // Whoever comes next is not run away from either.
     ctx.fighting = isFightNext;

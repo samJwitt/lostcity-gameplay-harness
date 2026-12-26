@@ -123,15 +123,32 @@ export class Collision {
 
   /** Whether nothing stands in the way of looking from one tile to another, as in the game. */
   sees(level: number, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
+    if (from.x === to.x && from.z === to.z) return true;
+    if (this.at(level, from.x, from.z) & SCENERY) return false;
+    // What stands on the last tile itself is seen.
+    return this.#isClear(level, from, to, SCENERY, 0);
+  }
+
+  /** Whether somebody could walk straight from one tile to another, as in the game. */
+  leads(level: number, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
+    return this.#isClear(level, from, to, FULL, FULL);
+  }
+
+  /** Whether a straight line is free of walls and of these things, and of those on its last tile. */
+  #isClear(
+    level: number,
+    from: { x: number; z: number },
+    to: { x: number; z: number },
+    things: number,
+    last: number,
+  ): boolean {
     const [dx, dz] = [to.x - from.x, to.z - from.z];
     if (dx === 0 && dz === 0) return true;
-    if (this.at(level, from.x, from.z) & SCENERY) return false;
     const isLong = Math.abs(dx) > Math.abs(dz);
     const [wallX, wallZ] = [dx >= 0 ? W : E, dz >= 0 ? S : N];
     const isShut = (x: number, z: number, wall: number) => {
-      // What stands on the last tile itself is seen.
       const isLast = x === to.x && z === to.z;
-      return (this.at(level, x, z) & (isLast ? wall : wall | SCENERY)) !== 0;
+      return (this.at(level, x, z) & (wall | (isLast ? last : things))) !== 0;
     };
     // Along the longer side tile by tile, and a share of the other side with each, in 65536ths.
     const [long, short] = isLong ? [dx, dz] : [dz, dx];

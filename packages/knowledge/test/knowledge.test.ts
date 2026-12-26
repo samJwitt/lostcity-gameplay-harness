@@ -207,6 +207,26 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
     expect(scripts.outcome('oploc1,grate', use).to).toBeNull();
   });
 
+  it('knows the stages that are only counted, if the journal tells them apart', () => {
+    const pages = `
+if (%tale = 2) { $text = "Two of them trust me."; }
+if (%tale > 2) { $text = "All of them trust me."; }
+~quest_journal("A Short Tale", $text);
+[opnpc1,elder]
+%tale = add(%tale, 1);`;
+    const other = {
+      ...files,
+      read: (folder: string, file: string) =>
+        files
+          .read(folder, file)
+          .replace('~quest_journal("A Short Tale", $text);', pages)
+          .replace(/\^tale_complete = \d+/, '^tale_complete = 5'),
+    };
+    const content = openContent(other);
+    const tale = readQuests(content, new Library(content)).find((q) => q.key === 'tale')!;
+    expect(tale.stages.map((s) => s.at)).toEqual([0, 1, 2, 5]);
+  });
+
   it('knows which quest opens a door that asks how far it is', () => {
     const scripts = new Scripts(openContent(files));
     scripts.add(`[oploc1,shut]
@@ -653,6 +673,9 @@ describe('walls', () => {
       walls.sees(0, { x, z }, { x: tx, z: tz });
     expect([sees(3, 5, 7, 5), sees(3, 5, 5, 5), sees(3, 4, 7, 4)]).toEqual([false, true, true]);
     expect([sees(8, 5, 9, 5), sees(9, 5, 8, 5), sees(8, 6, 9, 6)]).toEqual([false, false, true]);
+    // Nobody can walk onto what stands there.
+    const leads = (tx: number) => walls.leads(0, { x: 3, z: 5 }, { x: tx, z: 5 });
+    expect([leads(4), leads(5), leads(7)]).toEqual([true, false, false]);
   });
 
   it('leave the others as they are when one is taken away', () => {

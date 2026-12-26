@@ -41,6 +41,8 @@ export interface World {
   count(where: 'inv' | 'bank' | 'worn', item: string): number;
   give(item: string, count: number): void;
   take(item: string, count: number): void;
+  /** Puts something into the bank, wherever that is. */
+  store(item: string, count: number): void;
   free(): number;
   /** What all that is carried and worn weighs, in grams. */
   weight(): number;
@@ -69,7 +71,8 @@ export interface World {
   remove(actor: Actor): void;
   /** It has died. */
   bury(actor: Actor): void;
-  change(actor: Actor, type: string, ticks: number): void;
+  /** It turns into another kind for so many ticks, with the health of that one or its own. */
+  change(actor: Actor, type: string, ticks: number, isOther: boolean): void;
   attack(actor: Actor): void;
   /**
    * It hits the player with its weapon, or with a spell or an arrow, if it does not miss, and takes
@@ -91,6 +94,8 @@ export interface World {
   goNearer(within: number): void;
   /** Where a character is walking to, or where it stands. */
   headsFor(actor: Actor): Spot;
+  /** Whether one could walk straight from here to there. */
+  leads(from: Spot, to: Spot): boolean;
   /** Whether something stands there, so that nobody can. */
   isBlocked(at: Spot): boolean;
   /** Something that lies there. */
@@ -533,7 +538,11 @@ export class Scripted implements Host {
   }
 
   get(variable: string): Value {
-    if (/^(npc_aggressive_player|npc_attacking_uid)$/.test(variable)) return 'player';
+    if (/^(npc_aggressive_player|npc_attacking_uid)$/.test(variable)) {
+      const { npc } = this.#about;
+      const fights = npc && (this.#world.isAngry(npc) || npc.hp < npc.most);
+      return npc?.own?.get(variable) ?? (fights ? 'player' : null);
+    }
     if (variable === 'qp') {
       const isDone = (q: QuestFacts) => this.stage(q) >= q.complete;
       return this.#land.quests.filter(isDone).reduce((n, q) => n + q.points, 0);
@@ -637,6 +646,21 @@ export class Scripted implements Host {
     const jump = /^label,multi(\d)$/.exec(name);
     if (jump) return this.#lead(args);
     return undefined;
+  }
+
+  /**
+   * Some tile where one can stand, so far from here, or this one if chance finds none. One could
+   * walk straight there with 0, and look there with 1.
+   */
+  #freeAround(at: Spot, least: number, most: number, how: number): Spot {
+    const some = () => Math.floor(this.#world.random() * (2 * most + 1)) - most;
+    for (let i = 0; i < 50; i++) {
+      const to = { ...at, x: at.x + some(), z: at.z + some() };
+      if (far(to, at) < least || this.#world.isBlocked(to)) continue;
+      const isOpen = [this.#world.leads, this.#world.sees][how];
+      if (!isOpen || isOpen(at, to)) return to;
+    }
+    return at;
   }
 
   /** A character attacks in a usual way, and has to wait for the next time. */
@@ -753,8 +777,9 @@ export class Scripted implements Host {
       case 'map_members':
         return 1;
       case 'finduid':
-      case 'lineofwalk':
         return true;
+      case 'lineofwalk':
+        return isSpot(a) && isSpot(b) && world.leads(a, b);
       case 'lineofsight':
         return isSpot(a) && isSpot(b) && world.sees(a, b);
       case 'map_blocked':
@@ -839,10 +864,21 @@ export class Scripted implements Host {
         if (a === 'inv') world.take(String(b), Number(c));
         if (a === 'worn') world.unwear(String(b));
         return null;
+      // Notes are the thing itself here.
+      case 'oc_uncert':
+        return a ?? null;
+      case 'inv_moveitem_uncert':
+      case 'inv_moveitem':
+        if (a === 'inv') world.take(String(c), Number(args[3]));
+        if (a === 'worn') world.unwear(String(c));
+        if (b === 'inv') world.give(String(c), Number(args[3]));
+        if (b === 'bank') world.store(String(c), Number(args[3]));
+        return null;
       case 'inv_itemspace':
         return this.#overflow(String(b), Number(c)) === 0;
       case 'inv_itemspace2':
-        return this.#overflow(String(b), Number(c));
+        // The bank here has room for all of it.
+        return a === 'bank' ? 0 : this.#overflow(String(b), Number(c));
       case 'inv_getobj':
         return a === 'worn'
           ? world.worn(Number(b))
@@ -859,11 +895,6 @@ export class Scripted implements Host {
           return item === null ? 0 : world.count('worn', item);
         }
         return a === 'inv' ? (world.slot(Number(b))?.count ?? 0) : 0;
-      case 'inv_moveitem':
-        if (a === 'inv') world.take(String(c), Number(args[3]));
-        if (a === 'worn') world.unwear(String(c));
-        if (b === 'inv') world.give(String(c), Number(args[3]));
-        return null;
       case 'inv_delslot':
         if (a === 'inv') world.putSlot(Number(b), null, 0);
         return null;
@@ -902,7 +933,9 @@ export class Scripted implements Host {
         world.gain(key, Number(b) / 10);
         return null;
       case 'stat_heal':
-        if (a === 'hitpoints') world.heal(Number(b));
+        if (a === 'hitpoints') {
+          world.heal(Number(b) + Math.floor((world.level(key, false) * Number(c)) / 100));
+        }
         return null;
       case 'stat_sub':
       case 'stat_drain':
@@ -946,7 +979,7 @@ export class Scripted implements Host {
         this.#trap = key;
         return null;
       case 'map_findsquare':
-        return isSpot(a) ? a : null;
+        return isSpot(a) ? this.#freeAround(a, Number(b), Number(c), Number(args[3])) : null;
 
       case 'p_teleport':
       case 'p_telejump':
@@ -1056,7 +1089,7 @@ export class Scripted implements Host {
         return null;
       case 'npc_changetype':
       case 'npc_changetype_keepall':
-        if (npc) world.change(npc, key, Number(b));
+        if (npc) world.change(npc, key, Number(b), name === 'npc_changetype');
         return null;
       case 'npc_queue':
         if (npc && Number(a) === 4) npc.hp = 0;
@@ -1264,7 +1297,7 @@ export class Scripted implements Host {
     return free > 0 || this.#world.count('inv', item) > 0 ? 0 : count;
   }
 
-  /** A skill of a creature. */
+  /** A skill of a creature. Spells that weaken it change nothing. */
   #statOf(npc: Actor | null | undefined, skill: string): number {
     const lines = npc && this.#land.creatures.get(npc.type)?.config.lines;
     return Number(lines?.find(([key]) => key === skill)?.[1] ?? 1);

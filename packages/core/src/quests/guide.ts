@@ -66,8 +66,11 @@ const spoken = (text: string) => text.toLowerCase().replace(/[^a-z\d]+/g, ' ');
 export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
   for (const text of new Set(guide.steps.flatMap((step) => step.do.flatMap((d) => d.says ?? [])))) {
     // In a fight a message is soon gone from the list, so it is kept here.
-    const last = s.messages.findLast((m) => spoken(m.text).includes(spoken(text).trim()));
-    if (last) (memory.said ??= {})[text] = last.seq;
+    const has = (all: string) => spoken(all).includes(spoken(text).trim());
+    const last = s.messages.findLast((m) => has(m.text))?.seq;
+    // Whatever is said in a talk now came after the last message.
+    const now = has(s.dialogue?.text.join(' ') ?? '') ? (s.messages.at(-1)?.seq ?? 0) + 0.5 : last;
+    if (now !== undefined) (memory.said ??= {})[text] = now;
   }
   const asked = guide.steps.flatMap(({ when, done }) =>
     [when, done].flatMap((c) => [...(c?.heard ?? []), ...(c?.unheard ?? [])]),
@@ -242,7 +245,7 @@ export const nextStep = (
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, buy, at, owner, choose, loot } =
     doing;
-  const { press, enter, cast, remove, drive, to, level } = doing;
+  const { press, enter, cast, remove, drive, seek, to, level } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
   const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
   if (owner) return `Only the owner can do this: ${owner}`;
@@ -253,6 +256,7 @@ function describeDoing(doing: Doing): string {
   if (kill)
     return `Kill ${kill}${level ? ` of level ${level}` : ''}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
   if (drive) return `Drive ${drive}${where} to ${to!.x},${to!.z}, with ${option}`;
+  if (seek) return `Go where ${seek} says, with ${option}`;
   if (wear) return `Wear ${wear}`;
   if (buy) return `Buy ${buy}${where}`;
   if (make) return `Make ${make}`;
@@ -269,8 +273,10 @@ export const describeStep = (step: GuideStep): string =>
 
 /** What a step is about, for looking it up in the scripts. */
 export const subjects = (step: GuideStep): string[] =>
-  step.do.flatMap(({ talk, interact, on, kill, use, take, drive }) => [
-    ...new Set([talk, interact, on, kill, use, take, drive].filter((name) => name !== undefined)),
+  step.do.flatMap(({ talk, interact, on, kill, use, take, drive, seek }) => [
+    ...new Set(
+      [talk, interact, on, kill, use, take, drive, seek].filter((name) => name !== undefined),
+    ),
   ]);
 
 /** What is still to be brought for a quest that is this far, with how to come by it. */

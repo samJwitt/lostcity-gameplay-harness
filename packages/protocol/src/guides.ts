@@ -100,6 +100,12 @@ const actions = {
    * chooses it. There it is driven once more, for what the game does with it then.
    */
   drive: z.string(),
+  /**
+   * Go where something in the bag says, whose `option` names a direction, until it names none any
+   * more. For what is somewhere else for each player, and may go away again. With `on`: the
+   * creature so called that is in view on that side is what it means, and is gone after.
+   */
+  seek: z.string(),
   /** Make something from what is in the bag, at the nearest place for it. */
   make: z.string(),
   /** Press a button in the open window: by its text, or by its number if it shows none. */
@@ -139,6 +145,11 @@ const doing = z
     loot: z.array(z.string()).optional(),
     /** With `kill`: only those of this combat level, where others have the same name. */
     level: z.int().min(1).optional(),
+    /**
+     * With `kill`: the game wants the character to lose, who comes to no harm by it. Nothing is
+     * eaten, and nobody runs away.
+     */
+    lose: z.literal(true).optional(),
     /** Where it is. Without it, whoever or whatever has the name and is nearest. */
     at: spot.optional(),
     /** Where to drive it. */
@@ -175,7 +186,10 @@ const doing = z
      * remembered.
      */
     feel: z.array(z.array(lane).min(2)).min(1).optional(),
-    /** Do it again until the game says this, as with a lever that goes up and down. */
+    /**
+     * Do it again until the game says this, as with a lever that goes up and down. With `kill`: the
+     * fight goes on until then, no matter how many are dead.
+     */
     says: z.string().min(4).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),

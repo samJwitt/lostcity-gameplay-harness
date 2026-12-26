@@ -43,6 +43,8 @@ export interface FightArgs {
   forGuide?: boolean;
   /** It has something to say before it dies, which ends the fight. */
   talks?: boolean;
+  /** Something else that ends the fight: what the game has said. */
+  isOver?: () => boolean;
   until: UntilArgs;
 }
 
@@ -322,6 +324,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { x, z, level } = player.now!.me;
   const base = { name: 'the fighting place', x, z, level };
   ctx.fighting = true;
+  ctx.prey = npc;
   await setStyle(ctx, args);
   const isCalled = named(npc);
   const isPrey = (n: NpcSeen) => isCalled(n) && n.level === (args.level ?? n.level);
@@ -361,6 +364,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   for (;;) {
     const s = player.now!;
     if (args.talks && s.dialogue) return done(TALKS);
+    if (args.isOver?.()) return done(`It is over. ${kills} kills.`);
     const { share, over } = tally(args.until, style, start, { s, at: Date.now(), count: kills });
     ctx.within = share;
     if (over) return done(`${over} ${kills} kills.`);
@@ -444,6 +448,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         : { do: 'interact', target: prey.id, option: 'Attack' },
       (now) => {
         if (isDead(now)) return 'It is dead.';
+        if (args.isOver?.()) return 'It is over.';
         if (isSpent(now)) return 'No food is left.';
         if (!spell) return null;
         if (learned(now) > before) castAt = Math.min(castAt, now.tick);

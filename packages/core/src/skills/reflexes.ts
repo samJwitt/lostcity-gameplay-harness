@@ -1,5 +1,5 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
-import { distance } from '../facts.ts';
+import { distance, named } from '../facts.ts';
 import { describeFood } from '../food.ts';
 import {
   describeFoe,
@@ -91,12 +91,15 @@ export function reflexes(ctx: Ctx): Guard {
       return;
     }
 
-    const food = s.inventory.find(player.isMeal);
+    const food = ctx.loses ? undefined : s.inventory.find(player.isMeal);
     // On the way somewhere it is left behind anyway.
-    const pest = s.npcs.find(isPest);
+    const pest = s.npcs.find((n) => isPest(n) && !(ctx.prey && named(ctx.prey)(n)));
     if (pest && !(ctx.hurry && s.me.moving)) {
       await flee(player, ctx.goal);
-      if (player.now!.npcs.some(isPest) && ++flights >= MOST_FLIGHTS) {
+      if (
+        player.now!.npcs.some((n) => n.id === pest.id && isPest(n)) &&
+        ++flights >= MOST_FLIGHTS
+      ) {
         throw new Interrupted(`Could not get away from ${pest.name}.`);
       }
       player.disturbed = true;
@@ -111,7 +114,7 @@ export function reflexes(ctx: Ctx): Guard {
       const { name, level, x, z } = enemy;
       ctx.met.set(name, { name, level, x, z, hits: (ctx.met.get(name)?.hits ?? 0) + 1 });
     }
-    if (enemy && mustFlee(s, enemy, food !== undefined)) {
+    if (enemy && !ctx.loses && mustFlee(s, enemy, food !== undefined)) {
       const { name, level, x, z } = enemy;
       ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
       await flee(player, ctx.goal);
