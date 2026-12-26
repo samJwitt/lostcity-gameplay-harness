@@ -27,12 +27,15 @@ const blows: World['hits'] = {};
 export function learnHits(known: World['hits']): void {
   Object.assign(blows, known);
 }
-const hitOf = ({ name, level }: { name: string; level: number }): number | undefined =>
-  blows[name]?.[level] ?? hunters[name]?.hits?.[level];
+const hitOf = (s: Snapshot, { name, level }: NpcSeen): number | undefined => {
+  const isShielded = s.worn.some((w) => w.name === 'Dragonfire shield');
+  const shielded = isShielded ? hunters[name]?.shielded?.[level] : undefined;
+  return shielded ?? blows[name]?.[level] ?? hunters[name]?.hits?.[level];
+};
 
 /** What all who attack right now could take with their next blows, as far as is known. */
 export const nextBlows = (s: Snapshot) =>
-  s.npcs.filter(isAttacker).reduce((sum, n) => sum + (hitOf(n) ?? 0), 0);
+  s.npcs.filter(isAttacker).reduce((sum, n) => sum + (hitOf(s, n) ?? 0), 0);
 
 /** Whoever is walked past gets to attack about this often before they are left behind. */
 const PASSING_HITS = 3;
@@ -82,7 +85,7 @@ export const threats = (s: Snapshot): NpcSeen[] =>
  * matter. Goes by what a creature can do, not by its level. To stay near it is another thing.
  */
 export const isPassable = (s: Snapshot, n: NpcSeen): boolean => {
-  const hit = hitOf(n);
+  const hit = hitOf(s, n);
   return hit !== undefined && !isPest(n) && (s.stats['hitpoints']?.now ?? 0) > PASSING_HITS * hit;
 };
 

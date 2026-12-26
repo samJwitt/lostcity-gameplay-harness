@@ -223,6 +223,8 @@ const BREAKS = 12;
 const LONGEST_GO = 250;
 /** Nobody new to the game walks past dark wizards unharmed, and that is not what is tested. */
 const FIT = 25;
+/** Enough for the longest of them. */
+const FOOD = 60;
 
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
@@ -245,7 +247,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const { game, player } = open({
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
     levels: { ...fights, ...skills },
-    bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: 40 },
+    bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it.
   game.worn.push('Iron longsword', 'Iron platebody');

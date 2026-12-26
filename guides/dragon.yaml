@@ -1,0 +1,284 @@
+id: dragon
+name: Dragon Slayer
+free: true
+minutes: 55
+requires: { quest_points: 32, combat: 80 }
+risks: >-
+  Elvarg (level 83, 120 hitpoints) breathes fire that takes up to 70 hitpoints, and up to 10 from
+  whoever wears the Dragonfire shield. Melzar's Maze has a ghost, a skeleton and a zombie (level 19
+  to 25), Melzar the mad (level 43, spells) and a Lesser demon (level 82, 79 hitpoints) that have to
+  be killed. Skeletons and Lesser demons are on Crandor and under it. The ship is wrecked on
+  Crandor. Whoever dies there has to mend it again with another 3 planks and 12 nails, unless they
+  have opened the secret door at 2836,9600,0, past five Lesser demons, which leads to the volcano of
+  Karamja
+items:
+  - item: Coins
+    count: 12000
+    how: >-
+      10,000 for Wormbrain's piece of the map and 2,000 for the ship. A sailor from Port Sarim to
+      Karamja, for the way back to Crandor through the secret door, takes 30 more
+  - { item: Wizard's mind bomb, count: 1, how: 2 coins at the Rising Sun in Falador }
+  - item: Unfired bowl
+    count: 1
+    how: from Soft clay at a potter's wheel, with Crafting 7
+  - { item: Lobster pot, count: 1, how: 20 coins at Gerrant's Fishy Business in Port Sarim }
+  - item: Silk
+    count: 1
+    how: 30 coins at Thessalia's in Varrock, 3 coins from the silk trader in Al Kharid
+  - item: Plank
+    count: 3
+    how: >-
+      they lie in the wilderness, such as at 3154,3659,0 (level 18), and on Crandor itself
+  - { item: Nails, count: 12, how: 'smithed from Steel bars, two from each, with Smithing 34' }
+  - { item: Hammer, count: 1, how: 1 coin at a general store }
+steps:
+  # In places that only the quest leads out of.
+  - id: leave_guild
+    when: { stage: 1, near: { at: '3191,3359,0', within: 5 }, reach: ['3191,3361,0'] }
+    do: { interact: Door, option: Open, at: '3191,3363,0', exact: true, into: '3191,3364,0' }
+  - id: leave_cave
+    when:
+      stage: &pieces [2, 3, 7]
+      has: { Map part (Dwarven Mine): 1 }
+      near: &cave { at: '3056,9840,0', within: 5 }
+    do: { interact: Door, option: Open, at: &magic '3051,9840,0', exact: true, into: '3050,9840,0' }
+  - id: leave_maze
+    when:
+      stage: *pieces
+      has: { Map part (Melzar's Maze): 1, Maze key: 1 }
+      reach: ['2936,3250,0']
+      cut_off: ['2942,3248,0']
+    do: { use: Maze key, on: Door, at: &front '2941,3248,0', exact: true, into: '2942,3248,0' }
+
+  # Who knows of it.
+  - id: start
+    when: { stage: 0 }
+    do:
+      - { interact: Door, option: Open, at: '3191,3363,0', exact: true, into: '3191,3362,0' }
+      - talk: Guild master
+        at: 3191,3362,0
+        choose: [Do you know where I could get a Rune Plate mail body?]
+  - id: oziach
+    when: { stage: 1 }
+    do:
+      talk: Oziach
+      at: &hut 3069,3517,0
+      choose:
+        - Can you sell me some Rune plate mail?
+        - The guildmaster of the Champions' Guild told me.
+        - So how am I meant to prove that?
+        - A dragon, that sounds like fun!
+        - &where So where can I find this dragon?
+        - &first Where is the first piece of the map?
+        - &second Where is the second piece of the map?
+        - &third Where is the third piece of the map?
+        - &shield Where can I get an antidragon shield?
+        - &enough Ok I'll try and get everything together.
+  - id: ask_again
+    note: Ask Oziach about all three pieces of the map and about the shield.
+    when: { stage: [2, 3], unheard: [To defeat the dragon I will need to find a map] }
+    do: { talk: Oziach, at: *hut, choose: [*where, *first, *second, *third, *shield, *enough] }
+  - id: maze_key
+    when: { stage: *pieces, lacks: [Maze key, Map part (Melzar's Maze), Crandor map] }
+    do: { talk: Oziach, at: *hut, choose: [*where, *first, *shield, *enough] }
+    done: { has: { Maze key: 1 } }
+
+  # The piece under Ice Mountain.
+  - id: oracle
+    when:
+      stage: *pieces
+      lacks: [Map part (Dwarven Mine), Crandor map]
+      unheard: ["The map's behind a door below"]
+    do:
+      talk: Oracle
+      at: 3015,3504,0
+      choose: [I seek a piece of the map to the island of Crandor.]
+  - id: chest
+    when:
+      stage: *pieces
+      lacks: [Map part (Dwarven Mine), Crandor map]
+      near: *cave
+    do: &open_chest
+      - { interact: Chest, option: Open, at: '3057,9841,0', maybe: true }
+      - { interact: Chest, option: Search, at: '3057,9841,0' }
+    done: { has: { Map part (Dwarven Mine): 1 } }
+  - id: magic_door_again
+    note: Go through the magic door, which stays open for whoever has given it what it asks for.
+    when:
+      stage: *pieces
+      lacks: [Map part (Dwarven Mine), Crandor map]
+      heard: [A strange glow appears around]
+    do: { interact: Door, option: Open, at: *magic, exact: true, into: '3055,9840,0' }
+  - id: magic_door
+    note: >-
+      Open the magic door in the Dwarven Mine with a Wizard's mind bomb, an Unfired bowl, a Lobster
+      pot and Silk in the bag. They are gone then.
+    when: { stage: *pieces, lacks: [Map part (Dwarven Mine), Crandor map] }
+    needs: { Wizard's mind bomb: 1, Unfired bowl: 1, Lobster pot: 1, Silk: 1 }
+    do: { interact: Door, option: Open, at: *magic, exact: true, into: '3055,9840,0' }
+
+  # The piece in Melzar's Maze. Each door takes the key of one creature before it.
+  - id: maze_chest
+    when: &in_maze
+      stage: *pieces
+      lacks: &maze [Map part (Melzar's Maze), Crandor map]
+      reach: ['2936,9656,0']
+    do:
+      - { interact: Chest, option: Open, at: '2935,9657,0', maybe: true }
+      - { interact: Chest, option: Search, at: '2935,9657,0' }
+    done: { has: { Map part (Melzar's Maze): 1 } }
+  - id: green_door
+    when: { stage: *pieces, lacks: *maze, reach: &demon ['2936,9654,0'], has: { Key (green): 1 } }
+    do: { use: Key (green), on: Door, at: '2936,9655,0', exact: true, into: '2936,9656,0' }
+  - id: demon
+    when: { stage: *pieces, lacks: *maze, reach: *demon }
+    do: { kill: Lesser demon, at: '2936,9650,0', loot: [Key (green)] }
+    done: { has: { Key (green): 1 } }
+  - id: magenta_door
+    when:
+      { stage: *pieces, lacks: *maze, reach: &melzar ['2929,9650,0'], has: { Key (magenta): 1 } }
+    do: { use: Key (magenta), on: Door, at: '2929,9652,0', exact: true, into: '2929,9652,0' }
+  - id: melzar
+    when: { stage: *pieces, lacks: *maze, reach: *melzar }
+    do: { kill: Melzar the mad, at: '2929,9649,0', loot: [Key (magenta)] }
+    done: { has: { Key (magenta): 1 } }
+  - id: blue_door
+    when: { stage: *pieces, lacks: *maze, reach: &zombie ['2932,9642,0'], has: { Key (blue): 1 } }
+    do: { use: Key (blue), on: Door, at: '2931,9643,0', exact: true, into: '2930,9643,0' }
+  - id: zombie
+    when: { stage: *pieces, lacks: *maze, reach: *zombie }
+    do: { kill: Zombie, at: '2932,9642,0', loot: [Key (blue)] }
+    done: { has: { Key (blue): 1 } }
+  - id: yellow_door
+    when:
+      { stage: *pieces, lacks: *maze, reach: &skeleton ['2925,3252,2'], has: { Key (yellow): 1 } }
+    do: { use: Key (yellow), on: Door, at: '2924,3249,2', exact: true, into: '2924,3249,2' }
+  - id: skeleton
+    when: { stage: *pieces, lacks: *maze, reach: *skeleton }
+    do: { kill: Skeleton, at: '2923,3251,2', loot: [Key (yellow)] }
+    done: { has: { Key (yellow): 1 } }
+  - id: orange_door
+    when: { stage: *pieces, lacks: *maze, reach: &ghost ['2929,3250,1'], has: { Key (orange): 1 } }
+    do: { use: Key (orange), on: Door, at: '2931,3253,1', exact: true, into: '2931,3253,1' }
+  - id: ghost
+    when: { stage: *pieces, lacks: *maze, reach: *ghost }
+    do: { kill: Ghost, at: '2929,3249,1', loot: [Key (orange)] }
+    done: { has: { Key (orange): 1 } }
+  - id: red_door
+    when: { stage: *pieces, lacks: *maze, reach: &rat ['2930,3250,0'], has: { Key (red): 1 } }
+    do: { use: Key (red), on: Door, at: '2926,3253,0', exact: true, into: '2925,3253,0' }
+  - id: rat
+    when: { stage: *pieces, lacks: *maze, reach: *rat }
+    do: { kill: Giant rat, at: '2930,3252,0', loot: [Key (red)] }
+    done: { has: { Key (red): 1 } }
+  - id: enter_maze
+    when: { stage: *pieces, lacks: *maze }
+    danger: far
+    needs: { Maze key: 1 }
+    do: { use: Maze key, on: Door, at: *front, exact: true, into: '2939,3248,0' }
+
+  # The piece of the goblin, who sits in a cell in Port Sarim. He is talked to through the bars.
+  - id: wormbrain
+    when: { stage: *pieces, lacks: [Map part (Wormbrain), Crandor map] }
+    needs: { Coins: 10000 }
+    do:
+      talk: Wormbrain
+      at: 3014,3186,0
+      choose:
+        - I believe you've got a piece of map that I need.
+        - I suppose I could pay you for the map piece...
+        - Alright then, 10,000 it is.
+    done: { has: { Map part (Wormbrain): 1 } }
+  - id: join
+    when: { stage: *pieces, lacks: [Crandor map] }
+    needs:
+      Map part (Melzar's Maze): 1
+      Map part (Dwarven Mine): 1
+      Map part (Wormbrain): 1
+    do: { use: Map part (Wormbrain), on: Map part (Melzar's Maze) }
+    done: { has: { Crandor map: 1 } }
+
+  # The ship and its captain.
+  - id: ship
+    when: { stage: 2 }
+    needs: { Coins: 2000 }
+    do:
+      talk: Klarense
+      at: 3047,3204,0
+      choose: [I don't suppose I could buy it?, 'Yep, sounds good.']
+  - id: repair_on
+    note: Nail the next plank over the hole in the ship.
+    when:
+      stage: 3
+      heard: [You still need more planks to close the hole]
+      unheard: &unmended [I have repaired my ship using wooden planks]
+    needs: &one_plank { Plank: 1, Nails: 4, Hammer: 1 }
+    do: &mend
+      - &board { interact: Gangplank, option: Cross, at: '3047,3205,0', into: '3047,3207,1' }
+      - { interact: Ladder, option: Climb-down, at: '3049,3208,1', into: '3047,9640,1' }
+      - { use: Plank, on: Hole, at: '3047,9639,1' }
+  - id: repair
+    note: Nail a plank over the hole in the ship. It takes three.
+    # The journal says the same at stage 7 but for this line.
+    when: { stage: 3, unheard: *unmended }
+    needs: { Plank: 3, Nails: 12, Hammer: 1 }
+    do: *mend
+  - id: get_shield
+    when: { stage: [7, 8, 9], lacks: [Dragonfire shield], cut_off: ['2846,9637,0'] }
+    do:
+      talk: Duke Horacio
+      at: 3212,3220,1
+      choose: ["I seek a shield that will protect me from the dragon's breath."]
+    done: { has: { Dragonfire shield: 1 } }
+  - id: hire
+    when: { stage: 7, unheard: [If you could get me a ship I would take you anywhere] }
+    do:
+      talk: Ned
+      at: &ned 3100,3258,0
+      choose:
+        - You're a sailor? Could you take me to the island of Crandor?
+        - So are you going to take me to Crandor Island now then?
+  - id: show_map
+    when: { stage: 7 }
+    needs: { Crandor map: 1 }
+    do: { use: Crandor map, on: Ned, at: *ned }
+  - id: wear_shield
+    when: { stage: [8, 9] }
+    needs: { Dragonfire shield: 1 }
+    do: { wear: Dragonfire shield }
+    done: { wears: [Dragonfire shield] }
+  - id: sail
+    danger: far
+    when: { stage: 8 }
+    do: &sail
+      - *board
+      - { interact: Ladder, option: Climb-down, at: '3049,3208,1', into: '3047,9640,3' }
+      - { talk: Ned, at: '3046,9640,3', choose: [Yep lets go!], wait: 20 }
+
+  # Crandor.
+  - id: elvarg
+    when: { stage: 9, reach: ['2846,9637,0'] }
+    do:
+      - { interact: Gate, option: Open, at: '2847,9637,0', into: '2849,9637,0' }
+      - { kill: Elvarg, at: '2852,9637,0', wait: 5 }
+  - id: secret_door
+    note: Go back to Crandor through the secret door at the far end of the volcano of Karamja.
+    danger: far
+    when: { stage: 9, heard: [Now that I have found the secret passage leading from] }
+    needs: { Coins: 30 }
+    do: { interact: Wall, option: Open, at: '2836,9600,0', exact: true, into: '2836,9601,0' }
+  - id: sail_again
+    when: { stage: 9, after: [hire_again] }
+    danger: far
+    do: *sail
+  - id: hire_again
+    when: { stage: 9, after: [mend_again] }
+    do: { talk: Ned, at: *ned, choose: [Can you take me to Crandor again?] }
+  - id: mend_again
+    note: Mend the ship again with three planks, since it was wrecked on Crandor.
+    when: { stage: 9 }
+    needs: { Plank: 3, Nails: 12, Hammer: 1 }
+    do:
+      - *board
+      - { interact: Ladder, option: Climb-down, at: '3049,3208,1', into: '3047,9640,1' }
+      - { use: Plank, on: Hole, at: '3047,9639,1', times: 3 }

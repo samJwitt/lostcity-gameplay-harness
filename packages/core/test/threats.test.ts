@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { Player, runSkill } from '../src/index.ts';
-import { inTheWay, isPassable, learnHunters } from '../src/threats.ts';
-import { fakeBridge, npc, snapshot } from './fake-bridge.ts';
+import { inTheWay, isPassable, learnHunters, nextBlows } from '../src/threats.ts';
+import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
 
 learnHunters({
   'Small rat': { range: 1, hits: { 6: 1, 30: 4 } },
@@ -27,6 +27,14 @@ describe('walking past creatures that attack', () => {
     ]);
     // Of others nothing is known.
     expect(passable('Stranger', 1, 40)).toBe(false);
+  });
+
+  it('fears fire less behind the shield against it', () => {
+    learnHunters({ Dragon: { range: 1, hits: { 83: 70 }, shielded: { 83: 10 } } });
+    const npcs = [npc('n1', 'Dragon', ['Attack'], { level: 83, target: 'me' })];
+    const shield = { ...item('w1', 'Dragonfire shield'), slot: 5 };
+    expect(nextBlows(snapshot({ npcs }))).toBe(70);
+    expect(nextBlows(snapshot({ npcs, worn: [shield] }))).toBe(10);
   });
 
   it('keeps away from the others only', () => {

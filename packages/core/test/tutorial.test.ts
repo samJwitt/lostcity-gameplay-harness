@@ -99,6 +99,16 @@ describe('tutorialStep', () => {
     ).toMatchObject({ act: { target: 'l2' } });
   });
 
+  it('leaves doors alone that are farther from the goal than the character is', () => {
+    const doorAt = (x: number) =>
+      doorTowards(
+        snapshot({ scenery: [thing('l1', 'Door', ['Open'], { x, z: 3095, steps: 3 })] }),
+        { x: 3103, z: 3095 },
+      );
+    expect(doorAt(3110)).not.toBeNull();
+    expect(doorAt(3115)).toBeNull();
+  });
+
   it('makes a fire again if it went out before the shrimps were cooked', () => {
     const inventory = [
       item('i0', 'Raw shrimps'),

@@ -16,6 +16,10 @@ export interface Creature {
   hunts: { range: number; always: boolean } | null;
   /** The most that one attack takes, in hitpoints. A guess if it fights in a way of its own. */
   hit: number;
+  /** The most that a blow of it takes, without its spells and arrows. */
+  blow: number;
+  /** The most that one attack takes from whoever wears the shield against its fire. */
+  shielded: number | null;
   /** How badly its attacks poison. */
   poison: number;
   config: Config;
@@ -23,12 +27,11 @@ export interface Creature {
 
 const WANDER = 5;
 
-/** As the game works it out, in npc_combat_melee.rs2. Spells and arrows can only be guessed. */
-function hardest(config: Config, level: number, ownWay: boolean): number {
+/** As the game works it out, in npc_combat_melee.rs2. */
+function hardestBlow(config: Config): number {
   const strength = Number(get(config, 'strength') ?? 1) + 9;
   const bonus = Number(param(config, 'strengthbonus') ?? 0) + 64;
-  const blow = Math.floor((strength * bonus + 320) / 640);
-  return ownWay ? Math.max(blow, 2 + Math.ceil(level / 3)) : blow;
+  return Math.floor((strength * bonus + 320) / 640);
 }
 
 /** Whoever opens a shop only in a conversation, and what to answer. Reviewed by hand. */
@@ -69,6 +72,10 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
     const range = Number(get(config, 'huntrange') ?? 0);
     const level = Number(get(config, 'vislevel')) || 0;
     const category = get(config, 'category') ?? null;
+    const blow = hardestBlow(config);
+    const fire = scripts.fire(key, category);
+    // Spells and arrows can only be guessed.
+    const guess = scripts.fightsOwnWay(key, category) ? 2 + Math.ceil(level / 3) : 0;
     all.set(id, {
       id,
       key,
@@ -78,7 +85,9 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       options,
       opens: opening(config, key, scripts),
       category,
-      hit: hardest(config, level, scripts.fightsOwnWay(key, category)),
+      hit: Math.max(blow, fire?.bare ?? guess),
+      blow,
+      shielded: fire && Math.max(blow, fire.shielded),
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && options.includes('Attack')

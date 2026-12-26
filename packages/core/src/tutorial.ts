@@ -44,12 +44,17 @@ function wayIn(s: Snapshot, to: Tile): Step | null {
   return door ? interact(door, /^open$/i, `Open the ${door.name.toLowerCase()} on the way`) : null;
 }
 
+/** A door this far from something may still lead to it. */
+const DOOR_AWAY = 8;
+
 /** The door to try when the way to a place is closed. */
 export function doorTowards(s: Snapshot, to: Tile): Extract<Step, { act: Action }> | null {
   // Nearness to the goal counts double, or the door just used would win for being close by.
   const cost = (l: Entity) => 2 * distance(l, to) + l.steps!;
+  // One that is farther off than the character itself is hardly on the way.
+  const most = Math.max(DOOR_AWAY, distance(s.me, to));
   const [door] = s.scenery
-    .filter((l) => l.steps !== null && l.options.includes('Open'))
+    .filter((l) => l.steps !== null && l.options.includes('Open') && distance(l, to) <= most)
     .sort((a, b) => cost(a) - cost(b));
   return door
     ? {

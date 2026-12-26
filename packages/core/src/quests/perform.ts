@@ -7,7 +7,7 @@ import { make } from '../skills/make.ts';
 import { trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
-import type { Player } from '../player.ts';
+import type { Player, Until } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { drive } from './drive.ts';
 import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
@@ -49,6 +49,7 @@ async function converse(
 ): Promise<Problem> {
   const { player } = ctx;
   const wanted = choose.map(plain);
+  const said = new Set<string>();
   let silent = 0;
   for (let page = 0; page < MOST_PAGES;) {
     const { dialogue } = player.now!;
@@ -64,11 +65,14 @@ async function converse(
     if (dialogue.choices.length > 0) {
       const offered = dialogue.choices.map(plain);
       // The first of the guide's answers that is offered: they are written in the order of the talk.
-      const answer = wanted.find((w) => offered.includes(w));
+      // Some talks come back to the same questions, so what was not said yet comes first.
+      const open = wanted.filter((w) => offered.includes(w));
+      const answer = open.find((w) => !said.has(w)) ?? open[0];
       if (answer === undefined) {
         const list = dialogue.choices.map((c, i) => `${i + 1}. ${c}`).join(' ');
         return `The game asks something that the guide has no answer for: ${list}`;
       }
+      said.add(answer);
       await player.do({ do: 'choose', option: offered.indexOf(answer) + 1 });
       answered();
     } else if (dialogue.canContinue) await player.do({ do: 'continue' });
@@ -142,6 +146,7 @@ async function act(
   how: (id: string, found: Entity | ItemSlot) => Parameters<Ctx['player']['do']>[0],
   /** When each was used last. The next one is somebody else's turn. */
   used: Map<string, number>,
+  until?: Until,
 ): Promise<Problem> {
   const { player } = ctx;
   let problem = `${name} is not in view.`;
@@ -161,7 +166,7 @@ async function act(
       continue;
     }
     used.set(found.id, s.tick);
-    const outcome = await player.do(how(found.id, found));
+    const outcome = await player.do(how(found.id, found), until);
     if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
     // The game may only say something, and that may be all that was to come of it.
     problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
@@ -308,16 +313,28 @@ async function buy(
 const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
 /** Whether there is a way from here to a tile, as the map has it. */
-function isOpenTo({ world, now }: Player, spot: Spot): boolean {
-  const { me } = now!;
+function isOpenTo({ world }: Player, now: Snapshot, spot: Spot): boolean {
+  const { me } = now;
   if (me.level === spot.level && distance(me, spot) === 0) return true;
-  return world?.route(me, spot, traveller(now!))?.short === 0;
+  return world?.route(me, spot, traveller(now))?.short === 0;
+}
+
+/** A door is behind the character. It may be attacked there at once, and never come to rest. */
+function isThrough(player: Player, into: Spot): Until {
+  let seen = '';
+  return (now) => {
+    const { x, z, level } = now.me;
+    const here = `${x},${z},${level}`;
+    if (here === seen) return null;
+    seen = here;
+    return isOpenTo(player, now, into) ? 'The way is open.' : null;
+  };
 }
 
 /** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
 function cameAbout(player: Player, doing: Doing, open: OpenStep) {
   const { talk, option, use, on, interact, take, into } = doing;
-  if (into) return isOpenTo(player, into);
+  if (into) return isOpenTo(player, player.now!, into);
   if (open.acted === null) return false;
   const s = player.now!;
   if (take) return count(s, take) > 0;
@@ -448,7 +465,7 @@ async function one(
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
   const { press, cast, remove, into } = doing;
-  if (into && isOpenTo(player, into)) return null;
+  if (into && isOpenTo(player, player.now!, into)) return null;
   const gets = Object.entries(wanted);
   const isMet = () =>
     isTold() || (gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n));
@@ -537,6 +554,7 @@ async function one(
           return { do: 'interact', target: id, option: name ?? option ?? '' };
         },
         used,
+        doing.into && isThrough(player, doing.into),
       );
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
       const stopped = await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));

@@ -16,6 +16,8 @@ export interface Hunter extends Spot {
   fights: number;
   /** The most that one attack takes. */
   hit: number;
+  /** What the shield against its fire leaves of that, if it breathes any. */
+  shielded?: number;
   range: number;
   always: boolean;
   wander: number;

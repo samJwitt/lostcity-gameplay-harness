@@ -117,10 +117,18 @@ export function checkGuides(
       for (const said of [get(c, 'text'), get(c, 'option')]) if (said) buttons.add(said);
     }
   }
-  /** All that the game may ever say. What is filled in when it is said has a mark for it. */
+  /**
+   * All that the game may ever say, without the colours in it. What is filled in when it is said
+   * has a mark for it.
+   */
   const allSaid = plain(
     [...library.names()]
-      .map((n) => library.source(n).replace(/<[$~][^<>]*>/g, ` ${FILLED} `))
+      .map((n) =>
+        library
+          .source(n)
+          .replace(/@\w{3}@/g, '')
+          .replace(/<[$~][^<>]*>/g, ` ${FILLED} `),
+      )
       .join(' '),
   );
   /** Whether somebody may say this, with some name or number where one is filled in. */

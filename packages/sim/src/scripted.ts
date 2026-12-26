@@ -58,6 +58,8 @@ export interface World {
   remove(actor: Actor): void;
   change(actor: Actor, type: string, ticks: number): void;
   attack(actor: Actor): void;
+  /** It hits the player with its weapon, or with a spell or an arrow, if it does not miss. */
+  hit(actor: Actor, how: 'blow' | 'shot'): void;
   isAngry(actor: Actor): boolean;
   /** It leaves the character alone. */
   calm(actor: Actor): void;
@@ -101,6 +103,8 @@ const wrap = (text: string, most = LINE): string[] => {
   }
   return lines;
 };
+/** How often characters hit. */
+export const HITS = 0.5;
 const plain = (text: Value | undefined) =>
   String(text ?? '')
     .replace(/@\w{3}@/g, '')
@@ -497,6 +501,13 @@ export class Scripted implements Host {
         this.fights = true;
         return nothing();
       case 'proc,npc_meleeattack':
+        return this.#hitting('blow');
+      case 'proc,npc_rangeattack':
+      case 'proc,npc_cast_spell':
+      case 'proc,npc_cast_spell_with_forced_max_hit':
+        return this.#hitting('shot');
+      case 'proc,npc_player_hit_roll':
+        return nothing(this.#world.random() < HITS);
       case 'proc,trail_checkmediumdrop':
       case 'proc,trail_checkeasydrop':
         return nothing(false);
@@ -512,6 +523,24 @@ export class Scripted implements Host {
     const jump = /^label,multi(\d)$/.exec(name);
     if (jump) return this.#lead(args);
     return undefined;
+  }
+
+  /** A character attacks in a usual way, and has to wait for the next time. */
+  #hitting(how: 'blow' | 'shot'): Running {
+    const { npc } = this.#about;
+    if (!npc) return nothing();
+    const rate = Number(this.command('npc_param', ['attackrate']) ?? 4);
+    this.set('npc_action_delay', this.#world.tick() + rate);
+    this.#world.hit(npc, how);
+    return nothing();
+  }
+
+  /** A character attacks as its own script says. False if it did not get to it. */
+  fight(npc: Actor, script: string): boolean {
+    const next = () => Number(npc.own?.get('npc_action_delay') ?? 0);
+    const before = next();
+    this.atOnce(script, { npc });
+    return next() > before;
   }
 
   *#pause(ticks: number): Running {
@@ -649,6 +678,8 @@ export class Scripted implements Host {
       case 'weakqueue':
       case 'strongqueue':
       case 'longqueue':
+        // The simulated game sees to it that the player hits back.
+        if (key === 'playerhit_n_retaliate') return null;
         this.#queue.push({
           ...{ script: `queue,${key}`, args: args.slice(2) },
           at: world.tick() + Math.max(1, Number(b)),
@@ -983,6 +1014,7 @@ export class Scripted implements Host {
       case 'spotanim_map':
       case 'spotanim_pl':
       case 'spotanim_npc':
+      case 'projanim_pl':
       case 'npc_facesquare':
       case 'facesquare':
       case 'cam_lookat':

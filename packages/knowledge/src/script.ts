@@ -97,6 +97,9 @@ interface Script {
 }
 
 const MOST_STEPS = 400;
+/** How the scripts work out what fire takes, with and without the shield. */
+const FIRE =
+  /\$maxhit = (\d+);\s*if \(inv_total\(worn, antidragonbreathshield\) > 0\) \{[^}]*?\$maxhit = (?:(\d+)|sub\(\$maxhit, (\d+)\));/;
 const SHAPES: Record<number, string> = {
   0: 'wall_straight',
   1: 'wall_diagonalcorner',
@@ -167,6 +170,30 @@ export class Scripts {
         this.#scripts.has(`${on},${name}`) ||
         (category !== null && this.#scripts.has(`${on},_${category}`)),
     );
+  }
+
+  /**
+   * The most that the fire of a dragon takes, and what the shield against it leaves of that. Null
+   * for creatures without any.
+   */
+  fire(name: string, category: string | null): { bare: number; shielded: number } | null {
+    const seen = new Set(
+      ['ai_opplayer2', 'ai_applayer2'].flatMap((on) => [`${on},${name}`, `${on},_${category}`]),
+    );
+    const [bare, shielded]: number[][] = [[], []];
+    // What is added in the loop is looked at as well.
+    for (const script of seen) {
+      const body = this.text(script);
+      for (const [, sign, next] of body.matchAll(/([~@])(\w+)/g)) {
+        seen.add(`${sign === '~' ? 'proc' : 'label'},${next}`);
+      }
+      const [, all, set, less] = FIRE.exec(body) ?? [];
+      if (!all) continue;
+      bare!.push(Number(all));
+      shielded!.push(set ? Number(set) : Number(all) - Number(less));
+    }
+    if (bare!.length === 0) return null;
+    return { bare: Math.max(...bare!), shielded: Math.max(...shielded!) };
   }
 
   text(name: string): string {

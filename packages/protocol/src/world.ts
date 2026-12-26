@@ -191,9 +191,17 @@ export interface World {
   script(quest: string, name: string): string | null;
   /**
    * Creatures that attack first, from how many tiles away, and the most that one attack takes,
-   * by combat level.
+   * by combat level. `shielded`: from whoever wears the Dragonfire shield, for those with fire.
    */
-  readonly hunters: Record<string, { range: number; always?: true; hits?: Record<number, number> }>;
+  readonly hunters: Record<
+    string,
+    {
+      range: number;
+      always?: true;
+      hits?: Record<number, number>;
+      shielded?: Record<number, number>;
+    }
+  >;
 }
 
 /** Where other rules hold and strong creatures are, with its dungeons. */

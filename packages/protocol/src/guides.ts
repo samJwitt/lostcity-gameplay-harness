@@ -145,8 +145,11 @@ const step = z
     /** For the owner and the model, when it is not plain from the rest. */
     note: z.string().optional(),
     when: condition,
-    /** Something attacks there, so food is taken along. Steps with a fight always take some. */
-    danger: z.literal(true).optional(),
+    /**
+     * Something attacks there, so food is taken along. Steps with a fight always take some. Far:
+     * nobody comes back from there for more, so the bag is filled up with it first.
+     */
+    danger: z.union([z.literal(true), z.literal('far')]).optional(),
     /**
      * Weapons and armour. None: they go to the bank first, since nobody gets there with them. Back:
      * what went there is worn again.

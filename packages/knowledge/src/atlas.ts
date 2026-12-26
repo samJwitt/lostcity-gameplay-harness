@@ -143,12 +143,15 @@ export class Atlas implements World {
     });
     this.#places = all<PlaceRow>('SELECT * FROM place').map((p) => ({ ...p }));
     const known: World['hunters'] = {};
-    for (const { name, range, always, fights, hit } of hunters) {
+    for (const { name, range, always, fights, hit, shielded } of hunters) {
       const before = known[name];
       known[name] = {
         range: Math.max(range, before?.range ?? 1),
         ...((always || before?.always) && { always: true }),
         hits: { ...before?.hits, [fights]: Math.max(hit, before?.hits?.[fights] ?? 0) },
+        ...(shielded !== undefined && {
+          shielded: { ...before?.shielded, [fights]: shielded },
+        }),
       };
     }
     this.hunters = known;

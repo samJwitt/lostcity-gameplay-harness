@@ -42,7 +42,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { Scripted, zoneOf, type About, type Actor } from './scripted.ts';
+import { HITS, Scripted, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
 const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
@@ -158,6 +158,8 @@ interface Being extends Spot {
   fights: number;
   /** The most that one attack takes. */
   hit: number;
+  /** The most that its weapon does, if it has spells or arrows as well. */
+  blow?: number;
   /** How badly it poisons. */
   poison: number;
   most: number;
@@ -199,6 +201,8 @@ const POISON_TICKS = 30;
 const TELEPORT_TICKS = 3;
 /** Peaceful characters farther away than this do not walk about, which nobody could see. */
 const SIGHT = 15;
+/** From this far off, some can be spoken to. */
+const HAIL = 10;
 /** For how many times 30 ticks each of them keeps poison away. */
 const CURES: [RegExp, number][] = [
   [/^Antipoison\b/, 5],
@@ -221,6 +225,8 @@ const isSolid = ({ type, shape }: Thing) => {
   const active = type.config.lines.findLast(([key]) => key === 'active')?.[1];
   return active === undefined ? shape === 10 || shape === 11 : active === 'yes';
 };
+/** Doors and gates, but no chests and trapdoors. */
+const isWall = ({ shape }: Thing) => shape <= 3 || shape === 9;
 const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 const ok: ActResult = { ok: true };
 const refuse = (
@@ -351,7 +357,7 @@ export class Game implements GameBridge {
       this.#being({
         ...{ x, z, level, type: c.key, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-        ...{ poison: c.poison, wander: wander(c) },
+        ...{ poison: c.poison, wander: wander(c), blow: c.blow },
         crew: land.crew({ x, z, level }),
       }),
     );
@@ -545,7 +551,7 @@ export class Game implements GameBridge {
         const being = this.#being({
           ...{ x, z, level, type, kind: c.id, name: c.name, options: c.options, fights: c.level },
           ...{ hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-          ...{ poison: c.poison, wander: wander(c), until: this.tick + ticks },
+          ...{ poison: c.poison, wander: wander(c), until: this.tick + ticks, blow: c.blow },
         });
         this.#beings.push(being);
         return being;
@@ -562,6 +568,11 @@ export class Game implements GameBridge {
       },
       attack: (actor) => {
         beingOf(actor).angry = this.#o.danger;
+      },
+      hit: (actor, how) => {
+        const being = beingOf(actor);
+        const most = how === 'blow' ? (being.blow ?? being.hit) : being.hit;
+        if (this.#o.random() < HITS) this.#hurt(being, most);
       },
       isAngry: (actor) => beingOf(actor).angry,
       calm: (actor) => {
@@ -583,12 +594,7 @@ export class Game implements GameBridge {
         else if (it) it.count = 0;
         else if (item !== null) this.give(land.nameOf(item), Math.max(1, count), item);
       },
-      sees: (from, to) => {
-        if (from.level !== to.level) return false;
-        const area = { ...this.#base, level: this.me.level };
-        this.#screens ??= land.screens(area, this.#isOpen);
-        return from.level !== this.me.level || this.#screens.sees(from.level, from, to);
-      },
+      sees: (from, to) => this.#sees(from, to),
       things: (at, radius) => this.#things(at, radius),
       become: (thing, type, ticks) => {
         // Doors that open for a moment let only this character through.
@@ -612,12 +618,19 @@ export class Game implements GameBridge {
     };
   }
 
+  #sees(from: Spot, to: Spot): boolean {
+    if (from.level !== to.level) return false;
+    const area = { ...this.#base, level: this.me.level };
+    this.#screens ??= this.#land.screens(area, this.#isOpen);
+    return from.level !== this.me.level || this.#screens.sees(from.level, from, to);
+  }
+
   /** Make another type of character out of one. */
   #turn(being: Being, type: string): void {
     const c = this.#land.creatures.get(type);
     if (!c) return;
     const { id: kind, name, options, level: fights } = c;
-    Object.assign(being, { type, kind, name, options, fights });
+    Object.assign(being, { type, kind, name, options, fights, blow: c.blow });
   }
 
   /** Scenery as it looks now. */
@@ -748,6 +761,15 @@ export class Game implements GameBridge {
       .map(({ dx, dz }) => ({ x: b.x + dx, z: b.z + dz, level: b.level }))
       .filter((t) => this.#isOpenBetween(t, b));
     return this.#nearest(around) ?? this.#beside(b);
+  }
+
+  /** Whether it answers from where the character is, such as through the bars of a cell. */
+  #isWithinHail(b: Being, option: string): boolean {
+    const type = this.#land.creatures.get(b.type);
+    const n = type && option !== 'Attack' && this.#land.entry(type.config, option, 'op');
+    const script = n && this.scripted.find(`apnpc${n}`, b.type, type.category);
+    if (!script || !this.scripted.isOfQuest(script)) return false;
+    return far(b, this.me) <= HAIL && this.#sees(this.me, b);
   }
 
   /** Set out for a tile. False if there is no way. */
@@ -905,6 +927,10 @@ export class Game implements GameBridge {
   #follow(): void {
     const being = this.#job && 'being' in this.#job ? this.#job.being : null;
     if (!being || being.back > this.tick) return;
+    if (this.#isWithinHail(being, this.#job!.option)) {
+      this.#path = [];
+      return;
+    }
     if (far(this.#path.at(-1) ?? this.me, being) <= 1) return;
     const to = this.#besideBeing(being);
     if (to && this.#walkTo(to.at)) return;
@@ -988,14 +1014,47 @@ export class Game implements GameBridge {
       if (wants && (b.hunts!.always || this.combatLevel <= b.fights * 2)) b.angry = true;
       if (!b.angry) {
         this.#stroll(b);
+        continue;
+      }
+      const { near, afar } = this.#ownWays(b);
+      const isAfar = afar && (b.mode === 'applayer2' || (!near && b.mode !== 'opplayer2'));
+      if (isAfar && away <= this.#reachOf(b) && this.#sees(b, this.me)) {
+        if (this.#isTaken(b)) b.angry = false;
+        else if (this.#fightsBy(afar, b)) return;
       } else if (away > 1) this.#stepTo(b, this.me);
       else if (this.#isTaken(b)) b.angry = false;
-      else if (this.tick >= b.nextHit && this.#isOpenBetween(b, this.me)) {
+      else if (near) {
+        if (this.#isOpenBetween(b, this.me) && this.#fightsBy(near, b)) return;
+      } else if (this.tick >= b.nextHit && this.#isOpenBetween(b, this.me)) {
         b.nextHit = this.tick + 5;
         this.#hitUntil = this.tick + 8;
-        if (random() < 0.5 && this.#hurt(b)) return;
+        if (random() < HITS && this.#hurt(b)) return;
       }
     }
+  }
+
+  /** Its own scripts for a fight, side by side and from afar. */
+  #ownWays({ type }: Being): { near: string | null; afar: string | null } {
+    const find = (on: string) =>
+      type ? this.scripted.find(on, type, this.#land.creatures.get(type)?.category) : null;
+    return { near: find('ai_opplayer2'), afar: find('ai_applayer2') };
+  }
+
+  /** How far away it can fight. */
+  #reachOf({ type }: Being): number {
+    const lines = this.#land.creatures.get(type)?.config.lines;
+    return Number(lines?.find(([key]) => key === 'attackrange')?.[1] ?? 7);
+  }
+
+  /** It attacks as its own script says. True if that was the end of the player. */
+  #fightsBy(script: string, b: Being): boolean {
+    const { deaths } = this;
+    if (this.scripted.fight(b, script)) {
+      this.#hitBy = { being: b, at: this.tick };
+      this.#hitUntil = this.tick + 8;
+      if (deaths === this.deaths) this.#turnOn(b);
+    }
+    return deaths < this.deaths;
   }
 
   /** Whether somebody else is at the character, where only one may be. */
@@ -1061,9 +1120,9 @@ export class Game implements GameBridge {
   }
 
   /** True if it was the end. */
-  #hurt(b: Being): boolean {
+  #hurt(b: Being, most = b.hit): boolean {
     this.#hitBy = { being: b, at: this.tick };
-    const hit = 1 + Math.floor(this.#o.random() * b.hit);
+    const hit = 1 + Math.floor(this.#o.random() * most);
     this.hp -= hit;
     this.damage[b.name] = (this.damage[b.name] ?? 0) + hit;
     if (this.hp <= 0) {
@@ -1071,12 +1130,15 @@ export class Game implements GameBridge {
       return true;
     }
     this.poison(b.poison);
-    // The character turns on whoever hits it, and drops what it was doing.
-    if (this.#path.length > 0 || !this.#job || !('being' in this.#job)) {
-      this.#path = [];
-      this.#job = { being: b, option: 'Attack' };
-    }
+    this.#turnOn(b);
     return false;
+  }
+
+  /** The character turns on whoever hits it, and drops what it was doing. */
+  #turnOn(b: Being): void {
+    if (this.#path.length === 0 && this.#job && 'being' in this.#job) return;
+    this.#path = [];
+    this.#job = { being: b, option: 'Attack' };
   }
 
   #mishap(): void {
@@ -1372,7 +1434,8 @@ export class Game implements GameBridge {
 
   #meet(b: Being, option: string, item?: string): void {
     if (b.back > this.tick) this.#job = null;
-    if (b.back > this.tick || far(b, this.me) > 1) return;
+    if (b.back > this.tick) return;
+    if (far(b, this.me) > 1 && !this.#isWithinHail(b, option)) return;
     if (item !== undefined) {
       this.#job = null;
       const used = this.bag.find((q) => q.name === item);
@@ -1512,6 +1575,9 @@ export class Game implements GameBridge {
     } else if (/^bank/i.test(t.type.name ?? '')) {
       this.#window = 'bank';
       this.#asNotes = false;
+    } else if (script && !t.door && isWall(t)) {
+      // Not everyone is let through, so its own script has the say.
+      this.#scripts(script, { loc: t }, true);
     } else if (option === 'Open' && (t.door || t.next)) {
       this.#opened.add(t.key);
       if (t.door) this.counts.doors++;
@@ -2151,7 +2217,8 @@ export class Game implements GameBridge {
     if (kind === 'n') {
       const being = this.#beings.find((b) => b.key === index && b.back <= this.tick);
       if (!being) return refuse('stale', 'It is gone.');
-      return this.#go(this.#besideBeing(being), { being, option });
+      const here = this.#isWithinHail(being, option) ? { at: this.me } : null;
+      return this.#go(here ?? this.#besideBeing(being), { being, option });
     }
     const thing = this.#thing(target);
     if (!thing) return refuse('stale', 'It is gone.');

@@ -149,6 +149,7 @@ export function readWorld(content: Content) {
       name: creature.name,
       fights: creature.level,
       hit: creature.hit,
+      ...(creature.shielded !== null && { shielded: creature.shielded }),
       ...creature.hunts!,
       wander: wander(creature),
     }));

@@ -162,6 +162,25 @@ describe('a guide', () => {
     expect(talks).toBe(3);
   });
 
+  it('gives an answer that was not given yet first, where a talk goes round', async () => {
+    const asking = guideSchema.parse({
+      ...guide,
+      steps: [{ id: 'ask', when: {}, do: { talk: 'Smith', choose: ['Where?', 'Who?', 'Bye.'] } }],
+    });
+    const asks = { text: [], choices: ['Who?', 'Where?', 'Bye.'], canContinue: false };
+    const said: number[] = [];
+    const start = snapshot({ npcs: [npc('n1', 'Smith', ['Talk-to'])] });
+    const { bridge } = fakeBridge(start, (action) => {
+      if (action.do === 'choose') said.push(action.option);
+      return { dialogue: said.includes(3) ? null : asks };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, asking.steps[0]!, freshMemory(1))).toBeNull();
+    expect(said).toEqual([2, 1, 3]);
+  });
+
   it('tries each of several things in the bag that look the same', async () => {
     const herbs = ['i0', 'i1'].map((id) => item(id, 'Herb', ['Identify']));
     const { bridge } = fakeBridge(snapshot({ inventory: herbs }), (a, s) => {

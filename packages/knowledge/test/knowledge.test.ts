@@ -93,6 +93,26 @@ p_teleport(movecoord(coord, -1, 0, 0));`);
     expect(searched).toMatchObject({ to: at(9, 5), quests: [] });
   });
 
+  it('knows what fire takes, with and without the shield against it', () => {
+    const text = `[ai_opplayer2,drake]
+~drake_fire;
+
+[proc,drake_fire]
+def_int $maxhit = 70;
+if (inv_total(worn, antidragonbreathshield) > 0) {
+  $maxhit = sub($maxhit, 60);
+}
+~damage_self(randominc($maxhit));
+
+[ai_opplayer2,rat]
+~npc_meleeattack;`;
+    const scripts = new Scripts({
+      files: (kind) => (kind === 'rs2' ? [{ file: 'x.rs2', text }] : []),
+    });
+    expect(scripts.fire('drake', null)).toEqual({ bare: 70, shielded: 10 });
+    expect(scripts.fire('rat', null)).toBeNull();
+  });
+
   it('gives ladders, trapdoors and ships as links', () => {
     const { data } = readWorld(openContent(files));
     const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));

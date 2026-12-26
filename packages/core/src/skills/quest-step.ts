@@ -207,12 +207,24 @@ export interface QuestArgs {
 }
 
 /** Fill the bag up with food for a fight, but leave some room. */
-async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<SkillEnd | null> {
+async function takeFood(
+  ctx: Ctx,
+  wanted: string,
+  kept: Set<string>,
+  isFar: boolean,
+): Promise<SkillEnd | null> {
   const { player } = ctx;
   const room = () => INVENTORY_SIZE - player.now!.inventory.length - SPARE;
-  const meals = player.now!.inventory.filter(player.isMeal).length;
-  if (meals >= FEW_MEALS || (meals > 0 && room() <= 0)) return null;
-  if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return null;
+  const count = () => player.now!.inventory.filter(player.isMeal).length;
+  const meals = count();
+  if ((meals >= FEW_MEALS && !isFar) || (meals > 0 && room() <= 0)) return null;
+  const none = () =>
+    isFar && count() === 0
+      ? blocked(
+          `Next in the guide is a place that nobody comes back from for more food, with fights. There is no ${wanted} in the bag or in the bank. Name other food, or none to go without.`,
+        )
+      : null;
+  if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return none();
   // Some places cannot be left for it, or only for good.
   if (!player.world?.nearestBank(player.now!.me, traveller(player.now!))) return null;
   const end = await useBank(
@@ -225,7 +237,7 @@ async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<Sk
       return item && room() > 0 ? [{ item, amount: room() }] : [];
     },
   );
-  return end.status === 'done' ? null : end;
+  return end.status === 'done' ? none() : end;
 }
 
 /** Leave all weapons and armour in the bank, and remember what was worn. */
@@ -388,7 +400,7 @@ async function follow(
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (food && (step.danger || step.do.some((d) => d.kill))) {
-      const failed = await takeFood(ctx, food, new Set(keepFor(guide)));
+      const failed = await takeFood(ctx, food, new Set(keepFor(guide)), step.danger === 'far');
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     if (isFull(player.now!) && Object.keys(gets).length > 0) {
