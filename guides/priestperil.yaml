@@ -1,7 +1,7 @@
 id: priestperil
 name: Priest in Peril
 minutes: 35
-requires: { combat: 40 }
+requires: { combat: 50 }
 risks: >-
   The temple guardian and one of the Monks of Zamorak, both of level 30, have to be killed. The
   monk's spells hit for up to 8. The other monks, of level 17 to 30, do not attack first
@@ -9,6 +9,7 @@ items:
   - { item: Bucket, count: 1, how: '2 coins at general stores' }
   - item: Rune essence
     count: 50
+    later: true
     how: >-
       mined with a pickaxe in the rune essence mine, where Aubury in Varrock, 3253,3402, takes
       anyone who has done Rune Mysteries; noted essence is not accepted

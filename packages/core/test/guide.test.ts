@@ -1188,6 +1188,26 @@ describe('a light step', () => {
 });
 
 describe('a step that was broken off', () => {
+  it('goes on from where something was clicked, however far the way to it was', async () => {
+    const steps = [
+      { id: 'climb', when: {}, do: { interact: 'Tree', option: 'Climb', at: '3160,3095,0' } },
+    ];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const memory = freshMemory(1);
+    let from = 0;
+    const tree = thing('l1', 'Tree', ['Climb'], { x: 3160 });
+    const { bridge } = fakeBridge(snapshot(), (a, s) => {
+      if (a.do === 'walk') return { me: { ...s.me, x: a.x, z: a.z }, scenery: [tree] };
+      from = memory.open!.from.x;
+      return { messages: [{ seq: 1, text: 'You climb the tree.', from: null }] } as never;
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    expect(await perform(ctx as never, step!, memory)).toBeNull();
+    expect(from).toBeGreaterThan(3150);
+  });
+
   it('is begun afresh if what it had called up is gone', async () => {
     const doing = [
       { interact: 'Tree', option: 'Chop' },

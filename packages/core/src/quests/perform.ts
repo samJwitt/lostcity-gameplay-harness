@@ -648,7 +648,10 @@ export async function perform(
     const isGot = step.done?.has && holds({ has: step.done.has }, [], player.now!, memory);
     if (doing.kill && (isBeaten || isGot)) continue;
     if (part > 0 && isBeaten && step.do.some((d) => d.kill)) continue;
-    const click = () => void (open.acted = lastMessage(player.now!));
+    const click = () => {
+      const { x, z, level } = player.now!.me;
+      Object.assign(open, { acted: lastMessage(player.now!), from: { x, z, level } });
+    };
     const isFightNext = step.do[part + 1]?.kill !== undefined;
     // Whoever is to be fought next may come before that.
     ctx.prey = step.do[part + 1]?.kill ?? null;
