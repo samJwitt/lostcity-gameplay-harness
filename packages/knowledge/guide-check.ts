@@ -1,4 +1,11 @@
-import type { Doing, Guide, QuestFacts, Spot, Traveller } from '@harness/protocol';
+import {
+  inWilderness,
+  type Doing,
+  type Guide,
+  type QuestFacts,
+  type Spot,
+  type Traveller,
+} from '@harness/protocol';
 import { stagesFor } from '../core/src/quests/stage.ts';
 import {
   get,
@@ -66,7 +73,8 @@ export function checkGuides(
       ['agility', 'mining', 'woodcutting', 'strength'].map((s) => [s, 99]),
     ),
   };
-  const triggers = [...library.names()].filter((n) => /^(op|ap)/.test(n));
+  // Some only talk when they are beaten.
+  const triggers = [...library.names()].filter((n) => /^(op|ap|ai_queue3,)/.test(n));
 
   const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
   const spells = new Set<string>();
@@ -130,7 +138,12 @@ export function checkGuides(
         ...people.flatMap((c) => c.options),
         ...types.filter((t) => plain(t.name ?? '') === name).flatMap((t) => t.options),
         ...(isItem
-          ? itemKeys(about).flatMap((k) => [1, 2, 3, 4, 5].map((n) => get(objs.get(k)!, `iop${n}`)))
+          ? [
+              'Drop',
+              ...itemKeys(about).flatMap((k) =>
+                [1, 2, 3, 4, 5].map((n) => get(objs.get(k)!, `iop${n}`)),
+              ),
+            ]
           : []),
       ];
       if (wanted && !options.some((o) => o && plain(o) === plain(wanted))) {
@@ -189,6 +202,10 @@ export function checkGuides(
       step.do.forEach((d, i) =>
         doing(d, i === 0 && !step.when.near).forEach((w) => tell(`${step.id}: ${w}`)),
       );
+    }
+    const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));
+    if (isWild && !/wilderness/i.test(guide.risks)) {
+      tell('it leads into the Wilderness, which its risks do not say');
     }
     for (const { item } of guide.items) {
       if (!items.has(plain(item))) tell(`there is no item "${item}" to bring`);

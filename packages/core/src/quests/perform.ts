@@ -2,7 +2,7 @@ import type { Doing, Entity, GuideStep, ItemSlot, Snapshot, Spot } from '@harnes
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
 import { count, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
-import { fight } from '../skills/fight.ts';
+import { fight, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -35,7 +35,12 @@ const plain = (text: string) =>
 type Problem = string | null;
 
 /** Follow a talk to its end, with the answers of the guide. */
-async function converse(ctx: Ctx, choose: string[], pause: number): Promise<Problem> {
+async function converse(
+  ctx: Ctx,
+  choose: string[],
+  pause: number,
+  answered: () => void = () => {},
+): Promise<Problem> {
   const { player } = ctx;
   const wanted = choose.map(plain);
   let silent = 0;
@@ -59,6 +64,7 @@ async function converse(ctx: Ctx, choose: string[], pause: number): Promise<Prob
         return `The game asks something that the guide has no answer for: ${list}`;
       }
       await player.do({ do: 'choose', option: offered.indexOf(answer) + 1 });
+      answered();
     } else if (dialogue.canContinue) await player.do({ do: 'continue' });
     else await player.next();
   }
@@ -176,13 +182,16 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
   return `There was no ${item} to pick up.`;
 }
 
-/** Fight until what is wanted has been dropped and picked up, or enough are dead. */
+/**
+ * Fight until what is wanted has been dropped and picked up, or enough are dead, or until the
+ * loser has asked something and got its answer.
+ */
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at, times = 1 }: Doing,
+  { loot, at, times = 1, choose }: Doing,
   wanted: Record<string, number>,
-): Promise<SkillEnd | null> {
+): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const has = () =>
     Object.keys(wanted).length > 0 &&
@@ -194,14 +203,28 @@ async function kill(
   const style = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
   const area = at ? `${at.x},${at.z},${at.level}` : null;
   const until = { count: loot ? 1 : times, level: null, minutes: HUNT_MINUTES };
+  const { ownDialogue } = ctx;
+  let isAnswered = false;
+  let isOver: boolean;
   do {
-    const fought = await fight.run(ctx, {
-      ...({ npc, area, style, food: null, until } as const),
-      loot: loot ?? null,
-    } as never);
-    ctx.fighting = false;
-    if (fought.status !== 'done') return fought;
-  } while (loot && !has() && Date.now() < end);
+    ctx.ownDialogue = choose !== undefined;
+    try {
+      const fought = await fight.run(ctx, {
+        ...({ npc, area, style, food: null, until } as const),
+        ...{ loot: loot ?? null, talks: choose !== undefined },
+      } as never);
+      ctx.fighting = false;
+      if (fought.status !== 'done') return fought;
+      if (choose) {
+        const failed = await converse(ctx, choose, PAUSE_TICKS, () => void (isAnswered = true));
+        if (failed) return failed;
+      }
+      // The game may only have told of a new level.
+      isOver = isAnswered || fought.reason !== TALKS;
+    } finally {
+      ctx.ownDialogue = ownDialogue;
+    }
+  } while ((loot ? !has() : !isOver) && Date.now() < end);
   return null;
 }
 

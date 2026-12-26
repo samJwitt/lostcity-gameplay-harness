@@ -28,6 +28,8 @@ export interface FightArgs {
   food?: string | null;
   /** What to pick up. */
   loot?: string[] | null;
+  /** It has something to say before it dies, which ends the fight. */
+  talks?: boolean;
   until: UntilArgs;
 }
 
@@ -48,6 +50,8 @@ const RECOVERED = 0.8;
 const HURT = 0.6;
 /** Going for food this often without a kill in between leads nowhere. */
 const VAIN_TRIPS = 2;
+/** How a fight ends that somebody stops with words. */
+export const TALKS = 'There is something to be said.';
 /** Hits of this much need no food. */
 const HARMLESS = 1;
 
@@ -262,6 +266,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
 
   for (;;) {
     const s = player.now!;
+    if (args.talks && s.dialogue) return done(TALKS);
     const { share, over } = tally(args.until, style, start, { s, at: Date.now(), count: kills });
     ctx.within = share;
     if (over) return done(`${over} ${kills} kills.`);

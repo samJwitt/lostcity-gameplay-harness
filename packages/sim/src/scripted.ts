@@ -44,6 +44,8 @@ export interface World {
   hurt(points: number): void;
   say(text: string): void;
   move(to: Spot): void;
+  /** The character stops what it is doing. */
+  halt(): void;
   drop(item: string, count: number, at: Spot): void;
   actors(): Actor[];
   /** Puts a character there, which leaves after so many ticks. */
@@ -159,6 +161,11 @@ export class Scripted implements Host {
   /** Set by the script for an attack if the fight may begin. */
   fights = false;
 
+  /** Whether something is being said, which the player has to read or to answer first. */
+  get isTalking(): boolean {
+    return this.wait !== null && this.wait.kind !== 'ticks';
+  }
+
   /** Whether the player can do nothing else now. */
   get isBusy(): boolean {
     return this.wait?.kind === 'ticks';
@@ -199,23 +206,29 @@ export class Scripted implements Host {
     this.#run = this.wait = this.window = null;
   }
 
-  /** Run something that belongs to a character and does not wait for the player. */
+  /**
+   * Run something that belongs to a character and does not wait for the player. Only when it has
+   * something to say to the player does it go on as the player's own script.
+   */
   atOnce(
     script: string,
     about: About,
     args: Value[] = [],
     then: (values: Value[]) => void = () => {},
   ): void {
-    const before = [this.#about, this.#run, this.wait, this.#other] as const;
+    type Now = [About, Running | null, Wait | null, About];
+    let after: Now = [this.#about, this.#run, this.wait, this.#other];
+    const { isTalking } = this;
     this.#about = about;
     this.#other = {};
     this.#guard(script, () => {
       const run = this.#land.library.run(script, args, this);
       let step = run.next();
-      while (!step.done) step = run.next(1);
-      then(step.value);
+      while (!step.done && (isTalking || step.value.kind === 'ticks')) step = run.next(1);
+      if (step.done) then(step.value);
+      else after = [this.#about, run, step.value, this.#other];
     });
-    [this.#about, this.#run, this.wait, this.#other] = before;
+    [this.#about, this.#run, this.wait, this.#other] = after;
   }
 
   /** What the open window shows, or null if it is none of the game's own. */
@@ -306,6 +319,14 @@ export class Scripted implements Host {
       if (script) this.atOnce(script, {}, timer.args);
     }
   }
+
+  /** The number of a character, by which scripts find it again. */
+  #numberOf(npc: Actor): number {
+    const known = this.#numbers.get(npc) ?? this.#numbers.size + 1;
+    this.#numbers.set(npc, known);
+    return known;
+  }
+  readonly #numbers = new Map<Actor, number>();
 
   readonly #configOf = (type: string, key: string) =>
     this.#land.creatures.get(type)?.config.lines.find(([k]) => k === key)?.[1];
@@ -655,6 +676,9 @@ export class Scripted implements Host {
       case 'p_walk':
         if (isSpot(a)) world.move(a);
         return null;
+      case 'p_stopaction':
+        world.halt();
+        return null;
       case 'p_exactmove':
         if (isSpot(b)) world.move(b);
         return null;
@@ -689,7 +713,7 @@ export class Scripted implements Host {
       case 'npc_coord':
         return npc && { x: npc.x, z: npc.z, level: npc.level };
       case 'npc_uid':
-        return npc ? 'npc' : null;
+        return npc && this.#numberOf(npc);
       case 'npc_range':
         return npc && isSpot(a) ? far(npc, a) : null;
       case 'npc_findhero':
@@ -768,8 +792,11 @@ export class Scripted implements Host {
       case 'npc_settimer':
         if (npc) npc.timer = Number(a);
         return null;
-      case 'npc_finduid':
-        return npc !== null;
+      case 'npc_finduid': {
+        const found = world.actors().find((n) => this.#numbers.get(n) === a);
+        if (found) this.#about = { ...this.#about, npc: found };
+        return found !== undefined;
+      }
       case 'huntall':
       case 'npc_huntall':
         this.#found = [];

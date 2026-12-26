@@ -117,6 +117,37 @@ describe('a guide', () => {
   });
 });
 
+describe('a step', () => {
+  it('ends a fight when the loser asks for its life, and gives the answer of the guide', async () => {
+    const dialogue = (text: string, ...choices: string[]) => ({
+      dialogue: { text: [text], choices, canContinue: choices.length === 0 },
+    });
+    let hits = 0;
+    const { bridge, actions } = fakeBridge(
+      snapshot({ npcs: [npc('n1', 'Knight', ['Attack'], { level: 3, steps: 1 })] }),
+      (action, s) => {
+        if (action.do === 'continue') {
+          return s.dialogue!.text[0] === 'Stop!'
+            ? dialogue('Will you spare me?', 'No.', 'Yes, I will.')
+            : { dialogue: null };
+        }
+        if (action.do === 'choose') return { dialogue: null };
+        if (action.do !== 'interact') return {};
+        // First comes a new level, which is no reason to stop.
+        return { ...dialogue(++hits === 1 ? 'You just advanced a level!' : 'Stop!') };
+      },
+    );
+    const player = new Player(bridge, new AbortController().signal);
+    const steps = [{ id: 'spare', when: {}, do: { kill: 'Knight', choose: ['Yes, I will.'] } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
+    expect(hits).toBe(2);
+    expect(actions.at(-1)).toEqual({ do: 'choose', option: 2 });
+  });
+});
+
 describe('what a quest needs', () => {
   it('is not mixed up with another item that the game calls the same', () => {
     expect([callItem(275, 'Key'), callItem(759, 'Key')]).toEqual([

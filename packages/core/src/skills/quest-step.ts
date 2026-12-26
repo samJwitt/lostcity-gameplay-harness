@@ -1,6 +1,13 @@
 import { isTool } from '../facts.ts';
 import { findFood } from '../food.ts';
-import type { Guide, GuideStep, QuestFacts, Snapshot, World } from '@harness/protocol';
+import {
+  inWilderness,
+  type Guide,
+  type GuideStep,
+  type QuestFacts,
+  type Snapshot,
+  type World,
+} from '@harness/protocol';
 import {
   describeStep,
   findQuest,
@@ -296,8 +303,13 @@ async function follow(
     }
 
     const before = player.now!;
-    const problem = await perform(ctx, step, memory);
-    ctx.fighting = false;
+    // Where the guide itself leads, the character may go, and nowhere else.
+    const { mayEnterWilderness } = player;
+    player.mayEnterWilderness ||= step.do.some(({ at }) => at !== undefined && inWilderness(at));
+    const problem = await perform(ctx, step, memory).finally(() => {
+      player.mayEnterWilderness = mayEnterWilderness;
+      ctx.fighting = false;
+    });
     if (problem !== null && typeof problem !== 'string') {
       return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };
     }

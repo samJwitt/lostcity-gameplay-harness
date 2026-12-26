@@ -1,0 +1,129 @@
+id: arthur
+name: Merlin's Crystal
+minutes: 45
+requires: { combat: 45 }
+risks: >-
+  Sir Mordred is level 39, and eight renegade knights of level 37 are in his fortress. The altar
+  with the magic words is at level 12 of the wilderness, where other players can attack. White
+  wolves (level 25 to 38) live on the mountain between Catherby and Taverley
+items:
+  - { item: Bread, count: 1, how: '12 coins at a shop, or baked at cooking level 1' }
+  - { item: Bucket, count: 1, how: '2 coins at a shop; one lies at 2766,3441 beside the beehives' }
+  - { item: Tinderbox, count: 1, how: '1 coin at a general store' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: King Arthur
+      at: 2764,3515,0
+      choose: ['I want to become a Knight of the Round Table!']
+  - id: gawain
+    when: { stage: 1 }
+    do:
+      talk: Sir Gawain
+      at: 2763,3506,0
+      choose: ['Do you know how Merlin got trapped?', 'Thank you for the information.']
+  - id: lancelot
+    when: { stage: 2 }
+    do:
+      talk: Sir Lancelot
+      at: 2759,3515,1
+      choose: ["Any ideas on how to get into Morgan Le Faye's stronghold?"]
+  - id: climb_out
+    when: { stage: [3, 4, 5, 6], near: { at: '2778,9839,0', within: 3 } }
+    do: { interact: Crate wall, option: Climb-out, choose: ['Yes.'] }
+  - id: crate
+    note: Hide in the crate in Catherby, which is shipped to the fortress of Sir Mordred.
+    danger: true
+    when:
+      stage: 3
+      away: &fortress
+        - { at: '2773,3401,0', within: 10 }
+        - { at: '2773,3401,1', within: 10 }
+        - { at: '2773,3401,2', within: 10 }
+    do: { interact: Crate, option: Hide-in, at: '2801,3442,0', exact: true, choose: ['Yes.'] }
+  - id: mordred
+    note: Beat Sir Mordred, and spare him when his mother asks for it.
+    when: { stage: 3, near: *fortress }
+    do:
+      kill: Sir Mordred
+      at: 2769,3403,2
+      choose: ['Tell me how to untrap Merlin and I might.', 'OK I will go do all that.']
+  - id: bones
+    when: { stage: 4, lacks: [Bat bones] }
+    do: { kill: Giant bat, at: '2755,3402,0', loot: [Bat bones] }
+    done: { has: { Bat bones: 1 } }
+  - id: repellent
+    when: { stage: 4, lacks: [Lit black candle, Black candle, Bucket of wax, Insect repellent] }
+    do: { take: Insect repellent, at: '2807,3450,0' }
+    done: { has: { Insect repellent: 1 } }
+  - id: wax
+    note: Drive the bees away with the insect repellent, and fill the bucket with wax.
+    when: { stage: 4, lacks: [Lit black candle, Black candle, Bucket of wax] }
+    needs: { Bucket: 1, Insect repellent: 1 }
+    do:
+      - { use: Insect repellent, on: Beehive, at: '2762,3443,0', exact: true }
+      - { interact: Beehive, option: Take-from, at: '2762,3443,0', exact: true, times: 2 }
+    done: { has: { Bucket of wax: 1 } }
+  - id: candle
+    when: { stage: 4, lacks: [Lit black candle, Black candle] }
+    needs: { Bucket of wax: 1 }
+    do:
+      talk: Candle maker
+      at: 2800,3439,0
+      choose: ['Have you got any black candles?']
+    done: { has: { Black candle: 1 } }
+  - id: light
+    when: { stage: 4, lacks: [Lit black candle] }
+    needs: { Black candle: 1, Tinderbox: 1 }
+    do: { use: Tinderbox, on: Black candle }
+    done: { has: { Lit black candle: 1 } }
+  - id: lady
+    when: { stage: [4, 5], lacks: [Excalibur], before: [lady] }
+    do:
+      talk: The Lady of the Lake
+      at: 2924,3405,0
+      choose: ['I seek the sword Excalibur.']
+  - id: lady_again
+    note: Excalibur is lost, so ask the Lady of the Lake for another test.
+    when:
+      stage: 4
+      lacks: [Excalibur]
+      heard: ['Here is Excalibur, guard it well']
+      before: [lady_again]
+    do:
+      talk: The Lady of the Lake
+      at: 2924,3405,0
+      choose: ['I seek the sword Excalibur.']
+  - id: words
+    note: Read the magic words on the chaos altar in the wilderness.
+    danger: true
+    when: { stage: 4, unheard: ['I have the magic words from the Chaos Altar memorised'] }
+    do: { interact: Chaos altar, option: Check, at: '3239,3608,0', exact: true }
+  - id: sword
+    note: Give bread to the beggar at the door of the jeweller in Port Sarim.
+    when: { stage: [4, 5], lacks: [Excalibur] }
+    needs: { Bread: 1 }
+    do:
+      - interact: Door
+        option: Open
+        at: 3016,3246,0
+        exact: true
+        choose: ['Yes certainly.']
+      # Who has met him before without any bread has to talk to him.
+      - { talk: Beggar, at: '3016,3247,0', maybe: true, choose: ['Yes, here you go.'] }
+    done: { has: { Excalibur: 1 } }
+  - id: spirit
+    note: Drop the bat bones on the magic symbol, and say the magic words.
+    when: { stage: 4 }
+    needs: { Lit black candle: 1, Bat bones: 1 }
+    do:
+      - { go: true, at: '2780,3515,0', within: 1 }
+      - { interact: Bat bones, option: Drop, choose: ['Snarthon Candtrick Termanto'] }
+  - id: crystal
+    when: { stage: 5 }
+    needs: { Excalibur: 1 }
+    do: { use: Excalibur, on: Giant crystal, at: '2767,3493,2' }
+  - id: finish
+    when: { stage: 6 }
+    do: { talk: King Arthur, at: '2764,3515,0' }

@@ -91,7 +91,7 @@ const doing = z
     within: z.int().min(0).max(20).optional(),
     /** Whoever or whatever stands on exactly this tile, for things of the same name. */
     exact: z.literal(true).optional(),
-    /** What to say when asked, as the game words it. */
+    /** What to say when asked, as the game words it. With `kill`: who asks when it is beaten. */
     choose: z.array(z.string()).optional(),
     /** It may be that there is nothing to do, such as opening a door that stands open. */
     maybe: z.literal(true).optional(),

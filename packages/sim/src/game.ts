@@ -505,6 +505,10 @@ export class Game implements GameBridge {
       },
       say: (text) => this.#say(text),
       move: (to) => this.#jump(to),
+      halt: () => {
+        this.#job = null;
+        this.#path = [];
+      },
       drop: (item, count, at) => this.drop(land.nameOf(item), count, at, item),
       actors: () => this.#beings.filter((b) => b.back <= this.tick && b.type !== ''),
       add: (type, { x, z, level }, ticks) => {
@@ -762,7 +766,7 @@ export class Game implements GameBridge {
       this.#talk = { text: 'The ship arrives.', choices: [] };
       return;
     }
-    if (this.#job && this.#path.length === 0) this.#work(this.#job);
+    if (this.#job && this.#path.length === 0 && !this.scripted.isTalking) this.#work(this.#job);
     if (this.#making) this.#make(this.#making);
   }
 
@@ -1229,7 +1233,8 @@ export class Game implements GameBridge {
   /** What the scripts make of the end of a creature. False if it goes on living. */
   #fall(b: Being): boolean {
     const category = this.#land.creatures.get(b.type)?.category;
-    const script = b.type && this.scripted.find('ai_queue3', b.type, category);
+    const usual = this.#land.library.has('ai_queue3,_') ? 'ai_queue3,_' : null;
+    const script = b.type && (this.scripted.find('ai_queue3', b.type, category) ?? usual);
     if (!script) this.drop('Bones', 1, b);
     else this.scripted.atOnce(script, { npc: b });
     return b.hp <= 0;
@@ -2037,6 +2042,9 @@ export class Game implements GameBridge {
     const key = this.#keyOf(it);
     const about = { slot: key };
     const script = this.#scriptFor('held', key, option);
+    // Some things do more than fall to the ground.
+    const dropped = this.scripted.find('opheld5', key, this.#land.itemParam(key, 'category'));
+    if (option === 'Drop' && this.#scripts(dropped, { slot: key, last: index }, true)) return ok;
     if (option !== 'Drop' && this.#scripts(script, about)) return ok;
     const cure = /^(Eat|Drink)$/.test(option) && CURES.find(([name]) => name.test(it.name));
     if (cure) this.#poison = Math.min(this.#poison, -cure[1]);
