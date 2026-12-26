@@ -1,5 +1,5 @@
 import type { Spot } from '@harness/protocol';
-import { get, type Content } from './content.ts';
+import { get, parseConfigs, type Config, type Content } from './content.ts';
 import { col, xpOf } from './facts.ts';
 import { parseCoord } from './script.ts';
 
@@ -13,6 +13,63 @@ export interface Teleport {
   to: Spot;
 }
 
+/** A spell that is cast on something. */
+export interface Aimed {
+  /** Its name in the spell book. */
+  spell: string;
+  /** What scripts call its button, such as `magic:wind_strike`. */
+  button: string;
+  /** What it can be cast on: `npc`, `loc`, `obj`, `heldobj`. */
+  on: string[];
+  level: number;
+  runes: Record<string, number>;
+  xp: number;
+  /** The most damage that it does, or null if it is not for fighting. */
+  most: number | null;
+  /** The number that scripts have for it. */
+  number: number;
+}
+
+function runesOf(row: Config, objs: ReadonlyMap<string, Config>): Record<string, number> {
+  const parts = (col(row, 'runesrequired') ?? '').split(',');
+  const runes = [0, 2, 4].flatMap((i) => {
+    const obj = objs.get(parts[i] ?? '');
+    return obj ? [[get(obj, 'name') ?? obj.name, Number(parts[i + 1])] as const] : [];
+  });
+  return Object.fromEntries(runes);
+}
+
+/** The spells that are cast on something, by their buttons in the spell book. */
+export function readAimed(content: Content): Aimed[] {
+  const objs = content.configs('obj');
+  const book = content.files('if').find(({ file }) => file.endsWith('/magic.if'));
+  const numbers = new Map(
+    content
+      .files('constant')
+      .flatMap(({ text }) =>
+        [...text.matchAll(/^\^(\w+)\s*=\s*(\d+)/gm)].map((m) => [m[1]!, Number(m[2])] as const),
+      ),
+  );
+  const rows = new Map(
+    [...content.configs('dbrow').values()].map((row) => [col(row, 'spell')?.slice(1) ?? '', row]),
+  );
+  return parseConfigs(book?.text ?? '', 'magic.if').flatMap((button) => {
+    const row = rows.get(button.name);
+    if (get(button, 'buttontype') !== 'target' || !row) return [];
+    const most = col(row, 'maxhit');
+    return {
+      spell: get(button, 'action') ?? button.name,
+      button: `magic:${button.name}`,
+      on: (get(button, 'actiontarget') ?? '').split(','),
+      level: Number(col(row, 'levelrequired')),
+      runes: runesOf(row, objs),
+      xp: xpOf(col(row, 'experience')),
+      most: most === undefined ? null : Number(most),
+      number: numbers.get(button.name) ?? -1,
+    };
+  });
+}
+
 /** The teleports of the game, by their names in the spell book. */
 export function readTeleports(content: Content): Teleport[] {
   const objs = content.configs('obj');
@@ -20,15 +77,10 @@ export function readTeleports(content: Content): Teleport[] {
     const town = /^magic_spell_teleport_(\w+)$/.exec(row.name)?.[1];
     const to = col(row, 'tele_coord');
     if (!town || !to) return [];
-    const parts = (col(row, 'runesrequired') ?? '').split(',');
-    const runes = [0, 2, 4].flatMap((i) => {
-      const obj = objs.get(parts[i] ?? '');
-      return obj ? [[get(obj, 'name') ?? obj.name, Number(parts[i + 1])] as const] : [];
-    });
     return {
       spell: `${town[0]!.toUpperCase()}${town.slice(1)} teleport`,
       level: Number(col(row, 'levelrequired')),
-      runes: Object.fromEntries(runes),
+      runes: runesOf(row, objs),
       xp: xpOf(col(row, 'experience')),
       to: parseCoord(to),
     };

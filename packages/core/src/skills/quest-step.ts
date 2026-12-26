@@ -10,6 +10,7 @@ import {
   holds,
   itemsToGet,
   lacking,
+  listen,
   nextStep,
   subjects,
   unmet,
@@ -96,7 +97,8 @@ async function lookUp(
   const later = before ? stage.at.filter((n) => n >= before.at) : [];
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
-  const memory = isSame ? before : freshMemory(at[0]!);
+  const heard = stage.at.includes(0) ? undefined : before?.heard;
+  const memory = isSame ? before : { ...freshMemory(at[0]!), heard };
   player.quests.set(quest.key, memory);
   return { stage: { ...stage, at }, memory };
 }
@@ -155,7 +157,7 @@ const keepFor = (guide: Guide) =>
     ...Object.keys(s.needs ?? {}),
     ...Object.keys(s.when.has ?? {}),
     ...Object.keys(s.done?.has ?? {}),
-    ...s.do.flatMap((d) => (d.use ? [d.use] : [])),
+    ...s.do.flatMap((d) => [d.use, d.wear].filter((name) => name !== undefined)),
   ]);
 
 export interface QuestArgs {
@@ -186,12 +188,19 @@ async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const quest = findQuest(player.world!, args.quest);
   const guide = quest && guideFor(player.world!, quest);
-  if (guide) player.kept = new Set(keepFor(guide));
+  if (guide) {
+    player.kept = new Set(keepFor(guide));
+    player.listen = (s) => {
+      const memory = player.quests.get(quest.key);
+      if (memory) listen(guide, s, memory);
+    };
+  }
   try {
     const end = await follow(ctx, args, (step) => void (at = step));
     return { ...end, step: at };
   } finally {
     player.kept = new Set();
+    player.listen = null;
   }
 }
 

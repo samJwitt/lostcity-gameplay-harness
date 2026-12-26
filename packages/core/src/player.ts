@@ -88,6 +88,8 @@ export class Player {
   guard: Guard | null = null;
   /** Told of every new state, whatever goes on. */
   watch: ((s: Snapshot, news: GameEvent[]) => void) | null = null;
+  /** The same, for the skill that is running. */
+  listen: ((s: Snapshot) => void) | null = null;
   /** Set by the guard when it has done something that ends what the character was doing. */
   disturbed = false;
   /** Set when the character dies, until someone has dealt with it. */
@@ -179,6 +181,7 @@ export class Player {
     this.now = after;
     const events = before ? eventsBetween(before, after) : [];
     this.watch?.(after, events);
+    this.listen?.(after);
     if (events.length > 0) this.#record({ events });
     const attackers = after.npcs.filter(isAttacker);
     const worst = attackers.sort((a, b) => b.level - a.level)[0];

@@ -166,6 +166,8 @@ interface Being extends Spot {
   home: Spot;
   crew: Link[];
   angry: boolean;
+  /** Where a script has sent it. */
+  goal?: Tile | null;
   /** It is away until this tick. */
   back: number;
   nextHit: number;
@@ -311,6 +313,7 @@ export class Game implements GameBridge {
   #poison = 0;
   #poisonAt = 0;
   #teleport: { to: Spot; at: number } | null = null;
+  #wasAt: Spot | null = null;
   #mishapAt = 0;
   #messages: { seq: number; text: string }[] = [];
   #heard = 0;
@@ -526,6 +529,25 @@ export class Game implements GameBridge {
       attack: (actor) => {
         beingOf(actor).angry = this.#o.danger;
       },
+      calm: (actor) => {
+        beingOf(actor).angry = false;
+      },
+      send: (actor, to, isAtOnce) => {
+        const being = beingOf(actor);
+        if (isAtOnce) Object.assign(being, { x: to.x, z: to.z, level: to.level, goal: null });
+        else being.goal = { x: to.x, z: to.z };
+      },
+      slot: (n) => {
+        const it = this.bag[n];
+        return it && it.count > 0 ? { key: this.#keyOf(it), count: it.count } : null;
+      },
+      putSlot: (n, item, count) => {
+        const it = this.bag[n];
+        if (it && item !== null)
+          Object.assign(it, { name: land.nameOf(item), key: item, count: Math.max(1, count) });
+        else if (it) it.count = 0;
+        else if (item !== null) this.give(land.nameOf(item), Math.max(1, count), item);
+      },
       things: (at, radius) => this.#things(at, radius),
       become: (thing, type, ticks) => {
         // Doors that open for a moment let only this character through.
@@ -718,6 +740,11 @@ export class Game implements GameBridge {
       this.#jump(this.#teleport.to);
       this.#teleport = null;
     }
+    const isWalk = this.#wasAt !== null && far(this.#wasAt, this.me) <= 2;
+    if (!this.#wasAt || spotKey(this.#wasAt) !== spotKey(this.me))
+      this.scripted.arrive(this.me, isWalk);
+    this.#wasAt = { ...this.me };
+    this.scripted.live(this.#beings.filter((b) => b.back <= this.tick && far(b, this.me) <= SIGHT));
     this.scripted.step();
     for (const [being, was] of this.#turned) {
       if (this.tick < was.until) continue;
@@ -845,6 +872,12 @@ export class Game implements GameBridge {
       if (b.back > this.tick) continue;
       if (b.back > 0) Object.assign(b, b.home, { back: 0, hp: b.most, angry: false });
       const away = far(b, this.me);
+      if (b.goal && !b.angry) {
+        b.x += Math.sign(b.goal.x - b.x);
+        b.z += Math.sign(b.goal.z - b.z);
+        if (b.x === b.goal.x && b.z === b.goal.z) b.goal = null;
+        continue;
+      }
       if (b.fights === 0 && !b.angry) {
         // Who is talked to, or about to be, stands still.
         const isFree =
@@ -1149,17 +1182,19 @@ export class Game implements GameBridge {
 
   // What the character is busy with
 
+  #pickUp(it: Slot & { id: string }): void {
+    if (!this.give(it.name, it.count, it.key)) return;
+    const i = this.loot.findIndex((g) => g.id === it.id);
+    if (i >= 0) this.loot.splice(i, 1);
+    else this.#gone.set(it.id, this.tick + RETURN_TICKS);
+  }
+
   #work(job: Job): void {
     if ('loot' in job) {
       this.#job = null;
       const it = this.#lying().find((g) => g.id === job.loot);
       if (!it) return;
-      const take = () => {
-        if (!this.give(it.name, it.count, it.key)) return;
-        const i = this.loot.findIndex((g) => g.id === it.id);
-        if (i >= 0) this.loot.splice(i, 1);
-        else this.#gone.set(it.id, this.tick + RETURN_TICKS);
-      };
+      const take = () => this.#pickUp(it);
       const key = this.#keyOf(it);
       const script = this.scripted.find('opobj3', key);
       const about = { obj: { key, count: it.count, at: it, take } };
@@ -1199,6 +1234,20 @@ export class Game implements GameBridge {
     return b.hp <= 0;
   }
 
+  /** Hurt a creature. Returns by how much. */
+  #strike(b: Being, damage: number): number {
+    const before = b.hp;
+    const own = b.type && this.scripted.find('ai_queue2', b.type);
+    if (own) this.scripted.atOnce(own, { npc: b, last: damage });
+    else b.hp -= damage;
+    if (b.hp <= 0 && this.#fall(b)) {
+      b.back = b.fights > 0 && b.until === Infinity ? this.tick + 50 : Infinity;
+      this.#job = null;
+      this.counts.kills++;
+    }
+    return Math.max(0, before - Math.max(0, b.hp));
+  }
+
   #meet(b: Being, option: string, item?: string): void {
     if (b.back > this.tick || far(b, this.me) > 1) {
       this.#job = null;
@@ -1215,15 +1264,20 @@ export class Game implements GameBridge {
     }
     if (option === 'Attack') {
       this.#busy = true;
-      if (b.fights > 0) b.angry = true;
-      if (this.tick % 4 !== 0 || this.#o.random() > 0.6) return;
-      const hit = 1 + Math.floor((this.#o.random() * this.level('strength')) / 8);
-      b.hp -= hit;
-      if (b.hp <= 0 && this.#fall(b)) {
-        b.back = b.fights > 0 && b.until === Infinity ? this.tick + 50 : Infinity;
-        this.#job = null;
-        this.counts.kills++;
+      const own = this.scripted.find('opnpc2', b.type);
+      if (own) {
+        // Some may only be fought at the right time.
+        this.scripted.fights = false;
+        this.scripted.atOnce(own, { npc: b });
+        if (!this.scripted.fights) {
+          this.#job = null;
+          return;
+        }
       }
+      if (b.fights > 0) b.angry = this.#o.danger;
+      if (this.tick % 4 !== 0 || this.#o.random() > 0.6) return;
+      const most = Math.max(1, Math.ceil(this.level('strength') / 8));
+      const hit = this.#strike(b, this.scripted.damage(b, 'melee', most));
       this.gain(this.#style.trains, 4 * hit);
       this.gain('hitpoints', 1.33 * hit);
       return;
@@ -1470,6 +1524,18 @@ export class Game implements GameBridge {
     }));
   }
 
+  /** A window that a script has opened. */
+  #page(text: string[]): OpenWindow {
+    const parts = this.scripted.parts;
+    const buttons = (parts?.buttons ?? []).map(({ id, kind, text, action }) => ({
+      ...{ component: id, kind: kind!, text: text || action, sets: null },
+    }));
+    return {
+      ...{ component: parts?.id ?? QUESTS.journal, text: parts?.text ?? text, buttons },
+      ...{ items: [], design: false },
+    };
+  }
+
   look(): Snapshot {
     const window = (component: number, change: Partial<OpenWindow> = {}): OpenWindow => ({
       ...{ component, text: [], buttons: [], items: [], design: false },
@@ -1531,7 +1597,7 @@ export class Game implements GameBridge {
       worn: this.worn.map((name, i) => ({ id: `w${i}`, name, count: 1, options: ['Remove'] })),
       dialogue,
       window: page
-        ? window(QUESTS.journal, { text: page.text })
+        ? this.#page(page.text)
         : this.#window === 'bank'
           ? window(5292, {
               text: ['The Bank of RuneScape'],
@@ -1620,6 +1686,7 @@ export class Game implements GameBridge {
         this.#tab = a.tab;
         return ok;
       case 'press':
+        if (this.scripted.window && this.scripted.press(a.component)) return ok;
         if (a.component >= QUESTS.first) {
           const quest = this.#land.quests[a.component - QUESTS.first];
           if (quest) this.scripted.start(`if_button,questlist:${quest.key}`, {});
@@ -1652,7 +1719,8 @@ export class Game implements GameBridge {
         this.#asks = null;
         return ok;
       case 'close':
-        this.#window = this.scripted.window = null;
+        this.#window = null;
+        this.scripted.close();
         return ok;
       case 'walk':
         this.#leave();
@@ -1662,8 +1730,70 @@ export class Game implements GameBridge {
       case 'interact':
         return this.#interact(a.target, a.option);
       case 'cast':
-        return this.#cast(a.spell);
+        return a.target === null ? this.#cast(a.spell) : this.#aim(a.spell, a.target);
     }
+  }
+
+  /** Take the runes for a spell. False if there are too few. */
+  #pay(all: Record<string, number>): boolean {
+    // A staff gives any number of its own runes.
+    const staff = (rune: string) =>
+      this.worn.some((w) => w.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
+    const runes = Object.entries(all).filter(([rune]) => !staff(rune));
+    if (runes.some(([rune, n]) => this.has(rune) < n)) {
+      this.#say('You do not have enough runes to cast this spell.');
+      return false;
+    }
+    for (const [rune, n] of runes) this.#take(rune, n);
+    return true;
+  }
+
+  /** Cast a spell on something. Those for fighting hit at once, or not at all. */
+  #aim(name: string, target: string): ActResult {
+    const spell = this.#land.aimed.find((t) => t.spell.toLowerCase() === name.toLowerCase());
+    if (!spell) return refuse('no_option', `There is no spell "${name}" to cast on something.`);
+    this.#tab = 'magic';
+    this.#leave();
+    if (this.level('magic') < spell.level) {
+      this.#say('Your Magic level is not high enough for this spell.');
+      return ok;
+    }
+    const number = Number(target.slice(1));
+    if (target.startsWith('n')) {
+      const being = this.#beings.find((b) => b.key === number && b.back <= this.tick);
+      if (!being) return refuse('stale', 'It is gone.');
+      if (spell.most === null || !this.#pay(spell.runes)) return ok;
+      this.gain('magic', spell.xp);
+      if (being.fights > 0) being.angry = this.#o.danger;
+      if (this.#o.random() < 0.75) {
+        const damage = this.scripted.damage(being, 'magic', spell.most, spell.number);
+        this.gain('magic', 2 * this.#strike(being, damage));
+      }
+      return ok;
+    }
+    // The game's scripts take the runes by themselves.
+    const { scripted } = this;
+    const begin = (kind: string, about: About) => {
+      const script = [`ap${kind}t`, `op${kind}t`]
+        .map((k) => `${k},${spell.button}`)
+        .find((s) => this.#land.library.has(s));
+      if (script) scripted.start(script, about);
+      else this.#say('Nothing interesting happens.');
+      return ok;
+    };
+    if (target.startsWith('i')) {
+      const it = this.bag[number];
+      if (!it) return refuse('stale', 'It is gone.');
+      return begin('held', { slot: this.#keyOf(it), last: number });
+    }
+    if (target.startsWith('g')) {
+      const it = this.#lying().find((g) => g.id === target);
+      if (!it) return refuse('stale', 'It is gone.');
+      const take = () => this.#pickUp(it);
+      return begin('obj', { obj: { key: this.#keyOf(it), count: it.count, at: it, take } });
+    }
+    const thing = this.#thing(target);
+    return thing ? begin('loc', { loc: thing }) : refuse('stale', 'It is gone.');
   }
 
   /** Only teleports. */
@@ -1682,15 +1812,7 @@ export class Game implements GameBridge {
       this.#say(`You must have completed ${quest} to use this spell.`);
       return ok;
     }
-    // A staff gives any number of its own runes.
-    const staff = (rune: string) =>
-      this.worn.some((w) => w.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
-    const runes = Object.entries(spell.runes).filter(([rune]) => !staff(rune));
-    if (runes.some(([rune, n]) => this.has(rune) < n)) {
-      this.#say('You do not have enough runes to cast this spell.');
-      return ok;
-    }
-    for (const [rune, n] of runes) this.#take(rune, n);
+    if (!this.#pay(spell.runes)) return ok;
     this.gain('magic', spell.xp);
     this.#path = [];
     this.#teleport = { to: spell.to, at: this.tick + TELEPORT_TICKS };

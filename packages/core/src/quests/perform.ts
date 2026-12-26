@@ -280,6 +280,37 @@ export async function perform(
   return null;
 }
 
+/** Read on whatever a click has led to. */
+async function talkOn(ctx: Ctx, choose: string[], wait: number): Promise<Problem> {
+  ctx.ownDialogue = true;
+  try {
+    return await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));
+  } finally {
+    ctx.ownDialogue = false;
+  }
+}
+
+/** Press a button in the window that is open. */
+async function push(ctx: Ctx, which: string | number, acted: () => void): Promise<Problem> {
+  const { player } = ctx;
+  for (let i = 0; i < PAUSE_TICKS && !player.now!.window; i++) await player.next();
+  const buttons = player.now!.window?.buttons ?? [];
+  const button = buttons.find((b) =>
+    typeof which === 'number' ? b.component === which : plain(b.text) === plain(which),
+  );
+  if (!button) {
+    const all = buttons.map((b) => b.text || b.component).join(', ');
+    return player.now!.window
+      ? `The window has no button "${which}", only: ${all}.`
+      : `No window is open to press "${which}" in.`;
+  }
+  acted();
+  // Its answer may be only a picture that has changed.
+  await player.do({ do: 'press', component: button.component }, () => 'Pressed.');
+  await player.next();
+  return null;
+}
+
 async function one(
   ctx: Ctx,
   doing: Doing,
@@ -288,6 +319,7 @@ async function one(
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
   const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
+  const { press, cast, remove } = doing;
   const gets = Object.entries(wanted);
   const isMet = () => gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n);
   const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : 1);
@@ -297,6 +329,18 @@ async function one(
     if (!how) return `${wear} is not in the bag, or cannot be worn.`;
     await player.do({ do: 'interact', target: slot.id, option: how });
     return null;
+  }
+  if (remove) {
+    const slot = player.now!.worn.find((i) => plain(i.name) === plain(remove));
+    if (slot) await player.do({ do: 'interact', target: slot.id, option: 'Remove' });
+    return null;
+  }
+  if (press !== undefined) {
+    for (let i = 0; i < times; i++) {
+      const failed = await push(ctx, press, acted);
+      if (failed) return failed;
+    }
+    return talkOn(ctx, choose, wait);
   }
   const about = talk ?? interact ?? on ?? null;
   const problem = await approach(ctx, about, doing);
@@ -316,7 +360,21 @@ async function one(
     while (!failed && gets.length > 0 && !isMet());
     return failed;
   }
-  if (!about) return null;
+  if (cast && !about) {
+    acted();
+    const outcome = await player.do({ do: 'cast', spell: cast, target: null });
+    if (outcome.status === 'failed') return outcome.reason;
+    return talkOn(ctx, choose, wait);
+  }
+  if (!about) {
+    // Nothing to do but to wait there.
+    for (let i = 0; i < wait; i++) {
+      ctx.patient = true;
+      await player.next();
+      ctx.patient = false;
+    }
+    return null;
+  }
   ctx.ownDialogue = true;
   try {
     let vain = 0;
@@ -329,6 +387,7 @@ async function one(
         talk ? { ...doing, option: 'Talk-to' } : doing,
         (id, found) => {
           acted();
+          if (cast) return { do: 'cast', spell: cast, target: id };
           if (use) return { do: 'use', item: inBag(player.now!, use)?.id ?? '', target: id };
           const wanted = plain(talk ? 'Talk-to' : (option ?? ''));
           const name = found.options.find((o) => plain(o) === wanted);

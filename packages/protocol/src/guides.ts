@@ -33,6 +33,13 @@ const condition = z.strictObject({
   after: z.array(z.string()).optional(),
   /** Steps that it has not done since then. */
   before: z.array(z.string()).optional(),
+  /**
+   * All of these texts have been read or heard since the quest began: a page of a talk, a message
+   * or a window that has this in it. For what differs from one player to the next.
+   */
+  heard: z.array(z.string().min(4)).optional(),
+  /** None of these has been. */
+  unheard: z.array(z.string().min(4)).optional(),
 });
 export type Condition = z.infer<typeof condition>;
 
@@ -49,6 +56,12 @@ const actions = {
   kill: z.string(),
   /** Make something from what is in the bag, at the nearest place for it. */
   make: z.string(),
+  /** Press a button in the open window: by its text, or by its number if it shows none. */
+  press: z.union([z.string(), z.int()]),
+  /** Cast a spell, on what `on` says if it needs that. */
+  cast: z.string(),
+  /** Take off something that is worn. */
+  remove: z.string(),
   /** Go somewhere, for the way itself. */
   go: z.literal(true),
   /** Wear something from the bag. */
@@ -64,7 +77,7 @@ const doing = z
   .extend({
     /** What to choose from the menu, with `interact`. */
     option: z.string().optional(),
-    /** What to use it on, with `use`. */
+    /** What to use or cast it on. */
     on: z.string().optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),

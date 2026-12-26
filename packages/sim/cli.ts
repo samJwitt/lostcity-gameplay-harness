@@ -226,12 +226,17 @@ const FIT = 25;
 
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
-  const { quests, skills, combat } = guide.requires;
-  const names = quests.map((key) => atlas.quests.find((q) => q.key === key)?.name ?? key);
+  const { skills, combat } = guide.requires;
+  /** What it asks for, and what that asks for. */
+  const quests = new Set(guide.requires.quests);
+  for (const key of quests) {
+    for (const more of guides.find((g) => g.id === key)?.requires.quests ?? []) quests.add(more);
+  }
+  const names = [...quests].map((key) => atlas.quests.find((q) => q.key === key)?.name ?? key);
   // Other quests with guides give the points that it asks for.
   let points = 0;
   for (const { id, name } of guides) {
-    if (points >= guide.requires.quest_points || id === guide.id) continue;
+    if (points >= guide.requires.quest_points || id === guide.id || quests.has(id)) continue;
     points += atlas.quests.find((q) => q.key === id)?.points ?? 0;
     names.push(name);
   }

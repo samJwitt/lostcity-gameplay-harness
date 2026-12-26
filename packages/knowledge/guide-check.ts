@@ -1,6 +1,13 @@
 import type { Doing, Guide, QuestFacts, Spot, Traveller } from '@harness/protocol';
 import { stagesFor } from '../core/src/quests/stage.ts';
-import { get, type Atlas, type Content, type Library, type readWorld } from './src/index.ts';
+import {
+  get,
+  parseConfigs,
+  type Atlas,
+  type Content,
+  type Library,
+  type readWorld,
+} from './src/index.ts';
 
 /** Characters walk about, and big things have a middle of their own. */
 const NEARBY = 14;
@@ -60,6 +67,22 @@ export function checkGuides(
   };
   const triggers = [...library.names()].filter((n) => /^(op|ap)/.test(n));
 
+  const components = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
+  const spells = new Set<string>();
+  /** What can be pressed: the numbers of buttons, and their texts. */
+  const buttons = new Set<string | number>();
+  for (const { file, text } of content.files('if')) {
+    const window = file.replace(/^.*\//, '').replace(/\.if$/, '');
+    for (const c of parseConfigs(text, file)) {
+      if (!get(c, 'buttontype')) continue;
+      if (window === 'magic') spells.add(plain(get(c, 'action') ?? ''));
+      buttons.add(components.get(`${window}:${c.name}`) ?? -1);
+      for (const said of [get(c, 'text'), get(c, 'option')]) if (said) buttons.add(said);
+    }
+  }
+  /** All that the game may ever say. */
+  const allSaid = plain([...library.names()].map((n) => library.source(n)).join(' '));
+
   /** All that may be said when these are used. */
   function talk(keys: string[]): string {
     const names = triggers.filter((n) => keys.includes(n.slice(n.indexOf(',') + 1)));
@@ -77,12 +100,14 @@ export function checkGuides(
       if (!route) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
       else if (route.short > BESIDE) wrong.push(`the way ends ${route.short} tiles short`);
     }
-    for (const item of [d.use, d.take, d.wear, d.make, ...(d.loot ?? [])]) {
+    for (const item of [d.use, d.take, d.wear, d.remove, d.make, ...(d.loot ?? [])]) {
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
       wrong.push(`no "${d.take}" lies there`);
     }
+    if (d.press !== undefined && !buttons.has(d.press)) wrong.push(`no window has "${d.press}"`);
+    if (d.cast && !spells.has(plain(d.cast))) wrong.push(`there is no spell "${d.cast}"`);
     const who = d.talk ?? d.kill;
     const about = who ?? d.interact ?? d.on;
     if (about) {
@@ -150,6 +175,12 @@ export function checkGuides(
         if (!made.has(item) && !brought.has(item) && !given(guide, item)) {
           tell(`${step.id}: nothing says where ${item} comes from`);
         }
+      }
+      for (const text of [when, done].flatMap((c) => [
+        ...(c?.heard ?? []),
+        ...(c?.unheard ?? []),
+      ])) {
+        if (!allSaid.includes(plain(text))) tell(`${step.id}: nobody ever says "${text}"`);
       }
       for (const id of [when, done].flatMap((c) => [...(c?.after ?? []), ...(c?.before ?? [])])) {
         if (!ids.has(id)) tell(`${step.id}: there is no step "${id}"`);

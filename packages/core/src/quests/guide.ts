@@ -19,6 +19,8 @@ export interface QuestMemory {
   after: string[];
   /** How often each step has failed there. */
   failed: Record<string, number>;
+  /** What was said, of the texts that the guide asks about. Lasts for the whole quest. */
+  heard?: string[] | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
   open?: OpenStep | undefined;
 }
@@ -34,6 +36,25 @@ export interface OpenStep {
 }
 
 export const freshMemory = (at: number): QuestMemory => ({ at, after: [], failed: {} });
+
+const spoken = (text: string) => text.toLowerCase().replace(/[^a-z\d]+/g, ' ');
+
+/** Remember what is said now, of the texts that some step asks about. */
+export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
+  const asked = guide.steps.flatMap(({ when, done }) =>
+    [when, done].flatMap((c) => [...(c?.heard ?? []), ...(c?.unheard ?? [])]),
+  );
+  const open = asked.filter((text) => !memory.heard?.includes(text));
+  if (open.length === 0) return;
+  const said = [
+    s.dialogue?.text.join(' '),
+    ...(s.dialogue?.choices ?? []),
+    s.window?.text.join(' '),
+    ...s.messages.map((m) => m.text),
+  ].map((text) => spoken(text ?? ''));
+  const news = open.filter((text) => said.some((t) => t.includes(spoken(text).trim())));
+  if (news.length > 0) memory.heard = [...new Set([...(memory.heard ?? []), ...news])];
+}
 
 const plain = (text: string) =>
   text
@@ -100,6 +121,8 @@ export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemo
   if (c.near && !isNear(c.near)) return false;
   if (c.away && isNear(c.away)) return false;
   if (c.before?.some((id) => memory.after.includes(id))) return false;
+  if (c.heard?.some((text) => !memory.heard?.includes(text))) return false;
+  if (c.unheard?.some((text) => memory.heard?.includes(text))) return false;
   return c.after?.every((id) => memory.after.includes(id)) ?? true;
 }
 
@@ -132,6 +155,7 @@ export const nextStep = (
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, at, owner, choose, loot } =
     doing;
+  const { press, cast, remove } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
   const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
   if (owner) return `Only the owner can do this: ${owner}`;
@@ -142,6 +166,9 @@ function describeDoing(doing: Doing): string {
   if (kill) return `Kill ${kill}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
   if (wear) return `Wear ${wear}`;
   if (make) return `Make ${make}`;
+  if (press !== undefined) return `Press ${press}`;
+  if (cast) return `Cast ${cast}${on ? ` on ${on}` : ''}${where}`;
+  if (remove) return `Take off ${remove}`;
   return `Go${where}`;
 }
 

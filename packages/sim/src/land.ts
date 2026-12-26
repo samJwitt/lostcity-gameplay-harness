@@ -2,6 +2,7 @@ import {
   isNoted,
   spotKey,
   unnoted,
+  type Button,
   type QuestFacts,
   type Recipe,
   type Spot,
@@ -14,9 +15,12 @@ import {
   openContent,
   readQuests,
   readFoods,
+  readAimed,
   readTeleports,
   readWorld,
   squareOf,
+  parseConfigs,
+  type Aimed,
   type Config,
   type Creature,
   type Files,
@@ -26,6 +30,7 @@ import {
   type ShopType,
   type Teleport,
 } from '@harness/knowledge';
+import path from 'node:path';
 import { SIZE } from '@harness/bridge/paths';
 
 /** A piece of scenery on the map. */
@@ -44,6 +49,24 @@ export interface ItemType {
   stacks: boolean;
   value: number;
 }
+
+/** A part of a window, as the game's files have it. */
+export interface Part {
+  /** What scripts call it, such as `tribal_door2:com_12`. */
+  key: string;
+  id: number;
+  kind: Button['kind'] | null;
+  /** What it says until a script changes it. */
+  text: string;
+  /** What the menu says of a button without a text. */
+  action: string;
+  hidden: boolean;
+  /** For toggles and choices: the variable that it sets, and to what. */
+  sets: { variable: string; value: number } | null;
+}
+const BUTTONS: Record<string, Button['kind']> = {
+  ...{ normal: 'press', close: 'close', toggle: 'toggle', select: 'select', pause: 'continue' },
+};
 
 /** Something that lies there, and comes back after it was taken. */
 export interface GroundSpawn extends Spot {
@@ -64,6 +87,10 @@ export class Land {
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
   readonly teleports: readonly Teleport[];
+  /** The spells that are cast on something. */
+  readonly aimed: readonly Aimed[];
+  /** The windows by their names in the scripts, with all their parts. */
+  readonly windows: ReadonlyMap<string, { id: number; parts: Part[] }>;
   /** The game's own scripts. */
   readonly library: Library;
   readonly quests: readonly QuestFacts[];
@@ -106,6 +133,29 @@ export class Land {
     this.arms = data.arms;
     this.foods = readFoods(content);
     this.teleports = readTeleports(content);
+    this.aimed = readAimed(content);
+    const ids = new Map([...content.pack('interface')].map(([id, name]) => [name, id]));
+    this.windows = new Map(
+      content.files('if').map(({ file, text }) => {
+        const name = path.basename(file, '.if');
+        const parts = parseConfigs(text, file)
+          .filter((c) => ids.has(`${name}:${c.name}`))
+          .map((c): Part => {
+            const variable = /^pushvar,(\w+)/.exec(get(c, 'script1op1') ?? '')?.[1];
+            const value = /^\w+,(-?\d+)/.exec(get(c, 'script1') ?? '')?.[1];
+            return {
+              key: `${name}:${c.name}`,
+              id: ids.get(`${name}:${c.name}`)!,
+              kind: BUTTONS[get(c, 'buttontype') ?? ''] ?? null,
+              text: get(c, 'text') ?? '',
+              action: get(c, 'option') ?? get(c, 'buttontext') ?? '',
+              hidden: get(c, 'hide') === 'yes',
+              sets: variable && value ? { variable, value: Number(value) } : null,
+            };
+          });
+        return [name, { id: ids.get(name) ?? -1, parts }] as const;
+      }),
+    );
     for (const { kind, npc, ids } of made.stationKinds) {
       if (!npc) for (const id of ids) this.#stations.set(id, kind);
     }

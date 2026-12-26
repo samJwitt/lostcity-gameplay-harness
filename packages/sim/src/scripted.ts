@@ -1,6 +1,6 @@
 import type { QuestFacts, Spot } from '@harness/protocol';
 import type { Host, Running, Value, Wait } from '@harness/knowledge';
-import type { Land, Thing } from './land.ts';
+import type { Land, Part, Thing } from './land.ts';
 
 /** A character as the scripts have it. */
 export interface Actor extends Spot {
@@ -8,6 +8,10 @@ export interface Actor extends Spot {
   type: string;
   hp: number;
   most: number;
+  /** Its own variables. */
+  own?: Map<string, Value>;
+  /** Its script for passing time runs every so many ticks. */
+  timer?: number;
 }
 
 /** What a script has at hand: who or what the player has clicked, and what was used. */
@@ -47,6 +51,13 @@ export interface World {
   remove(actor: Actor): void;
   change(actor: Actor, type: string, ticks: number): void;
   attack(actor: Actor): void;
+  /** It leaves the character alone. */
+  calm(actor: Actor): void;
+  /** It goes there, over so many ticks or at once. */
+  send(actor: Actor, to: Spot, isAtOnce: boolean): void;
+  /** Items in the bag by their slots. */
+  slot(n: number): { key: string; count: number } | null;
+  putSlot(n: number, item: string | null, count: number): void;
   things(at: Spot, radius: number): Thing[];
   /** Something looks different for so many ticks, or is not there at all. */
   become(thing: Thing, type: string | null, ticks: number): void;
@@ -100,12 +111,20 @@ export class Scripted implements Host {
   wait: Wait | null = null;
   /** The large window that a script has opened. */
   window: { name: string; text: string[] } | null = null;
+  readonly #hidden = new Map<string, boolean>();
+  /** What goes on by itself: scripts that run every so many ticks. */
+  readonly #timers = new Map<string, { every: number; at: number; args: Value[] }>();
+  #zone = '';
+  /** Runs when the character next walks. */
+  #trap: string | null = null;
   readonly #land: Land;
   readonly #world: World;
   #run: Running | null = null;
   #until = 0;
   #about: About = {};
   #queue: Queued[] = [];
+  /** What characters are about to do. */
+  #later: { script: string; npc: Actor; last: number; at: number }[] = [];
   #texts = new Map<string, string>();
   #found: (Actor | Thing)[] = [];
   readonly #wanted = new Map<string, boolean>();
@@ -135,6 +154,9 @@ export class Scripted implements Host {
     };
   }
 
+  /** Set by the script for an attack if the fight may begin. */
+  fights = false;
+
   /** Whether the player can do nothing else now. */
   get isBusy(): boolean {
     return this.wait?.kind === 'ticks';
@@ -163,6 +185,7 @@ export class Scripted implements Host {
 
   start(script: string, about: About, args: Value[] = []): void {
     this.stop();
+    this.#closed = false;
     this.#about = about;
     this.#run = this.#land.library.run(script, args, this);
     this.#go(0);
@@ -174,14 +197,126 @@ export class Scripted implements Host {
   }
 
   /** Run something that belongs to a character and does not wait for the player. */
-  atOnce(script: string, about: About): void {
+  atOnce(
+    script: string,
+    about: About,
+    args: Value[] = [],
+    then: (values: Value[]) => void = () => {},
+  ): void {
     const before = [this.#about, this.#run, this.wait] as const;
     this.#about = about;
     this.#guard(script, () => {
-      const run = this.#land.library.run(script, [], this);
-      for (let step = run.next(); !step.done; step = run.next(1));
+      const run = this.#land.library.run(script, args, this);
+      let step = run.next();
+      while (!step.done) step = run.next(1);
+      then(step.value);
     });
     [this.#about, this.#run, this.wait] = before;
+  }
+
+  /** What the open window shows, or null if it is none of the game's own. */
+  get parts(): { id: number; text: string[]; buttons: Part[] } | null {
+    const all = this.window && this.#land.windows.get(this.window.name);
+    if (!all) return null;
+    const parts = all.parts
+      .filter((p) => !(this.#hidden.get(p.key) ?? p.hidden))
+      .map((p) => ({ ...p, text: this.#texts.get(p.key) ?? p.text }));
+    return {
+      id: all.id,
+      text: parts.map((p) => p.text).filter(Boolean),
+      buttons: parts.filter((p) => p.kind !== null),
+    };
+  }
+
+  /** The player presses a button in the open window. */
+  press(component: number): boolean {
+    const part = this.parts?.buttons.find((p) => p.id === component);
+    if (!part) return false;
+    if (part.kind === 'close') this.close();
+    else if (part.kind === 'continue' && this.wait) this.#go(1);
+    else {
+      if (part.sets) this.variables.set(part.sets.variable, part.sets.value);
+      const script = `if_button,${part.key}`;
+      const { window } = this;
+      if (this.#land.library.has(script)) this.start(script, { ...this.#about, last: component });
+      // Unless the script has closed it or opened another, the window stays.
+      if (this.window === null && !this.#closed) this.window = window;
+    }
+    return true;
+  }
+  #closed = false;
+
+  close(): void {
+    const name = this.window?.name;
+    this.window = null;
+    if (name && this.#land.library.has(`if_close,${name}`)) this.start(`if_close,${name}`, {});
+  }
+
+  /** The character is at another place than before. */
+  arrive(at: Spot, isWalk: boolean): void {
+    if (isWalk && this.#trap) {
+      const script = `walktrigger,${this.#trap}`;
+      this.#trap = null;
+      this.#queue.push({ script, args: [], at: this.#world.tick() });
+    }
+    const [mx, mz, lx, lz] = [at.x >> 6, at.z >> 6, at.x & 63, at.z & 63];
+    const zone = `${at.level}_${mx}_${mz}_${lx & 56}_${lz & 56}`;
+    if (zone === this.#zone) return;
+    const square = (z: string) => z.split('_').slice(0, 3).join('_');
+    const leaves = [`zoneexit,${this.#zone}`];
+    const enters = [`zone,${zone}`];
+    if (square(zone) !== square(this.#zone)) {
+      leaves.push(`mapzoneexit,${square(this.#zone).replace(/^\d+/, '0')}`);
+      enters.push(`mapzone,${square(zone).replace(/^\d+/, '0')}`);
+    }
+    this.#zone = zone;
+    for (const script of [...leaves, ...enters]) {
+      const { library } = this.#land;
+      // Most only choose the music.
+      if (
+        !library.has(script) ||
+        /^\s*@music_playbyregion\(coord\);\s*$/.test(library.source(script))
+      )
+        continue;
+      this.#queue.push({ script, args: [], at: this.#world.tick() });
+    }
+  }
+
+  /** What characters nearby do as time passes. */
+  live(actors: Actor[]): void {
+    const tick = this.#world.tick();
+    for (const npc of actors) {
+      const { type } = npc;
+      const every = npc.timer ?? Number(this.#configOf(type, 'timer') ?? 0);
+      if (every <= 0 || tick % every !== 0) continue;
+      const script = this.find('ai_timer', type, this.#land.creatures.get(type)?.category);
+      if (script) this.atOnce(script, { npc });
+    }
+    const due = this.#later.filter((l) => l.at <= tick);
+    this.#later = this.#later.filter((l) => l.at > tick);
+    for (const { script, npc, last } of due) this.atOnce(script, { npc, last });
+    for (const [name, timer] of this.#timers) {
+      if (tick < timer.at) continue;
+      timer.at = tick + timer.every;
+      const script = ['timer', 'softtimer'].map((k) => `${k},${name}`).find(this.#land.library.has);
+      if (script) this.atOnce(script, {}, timer.args);
+    }
+  }
+
+  readonly #configOf = (type: string, key: string) =>
+    this.#land.creatures.get(type)?.config.lines.find(([k]) => k === key)?.[1];
+
+  /** What a hit on a character comes to, by the game's own rules for special ones. */
+  damage(npc: Actor, kind: 'melee' | 'magic', most: number, spell = 0): number {
+    if (!this.#land.library.has(`proc,pvm_${kind}_damage`)) {
+      return Math.floor(this.#world.random() * (most + 1));
+    }
+    let all = 0;
+    const args = kind === 'magic' ? [spell, most] : [most];
+    this.atOnce(`proc,pvm_${kind}_damage`, { ...this.#about, npc }, args, ([n]) => {
+      all = Number(n ?? 0);
+    });
+    return all;
   }
 
   step(): void {
@@ -223,10 +358,19 @@ export class Scripted implements Host {
       const isDone = (q: QuestFacts) => this.stage(q) >= q.complete;
       return this.#land.quests.filter(isDone).reduce((n, q) => n + q.points, 0);
     }
-    return this.variables.get(variable) ?? 0;
+    if (variable.startsWith('npc_')) return this.#about.npc?.own?.get(variable) ?? 0;
+    return this.variables.get(variable) ?? this.#start(variable);
   }
 
+  /** Variables that hold no number are empty at first. */
+  #start = (variable: string): Value => (/_(uid|coord|loc|obj)$/.test(variable) ? null : 0);
+
   set(variable: string, value: Value): void {
+    if (variable.startsWith('npc_')) {
+      const { npc } = this.#about;
+      if (npc) (npc.own ??= new Map()).set(variable, value);
+      return;
+    }
     this.variables.set(variable, value);
   }
 
@@ -239,6 +383,9 @@ export class Scripted implements Host {
         return this.#pause(1);
       case 'command,p_pausebutton':
         return this.#pause(1);
+      case 'command,world_delay':
+      case 'command,npc_delay':
+        return this.#pause(Number(a ?? 0) + 1);
       case 'command,p_oploc':
       case 'command,p_opnpc':
       case 'command,p_opheld':
@@ -266,6 +413,15 @@ export class Scripted implements Host {
       case 'proc,openshop_activenpc':
       case 'proc,openshop':
         if (this.#about.npc) this.#world.shop(this.#about.npc);
+        return nothing();
+      case 'proc,npc_default_damage':
+        if (this.#about.npc) this.#about.npc.hp -= Number(a);
+        return nothing();
+      case 'label,player_combat_start':
+      case 'label,player_combat_start_ap':
+      case 'label,player_combat_start_nomulti':
+      case 'label,player_combat_start_ap_nomulti':
+        this.fights = true;
         return nothing();
       case 'proc,npc_meleeattack':
       case 'proc,npc_retaliate':
@@ -362,6 +518,10 @@ export class Scripted implements Host {
         return null;
       case 'if_close':
         this.window = null;
+        this.#closed = true;
+        return null;
+      case 'if_sethide':
+        this.#hidden.set(key, b === true);
         return null;
       case 'if_settext':
         this.#texts.set(key, plain(b));
@@ -369,6 +529,7 @@ export class Scripted implements Host {
       case 'if_openmain': {
         const own = [...this.#texts].filter(([part]) => part.startsWith(`${key}:`));
         this.window = { name: key, text: own.map(([, text]) => text).filter(Boolean) };
+        this.#closed = true;
         return null;
       }
       case 'queue':
@@ -394,9 +555,41 @@ export class Scripted implements Host {
       case 'inv_itemspace':
         return world.free() >= Number(c);
       case 'inv_getobj':
-        return a === 'worn' ? world.worn(Number(b)) : null;
+        return a === 'worn'
+          ? world.worn(Number(b))
+          : a === 'inv'
+            ? (world.slot(Number(b))?.key ?? null)
+            : null;
       case 'inv_changeslot':
         return null;
+      case 'inv_size':
+        return 28;
+      case 'inv_getnum':
+        return a === 'inv' ? (world.slot(Number(b))?.count ?? 0) : 0;
+      case 'inv_delslot':
+        if (a === 'inv') world.putSlot(Number(b), null, 0);
+        return null;
+      case 'inv_setslot':
+        if (a === 'inv') world.putSlot(Number(b), c === null ? null : String(c), Number(args[3]));
+        return null;
+      case 'inv_dropslot': {
+        const it = a === 'inv' ? world.slot(Number(c)) : null;
+        if (!it || !isSpot(b)) return null;
+        world.putSlot(Number(c), null, 0);
+        world.drop(it.key, it.count, b);
+        return null;
+      }
+      case 'inv_totalcat': {
+        if (a !== 'inv') return 0;
+        const slots = Array.from({ length: 28 }, (_, i) => world.slot(i));
+        return slots
+          .filter((s) => s && this.#land.itemParam(s.key, 'category') === b)
+          .reduce((n, s) => n + s!.count, 0);
+      }
+      case 'oc_category':
+        return this.#land.itemParam(key, 'category') ?? null;
+      case 'oc_members':
+        return this.#land.itemParam(key, 'members') === 'yes';
 
       case 'stat':
       case 'stat_base':
@@ -407,10 +600,54 @@ export class Scripted implements Host {
       case 'stat_heal':
         if (a === 'hitpoints') world.heal(Number(b));
         return null;
+      case 'stat_sub':
+      case 'stat_drain':
+        if (a === 'hitpoints') world.hurt(Number(b));
+        return null;
+      case 'stat_random': {
+        // The chance goes up with the level, from one number of 256 to the other.
+        const [now, low, high] = [world.level(key, true), Number(b), Number(c)];
+        const points = Math.floor((low * (99 - now)) / 98) + Math.floor((high * (now - 1)) / 98);
+        return points >= Math.floor(world.random() * 256);
+      }
+      case 'scale':
+        return Math.trunc((Number(a) * Number(b)) / Number(c));
+      case 'abs':
+        return Math.abs(Number(a));
+      case 'pow':
+        return Number(a) ** Number(b);
+
+      case 'settimer':
+      case 'softtimer':
+        this.#timers.set(key, {
+          ...{ every: Math.max(1, Number(b)), args: args.slice(2) },
+          at: world.tick() + Math.max(1, Number(b)),
+        });
+        return null;
+      case 'cleartimer':
+      case 'clearsofttimer':
+        this.#timers.delete(key);
+        return null;
+      case 'gettimer':
+        return this.#timers.get(key)?.every ?? -1;
+      case 'getqueue':
+        return this.#queue.filter((q) => q.script === `queue,${key}`).length;
+      case 'clearqueue':
+        this.#queue = this.#queue.filter((q) => q.script !== `queue,${key}`);
+        return null;
+      case 'walktrigger':
+        this.#trap = key;
+        return null;
+      case 'map_findsquare':
+        return isSpot(a) ? a : null;
 
       case 'p_teleport':
       case 'p_telejump':
+      case 'p_walk':
         if (isSpot(a)) world.move(a);
+        return null;
+      case 'p_exactmove':
+        if (isSpot(b)) world.move(b);
         return null;
 
       case 'oc_name':
@@ -491,11 +728,39 @@ export class Scripted implements Host {
         return null;
       case 'npc_queue':
         if (npc && Number(a) === 4) npc.hp = 0;
-        if (npc && Number(a) === 1) world.attack(npc);
+        else if (npc && Number(a) === 1) world.attack(npc);
+        else if (npc) {
+          const script = this.find(
+            `ai_queue${Number(a)}`,
+            npc.type,
+            this.#land.creatures.get(npc.type)?.category,
+          );
+          if (script)
+            this.#later.push({ script, npc, last: Number(b), at: world.tick() + Number(c) });
+        }
         return null;
       case 'npc_setmode':
-        if (npc && a === 'opplayer2') world.attack(npc);
+        if (npc && (a === 'opplayer2' || a === 'applayer2')) world.attack(npc);
+        else if (npc) world.calm(npc);
         return null;
+      case 'npc_walk':
+        if (npc && isSpot(a)) world.send(npc, a, false);
+        return null;
+      case 'npc_tele':
+        if (npc && isSpot(a)) world.send(npc, a, true);
+        return null;
+      case 'npc_settimer':
+        if (npc) npc.timer = Number(a);
+        return null;
+      case 'npc_finduid':
+        return npc !== null;
+      case 'huntall':
+      case 'npc_huntall':
+        this.#found = [];
+        return null;
+      case 'huntnext':
+      case 'npc_huntnext':
+        return false;
       case 'npc_sethunt':
         if (npc) world.attack(npc);
         return null;
@@ -559,6 +824,34 @@ export class Scripted implements Host {
           between(c.level, a.level, b.level) && between(c.x, a.x, b.x) && between(c.z, a.z, b.z)
         );
       }
+      // Pictures, sounds and what characters say over their heads.
+      case 'session_log':
+      case 'sound_synth':
+      case 'anim':
+      case 'say':
+      case 'npc_say':
+      case 'npc_anim':
+      case 'loc_anim':
+      case 'spotanim_map':
+      case 'spotanim_pl':
+      case 'spotanim_npc':
+      case 'npc_facesquare':
+      case 'facesquare':
+      case 'cam_lookat':
+      case 'cam_moveto':
+      case 'cam_shake':
+      case 'cam_reset':
+      case 'if_setobject':
+      case 'if_setmodel':
+      case 'if_setanim':
+      case 'if_setcolour':
+      case 'if_openoverlay':
+      case 'midi_song':
+      case 'hint_coord':
+      case 'hint_npc':
+      case 'npc_sethuntmode':
+      case 'p_aprange':
+        return null;
       default:
         // A word without anything in brackets is only a name.
         if (args.length > 0) this.unknown.add(name);
