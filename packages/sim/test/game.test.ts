@@ -774,4 +774,18 @@ describe('the tables of the scripts', () => {
     ]);
     expect(tables.entries('two', 'pens:note')).toEqual([['Moo, it says']]);
   });
+
+  it('may name their numbers', () => {
+    const text = '[drains]\ninputtype=int\noutputtype=int\ndefault=1\nval=^shield,12\nval=3,6';
+    const named = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? ['drains.enum', 'drains.constant'] : []),
+      ],
+      read: (folder, file) =>
+        ({ 'drains.enum': text, 'drains.constant': '^shield = 14' })[file] ??
+        files.read(folder, file),
+    });
+    expect(['14', '3', '4'].map((key) => named.lookUp('drains', key))).toEqual(['12', '6', '1']);
+  });
 });

@@ -250,8 +250,12 @@ export class Land {
   /** What a table of the scripts has for a key. */
   lookUp(table: string, key: string): string | undefined {
     const lines = this.#enums.get(table)?.lines ?? [];
-    const found = lines.find(([k, v]) => k === 'val' && v.startsWith(`${key},`));
-    return found?.[1].slice(key.length + 1) ?? lines.find(([k]) => k === 'default')?.[1];
+    // Some name their numbers.
+    const named = (text: string) =>
+      text.startsWith('^') ? String(this.library.constant(text.slice(1)) ?? text) : text;
+    const isIt = (v: string) => v.startsWith(`${key},`) || named(v.split(',')[0]!) === key;
+    const found = lines.find(([k, v]) => k === 'val' && isIt(v));
+    return found?.[1].slice(found[1].indexOf(',') + 1) ?? lines.find(([k]) => k === 'default')?.[1];
   }
 
   /** What a setting is where nothing else is said. */
