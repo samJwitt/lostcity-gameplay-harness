@@ -1,0 +1,35 @@
+id: hetty
+name: Witch's Potion
+free: true
+minutes: 12
+requires: {}
+items:
+  - {
+      item: Eye of newt,
+      count: 1,
+      how: '3 coins at the magic shop of Betty in Port Sarim, 3012,3259',
+    }
+  - { item: Burnt meat, count: 1, how: 'cook cooked meat once more on a fire or range' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Hetty
+      at: 2968,3206,0
+      choose: ['I am in search of a quest.', 'Yes help me become one with my darker side.']
+  - id: onion
+    when: { stage: 1, lacks: [Onion] }
+    do: { interact: Onion, option: Pick, at: '2950,3251,0' }
+    done: { has: { Onion: 1 } }
+  - id: rat
+    note: Kill rats until one drops its tail. They only do so during this quest.
+    when: { stage: 1, lacks: ["Rat's tail"] }
+    do: { kill: Rat, loot: ["Rat's tail"] }
+    done: { has: { "Rat's tail": 1 } }
+  - id: give
+    when: { stage: 1 }
+    needs: { Onion: 1, "Rat's tail": 1, Eye of newt: 1, Burnt meat: 1 }
+    do: { talk: Hetty, at: '2968,3206,0' }
+  - id: drink
+    when: { stage: 2 }
+    do: { interact: Cauldron, option: Drink From, at: '2967,3205,0', exact: true }

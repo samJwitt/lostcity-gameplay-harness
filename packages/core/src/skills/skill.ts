@@ -4,6 +4,12 @@ import type { Player } from '../player.ts';
 export interface SkillEnd {
   status: 'done' | 'blocked' | 'interrupted' | 'stuck';
   reason: string;
+  /** A step of a quest that only the owner can do. */
+  waits?: { quest: string; step: string; text: string };
+  /** The step of a quest's guide that is next, or null if there is none. */
+  step?: string | null;
+  /** A step of a guide that has failed so often that the model works it out by itself. */
+  gaveUp?: { quest: string; step: string; guide: string };
 }
 
 export interface Met extends Tile {

@@ -1,0 +1,20 @@
+id: doric
+name: Doric's Quest
+free: true
+minutes: 6
+requires: {}
+items:
+  - { item: Clay, count: 6, how: 'mined at mining level 1' }
+  - { item: Copper ore, count: 4, how: 'mined at mining level 1' }
+  - { item: Iron ore, count: 2, how: 'mined at mining level 15, or bought' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Doric
+      at: 2952,3451,0
+      choose: ['I wanted to use your anvils.', 'Yes, I will get you materials.']
+  - id: give
+    when: { stage: 10 }
+    needs: { Clay: 6, Copper ore: 4, Iron ore: 2 }
+    do: { talk: Doric, at: '2952,3451,0' }

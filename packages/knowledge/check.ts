@@ -21,11 +21,14 @@ import {
   fetchContent,
   filesFrom,
   filesIn,
+  get,
+  Library,
   openContent,
+  readGuides,
   readWorld,
 } from './src/index.ts';
 import { teleports } from '../core/src/skills/teleport.ts';
-import { get } from './src/content.ts';
+import { checkGuides } from './guide-check.ts';
 import { parseCoord } from './src/script.ts';
 import { mixes } from './src/recipes.ts';
 
@@ -39,7 +42,8 @@ const files = dir ? filesIn(dir) : filesFrom(await fetchContent(contentUrl(commi
 
 const problems: string[] = [];
 const content = openContent(files);
-const { data, closed, spawns } = readWorld(content);
+const world = readWorld(content);
+const { data, closed, spawns } = world;
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
@@ -241,9 +245,16 @@ for (const question of ['iron ore', 'Cook', 'air rune', 'furnace', "Bob's Brilli
     problems.push(`Nothing is known about ${question}`);
   }
 }
+const guides = readGuides(`${root}guides`);
+const checked = checkGuides(guides, { atlas, content, world, library: new Library(content) });
+problems.push(...checked.problems);
+console.log(`${guides.length} guides for ${atlas.quests.length} quests.`);
+if (checked.alike.length > 0) {
+  console.log(`Stages with the same journal: ${[...new Set(checked.alike)].join(', ')}`);
+}
 atlas.close();
 for (const problem of problems) console.error(problem);
 console.log(
-  problems.length === 0 ? 'All links and routes are good.' : `${problems.length} problems.`,
+  problems.length === 0 ? 'All links, routes and guides are good.' : `${problems.length} problems.`,
 );
 process.exitCode = problems.length === 0 ? 0 : 1;

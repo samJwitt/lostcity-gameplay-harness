@@ -1,3 +1,5 @@
+import type { Guide } from './guides.ts';
+import type { QuestFacts } from './quests.ts';
 import type { Recipe, Station, StationKind } from './recipes.ts';
 import type { Tile } from './snapshot.ts';
 
@@ -170,6 +172,12 @@ export interface World {
   readonly hits: Record<string, Record<number, number>>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
+  /** All quests in the game's list. */
+  readonly quests: readonly QuestFacts[];
+  /** How to do them, for those that have been written down. */
+  readonly guides: readonly Guide[];
+  /** What the game's scripts do for a quest when this character or thing is used, or null. */
+  script(quest: string, name: string): string | null;
   /**
    * Creatures that attack first, from how many tiles away, and the most that one attack takes,
    * by combat level.

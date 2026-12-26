@@ -1,0 +1,280 @@
+import type { Doing, Entity, GuideStep, ItemSlot, Snapshot, Spot } from '@harness/protocol';
+import { distance, named } from '../facts.ts';
+import { wearOption } from '../skills/gear.ts';
+import { count, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
+import { fight } from '../skills/fight.ts';
+import { make } from '../skills/make.ts';
+import { travelTo } from '../skills/travel.ts';
+import { doorTowards } from '../tutorial.ts';
+import { traveller } from '../whereabouts.ts';
+
+/** How near to go before looking for something. */
+const NEAR = 5;
+/** Characters walk about, so they may be this far from where they belong. */
+const STROLL = 14;
+const MOST_PAGES = 90;
+/** A talk may stop for a moment and go on. */
+const PAUSE_TICKS = 4;
+const TRIES = 4;
+/** Things on the ground come back within about a minute. */
+const RETURN_TICKS = 150;
+const HUNT_MINUTES = 30;
+/** Sheep get away, and others are quicker. */
+const VAIN = 14;
+const MOST_TIMES = 60;
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z\d]+/g, ' ')
+    .trim();
+
+/** Returns why it did not work, or null. */
+type Problem = string | null;
+
+/** Follow a talk to its end, with the answers of the guide. */
+async function converse(ctx: Ctx, choose: string[], pause: number): Promise<Problem> {
+  const { player } = ctx;
+  const wanted = choose.map(plain);
+  let silent = 0;
+  for (let page = 0; page < MOST_PAGES;) {
+    const { dialogue } = player.now!;
+    if (!dialogue) {
+      if (++silent > pause) return null;
+      ctx.patient = true;
+      await player.next();
+      ctx.patient = false;
+      continue;
+    }
+    silent = 0;
+    page++;
+    if (dialogue.choices.length > 0) {
+      const offered = dialogue.choices.map(plain);
+      // The first of the guide's answers that is offered: they are written in the order of the talk.
+      const answer = wanted.find((w) => offered.includes(w));
+      if (answer === undefined) {
+        const list = dialogue.choices.map((c, i) => `${i + 1}. ${c}`).join(' ');
+        return `The game asks something that the guide has no answer for: ${list}`;
+      }
+      await player.do({ do: 'choose', option: offered.indexOf(answer) + 1 });
+    } else if (dialogue.canContinue) await player.do({ do: 'continue' });
+    else await player.next();
+  }
+  return 'The talk does not end.';
+}
+
+const visible = (s: Snapshot): Entity[] => [...s.npcs, ...s.scenery];
+
+/** What a step is about, as it is seen now. */
+function target(
+  s: Snapshot,
+  name: string,
+  { at, exact, option }: Doing,
+  used?: Map<string, number>,
+): Entity | undefined {
+  const [found] = visible(s)
+    .filter(named(name))
+    .filter((e) => !option || e.options.some((o) => plain(o) === plain(option)))
+    .filter((e) => !at || distance(e, at) <= (exact ? 0 : STROLL))
+    .sort(
+      (a, b) =>
+        (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0) ||
+        (at && !exact ? distance(a, at) - distance(b, at) : 0) ||
+        (a.steps ?? 999) - (b.steps ?? 999),
+    );
+  return found;
+}
+
+const inBag = (s: Snapshot, name: string): ItemSlot | undefined =>
+  s.inventory.find((i) => plain(i.name) === plain(name));
+
+/** Go to where a step is done, unless what it is about is in reach already. */
+async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Problem> {
+  const { player } = ctx;
+  const s = await player.state();
+  const seen = name === null ? undefined : target(s, name, doing);
+  const within = doing.within ?? NEAR;
+  if (seen && seen.steps !== null && seen.steps <= within + NEAR && !doing.within) return null;
+  let place: (Spot & { name: string }) | null = doing.at
+    ? { name: name ?? 'the place', ...doing.at }
+    : null;
+  if (!place && name && !inBag(s, name)) {
+    place = player.world?.find(name, s.me, traveller(s)) ?? null;
+    if (!place && !seen) return `Nobody knows where ${name} is.`;
+  }
+  if (!place) return null;
+  if (s.me.level === place.level && distance(s.me, place) <= within) return null;
+  const end = await travelTo(ctx, place, within);
+  return end.status === 'done' ? null : end.reason;
+}
+
+/** Do something to a character or a thing, and open the doors on the way to it. */
+async function act(
+  ctx: Ctx,
+  name: string,
+  doing: Doing,
+  how: (id: string, found: Entity | ItemSlot) => Parameters<Ctx['player']['do']>[0],
+  /** When each was used last. The next one is somebody else's turn. */
+  used: Map<string, number>,
+): Promise<Problem> {
+  const { player } = ctx;
+  let problem = `${name} is not in view.`;
+  for (let i = 0; i < TRIES; i++) {
+    const s = player.now!;
+    const found = target(s, name, doing, used) ?? (doing.at ? undefined : inBag(s, name));
+    if (!found) {
+      await player.next();
+      continue;
+    }
+    const isShutOff = 'steps' in found && found.steps === null;
+    const door = isShutOff ? doorTowards(s, found) : null;
+    if (door) {
+      await player.do(door.act);
+      if (target(player.now!, name, doing, used)?.steps === null) await player.next();
+      problem = `There is no way to ${name}.`;
+      continue;
+    }
+    used.set(found.id, s.tick);
+    const outcome = await player.do(how(found.id, found));
+    if (outcome.status === 'ok' || player.now!.dialogue || player.now!.window) return null;
+    // The game may only say something, and that may be all that was to come of it.
+    problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
+    if (/nothing interesting/i.test(problem)) return problem;
+  }
+  return problem;
+}
+
+async function take(ctx: Ctx, item: string, doing: Doing): Promise<Problem> {
+  const { player } = ctx;
+  const before = count(player.now!, item);
+  let failures = 0;
+  for (let waited = 0; waited < RETURN_TICKS && failures < TRIES;) {
+    const s = player.now!;
+    const [found] = s.ground
+      .filter((g) => plain(g.name) === plain(item))
+      .filter((g) => !doing.at || distance(g, doing.at) <= STROLL)
+      .sort((a, b) => (a.steps ?? 999) - (b.steps ?? 999));
+    if (!found) {
+      ctx.progress(null, `Waiting for ${item} to come back`);
+      ctx.patient = true;
+      await player.next();
+      ctx.patient = false;
+      waited++;
+      continue;
+    }
+    await player.do({ do: 'interact', target: found.id, option: 'Take' });
+    if (count(player.now!, item) > before) return null;
+    failures++;
+  }
+  return `There was no ${item} to pick up.`;
+}
+
+/** Fight until what is wanted has been dropped and picked up, or enough are dead. */
+async function kill(
+  ctx: Ctx,
+  npc: string,
+  { loot, at, times = 1 }: Doing,
+  wanted: Record<string, number>,
+): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const has = () =>
+    Object.keys(wanted).length > 0 &&
+    Object.entries(wanted).every(([item, n]) => count(player.now!, item) >= n);
+  const end = Date.now() + HUNT_MINUTES * 60_000;
+  // What trains the least comes first.
+  const styles = ['attack', 'strength', 'defence'] as const;
+  const xp = (skill: string) => player.now!.stats[skill]?.xp ?? 0;
+  const style = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
+  const area = at ? `${at.x},${at.z},${at.level}` : null;
+  const until = { count: loot ? 1 : times, level: null, minutes: HUNT_MINUTES };
+  do {
+    const fought = await fight.run(ctx, {
+      ...({ npc, area, style, food: null, until } as const),
+      loot: loot ?? null,
+    } as never);
+    ctx.fighting = false;
+    if (fought.status !== 'done') return fought;
+  } while (loot && !has() && Date.now() < end);
+  return null;
+}
+
+/** Carry out one step. Returns why it did not work, or null if all went as written. */
+export async function perform(ctx: Ctx, step: GuideStep): Promise<SkillEnd | Problem> {
+  for (const doing of step.do) {
+    // Of several things, each is done once, and the whole is done again if that did not do it.
+    const isLast = doing === step.do.at(-1);
+    const gets = isLast || doing.kill || doing.make ? (step.done?.has ?? {}) : {};
+    const problem = await one(ctx, doing, gets);
+    if (problem !== null) return problem;
+  }
+  return null;
+}
+
+async function one(
+  ctx: Ctx,
+  doing: Doing,
+  wanted: Record<string, number>,
+): Promise<SkillEnd | Problem> {
+  const { player } = ctx;
+  const { talk, interact, option, use, on, wear, choose = [], wait = 0 } = doing;
+  const gets = Object.entries(wanted);
+  const isMet = () => gets.length > 0 && gets.every(([item, n]) => count(player.now!, item) >= n);
+  const times = doing.times ?? (gets.length > 0 ? MOST_TIMES : 1);
+  if (wear) {
+    const slot = inBag(player.now!, wear);
+    const how = slot && wearOption(slot);
+    if (!how) return `${wear} is not in the bag, or cannot be worn.`;
+    await player.do({ do: 'interact', target: slot.id, option: how });
+    return null;
+  }
+  const about = talk ?? interact ?? on ?? null;
+  const problem = await approach(ctx, about, doing);
+  if (problem) return problem;
+  if (doing.maybe && about && !target(player.now!, about, doing)) return null;
+  if (doing.make) {
+    const [, amount = 1] = gets.find(([item]) => item === doing.make) ?? [];
+    const left = amount - count(player.now!, doing.make);
+    const args = { product: doing.make, amount: left, level: null, area: null };
+    const made = await make.run(ctx, args);
+    return made.status === 'done' ? null : made;
+  }
+  if (doing.kill) return kill(ctx, doing.kill, doing, wanted);
+  if (doing.take) {
+    let failed: Problem;
+    do failed = await take(ctx, doing.take, doing);
+    while (!failed && gets.length > 0 && !isMet());
+    return failed;
+  }
+  if (!about) return null;
+  ctx.ownDialogue = true;
+  try {
+    let vain = 0;
+    const used = new Map<string, number>();
+    for (let i = 0; i < times && (i === 0 || !isMet()); i++) {
+      const before = JSON.stringify(player.now!.inventory);
+      const failed = await act(
+        ctx,
+        about,
+        talk ? { ...doing, option: 'Talk-to' } : doing,
+        (id, found) => {
+          if (use) return { do: 'use', item: inBag(player.now!, use)?.id ?? '', target: id };
+          const wanted = plain(talk ? 'Talk-to' : (option ?? ''));
+          const name = found.options.find((o) => plain(o) === wanted);
+          return { do: 'interact', target: id, option: name ?? option ?? '' };
+        },
+        used,
+      );
+      if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
+      const stopped = await converse(ctx, choose, Math.max(PAUSE_TICKS, wait));
+      if (stopped) return stopped;
+      if (gets.length > 0 && !doing.times) {
+        if (JSON.stringify(player.now!.inventory) !== before) vain = 0;
+        else if (++vain >= VAIN) return `It does not bring ${gets.map(([n]) => n).join(', ')}.`;
+      }
+      if (use && !inBag(player.now!, use)) break;
+    }
+    return null;
+  } finally {
+    ctx.ownDialogue = false;
+  }
+}

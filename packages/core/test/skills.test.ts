@@ -1056,7 +1056,8 @@ describe('describe', () => {
   it('says what can be made from what there is', () => {
     const world = {
       ...{ recipes: somethingToMake, foods: { Shrimps: 3, Trout: 7 }, lairs: () => [] },
-      ...{ near: () => null, nearestBank: () => null, workplaces: () => [] },
+      ...{ near: () => null, nearestBank: () => null, workplaces: () => [], quests: [] },
+      ...{ guides: [], script: () => null },
     } as unknown as World;
     const stats = { ...snapshot().stats, cooking: { level: 1, now: 1, xp: 0 } };
     const s = snapshot({ stats, inventory: [item('i0', 'Raw shrimps')] });
@@ -1075,7 +1076,7 @@ describe('describe', () => {
       near: () => ({ name: 'Ice Mountain', x: 3010, z: 3478, level: 0 }),
       nearestBank: () => bank,
       route: () => ({ steps: Array(137).fill(bank), cost: 137, short: 0 }),
-      workplaces: () => [],
+      ...{ workplaces: () => [], quests: [], guides: [], script: () => null },
     } as unknown as World;
     const s = snapshot();
     const cave = { ...s, me: { ...s.me, x: 3025, z: 9848 } };

@@ -1,4 +1,5 @@
 import type {
+  ItemSlot,
   Action,
   GameBridge,
   GameEvent,
@@ -8,7 +9,9 @@ import type {
   World,
 } from '@harness/protocol';
 import { eventsBetween } from './events.ts';
+import { isFood } from './facts.ts';
 import { forbidden } from './guardrails.ts';
+import type { QuestMemory } from './quests/guide.ts';
 import { isAttacker } from './threats.ts';
 
 export interface Outcome {
@@ -101,6 +104,10 @@ export class Player {
   readonly unbankable = new Set<string>();
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
+  /** What is remembered of each quest, by its key. */
+  readonly quests = new Map<string, QuestMemory>();
+  /** What a quest needs, such as a cabbage. It is not eaten. */
+  kept: ReadonlySet<string> = new Set();
   /** The way that is being walked, for the owner to see. */
   route: Overlay['route'] = [];
   #target: { id: string; name: string; x: number; z: number } | null = null;
@@ -114,6 +121,9 @@ export class Player {
   #guarding = false;
   #recordedAt = -Infinity;
   #recordNext = true;
+
+  /** Something in the bag that may be eaten. */
+  readonly isMeal = (i: ItemSlot): boolean => isFood(i) && !this.kept.has(i.name);
 
   constructor(
     bridge: GameBridge,

@@ -10,3 +10,6 @@ export * from './router.ts';
 export { shopPrice, type ShopType } from './shops.ts';
 export { readTeleports, type Teleport } from './spells.ts';
 export type { Scenery as Placed, SceneryType } from './scenery.ts';
+export { parseGuide, readGuides } from './guides.ts';
+export { journalText, readQuests } from './journals.ts';
+export * from './runescript.ts';

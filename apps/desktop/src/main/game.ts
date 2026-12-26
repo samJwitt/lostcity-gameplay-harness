@@ -19,6 +19,7 @@ import {
   Store,
   Supervisor,
   type Proxy,
+  type NoticeKind,
   type ServerInfo,
 } from '@harness/core';
 import { GufoProvider, Meter } from '@harness/model';
@@ -40,6 +41,9 @@ function serverProblem(origin: string, error: unknown): string {
   }
   return `The server at ${origin} did not answer as expected: ${text(error)}.`;
 }
+
+/** What the operator has to say that the owner may want to hear at once. */
+const toldAtOnce = new Set<string>(['no_progress', 'model_away', 'question', 'owner_step']);
 
 export interface FoundServer {
   server: GameServer;
@@ -72,6 +76,7 @@ export class Game {
   #model: { url: string; provider: Meter } | null = null;
   readonly #settings: Settings;
   #hasOverlay = false;
+  #ownerPlayed = false;
 
   /** Check the address and the server. Throws with a plain reason. */
   static async check(input: string): Promise<FoundServer> {
@@ -163,10 +168,9 @@ export class Game {
     this.operator = new Operator({
       store: this.store,
       notify: (kind, what) => {
-        if (kind === 'no_progress' || kind === 'model_away' || kind === 'question') {
-          this.#notices.send(kind, what);
-        }
+        if (toldAtOnce.has(kind)) this.#notices.send(kind as NoticeKind, what);
       },
+      plans: true,
       limits: () => settings.limits,
       model: () => {
         const url = settings.modelUrl;
@@ -247,6 +251,11 @@ export class Game {
     this.supervisor.rest = this.operator.away;
     await this.supervisor.tick();
     const { mode, leaving, needsOwner, detail } = this.supervisor;
+    if (mode === 'owner') this.#ownerPlayed = true;
+    else if (mode === 'run' && this.#ownerPlayed) {
+      this.#ownerPlayed = false;
+      this.operator.handedBack();
+    }
     this.pilot.tick(
       (mode === 'run' || leaving) && this.supervisor.state === 'playing',
       leaving,

@@ -20,6 +20,7 @@ export interface SceneryType {
   closedSides: number;
   /** For the walls of the maze: 0 opens from both sides, 1 from its own tile, 2 from the other. */
   opensFrom: number | null;
+  config: Config;
 }
 
 /** One piece of scenery on the map. */
@@ -54,6 +55,7 @@ export function sceneryTypes(content: Content): Map<number, SceneryType> {
       next: param(c, 'next_loc_stage') ?? null,
       closedSides: side ? 15 & ~side : 0,
       opensFrom: from === undefined ? null : Number(from),
+      config: c,
     };
   };
   return new Map(

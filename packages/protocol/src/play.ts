@@ -1,5 +1,79 @@
+/** Something to do later. The owner's goals come before Qwen's own. */
+export interface QueuedGoal {
+  id: number;
+  text: string;
+  source: 'owner' | 'qwen';
+  /** Why Qwen wants it. Empty for the owner's. */
+  why: string;
+  /** How Qwen means to go about it. */
+  steps: string[];
+  /** About how long it takes, if that is known. */
+  minutes: number | null;
+  /** It rests until then, because it made no progress. */
+  until: number | null;
+}
+
+/** Something that only the owner can do in the game. */
+export interface OwnerStep {
+  id: number;
+  at: number;
+  quest: string;
+  /** The step of the guide. */
+  step: string;
+  /** What to do, in plain words. */
+  text: string;
+}
+
+export interface ChatMessage {
+  id: number;
+  at: number;
+  from: 'owner' | 'qwen';
+  text: string;
+}
+
+/** What worked where a guide did not, for the owner to look at. */
+export interface GuideFix {
+  id: number;
+  at: number;
+  quest: string;
+  step: string;
+  /** What the guide says. */
+  guide: string;
+  /** What was done instead. */
+  worked: string[];
+}
+
+export interface ProgressView {
+  quests: {
+    name: string;
+    state: 'done' | 'begun' | 'open';
+    points: number;
+    /** The harness has a guide for it. */
+    guide: boolean;
+    /** It cannot go on without the owner. */
+    waits: boolean;
+  }[];
+  skills: {
+    name: string;
+    level: number;
+    /** Experience for each hour of this work, or null if it has not been done lately. */
+    xpPerHour: number | null;
+    /** Hours to level 99, or null if that cannot be told. */
+    hours: number | null;
+  }[];
+  /** Hours of play to the end of all that can be reckoned. */
+  hoursLeft: number;
+  fixes: GuideFix[];
+}
+
 /** What the AI is doing, for the window. */
 export interface PlayState {
+  /** How Qwen means to reach the objective. */
+  steps: string[];
+  /** What comes after the objective, in this order. */
+  queue: QueuedGoal[];
+  /** What waits for the owner to do it by hand. */
+  waiting: OwnerStep[];
   objective: string | null;
   /** The owner's goal, while it rests because it made no progress. */
   resting: { text: string; until: number } | null;

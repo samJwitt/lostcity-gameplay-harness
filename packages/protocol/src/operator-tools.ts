@@ -195,9 +195,11 @@ export const operatorTools = [
     items: z.array(z.string()).min(1),
     radius: z.int().min(1).max(20),
   }),
-  job('quest_step', "Do the next step of a quest's guide.", {
-    quest: z.string(),
-  }),
+  job(
+    'quest_step',
+    'Go on with a quest by its guide, step by step, until something has to be brought or a step fails. It says what is missing and how to get it. For a quest with fights, name food from the bank to take along.',
+    { quest: z.string(), food: z.string().nullable() },
+  ),
   job('train', 'Train a skill to a level, with the best known method unless one is given.', {
     skill: skillName,
     level: z.int().min(2).max(99),
@@ -220,8 +222,13 @@ export const operatorTools = [
   tool('finish_objective', 'Say that the objective is complete. Code checks it.', {
     evidence: z.string(),
   }),
-  tool('request_replan', 'Send a problem you cannot solve to the strategist.', {
-    problem: z.string(),
+  tool(
+    'request_replan',
+    'Have the whole plan thought over, because OBJECTIVE cannot be reached now or something else should come first.',
+    { problem: z.string() },
+  ),
+  tool('tell_owner', 'Answer what the owner has said, in one or two plain sentences.', {
+    text: z.string(),
   }),
   tool('ask_owner', 'Ask the owner a question, then carry on with something else.', {
     question: z.string(),
@@ -235,18 +242,22 @@ export interface FunctionTool {
   function: { name: string; description: string; strict: true; parameters: object };
 }
 
+export function toFunctionTool(t: {
+  name: string;
+  description: string;
+  params: z.ZodType;
+}): FunctionTool {
+  const parameters: Record<string, unknown> = z.toJSONSchema(t.params);
+  delete parameters['$schema'];
+  return {
+    type: 'function',
+    function: { name: t.name, description: t.description, strict: true, parameters },
+  };
+}
+
 /** The tool list in the shape of the Chat Completions API: all tools, or only those named. */
 export function operatorToolSchemas(only?: readonly OperatorToolName[]): FunctionTool[] {
-  return operatorTools
-    .filter((t) => !only || only.includes(t.name))
-    .map((t) => {
-      const parameters: Record<string, unknown> = z.toJSONSchema(t.params);
-      delete parameters['$schema'];
-      return {
-        type: 'function',
-        function: { name: t.name, description: t.description, strict: true, parameters },
-      };
-    });
+  return operatorTools.filter((t) => !only || only.includes(t.name)).map(toFunctionTool);
 }
 
 export type ParsedCall =

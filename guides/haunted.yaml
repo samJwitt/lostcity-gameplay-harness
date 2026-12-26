@@ -1,0 +1,96 @@
+id: haunted
+name: Ernest the Chicken
+free: true
+minutes: 25
+requires: { combat: 15 }
+risks: a skeleton and a witch of level 25 and ghosts of level 19 live in the manor
+items:
+  - { item: Spade, count: 1, how: '3 coins at a shop; one lies in Draynor Manor, 3120,3359' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Veronica
+      at: 3110,3330,0
+      choose: ["Aha, sounds like a quest. I'll help."]
+  - id: professor
+    when: { stage: 1 }
+    do:
+      talk: Professor Oddenstein
+      at: 3110,3367,2
+      choose: ["I'm looking for a guy called Ernest.", 'Change him back this instant!']
+  - id: key
+    when: { stage: 2, lacks: [Rubber tube, Key] }
+    needs: { Spade: 1 }
+    do: { use: Spade, on: Compost heap, at: '3084,3360,0' }
+    done: { has: { Key: 1 } }
+  - id: tube
+    note: Go through the locked door with the key, take the rubber tube and come out again.
+    when: { stage: 2, lacks: [Rubber tube] }
+    needs: { Key: 1 }
+    do:
+      - { use: Key, on: Door, at: '3107,3367,0', exact: true }
+      - { take: Rubber tube, at: '3111,3367,0' }
+      - { use: Key, on: Door, at: '3107,3367,0', exact: true }
+    done: { has: { Rubber tube: 1 } }
+  - id: poison
+    when: { stage: 2, lacks: [Pressure gauge, Poison, Poisoned fish food], before: [fish] }
+    do: { take: Poison, at: '3097,3366,0' }
+    done: { has: { Poison: 1 } }
+  - id: food
+    when: { stage: 2, lacks: [Pressure gauge, Fish food, Poisoned fish food], before: [fish] }
+    do: { take: Fish food, at: '3108,3356,1' }
+    done: { has: { Fish food: 1 } }
+  - id: mix
+    when: { stage: 2, lacks: [Pressure gauge, Poisoned fish food], before: [fish] }
+    needs: { Poison: 1, Fish food: 1 }
+    do: { use: Poison, on: Fish food }
+    done: { has: { Poisoned fish food: 1 } }
+  - id: fish
+    when: { stage: 2, lacks: [Pressure gauge], before: [fish] }
+    needs: { Poisoned fish food: 1 }
+    do: { use: Poisoned fish food, on: Fountain, at: '3087,3334,0', wait: 8 }
+  - id: gauge
+    when: { stage: 2, lacks: [Pressure gauge] }
+    do: { interact: Fountain, option: Search, at: '3087,3334,0' }
+    done: { has: { Pressure gauge: 1 } }
+  - id: oil
+    note: >-
+      Go behind the bookcase and down the ladder, set the levers so that the doors open one after
+      the other, take the oil can, and come out again. Climbing the ladder up sets all levers back.
+    when: { stage: 2, lacks: [Oil can] }
+    do:
+      - { interact: Bookcase, option: Search, at: '3097,3358,0', exact: true, within: 1 }
+      - { interact: Ladder, option: Climb-down, at: '3092,3362,0' }
+      - { interact: Lever A, option: Pull, at: '3108,9745,0' }
+      - { interact: Lever B, option: Pull, at: '3118,9752,0' }
+      - { interact: Door, option: Open, at: '3108,9758,0', exact: true }
+      - { interact: Lever D, option: Pull, at: '3108,9767,0' }
+      - { interact: Door, option: Open, at: '3105,9760,0', exact: true }
+      - { interact: Door, option: Open, at: '3102,9758,0', exact: true }
+      - { interact: Lever A, option: Pull, at: '3108,9745,0' }
+      - { interact: Lever B, option: Pull, at: '3118,9752,0' }
+      - { interact: Door, option: Open, at: '3102,9758,0', exact: true }
+      - { interact: Door, option: Open, at: '3100,9760,0', exact: true }
+      - { interact: Door, option: Open, at: '3097,9763,0', exact: true }
+      - { interact: Lever E, option: Pull, at: '3097,9767,0' }
+      - { interact: Lever F, option: Pull, at: '3096,9765,0' }
+      - { interact: Door, option: Open, at: '3100,9765,0', exact: true }
+      - { interact: Door, option: Open, at: '3105,9765,0', exact: true }
+      - { interact: Lever C, option: Pull, at: '3112,9760,0' }
+      - { interact: Door, option: Open, at: '3105,9765,0', exact: true }
+      - { interact: Door, option: Open, at: '3100,9765,0', exact: true }
+      - { interact: Lever E, option: Pull, at: '3097,9767,0' }
+      - { interact: Door, option: Open, at: '3100,9765,0', exact: true }
+      - { interact: Door, option: Open, at: '3102,9763,0', exact: true }
+      - { interact: Door, option: Open, at: '3102,9758,0', exact: true }
+      - { interact: Door, option: Open, at: '3100,9755,0', exact: true }
+      - { take: Oil can, at: '3092,9755,0' }
+      - { interact: Door, option: Open, at: '3100,9755,0', exact: true }
+      - { interact: Ladder, option: Climb-up, at: '3117,9754,0' }
+      - { interact: Lever, option: Pull, at: '3096,3357,0' }
+    done: { has: { Oil can: 1 } }
+  - id: finish
+    when: { stage: 2 }
+    needs: { Rubber tube: 1, Pressure gauge: 1, Oil can: 1 }
+    do: { talk: Professor Oddenstein, at: '3110,3367,2', wait: 10 }

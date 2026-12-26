@@ -1,4 +1,11 @@
-import type { DecisionTrace, ModelSummary, PlayState, TimelineEntry } from './play.ts';
+import type {
+  ChatMessage,
+  DecisionTrace,
+  ModelSummary,
+  PlayState,
+  ProgressView,
+  TimelineEntry,
+} from './play.ts';
 
 export type SupervisorState =
   'starting' | 'logging_in' | 'playing' | 'paused' | 'owner_control' | 'recovering' | 'logged_out';
@@ -104,6 +111,16 @@ export interface AppCommands {
   openScreenshots(): Promise<string | null>;
   /** Give the AI something to do. An empty text takes the current goal away. */
   setGoal(goal: string): Promise<string | null>;
+  /** Do this after what the owner has asked for already, but before Qwen's own goals. */
+  addGoal(goal: string): Promise<string | null>;
+  /** Do this at once. What goes on now is put off, not given up. */
+  doNow(goal: string): Promise<string | null>;
+  moveGoal(id: number, way: 'up' | 'down'): Promise<string | null>;
+  deleteGoal(id: number): Promise<string | null>;
+  /** Say something to Qwen, which it reads before its next choice. */
+  tell(text: string): Promise<string | null>;
+  /** The owner has looked at a proposed fix for a guide. */
+  dropFix(id: number): Promise<string | null>;
   /** Answer something that the AI has asked. */
   answer(id: number, text: string): Promise<string | null>;
   setLimits(limits: Limits): Promise<string | null>;
@@ -115,4 +132,8 @@ export interface AppQueries {
   /** Newest first. */
   timeline(): Promise<TimelineEntry[]>;
   trace(id: string): Promise<DecisionTrace | null>;
+  /** Null before the character has been in the game. */
+  progress(): Promise<ProgressView | null>;
+  /** Oldest first. */
+  messages(): Promise<ChatMessage[]>;
 }

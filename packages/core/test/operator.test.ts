@@ -187,7 +187,7 @@ describe('Operator', () => {
       // There is no bank in this world.
       { title: 'bank', text: expect.stringContaining('last load') as unknown },
     ]);
-    expect(o.requests[0]!.tools!.map((t) => t.function.name)).not.toContain('quest_step');
+    expect(o.requests[0]!.tools!.map((t) => t.function.name)).not.toContain('train');
     expect(o.requests[0]).toMatchObject({ effort: 'none' });
     expect(o.store.timeline().at(-1)).toMatchObject({ kind: 'objective', status: 'done' });
     o.wellFormed();
@@ -330,7 +330,7 @@ describe('Operator', () => {
     const o = setup(ask, ask, ask, ask, ask, wait);
     const queries: string[] = [];
     o.world.current = {
-      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
+      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], quests: [], guides: [] },
       lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
       nearestBank: () => null,
       near: () => null,

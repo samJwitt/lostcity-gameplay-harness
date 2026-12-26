@@ -1,5 +1,5 @@
 import type { NpcSeen, Snapshot } from '@harness/protocol';
-import { distance, isFood } from '../facts.ts';
+import { distance } from '../facts.ts';
 import { health, isPassable, isPest, isStrong, nearlyDead, nextBlows } from '../threats.ts';
 import { flee } from './flee.ts';
 import { treatPoison } from './poison.ts';
@@ -77,7 +77,7 @@ export function reflexes(ctx: Ctx): Guard {
       return;
     }
 
-    const food = s.inventory.find(isFood);
+    const food = s.inventory.find(player.isMeal);
     // On the way somewhere it is left behind anyway.
     const pest = s.npcs.find(isPest);
     if (pest && !(ctx.hurry && s.me.moving)) {
@@ -187,7 +187,8 @@ export function reflexes(ctx: Ctx): Guard {
     await player.do({ do: 'interact', target: id, option: 'Attack' }, (now) => {
       const it = now.npcs.find((n) => n.id === id);
       if (!it || it.health === 0) return 'It is dead.';
-      if (isLow(now, EAT_BELOW) && (nearlyDead(now) || now.inventory.some(isFood))) return 'Hurt.';
+      if (isLow(now, EAT_BELOW) && (nearlyDead(now) || now.inventory.some(player.isMeal)))
+        return 'Hurt.';
       return now.npcs.some((n) => n.target === 'me' && isStrong(now, n)) ? 'Someone came.' : null;
     });
     if (xp() === before) vainly.set(id, (vainly.get(id) ?? 0) + 1);

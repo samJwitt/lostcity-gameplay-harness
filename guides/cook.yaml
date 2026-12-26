@@ -1,0 +1,45 @@
+id: cook
+name: Cook's Assistant
+free: true
+minutes: 12
+requires: {}
+items:
+  - { item: Bucket, count: 1, how: 'new characters have one; else 2 coins at a general store' }
+  - { item: Pot, count: 1, how: 'new characters have one; else 1 coin at a general store' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Cook
+      at: 3209,3215,0
+      choose: ["What's wrong?", "Yes, I'll help you."]
+  - id: egg
+    when: { stage: 1, lacks: [Egg] }
+    do: { take: Egg, at: '3229,3299,0' }
+    done: { has: { Egg: 1 } }
+  - id: milk
+    when: { stage: 1, lacks: [Bucket of milk] }
+    needs: { Bucket: 1 }
+    do: { use: Bucket, on: Cow, at: '3258,3275,0' }
+    done: { has: { Bucket of milk: 1 } }
+  - id: grain
+    when: { stage: 1, lacks: [Pot of flour, Grain], before: [hopper] }
+    do: { interact: Wheat, option: Pick, at: '3160,3298,0' }
+    done: { has: { Grain: 1 } }
+  - id: hopper
+    note: Put the grain into the hopper at the top of the mill.
+    when: { stage: 1, lacks: [Pot of flour], has: { Grain: 1 }, before: [hopper] }
+    needs: { Pot: 1 }
+    do: { use: Grain, on: Hopper, at: '3166,3307,2' }
+  - id: mill
+    when: { stage: 1, lacks: [Pot of flour], before: [mill] }
+    do: { interact: Hopper controls, option: Operate, at: '3166,3305,2' }
+  - id: flour
+    when: { stage: 1, lacks: [Pot of flour] }
+    needs: { Pot: 1 }
+    do: { use: Pot, on: Flour bin, at: '3166,3307,0' }
+    done: { has: { Pot of flour: 1 } }
+  - id: give
+    when: { stage: 1 }
+    needs: { Egg: 1, Bucket of milk: 1, Pot of flour: 1 }
+    do: { talk: Cook, at: '3209,3215,0' }

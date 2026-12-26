@@ -1,5 +1,6 @@
 import type { Snapshot } from '@harness/protocol';
 import { carried } from '../player.ts';
+import type { QuestMemory } from '../quests/guide.ts';
 import { together } from '../recipes.ts';
 import { inEvent } from '../random-events.ts';
 import { isPest } from '../threats.ts';
@@ -15,7 +16,7 @@ const AFTER_CHASE_TICKS = 50;
 /**
  * Tells how long nothing has come of anything. What counts is experience, more of an item than
  * there ever was in the bag and the bank together, a part of the world not seen before, and
- * something not heard before from those the character talks to. What random events give, and
+ * something not heard before from those the character talks to, and a step of a quest. What random events give, and
  * where they take the character, does not count, because they come whatever it does.
  */
 export class Progress {
@@ -28,6 +29,7 @@ export class Progress {
   #chasedAt = -Infinity;
   readonly #places = new Set<string>();
   readonly #heard = new Set<string>();
+  readonly #quests = new Set<string>();
 
   get quietMs(): number {
     return this.#quietMs;
@@ -42,6 +44,7 @@ export class Progress {
     this.#knowsBank = false;
     this.#places.clear();
     this.#heard.clear();
+    this.#quests.clear();
   }
 
   /** The time that something else takes does not count against the objective. */
@@ -50,14 +53,23 @@ export class Progress {
   }
 
   /** Look at a new state. Returns for how long there has been no progress. */
-  look(s: Snapshot, bank: Record<string, number> | null, now: number): number {
+  look(
+    s: Snapshot,
+    bank: Record<string, number> | null,
+    now: number,
+    quests: ReadonlyMap<string, QuestMemory> = new Map(),
+  ): number {
     const passed = this.#at === null ? 0 : Math.min(LONGEST_STEP_MS, now - this.#at);
     this.#at = now;
-    this.#quietMs = this.#isNew(s, bank) ? 0 : this.#quietMs + passed;
+    this.#quietMs = this.#isNew(s, bank, quests) ? 0 : this.#quietMs + passed;
     return this.#quietMs;
   }
 
-  #isNew(s: Snapshot, bank: Record<string, number> | null): boolean {
+  #isNew(
+    s: Snapshot,
+    bank: Record<string, number> | null,
+    quests: ReadonlyMap<string, QuestMemory>,
+  ): boolean {
     if (inEvent(s)) this.#eventAt = s.tick;
     if (s.npcs.some(isPest)) this.#chasedAt = s.tick;
     const isPast = (at: number, ticks: number) => s.tick - at > ticks || s.tick < at;
@@ -88,6 +100,12 @@ export class Progress {
     if (talk && !this.#heard.has(talk) && this.#heard.size < MOST_TALK) {
       this.#heard.add(talk);
       is ||= counts;
+    }
+    for (const [key, { at, after }] of quests) {
+      const stage = `${key} ${at} ${after.join()}`;
+      if (this.#quests.has(stage)) continue;
+      this.#quests.add(stage);
+      is = true;
     }
     return is;
   }

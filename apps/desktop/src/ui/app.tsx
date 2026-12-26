@@ -10,10 +10,12 @@ import {
 import {
   stateNames,
   type AppState,
+  type ChatMessage,
   type DecisionTrace,
   type Limits,
   type Mode,
   type PlayState,
+  type ProgressView,
   type TimelineEntry,
 } from '@harness/protocol';
 import type { HarnessApi } from '../main/preload.ts';
@@ -31,6 +33,8 @@ const RULE =
 
 const tabs = {
   now: 'Now',
+  steer: 'Steer',
+  progress: 'Progress',
   stats: 'Stats',
   timeline: 'Timeline',
   model: 'Model',
@@ -67,6 +71,8 @@ export function App() {
             ))}
           </nav>
           {tab === 'now' && <Now state={state} />}
+          {tab === 'steer' && <Steer play={state.play} />}
+          {tab === 'progress' && <Progress />}
           {tab === 'stats' && <Stats stats={state.stats} />}
           {tab === 'timeline' && <Timeline />}
           {tab === 'model' && <Model model={state.model} />}
@@ -244,18 +250,53 @@ function Stats({ stats }: { stats: AppState['stats'] }) {
 
 function doing({ play, state, detail }: AppState): string {
   if (state !== 'playing' || !play) return detail;
-  return play.doing ?? (play.objective ? 'Qwen is thinking' : 'Waiting for a goal');
+  return play.doing ?? (play.objective ? 'Qwen is thinking' : 'Qwen is making a plan');
 }
 
 function Play({ play }: { play: PlayState }) {
+  const [next] = play.queue.filter((g) => g.until === null);
   return (
     <>
+      {play.waiting.length > 0 && (
+        <div className="waiting">
+          <h2>Waiting for you</h2>
+          <ul>
+            {play.waiting.map((w) => (
+              <li key={w.id}>
+                <strong>{w.quest}</strong> {w.text}
+              </li>
+            ))}
+          </ul>
+          <p className="quiet">
+            Take over, do it, then hand back. Whether it is done is checked then. Qwen does other
+            things meanwhile.
+          </p>
+        </div>
+      )}
       {play.problem && <p className="notice">{play.problem}</p>}
       {play.doing && play.share !== null && <progress value={play.share} />}
       {play.objective && (
         <dl>
           <dt>Goal</dt>
           <dd>{play.objective}</dd>
+          {play.steps.length > 0 && (
+            <>
+              <dt>Plan</dt>
+              <dd>
+                <ol className="steps">
+                  {play.steps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </dd>
+            </>
+          )}
+          {next && (
+            <>
+              <dt>After that</dt>
+              <dd>{next.text}</dd>
+            </>
+          )}
           {play.resting && (
             <>
               <dt>Resting</dt>
@@ -272,9 +313,7 @@ function Play({ play }: { play: PlayState }) {
           {play.parts.map((p) => (
             <Fragment key={p.label}>
               <dt className="skill">{p.label}</dt>
-              <dd>
-                {p.now} of {p.goal}
-              </dd>
+              <dd>{p.goal > 1 ? `${p.now} of ${p.goal}` : p.now ? 'Done' : 'Not done yet'}</dd>
             </Fragment>
           ))}
           {play.why && (
@@ -318,26 +357,261 @@ function Play({ play }: { play: PlayState }) {
           <p className="quiet">Qwen plays on meanwhile, and reads this before its next choice.</p>
         </CommandForm>
       ))}
-      <CommandForm
-        title={play.objective ? 'Change the goal' : 'Give Qwen a goal'}
-        button="Set goal"
-        busy="Setting"
-        run={(form) => harness.command('setGoal', form.get('goal') as string)}
-      >
+    </>
+  );
+}
+
+/** Load something now and then again every so often. Null until it is there. */
+function usePolled<T>(load: () => Promise<T>, everyMs: number, change = 0): T | null {
+  const [value, setValue] = useState<T | null>(null);
+  const latest = useRef(load);
+  useEffect(() => {
+    const look = () => void latest.current().then(setValue, () => {});
+    look();
+    const timer = setInterval(look, everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs, change]);
+  return value;
+}
+
+type Wish = 'tell' | 'addGoal' | 'doNow';
+
+/** Talk to Qwen, and decide what comes when. */
+function Steer({ play }: { play: PlayState | null }) {
+  const [sent, setSent] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const messages = usePolled<ChatMessage[]>(() => harness.query('messages'), 2000, sent);
+  if (!play)
+    return <p>Once you are connected to your server, you can tell Qwen what to do here.</p>;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const { submitter } = event.nativeEvent as SubmitEvent;
+    const wish = ((submitter as HTMLButtonElement | null)?.value ?? 'tell') as Wish;
+    const failed = await harness.command(wish, new FormData(form).get('text') as string);
+    setError(failed);
+    if (failed) return;
+    form.reset();
+    setSent((n) => n + 1);
+  }
+  return (
+    <section>
+      <form className="wish" onSubmit={(event) => void submit(event)}>
         <label>
-          Goal
-          <input
-            name="goal"
+          Tell Qwen something, or give it a goal
+          <textarea
+            name="text"
             required
             maxLength={300}
+            rows={3}
             placeholder="get 15 Mining and 15 Woodcutting"
           />
         </label>
-      </CommandForm>
-      {play.objective && (
-        <button onClick={() => void harness.command('setGoal', '')}>Remove the goal</button>
+        {error && (
+          <p role="alert" className="notice">
+            {error}
+          </p>
+        )}
+        <div className="controls">
+          <button name="wish" value="tell">
+            Tell
+          </button>
+          <button name="wish" value="addGoal">
+            Add as a goal
+          </button>
+          <button name="wish" value="doNow">
+            Do it now
+          </button>
+        </div>
+      </form>
+
+      <h2>Goals</h2>
+      <ol className="queue">
+        {play.objective && (
+          <li className="current">
+            <span className="text">{play.objective}</span>
+            <span className="quiet">Going on now</span>
+            <span className="controls">
+              <button onClick={() => void harness.command('setGoal', '')}>Give up</button>
+            </span>
+          </li>
+        )}
+        {play.queue.map((goal, i) => (
+          <li key={goal.id}>
+            <span className="text">{goal.text}</span>
+            <span className="quiet">
+              {goal.source === 'owner' ? 'Yours.' : `Qwen's: ${goal.why}`}
+              {goal.minutes !== null && ` About ${duration(goal.minutes * 60_000)}.`}
+              {goal.until !== null &&
+                goal.until > Date.now() &&
+                ` Rests for ${duration(goal.until - Date.now())}, because it led nowhere.`}
+            </span>
+            <span className="controls">
+              <button
+                aria-label={`Move up: ${goal.text}`}
+                disabled={i === 0 && goal.source === 'owner'}
+                onClick={() => void harness.command('moveGoal', goal.id, 'up')}
+              >
+                ↑
+              </button>
+              <button
+                aria-label={`Move down: ${goal.text}`}
+                disabled={play.queue[i + 1]?.source !== goal.source}
+                onClick={() => void harness.command('moveGoal', goal.id, 'down')}
+              >
+                ↓
+              </button>
+              <button
+                aria-label={`Delete: ${goal.text}`}
+                onClick={() => void harness.command('deleteGoal', goal.id)}
+              >
+                Delete
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {!play.objective && play.queue.length === 0 && <p>Qwen is about to make a plan.</p>}
+      <p className="quiet">
+        Your goals come before those of Qwen. A goal of Qwen's that you move to the top becomes
+        yours.
+      </p>
+
+      {messages && messages.length > 0 && (
+        <>
+          <h2>Messages</h2>
+          <ol className="messages">
+            {messages.map((m) => (
+              <li key={m.id} className={m.from}>
+                <span className="quiet">
+                  {m.from === 'owner' ? 'You' : 'Qwen'},{' '}
+                  {new Date(m.at).toLocaleTimeString([], { timeStyle: 'short' })}
+                </span>
+                {m.text}
+              </li>
+            ))}
+          </ol>
+        </>
       )}
-    </>
+    </section>
+  );
+}
+
+const hoursText = (hours: number) =>
+  hours < 1
+    ? 'Under 1 h'
+    : hours < 48
+      ? `${Math.round(hours)} h`
+      : `${Math.round(hours / 24).toLocaleString()} days`;
+
+/** How far it is to all quests and to level 99 in all skills. */
+function Progress() {
+  const [changed, setChanged] = useState(0);
+  const view = usePolled<ProgressView | null>(() => harness.query('progress'), 5000, changed);
+  if (!view) return <p>This shows once the character has been in the game.</p>;
+  const { quests, skills, hoursLeft, fixes } = view;
+  const done = quests.filter((q) => q.state === 'done');
+  const points = done.reduce((n, q) => n + q.points, 0);
+  const order = { begun: 0, open: 1, done: 2 };
+  const sorted = [...quests].sort(
+    (a, b) => order[a.state] - order[b.state] || Number(b.guide) - Number(a.guide),
+  );
+  const word = (q: ProgressView['quests'][number]) =>
+    q.waits
+      ? 'Waits for you'
+      : q.state === 'done'
+        ? 'Done'
+        : q.state === 'begun'
+          ? 'Begun'
+          : q.guide
+            ? 'Open'
+            : 'No guide yet';
+  return (
+    <section>
+      <dl>
+        <dt>Quests</dt>
+        <dd>
+          {done.length} of {quests.length}, {points} quest points
+        </dd>
+        <dt>Skills at 99</dt>
+        <dd>
+          {skills.filter((s) => s.level >= 99).length} of {skills.length}
+        </dd>
+        <dt>Left in all</dt>
+        <dd title="A rough guess from what the last week gave, and from the game's data elsewhere">
+          About {hoursText(hoursLeft)} of play
+        </dd>
+      </dl>
+      {fixes.length > 0 && (
+        <>
+          <h2>Fixes for guides</h2>
+          <p className="quiet">
+            Qwen worked these out where a guide failed. Correct the guide if they are right.
+          </p>
+          <ul className="fixes">
+            {fixes.map((fix) => (
+              <li key={fix.id}>
+                <strong>
+                  {fix.quest}, step {fix.step}
+                </strong>
+                <span className="quiet">{fix.guide}</span>
+                <ol className="steps">
+                  {fix.worked.map((what, i) => (
+                    <li key={i}>{what}</li>
+                  ))}
+                </ol>
+                <button
+                  onClick={() =>
+                    void harness.command('dropFix', fix.id).then(() => setChanged((n) => n + 1))
+                  }
+                >
+                  Seen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>Level</th>
+            <th>XP per hour</th>
+            <th>To 99</th>
+          </tr>
+        </thead>
+        <tbody>
+          {skills.map((s) => (
+            <tr key={s.name}>
+              <td className="skill">{s.name}</td>
+              <td>{s.level}</td>
+              <td>{s.xpPerHour === null ? '–' : s.xpPerHour.toLocaleString()}</td>
+              <td>{s.level >= 99 ? 'Done' : s.hours === null ? '–' : hoursText(s.hours)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Quest</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((q) => (
+            <tr key={q.name}>
+              <td>{q.name}</td>
+              <td className={q.waits ? 'notice' : q.state === 'done' ? 'good' : 'quiet'}>
+                {word(q)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

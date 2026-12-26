@@ -1,0 +1,39 @@
+id: vampire
+name: Vampire Slayer
+free: true
+minutes: 15
+requires: { combat: 30 }
+risks: >-
+  Count Draynor is level 34, attacks when his coffin is opened, and gets well again unless the
+  stake and the hammer are in the bag. Bring food
+items:
+  - { item: Hammer, count: 1, how: '1 coin at a general store' }
+  - { item: Coins, count: 2, how: 'for a beer' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Morgan, at: '3098,3268,0', choose: ["Ok, I'm up for an adventure."] }
+  - id: beer
+    when: { stage: [1, 2], lacks: [Stake, Beer] }
+    needs: { Coins: 2 }
+    do: { talk: Bartender, at: '3277,3488,0', choose: ["I'll have a beer please."] }
+    done: { has: { Beer: 1 } }
+  - id: stake
+    when: { stage: [1, 2], lacks: [Stake] }
+    needs: { Beer: 1 }
+    do: { talk: Dr Harlow, at: '3277,3492,0' }
+    done: { has: { Stake: 1 } }
+  - id: garlic
+    note: Take garlic from the cupboard upstairs in Morgan's house. It weakens the count.
+    when: { stage: [1, 2], lacks: [Garlic] }
+    do:
+      - { interact: Cupboard, option: Open, at: '3096,3268,1', maybe: true }
+      - { interact: Cupboard, option: Search, at: '3096,3268,1' }
+    done: { has: { Garlic: 1 } }
+  - id: count
+    note: Open the coffin below Draynor Manor and kill Count Draynor.
+    when: { stage: [1, 2] }
+    needs: { Stake: 1, Hammer: 1, Garlic: 1 }
+    do:
+      - { interact: Coffin, option: Open, at: '3077,9775,0', wait: 8 }
+      - { kill: Count Draynor, at: '3077,9774,0' }

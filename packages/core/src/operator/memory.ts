@@ -20,9 +20,9 @@ interface Unfinished extends Call {
 const KEY = 'unfinished';
 const RUNNING = 'running';
 /** What is worth coming back to. Single steps only make sense at the time. */
-const LASTING = new Set(['bank', 'gather', 'make', 'fight', 'travel']);
+const LASTING = new Set(['bank', 'gather', 'make', 'fight', 'travel', 'quest_step']);
 /** Going somewhere is only a means, so doing one of these settles it. */
-const PURPOSES = new Set(['bank', 'gather', 'make', 'fight']);
+const PURPOSES = new Set(['bank', 'gather', 'make', 'fight', 'quest_step']);
 const MOST_UNFINISHED = 3;
 const MOST_FACTS = 10;
 const NEARBY = 120;
@@ -30,7 +30,7 @@ const DAY_MS = 24 * 3_600_000;
 const FACT_DAYS = 30;
 
 const about = ({ tool, args }: Call) =>
-  `${tool} ${String(args['resource'] ?? args['product'] ?? args['npc'] ?? '')}`;
+  `${tool} ${String(args['resource'] ?? args['product'] ?? args['npc'] ?? args['quest'] ?? '')}`;
 
 /** The level that a job is to reach, if any. */
 const levelOf = ({ args }: Call) =>
@@ -101,12 +101,13 @@ export class Memory {
   }
 
   /**
-   * What to go straight on with when play begins again, once. Only work towards a level: it
-   * ends in the right place however often it was stopped.
+   * What to go straight on with when play begins again, once. Only work towards a level or a
+   * quest: it ends in the right place however often it was stopped.
    */
   resume(): Call | null {
     const call = JSON.parse(this.#store.recall(RUNNING) ?? 'null') as Call | null;
     this.leave(null);
+    if (call?.tool === 'quest_step') return call;
     if (!call || !['gather', 'make', 'fight'].includes(call.tool)) return null;
     return levelOf(call) === null ? null : call;
   }

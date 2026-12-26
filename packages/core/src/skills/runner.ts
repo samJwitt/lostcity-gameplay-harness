@@ -5,6 +5,7 @@ import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { wearBest } from './gear.ts';
 import { make } from './make.ts';
+import { questStep } from './quest-step.ts';
 import { reclaim } from './reclaim.ts';
 import { getFree, isCaught } from './random-events.ts';
 import { reflexes } from './reflexes.ts';
@@ -37,6 +38,7 @@ export const skills: Record<string, Skill<never>> = {
   shop,
   equip,
   loot,
+  quest_step: questStep,
   wait,
 };
 

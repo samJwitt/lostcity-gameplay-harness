@@ -38,7 +38,7 @@ const world = (steps = 50): World => ({
   lairs: () => [],
   hits: {},
   resources: [],
-  workplaces: () => [],
+  ...{ workplaces: () => [], quests: [], guides: [], script: () => null },
 });
 
 describe('poison', () => {

@@ -1,0 +1,260 @@
+import { ModelError, type Message, type ModelProvider } from '@harness/model';
+import {
+  MOST_PLANNED,
+  parsePlan,
+  planTool,
+  type PlanArgs,
+  type QueuedGoal,
+} from '@harness/protocol';
+import type { Player } from '../player.ts';
+import type { NewGoal, Objective, Store } from '../store.ts';
+import { candidates, describeCandidate, standing, type Candidate } from './planner.ts';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** The plan is thought over at least this often. */
+const EVERY_MS = 6 * HOUR;
+/** Something small, such as a new thing to gather, is only worth it after this long. */
+const APART_MS = HOUR;
+/** What an hour of work gave lately says how fast a skill goes. */
+const RATES_DAYS = 7;
+const THINKING_TOKENS = 3000;
+const REPLY_TOKENS = 1500;
+const TIMEOUT_MS = 5 * MINUTE;
+const TRIES = 3;
+const MOST_PAST = 8;
+const MOST_LESSONS = 8;
+const RUNNING = 'R';
+
+export const STRATEGIST_PROMPT = `You plan for a character in a private, self-hosted fantasy role-playing world in the style of 2004. The aim in the long run is to complete all quests and to reach level 99 in all skills. You decide what to do next and in what order. Another part of you then plays, one job at a time, with your plan in view.
+
+Reply with one call of plan.
+
+- order is what to do, the first first. Use the ids of the list. The owner's goals (G) always come first, in the order given. After them come three to five others: RUNNING (R) if it should go on, and candidates (C).
+- If R is not the first after the owner's goals, it is put off. Do that only for a good reason, because it costs what was begun.
+- why is for the owner: one short, plain sentence on why this and why now.
+- steps say how to go about it, in one to six short lines. Each is one job that ends where the next one begins, for example: "net shrimps to 20 fishing", "sell them for a fly fishing rod and feathers", "fly fish to 40". Buy or make what is missing in the first steps. Name only things that the list below names; whoever plays can look up where to get them. For a quest, one step says what to bring and one says to do it: a guide leads through the quest itself.
+
+How to choose:
+- Times are guesses by code. Gives, needs, ways and risks come from the game's own data.
+- Early on, quests that need little are quick and open up others. Quests with fights come after some training if the character is weak.
+- What opens several other things is worth more than what opens nothing.
+- Months of one skill are dull: mix quick and slow goals.
+- Do not plan again at once what RECENT says led nowhere, unless what was in the way is gone.`;
+
+export interface StrategistOptions {
+  model: () => ModelProvider | null;
+  store: Store;
+  now?: () => number;
+  /** For how long something that led nowhere is not proposed again. */
+  restMs: () => number;
+}
+
+/** What is going on while the plan is made. */
+export interface Going {
+  objective: Objective;
+  /** Playing time spent on it so far. */
+  ms: number;
+}
+
+/** Whether to go on with what goes on. */
+export type Verdict = 'keep' | 'put off';
+
+/** Makes the plan, with a conversation of its own, and keeps it in the store. */
+export class Strategist {
+  readonly #o: StrategistOptions;
+  readonly #now: () => number;
+  #due: string | null = null;
+  #plannedAt: number;
+  problem: string | null = null;
+
+  constructor(options: StrategistOptions) {
+    this.#o = options;
+    this.#now = options.now ?? Date.now;
+    this.#plannedAt = Number(options.store.recall(PLANNED) ?? 0);
+  }
+
+  /** Why the plan has to be thought over, or null. */
+  get due(): string | null {
+    if (this.#due) return this.#due;
+    if (this.#plannedAt === 0) return 'There is no plan yet.';
+    return this.#now() - this.#plannedAt >= EVERY_MS
+      ? 'It is some hours since the last plan.'
+      : null;
+  }
+
+  /** Have the plan thought over soon. What is `minor` waits for a while. */
+  ask(why: string, minor = false): void {
+    if (minor && this.#now() - this.#plannedAt < APART_MS) return;
+    this.#due = this.#due && this.#due !== why ? `${this.#due} ${why}` : why;
+  }
+
+  /** The next goal that may be begun, the owner's first. It stays in the queue. */
+  next(): QueuedGoal | null {
+    const now = this.#now();
+    return this.#o.store.goals().find((g) => g.until === null || g.until <= now) ?? null;
+  }
+
+  /** Ask the model for a plan. Throws a ModelError if it does not answer. */
+  async plan(player: Player, going: Going | null, signal: AbortSignal): Promise<Verdict> {
+    const why = this.due ?? 'There is no plan.';
+    const model = this.#o.model();
+    if (!model) throw new ModelError('unreachable', 'No model server is set.');
+    const { store } = this.#o;
+    const list = this.#candidates(player, going);
+    const owners = store.goals().filter((g) => g.source === 'owner');
+    const messages: Message[] = [
+      { role: 'system', content: STRATEGIST_PROMPT },
+      { role: 'user', content: this.#situation(why, player, going, owners, list) },
+    ];
+    for (let attempt = 1; ; attempt++) {
+      const reply = await model.chat(
+        {
+          ...{ messages, tools: [planTool], effort: 'medium', maxTokens: REPLY_TOKENS },
+          thinkingBudget: THINKING_TOKENS,
+        },
+        { signal, timeoutMs: TIMEOUT_MS },
+      );
+      const [call] = reply.toolCalls;
+      const plan = call ? parsePlan(call.function.arguments) : 'there was no call of plan';
+      const wrong =
+        typeof plan === 'string' ? plan : check(plan, owners, list, going?.objective ?? null);
+      const id = store.addDecision({
+        ...{ objectiveId: going?.objective.id ?? 0, tool: 'plan', args: {}, why },
+        ...{ input: String(messages.at(-1)!.content), ahead: false, modelMs: reply.totalMs },
+        promptTokens: reply.usage.promptTokens,
+        cachedTokens: reply.usage.cachedTokens,
+        completionTokens: reply.usage.completionTokens,
+      });
+      if (typeof plan !== 'string' && !wrong) {
+        const verdict = this.#take(plan, owners, list, going?.objective ?? null);
+        store.endDecision(id, 'done', call!.function.arguments);
+        this.#due = null;
+        this.#plannedAt = this.#now();
+        store.keep(PLANNED, String(this.#plannedAt));
+        return verdict;
+      }
+      store.endDecision(id, 'refused', `${wrong}\n${call?.function.arguments ?? reply.content}`);
+      if (attempt >= TRIES) throw new ModelError('broken', `The plan could not be used: ${wrong}`);
+      if (call) {
+        messages.push(
+          { role: 'assistant', content: reply.content || null, tool_calls: [call] },
+          {
+            role: 'tool',
+            tool_call_id: call.id,
+            content: `That could not be used: ${wrong}. Call plan again.`,
+          },
+        );
+      }
+    }
+  }
+
+  #candidates(player: Player, going: Going | null): Candidate[] {
+    const { store, restMs } = this.#o;
+    const now = this.#now();
+    return candidates({
+      ...{ world: player.world!, s: player.now!, bank: player.bank },
+      rates: store.rates(now - RATES_DAYS * DAY),
+      avoid: store
+        .pastObjectives(MOST_PAST * 2)
+        .filter((o) => o.status === 'blocked' || (o.status === 'dropped' && isOwners(o.reason)))
+        .filter((o) => now - o.endedAt < restMs()),
+      taken: [
+        ...(going ? [going.objective.text] : []),
+        ...store.goals().flatMap((g) => (g.source === 'owner' ? [g.text] : [])),
+      ],
+      waiting: store.ownerSteps().map((o) => o.quest),
+    });
+  }
+
+  #situation(
+    why: string,
+    player: Player,
+    going: Going | null,
+    owners: QueuedGoal[],
+    list: Candidate[],
+  ): string {
+    const { store } = this.#o;
+    const { world, now, bank } = player;
+    const known = { world: world!, s: now!, bank, rates: {}, avoid: [], taken: [], waiting: [] };
+    const past = store.pastObjectives(MOST_PAST);
+    const steps = (all: string[]) => (all.length > 0 ? ` The plan for it: ${all.join('; ')}.` : '');
+    const lines = [
+      `WHY NOW ${why}`,
+      ...standing(known),
+      ...(past.length > 0
+        ? ['RECENT', ...past.map((o) => `- ${o.text}: ${o.status}. ${o.reason}`)]
+        : []),
+      ...store
+        .facts(this.#now() - RATES_DAYS * DAY)
+        .slice(0, MOST_LESSONS)
+        .map((f) => `NOTED ${f.about}: ${f.text}`),
+      ...store.ownerSteps().map((o) => `WAITING FOR THE OWNER ${o.quest}: ${o.text}`),
+      ...(going
+        ? [
+            `RUNNING ${RUNNING} ${going.objective.text}${going.objective.source === 'owner' ? " (the owner's goal, so it goes on)" : ''}, for ${Math.round(going.ms / MINUTE)} minutes so far${going.objective.minutes ? ` of about ${going.objective.minutes}` : ''}.${steps(going.objective.steps)}`,
+          ]
+        : []),
+      ...(owners.length > 0 ? ["THE OWNER'S GOALS"] : []),
+      ...owners.map(
+        (g) => `${ownerId(g)} ${g.text}${g.until && g.until > this.#now() ? ' (rests)' : ''}`,
+      ),
+      'CANDIDATES',
+      ...list.map((c, i) => describeCandidate(`C${i + 1}`, c)),
+    ];
+    return lines.join('\n');
+  }
+
+  /** Save the plan. */
+  #take(plan: PlanArgs, owners: QueuedGoal[], list: Candidate[], going: Objective | null): Verdict {
+    const { store } = this.#o;
+    const steps = new Map<number, string[]>();
+    const own: NewGoal[] = [];
+    let isFirst = false;
+    for (const { id, why, steps: how } of plan.order) {
+      const owner = owners.find((g) => ownerId(g) === id);
+      const candidate = list[Number(/^C(\d+)$/.exec(id)?.[1]) - 1];
+      if (owner) steps.set(owner.id, how);
+      else if (id === RUNNING && going) {
+        if (own.length === 0) isFirst = true;
+        else
+          own.push({ text: going.text, source: 'qwen', why, steps: how, minutes: going.minutes });
+        if (isFirst || going.source === 'owner') store.saveSteps(going.id, how);
+      } else if (candidate && own.length < MOST_PLANNED) {
+        const { text, minutes } = candidate;
+        own.push({ text, minutes, source: 'qwen', why, steps: how });
+      }
+    }
+    store.plan(steps, own);
+    return !going || isFirst || going.source === 'owner' ? 'keep' : 'put off';
+  }
+}
+
+const PLANNED = 'planned at';
+const ownerId = (g: QueuedGoal) => `G${g.id}`;
+/** Whether it was the owner who ended a goal. */
+const isOwners = (reason: string) => reason.startsWith('The owner');
+
+/** What is wrong with a plan, or null. */
+function check(
+  { order }: PlanArgs,
+  owners: QueuedGoal[],
+  list: Candidate[],
+  going: Objective | null,
+): string | null {
+  const ids = [
+    ...(going ? [RUNNING] : []),
+    ...owners.map(ownerId),
+    ...list.map((_, i) => `C${i + 1}`),
+  ];
+  const strange = order.find((o) => !ids.includes(o.id));
+  if (strange) return `there is no "${strange.id}", only ${ids.join(', ')}`;
+  const twice = order.find((o, i) => order.findIndex((p) => p.id === o.id) !== i);
+  if (twice) return `${twice.id} is there twice`;
+  const own = order.filter((o) => !o.id.startsWith('G')).length;
+  const least = Math.min(LEAST_PLANNED, ids.length - owners.length);
+  if (own < least) return `it takes at least ${least} besides the owner's goals`;
+  return null;
+}
+const LEAST_PLANNED = 3;

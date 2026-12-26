@@ -1,0 +1,74 @@
+id: blackarmgang
+name: Shield of Arrav
+free: true
+minutes: 25
+requires: { combat: 10 }
+risks: Jonny the beard is level 2. The Phoenix Gang does not mind visitors
+items:
+  - { item: Coins, count: 20, how: 'for a bribe' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Reldo, at: '3209,3495,0', choose: ["I'm in search of a quest."] }
+  - id: book
+    when: { stage: 1, lacks: [Book] }
+    do: { interact: Bookcase, option: Check, at: '3212,3493,0', exact: true }
+    done: { has: { Book: 1 } }
+  - id: read
+    when: { stage: 1 }
+    needs: { Book: 1 }
+    do: { interact: Book, option: Read }
+  - id: ask
+    when: { stage: 2 }
+    do: { talk: Reldo, at: '3209,3495,0' }
+  - id: bribe
+    when: { stage: 3 }
+    needs: { Coins: 20 }
+    do:
+      talk: Baraek
+      at: 3218,3434,0
+      choose:
+        - Can you tell me where I can find the Phoenix Gang?
+        - Okay. Have 20 gold coins.
+  - id: straven
+    when: { stage: 4 }
+    do:
+      talk: Straven
+      at: 3246,9780,0
+      choose: ['I know who you are!', "I'd like to offer you my services."]
+  - id: report
+    when: { stage: 8, lacks: [Scroll] }
+    do: { kill: Jonny the beard, at: '3223,3395,0', loot: [Scroll] }
+    done: { has: { Scroll: 1 } }
+  - id: join
+    when: { stage: 8 }
+    needs: { Scroll: 1 }
+    do: { talk: Straven, at: '3246,9780,0' }
+  - id: enter
+    when: { stage: 9, lacks: [Broken shield, Certificate], away: { at: '3240,9769,0', within: 10 } }
+    do: { interact: Door, option: Open, at: '3247,9779,0', exact: true }
+    done: { near: { at: '3240,9769,0', within: 10 } }
+  - id: half
+    note: Take half of the shield from the chest in the hideout.
+    when: { stage: 9, lacks: [Broken shield, Certificate], near: { at: '3240,9769,0', within: 10 } }
+    do:
+      - { interact: Chest, option: Open, at: '3235,9761,0', maybe: true }
+      - { interact: Chest, option: Search, at: '3235,9761,0' }
+    done: { has: { Broken shield: 1 } }
+  - id: leave
+    when: { stage: 9, near: { at: '3240,9769,0', within: 10 } }
+    do: { interact: Door, option: Open, at: '3247,9779,0', exact: true }
+  - id: friend
+    when: { stage: 9, lacks: [Certificate] }
+    do:
+      owner: >-
+        A friend who is in the Black Arm Gang is needed. If the friend has yet to join it, trade
+        them the Key, which opens the weapon store where the two Phoenix crossbows for Katrine are.
+        Trade for their half of the shield, or give them yours. Whoever has both halves talks to
+        the Curator in the Varrock museum, gets two certificates, and trades one to the other.
+        Hand back with a Certificate in the bag
+    done: { has: { Certificate: 1 } }
+  - id: reward
+    when: { stage: 9 }
+    needs: { Certificate: 1 }
+    do: { talk: King Roald, at: '3222,3476,0' }

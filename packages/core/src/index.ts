@@ -35,3 +35,6 @@ export * from './supervisor.ts';
 export { learnHits, learnHunters } from './threats.ts';
 export * from './tutorial.ts';
 export { traveller } from './whereabouts.ts';
+export * from './strategist/overview.ts';
+export * from './strategist/planner.ts';
+export * from './strategist/strategist.ts';

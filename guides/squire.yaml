@@ -1,0 +1,65 @@
+id: squire
+name: The Knight's Sword
+free: true
+minutes: 35
+requires: { skills: { mining: 10 }, combat: 40 }
+risks: >-
+  the blurite ore lies in a cave of ice warriors (level 57) and ice giants (level 53), which attack.
+  Bring food, and leave as soon as there is ore
+items:
+  - { item: Redberry pie, count: 1, how: 'baked at cooking level 10, or bought from someone' }
+  - { item: Iron bar, count: 2, how: 'smelted at smithing level 15' }
+  - { item: Bronze pickaxe, count: 1, how: 'new characters have one; any pickaxe does' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Squire
+      at: 2977,3342,0
+      choose:
+        - And how is life as a squire?
+        - I can make a new sword if you like...
+        - So would these dwarves make another one?
+        - Ok, I'll give it a go.
+  - id: reldo
+    when: { stage: 1 }
+    do:
+      talk: Reldo
+      at: 3209,3495,0
+      choose: ['What do you know about the Imcando dwarves?']
+  - id: pie
+    when: { stage: 2 }
+    needs: { Redberry pie: 1 }
+    do: { talk: Thurgo, at: '3001,3144,0', choose: ['Would you like a redberry pie?'] }
+  - id: ask
+    when: { stage: 3 }
+    do: { talk: Thurgo, at: '3001,3144,0' }
+  - id: picture
+    when: { stage: 4 }
+    do: { talk: Squire, at: '2977,3342,0' }
+  - id: portrait
+    note: Take the portrait from the cupboard in Sir Vyvin's room, when he is not beside it.
+    when: { stage: 5, lacks: [Portrait] }
+    do:
+      - { interact: Cupboard, option: Open, at: '2984,3336,2', maybe: true }
+      - { interact: Cupboard, option: Search, at: '2984,3336,2', times: 25, wait: 6 }
+    done: { has: { Portrait: 1 } }
+  - id: show
+    when: { stage: 5 }
+    needs: { Portrait: 1 }
+    do: { talk: Thurgo, at: '3001,3144,0' }
+  - id: ore
+    danger: true
+    when: { stage: 6, lacks: [Blurite sword, Blurite ore] }
+    needs: { Bronze pickaxe: 1 }
+    do: { interact: Rocks, option: Mine, at: '3049,9566,0', exact: true }
+    done: { has: { Blurite ore: 1 } }
+  - id: sword
+    when: { stage: 6, lacks: [Blurite sword] }
+    needs: { Blurite ore: 1, Iron bar: 2 }
+    do: { talk: Thurgo, at: '3001,3144,0' }
+    done: { has: { Blurite sword: 1 } }
+  - id: give
+    when: { stage: 6 }
+    needs: { Blurite sword: 1 }
+    do: { talk: Squire, at: '2977,3342,0' }

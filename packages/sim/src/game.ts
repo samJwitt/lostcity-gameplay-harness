@@ -32,8 +32,16 @@ import {
   teleports,
   xpForLevel,
 } from '@harness/core';
-import { shopPrice, STEPS, type Collision, type Link, type ShopType } from '@harness/knowledge';
+import {
+  shopPrice,
+  STEPS,
+  type Collision,
+  type Link,
+  type SceneryType,
+  type ShopType,
+} from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
+import { Scripted, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
 const LUMBRIDGE: Spot = { x: 3221, z: 3218, level: 0 };
@@ -68,6 +76,10 @@ export interface GameOptions {
   coins?: number;
   /** The names of the quests that are done. */
   quests?: string[];
+  /** Skills that are above what new characters have. */
+  levels?: Record<string, number>;
+  /** What is in the bank, besides 25 coins. */
+  bank?: Record<string, number>;
   /** Creatures attack. True by default. */
   danger?: boolean;
   /** Random events. They come far more often than in the real game. */
@@ -111,8 +123,27 @@ const BOX_BUTTONS = [6560, 6561, 6562];
 /** The window of a genie's lamp. The buttons for the skills follow the first. */
 const LAMP = { window: 2808, first: 2812, confirm: 2831 };
 
+/** A slot of the bag. Some things of the same name are not the same to the scripts. */
+interface Slot {
+  name: string;
+  count: number;
+  key?: string;
+}
+
+/** The list of quests, with a button for each. */
+const QUESTS = { first: 20_000, journal: 8134, page: 8135 };
+/** Things that lie somewhere by themselves are back after so long. */
+const RETURN_TICKS = 100;
+/** The numbers that scripts have for what is worn where. */
+const WORN_AT: Record<number, string> = {
+  ...{ 0: 'hat', 1: 'back', 2: 'front', 3: 'righthand', 4: 'torso', 5: 'lefthand', 7: 'legs' },
+  ...{ 9: 'hands', 10: 'feet', 12: 'ring', 13: 'quiver' },
+};
+
 interface Being extends Spot {
   key: number;
+  /** The name of its type in the scripts. Empty for random events. */
+  type: string;
   /** The game's number for its type. */
   kind: number;
   animation: number | null;
@@ -142,7 +173,7 @@ interface Being extends Spot {
 }
 
 type Job = { option: string } & (
-  { thing: Thing; item?: string } | { being: Being } | { loot: string }
+  { thing: Thing; item?: string } | { being: Being; item?: string } | { loot: string }
 );
 
 /** Something that is being made, so many more times. */
@@ -158,6 +189,8 @@ const MAP_WINDOW = 802;
 const MAKE_TICKS = 4;
 const POISON_TICKS = 30;
 const TELEPORT_TICKS = 3;
+/** Peaceful characters farther away than this do not walk about, which nobody could see. */
+const SIGHT = 15;
 /** For how many times 30 ticks each of them keeps poison away. */
 const CURES: [RegExp, number][] = [
   [/^Antipoison\b/, 5],
@@ -175,6 +208,9 @@ interface Talk {
   makes?: { recipes: Recipe[]; at: string | null };
 }
 
+/** Things in the middle of a tile can be used without having any options. */
+const isSolid = ({ type, shape }: Thing) =>
+  (shape === 10 || shape === 11) && !type.config.lines.some((l) => l.join() === 'active,no');
 const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 const ok: ActResult = { ok: true };
 const refuse = (
@@ -189,7 +225,8 @@ const refuse = (
 /**
  * A stand-in for the game, client and server, on the real map. It knows walking, doors, ladders,
  * ships, tolls, banks, shops, mining, woodcutting, net fishing, making things, creatures that
- * attack and poison, teleports, and dying. The numbers for fights and luck are rough guesses, not
+ * attack and poison, teleports, and dying. For quests, and for all else that it does not know, it
+ * runs the game's own scripts. The numbers for fights and luck are rough guesses, not
  * the game's own.
  */
 export class Game implements GameBridge {
@@ -205,16 +242,26 @@ export class Game implements GameBridge {
     Partial<Record<Mishap, number>>
   >;
   readonly damage: Record<string, number> = {};
-  bag: { name: string; count: number }[];
+  bag: Slot[];
   worn: string[] = [];
   readonly bank = new Map<string, number>([['Coins', 25]]);
-  readonly loot: (Spot & { id: string; name: string; count: number; until: number })[] = [];
+  readonly loot: (Spot & Slot & { id: string; until: number })[] = [];
+  /** The game's own scripts, for quests. */
+  readonly scripted: Scripted;
+  /** What was taken from where it lies by itself, until it is back. */
+  readonly #gone = new Map<string, number>();
+  /** Scenery that looks different for some time, or is not there. */
+  readonly #changed = new Map<number, { type: SceneryType | null; until: number }>();
+  /** Characters that are of another type for some time, such as sheep that were shorn. */
+  readonly #turned = new Map<Being, { type: string; until: number }>();
+  #built: (Thing & { until: number })[] = [];
   readonly #land: Land;
   readonly #o: Required<GameOptions>;
   readonly #xp: Record<string, number> = {
     ...{ attack: 0, strength: 0, defence: 0, hitpoints: 1154 },
     ...{ mining: 0, woodcutting: 0, fishing: 0, cooking: 0, smithing: 0, crafting: 0 },
     ...{ fletching: 0, herblore: 0, firemaking: 0, magic: 0 },
+    ...{ ranged: 0, prayer: 0, runecraft: 0, thieving: 0, agility: 0 },
   };
   readonly #opened = new Set<number>();
   /** Trees and rocks that are used up, until this tick. */
@@ -270,16 +317,20 @@ export class Game implements GameBridge {
     this.#land = land;
     this.#o = {
       ...{ items: [], coins: 0, quests: [], danger: true, mishaps: false, openDoors: 0.3 },
-      ...{ xpRate: 1, tickMs: 0, random: Math.random },
+      ...{ xpRate: 1, tickMs: 0, random: Math.random, levels: {}, bank: {} },
       ...options,
     };
     this.me = { ...options.start };
+    for (const [skill, level] of Object.entries(this.#o.levels))
+      this.#xp[skill] = xpForLevel(level);
+    for (const [item, n] of Object.entries(this.#o.bank)) this.bank.set(item, n);
     this.hp = this.level('hitpoints');
     this.bag = this.#o.items.map((name) => ({ name, count: 1 }));
     if (this.#o.coins > 0) this.give('Coins', this.#o.coins);
+    this.scripted = new Scripted(land, this.#world(), this.#o.quests);
     this.#all = land.spawns.map(({ creature: c, x, z, level }) =>
       this.#being({
-        ...{ x, z, level, kind: c.id, name: c.name, options: c.options },
+        ...{ x, z, level, type: c.key, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
         poison: c.poison,
         crew: land.crew({ x, z, level }),
@@ -293,7 +344,15 @@ export class Game implements GameBridge {
       ...{ hit: Math.ceil((b.fights ?? 0) / 9) },
       ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: [] },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
-      ...{ poison: 0, kind: 0, animation: null, until: Infinity, since: this.tick, rolls: 0 },
+      ...{
+        type: '',
+        poison: 0,
+        kind: 0,
+        animation: null,
+        until: Infinity,
+        since: this.tick,
+        rolls: 0,
+      },
       home: { x: b.x, z: b.z, level: b.level },
       ...b,
     };
@@ -322,11 +381,11 @@ export class Game implements GameBridge {
   }
 
   /** False if the bag is full. */
-  give(name: string, count = 1): boolean {
+  give(name: string, count = 1, key?: string): boolean {
     const stack = this.#land.item(name).stacks && this.bag.find((b) => b.name === name);
     if (stack) stack.count += count;
     else if (this.bag.length >= BAG) return false;
-    else this.bag.push({ name, count });
+    else this.bag.push({ name, count, ...(key !== undefined && { key }) });
     return true;
   }
 
@@ -362,6 +421,7 @@ export class Game implements GameBridge {
     const all = [...this.bag, ...this.worn.map((name) => ({ name, count: 1 }))].sort(
       (a, b) => worth(a.name) - worth(b.name),
     );
+    this.scripted.stop();
     for (const it of all.slice(3)) this.drop(it.name, it.count);
     this.bag = all.slice(0, 3);
     this.worn = [];
@@ -372,10 +432,179 @@ export class Game implements GameBridge {
   }
 
   /** Put something on the ground, here unless told otherwise. */
-  drop(name: string, count = 1, at: Spot = this.me): void {
+  drop(name: string, count = 1, at: Spot = this.me, key?: string): void {
     const { x, z, level } = at;
     const id = `g${++this.#keys}`;
-    this.loot.push({ id, name, count, x, z, level, until: this.tick + LOOT_TICKS });
+    const until = this.tick + LOOT_TICKS;
+    this.loot.push({ id, name, count, x, z, level, until, ...(key !== undefined && { key }) });
+  }
+
+  // The scripts
+
+  /** The name that scripts have for what is in a slot. */
+  #keyOf = ({ key, name }: Slot): string => key ?? this.#land.item(name).key;
+
+  #isKind = (key: string) => {
+    const name = this.#land.nameOf(key);
+    return (slot: Slot) => (slot.key ? slot.key === key : slot.name === name);
+  };
+
+  /** What the scripts do to this game. */
+  #world(): ConstructorParameters<typeof Scripted>[1] {
+    const land = this.#land;
+    const beingOf = (actor: Actor) => actor as Being;
+    const sum = (slots: Slot[]) => slots.reduce((n, b) => n + b.count, 0);
+    return {
+      me: () => ({ ...this.me }),
+      tick: () => this.tick,
+      random: () => this.#o.random(),
+      count: (where, item) => {
+        const name = land.nameOf(item);
+        if (where === 'bank') return this.bank.get(name) ?? 0;
+        if (where === 'worn') return this.worn.filter((w) => w === name).length;
+        return sum(this.bag.filter(this.#isKind(item)));
+      },
+      give: (item, count) => {
+        const name = land.nameOf(item);
+        if (land.item(name).stacks) return void this.give(name, count, item);
+        for (let i = 0; i < count; i++)
+          if (!this.give(name, 1, item)) this.drop(name, 1, this.me, item);
+      },
+      take: (item, count) => {
+        for (const b of this.bag.filter(this.#isKind(item))) {
+          const part = Math.min(count, b.count);
+          b.count -= part;
+          count -= part;
+        }
+        this.bag = this.bag.filter((b) => b.count > 0);
+      },
+      free: () => BAG - this.bag.length,
+      worn: (slot) => {
+        const isThere = (name: string) =>
+          land.itemParam(land.item(name).key, 'wearpos') === WORN_AT[slot];
+        const name = this.worn.find(isThere);
+        return name === undefined ? null : land.item(name).key;
+      },
+      level: (skill, isNow) =>
+        isNow && skill === 'hitpoints' ? this.hp : skill in this.#xp ? this.level(skill) : 1,
+      gain: (skill, xp) => {
+        if (skill in this.#xp) this.gain(skill, xp);
+      },
+      heal: (points) => {
+        this.hp = Math.min(this.level('hitpoints'), this.hp + points);
+      },
+      hurt: (points) => {
+        this.hp -= points;
+        if (this.hp <= 0) this.#die();
+      },
+      say: (text) => this.#say(text),
+      move: (to) => this.#jump(to),
+      drop: (item, count, at) => this.drop(land.nameOf(item), count, at, item),
+      actors: () => this.#beings.filter((b) => b.back <= this.tick && b.type !== ''),
+      add: (type, { x, z, level }, ticks) => {
+        const c = land.creatures.get(type);
+        if (!c) return null;
+        const being = this.#being({
+          ...{ x, z, level, type, kind: c.id, name: c.name, options: c.options, fights: c.level },
+          ...{ hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
+          ...{ poison: c.poison, until: this.tick + ticks },
+        });
+        this.#beings.push(being);
+        return being;
+      },
+      remove: (actor) => {
+        beingOf(actor).back = Infinity;
+      },
+      change: (actor, type, ticks) => {
+        const being = beingOf(actor);
+        const was = { type: being.type, until: this.tick + ticks };
+        this.#turn(being, type);
+        this.#turned.set(being, was);
+      },
+      attack: (actor) => {
+        beingOf(actor).angry = this.#o.danger;
+      },
+      things: (at, radius) => this.#things(at, radius),
+      become: (thing, type, ticks) => {
+        // Doors that open for a moment let only this character through.
+        if (type === 'inviswall') return;
+        const next = type === null ? null : (land.types.get(type) ?? null);
+        this.#changed.set(thing.key, { type: next, until: this.tick + ticks });
+      },
+      build: (key, { x, z, level }, angle, ticks) => {
+        const type = land.types.get(key);
+        // An open door is not worth looking at.
+        if (!type || type.category?.includes('door') || /door|gate|wall/.test(key)) return;
+        const until = this.tick + ticks;
+        const spot = { x, z, level, shape: 10, angle };
+        const rest = { key: -++this.#keys, door: false, next: null, until };
+        this.#built.push({ type, ...spot, ...rest } as Thing & { until: number });
+      },
+      shop: (actor) => this.#visitShop(beingOf(actor)),
+    };
+  }
+
+  /** Make another type of character out of one. */
+  #turn(being: Being, type: string): void {
+    const c = this.#land.creatures.get(type);
+    if (!c) return;
+    const { id: kind, name, options, level: fights } = c;
+    Object.assign(being, { type, kind, name, options, fights });
+  }
+
+  /** Scenery as it looks now. */
+  #things(at: Spot, radius: number): Thing[] {
+    const { tick } = this;
+    const now = (t: Thing): Thing | null => {
+      const change = this.#changed.get(t.key);
+      if (!change || change.until <= tick) return t;
+      return change.type && { ...t, type: change.type, next: null };
+    };
+    const near = this.#land
+      .near(at, radius)
+      .map(now)
+      .filter((t) => t !== null);
+    const built = this.#built.filter((t) => t.until > tick && t.level === at.level);
+    return built.length === 0 ? near : [...near, ...built.filter((t) => far(t, at) <= radius)];
+  }
+
+  /** The script for a click, or null. */
+  #scriptFor(kind: 'npc' | 'loc' | 'held', key: string, option: string): string | null {
+    const { creatures, types } = this.#land;
+    if (kind === 'held') {
+      const n = this.#land.heldEntry(key, option);
+      return n === null
+        ? null
+        : this.scripted.find(`opheld${n}`, key, this.#land.itemParam(key, 'category'));
+    }
+    const type = kind === 'npc' ? creatures.get(key) : types.get(key);
+    const n = type && this.#land.entry(type.config, option, 'op');
+    if (!n) return null;
+    return (
+      this.scripted.find(`op${kind}${n}`, key, type.category) ??
+      this.scripted.find(`ap${kind}${n}`, key, type.category)
+    );
+  }
+
+  /** Let the game's own script do it, if it has one that is about a quest, or if it must. */
+  #scripts(script: string | null, about: About, isLast = false): boolean {
+    if (!script || !(isLast || this.scripted.isOfQuest(script))) return false;
+    this.#job = null;
+    this.scripted.start(script, about);
+    return true;
+  }
+
+  /** What lies on the ground and has not been taken. */
+  #lying(): (Spot & Slot & { id: string })[] {
+    const { tick, me } = this;
+    const own = this.#land
+      .ground(me, 20)
+      .filter((g) => (this.#gone.get(g.id) ?? 0) <= tick && far(g, me) < 20)
+      .map((g) => ({ ...g, name: this.#land.nameOf(g.key), count: 1 }));
+    const dropped = this.loot.filter(
+      (g) => g.until > tick && g.level === me.level && far(g, me) < 20,
+    );
+    return [...dropped, ...own];
   }
 
   // The area around
@@ -485,6 +714,12 @@ export class Game implements GameBridge {
     if (this.#teleport && this.tick >= this.#teleport.at) {
       this.#jump(this.#teleport.to);
       this.#teleport = null;
+    }
+    this.scripted.step();
+    for (const [being, was] of this.#turned) {
+      if (this.tick < was.until) continue;
+      this.#turn(being, was.type);
+      this.#turned.delete(being);
     }
     if (this.tick % 100 === 0) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
     if (this.#sails) {
@@ -606,8 +841,17 @@ export class Game implements GameBridge {
     for (const b of this.#beings) {
       if (b.back > this.tick) continue;
       if (b.back > 0) Object.assign(b, b.home, { back: 0, hp: b.most, angry: false });
-      if (b.fights === 0 && !b.angry) continue;
       const away = far(b, this.me);
+      if (b.fights === 0 && !b.angry) {
+        // Who is talked to, or about to be, stands still.
+        const isFree =
+          !this.scripted.wait &&
+          !this.#talk &&
+          !this.#window &&
+          !(this.#job && 'being' in this.#job && this.#job.being === b);
+        if (away <= SIGHT && isFree && random() < 0.1) this.#stroll(b);
+        continue;
+      }
       if (b.angry && (far(b, b.home) > b.wander + 5 || away > 14)) {
         b.angry = false;
         b.calmUntil = this.tick + 10;
@@ -631,9 +875,9 @@ export class Game implements GameBridge {
   }
 
   #stroll(b: Being): void {
-    const step = () => Math.floor(this.#o.random() * 3) - 1;
-    const to = { x: b.x + step(), z: b.z + step() };
-    if (far(to, b.home) > b.wander || !this.#walls.canStand(b.level, to.x, to.z)) return;
+    const way = Math.floor(this.#o.random() * STEPS.length);
+    const to = { x: b.x + STEPS[way]!.dx, z: b.z + STEPS[way]!.dz };
+    if (far(to, b.home) > b.wander || !((this.#walls.exits(b.level, b.x, b.z) >> way) & 1)) return;
     Object.assign(b, to);
   }
 
@@ -905,21 +1149,62 @@ export class Game implements GameBridge {
   #work(job: Job): void {
     if ('loot' in job) {
       this.#job = null;
-      const i = this.loot.findIndex((g) => g.id === job.loot);
-      const it = this.loot[i];
-      if (it && this.give(it.name, it.count)) this.loot.splice(i, 1);
+      const it = this.#lying().find((g) => g.id === job.loot);
+      if (!it) return;
+      const take = () => {
+        if (!this.give(it.name, it.count, it.key)) return;
+        const i = this.loot.findIndex((g) => g.id === it.id);
+        if (i >= 0) this.loot.splice(i, 1);
+        else this.#gone.set(it.id, this.tick + RETURN_TICKS);
+      };
+      const key = this.#keyOf(it);
+      const script = this.scripted.find('opobj3', key);
+      const about = { obj: { key, count: it.count, at: it, take } };
+      if (!this.#scripts(script, about)) take();
       return;
     }
-    if ('being' in job) this.#meet(job.being, job.option);
+    if ('being' in job) this.#meet(job.being, job.option, job.item);
     else if (job.item !== undefined) {
       this.#job = null;
-      if (this.has(job.item) > 0) this.#offer(job.item, null, this.#land.station(job.thing) ?? '');
+      const { type } = job.thing;
+      const used = this.bag.find((b) => b.name === job.item);
+      if (!used) return;
+      const script = this.scripted.find('oplocu', type.key, type.category);
+      const about = { loc: job.thing, used: this.#keyOf(used) };
+      if (this.#scripts(script, about)) return;
+      const at = this.#land.station(job.thing);
+      if (at === undefined && this.#scripts(script, about, true)) return;
+      this.#offer(job.item, null, at ?? '');
     } else this.#use(job.thing, job.option);
   }
 
-  #meet(b: Being, option: string): void {
+  #visitShop(b: Being): void {
+    const at = (s: Spot) => spotKey(s) === spotKey(b.home);
+    this.#shop = this.#land.shops.find((p) => p.spots.some(at)) ?? null;
+    if (this.#shop) this.#window = 'shop';
+  }
+
+  /** What the scripts make of the end of a creature. False if it goes on living. */
+  #fall(b: Being): boolean {
+    const category = this.#land.creatures.get(b.type)?.category;
+    const script = b.type && this.scripted.find('ai_queue3', b.type, category);
+    if (!script) this.drop('Bones', 1, b);
+    else this.scripted.atOnce(script, { npc: b });
+    return b.hp <= 0;
+  }
+
+  #meet(b: Being, option: string, item?: string): void {
     if (b.back > this.tick || far(b, this.me) > 1) {
       this.#job = null;
+      return;
+    }
+    if (item !== undefined) {
+      this.#job = null;
+      const used = this.bag.find((q) => q.name === item);
+      const category = this.#land.creatures.get(b.type)?.category;
+      const script = this.scripted.find('opnpcu', b.type, category);
+      const about = { npc: b, used: used ? this.#keyOf(used) : null };
+      if (!this.#scripts(script, about, true)) this.#say('Nothing interesting happens.');
       return;
     }
     if (option === 'Attack') {
@@ -928,11 +1213,10 @@ export class Game implements GameBridge {
       if (this.tick % 4 !== 0 || this.#o.random() > 0.6) return;
       const hit = 1 + Math.floor((this.#o.random() * this.level('strength')) / 8);
       b.hp -= hit;
-      if (b.hp <= 0) {
-        b.back = b.fights > 0 ? this.tick + 50 : Infinity;
+      if (b.hp <= 0 && this.#fall(b)) {
+        b.back = b.fights > 0 && b.until === Infinity ? this.tick + 50 : Infinity;
         this.#job = null;
         this.counts.kills++;
-        this.drop('Bones', 1, b);
       }
       this.gain(this.#style.trains, 4 * hit);
       this.gain('hitpoints', 1.33 * hit);
@@ -958,11 +1242,12 @@ export class Game implements GameBridge {
     }
     if (/^(Trade|Buy)$/.test(option)) {
       this.#job = null;
-      const at = (s: Spot) => spotKey(s) === spotKey(b.home);
-      this.#shop = this.#land.shops.find((p) => p.spots.some(at)) ?? null;
-      if (this.#shop) this.#window = 'shop';
+      this.#visitShop(b);
       return;
     }
+    const links = b.crew.filter((l) => this.#mayUse(l));
+    const script = b.type ? this.#scriptFor('npc', b.type, option) : null;
+    if (links.length === 0 && this.#scripts(script, { npc: b })) return;
     const caught = this.#resource({ ...b, id: '', steps: 0 }, option);
     if (caught) return this.#gather(caught, null);
     this.#job = null;
@@ -971,7 +1256,7 @@ export class Game implements GameBridge {
       this.give('Lamp');
       this.#count('solved', 'Genie');
     }
-    const links = b.crew.filter((l) => this.#mayUse(l));
+    if (links.length === 0 && this.#scripts(script, { npc: b }, true)) return;
     const text = links.length > 0 ? 'Do you want to go on a trip?' : 'Good day to you.';
     this.#talk = { text, choices: [], ...(links.length > 0 && { links, given: 0 }) };
   }
@@ -980,7 +1265,7 @@ export class Game implements GameBridge {
   #mayUse({ quests, unarmed }: Link): boolean {
     const has = [...this.bag.map((b) => b.name), ...this.worn];
     return (
-      (quests?.every((q) => this.#o.quests.includes(q)) ?? true) &&
+      (quests?.every((q) => this.scripted.quests.done.includes(q)) ?? true) &&
       !(unarmed && has.some((name) => this.#land.arms.has(name)))
     );
   }
@@ -1006,13 +1291,18 @@ export class Game implements GameBridge {
       return;
     }
     if (this.#taken?.by === 'Maze' && option === 'Touch') return this.#return();
-    const resource = this.#resource(this.#seenThing(t), option);
-    if (resource) return this.#gather(resource, t);
-    this.#job = null;
+    const key = this.#isOpen(t) && t.next ? t.next.key : t.type.key;
+    const script = this.#scriptFor('loc', key, option);
     const at = this.#land.station(t);
     const makes = this.#land.recipes.filter(
       (r) => at !== undefined && r.stations?.includes(at) && r.how.option === option,
     );
+    const resource = this.#resource(this.#seenThing(t), option);
+    // Rocks and trees that some quest knows are still only rocks and trees.
+    if (resource && ['Mine', 'Chop down'].includes(option)) return this.#gather(resource, t);
+    if (makes.length === 0 && this.#scripts(script, { loc: t })) return;
+    if (resource) return this.#gather(resource, t);
+    this.#job = null;
     if (makes.length > 0) {
       this.#talk = {
         ...{ text: 'What would you like to make?', choices: [] },
@@ -1038,7 +1328,9 @@ export class Game implements GameBridge {
       this.#opened.add(t.key);
       if (t.door) this.counts.doors++;
       this.#build();
-    } else this.#say(option === 'Open' ? 'The door is locked.' : 'Nothing interesting happens.');
+    } else if (!this.#scripts(script, { loc: t }, true)) {
+      this.#say(option === 'Open' ? 'The door is locked.' : 'Nothing interesting happens.');
+    }
   }
 
   #gather(r: Resource, from: Thing | null): void {
@@ -1077,19 +1369,23 @@ export class Game implements GameBridge {
     const gas = (this.#gas.get(t.key)?.until ?? 0) > this.tick;
     const kind = empty ? EMPTY_ROCK : gas ? kinds.gasRock.ids[0]! : t.type.id;
     return {
-      id: `l${t.key}${empty ? 'e' : gas ? 'g' : ''}`,
+      id: `l${t.key}${empty ? 'e' : gas ? 'g' : ''}${this.#lookOf(t)}`,
       name: t.type.name ?? '',
       options: this.#optionsOf(t),
       ...{ kind, x: t.x, z: t.z, steps: null },
     };
   }
 
+  /** Something that looks different is something else. */
+  #lookOf = (t: Thing) =>
+    (this.#changed.get(t.key)?.until ?? 0) > this.tick ? `x${t.type.id}` : '';
+
   #scenery(): Scenery[] {
     const all: Scenery[] = [];
-    for (const t of this.#land.near(this.me, 40)) {
+    for (const t of this.#things(this.me, 40)) {
       if (!t.type.name || far(t, this.me) > 40) continue;
       const seen = this.#seenThing(t);
-      if (seen.options.length === 0 && !this.#land.station(t)) continue;
+      if (seen.options.length === 0 && !isSolid(t) && !this.#land.station(t)) continue;
       // Of a tree only a stump is left.
       if (seen.kind === EMPTY_ROCK && t.type.name !== 'Rocks') continue;
       all.push({ ...seen, steps: this.#nearest(this.#walls.around(t))?.steps ?? null });
@@ -1174,7 +1470,16 @@ export class Game implements GameBridge {
       const now = name === 'hitpoints' ? this.hp : level;
       return [name, { level, now, xp: Math.floor(this.#xp[name]!) }];
     });
-    const talk = this.#talk;
+    const { wait, window: page } = this.scripted;
+    const talk =
+      wait?.kind === 'page'
+        ? { text: wait.text, choices: [], makes: undefined }
+        : wait?.kind === 'choice'
+          ? { text: wait.title, choices: wait.choices, makes: undefined }
+          : wait
+            ? null
+            : this.#talk;
+    const quests = this.scripted.quests;
     const dialogue: Dialogue | null = talk && {
       text: [talk.text],
       choices: talk.choices,
@@ -1189,11 +1494,11 @@ export class Game implements GameBridge {
       return { component, kind: 'select' as const, text, sets };
     });
     const target = this.#job && 'being' in this.#job ? `n${this.#job.being.key}` : null;
-    const ground: GroundItem[] = this.loot
-      .filter((g) => g.until > this.tick && g.level === this.me.level && far(g, this.me) < 20)
-      .map(({ id, name, count, x, z }) => {
-        return { id, name, count, x, z, options: ['Take'], steps: this.#stepsTo({ x, z }) };
-      });
+    const ground: GroundItem[] = this.#lying().map(({ id, name, count, x, z }) => ({
+      ...{ id, name, count, x, z, options: ['Take'] },
+      // Things on a table are taken from beside it.
+      steps: this.#stepsTo({ x, z }) ?? this.#beside({ x, z })?.steps ?? null,
+    }));
     return structuredClone({
       settled: true,
       tick: this.tick,
@@ -1203,7 +1508,7 @@ export class Game implements GameBridge {
         energy: Math.floor(this.#energy),
       },
       stats: Object.fromEntries(stats),
-      quests: { started: [], done: this.#o.quests },
+      quests,
       npcs: this.#npcs(),
       players: [],
       scenery: this.#scenery(),
@@ -1211,8 +1516,9 @@ export class Game implements GameBridge {
       inventory: this.#slots('i'),
       worn: this.worn.map((name, i) => ({ id: `w${i}`, name, count: 1, options: ['Remove'] })),
       dialogue,
-      window:
-        this.#window === 'bank'
+      window: page
+        ? window(QUESTS.journal, { text: page.text })
+        : this.#window === 'bank'
           ? window(5292, {
               text: ['The Bank of RuneScape'],
               items: inBank,
@@ -1269,10 +1575,17 @@ export class Game implements GameBridge {
             ? window(147, { buttons: [runButton] })
             : this.#tab === 'combat'
               ? window(5855, { buttons: styleButtons })
-              : null,
+              : this.#tab === 'quests'
+                ? window(638, {
+                    buttons: this.#land.quests.map(({ name }, i) => ({
+                      ...{ component: QUESTS.first + i, kind: 'press' as const },
+                      ...{ text: name, sets: null },
+                    })),
+                  })
+                : null,
       ...{
         tab: this.#tab,
-        openTabs: ['inventory', 'controls', 'combat', 'magic'],
+        openTabs: ['inventory', 'controls', 'combat', 'magic', 'quests'],
         flashingTab: null,
       },
       ...{ tutorial: null, hint: null, asksAmount: this.#asks !== null },
@@ -1283,7 +1596,7 @@ export class Game implements GameBridge {
   // What the harness does
 
   async act(a: Action): Promise<ActResult> {
-    if (this.#sails) return ok;
+    if (this.#sails || (this.scripted.isBusy && a.do !== 'tab')) return ok;
     switch (a.do) {
       case 'continue':
         return this.#continue();
@@ -1293,7 +1606,10 @@ export class Game implements GameBridge {
         this.#tab = a.tab;
         return ok;
       case 'press':
-        if (a.component === RUN.component) this.#running = this.#energy >= 1;
+        if (a.component >= QUESTS.first) {
+          const quest = this.#land.quests[a.component - QUESTS.first];
+          if (quest) this.scripted.start(`if_button,questlist:${quest.key}`, {});
+        } else if (a.component === RUN.component) this.#running = this.#energy >= 1;
         else if (STYLE.buttons.some((b) => b.component === a.component)) {
           this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
         } else if (this.#window === 'bank') {
@@ -1322,7 +1638,7 @@ export class Game implements GameBridge {
         this.#asks = null;
         return ok;
       case 'close':
-        this.#window = null;
+        this.#window = this.scripted.window = null;
         return ok;
       case 'walk':
         this.#leave();
@@ -1348,7 +1664,7 @@ export class Game implements GameBridge {
       return ok;
     }
     const quest = teleports.find((t) => t.spell.toLowerCase() === wanted)?.quest;
-    if (quest && !this.#o.quests.includes(quest)) {
+    if (quest && !this.scripted.quests.done.includes(quest)) {
       this.#say(`You must have completed ${quest} to use this spell.`);
       return ok;
     }
@@ -1370,6 +1686,7 @@ export class Game implements GameBridge {
   /** Whatever was open closes when the character does something else. */
   #leave(): void {
     this.#talk = this.#job = this.#window = this.#asks = this.#making = null;
+    this.scripted.stop();
   }
 
   /** A button under one of the pictures of what can be made. */
@@ -1401,6 +1718,10 @@ export class Game implements GameBridge {
   }
 
   #continue(): ActResult {
+    if (this.scripted.wait) {
+      this.scripted.answer(1);
+      return ok;
+    }
     const { links = [], given = 0 } = this.#talk ?? {};
     const answers = [...new Set(links.flatMap((l) => l.answers[given] ?? []))];
     this.#talk =
@@ -1411,6 +1732,10 @@ export class Game implements GameBridge {
   }
 
   #choose(option: number): ActResult {
+    if (this.scripted.wait) {
+      this.scripted.answer(option);
+      return ok;
+    }
     const { links = [], given = 0, choices = [], makes } = this.#talk ?? {};
     this.#talk = null;
     if (choices === MIMED) this.#mimic(option);
@@ -1474,18 +1799,32 @@ export class Game implements GameBridge {
       const free = this.#nearest(this.#walls.around(thing));
       return this.#go(free, { thing, option: '', item: a.name });
     }
+    if (target.startsWith('n')) {
+      const being = this.#beings.find((q) => `n${q.key}` === target && q.back <= this.tick);
+      if (!being) return refuse('stale', 'It is gone.');
+      return this.#go(this.#beside(being), { being, option: '', item: a.name });
+    }
     const b = this.bag[Number(target.slice(1))];
     if (!b) return refuse('stale', 'It is gone.');
     const part = /^(Axe|Pickaxe) (?:head|handle)$/.exec(a.name)?.[1];
     if (part && b.name.startsWith(`${part} `) && a.name !== b.name) {
       this.bag = this.bag.filter((q) => q !== a);
       b.name = `Bronze ${part.toLowerCase()}`;
-    } else this.#offer(a.name, b.name, null);
+      return ok;
+    }
+    const [used, on] = [this.#keyOf(a), this.#keyOf(b)];
+    const own = this.scripted.find('opheldu', on);
+    const other = own ? null : this.scripted.find('opheldu', used);
+    const about = own ? { used, slot: on } : { used: on, slot: used };
+    const isKnown = this.#land.recipes.some((r) =>
+      r.how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
+    );
+    if (isKnown || !this.#scripts(own ?? other, about, true)) this.#offer(a.name, b.name, null);
     return ok;
   }
 
   #thing(id: string): Thing | undefined {
-    return this.#land.near(this.me, 41).find((t) => this.#seenThing(t).id === id);
+    return this.#things(this.me, 41).find((t) => this.#seenThing(t).id === id);
   }
 
   #interact(target: string, option: string): ActResult {
@@ -1529,9 +1868,10 @@ export class Game implements GameBridge {
 
     this.#leave();
     if (kind === 'g') {
-      const it = this.loot.find((g) => g.id === target && g.until > this.tick);
+      const it = this.#lying().find((g) => g.id === target);
       if (!it) return refuse('stale', 'It is gone.');
-      return this.#go({ at: it }, { loot: it.id, option });
+      const at = this.#stepsTo(it) === null ? this.#beside(it) : { at: it };
+      return this.#go(at, { loot: it.id, option });
     }
     if (kind === 'n') {
       const being = this.#beings.find((b) => b.key === index && b.back <= this.tick);
@@ -1557,9 +1897,13 @@ export class Game implements GameBridge {
   #handle(index: number, option: string): ActResult {
     const it = this.bag[index];
     if (!it?.count) return refuse('stale', 'It is gone.');
+    const key = this.#keyOf(it);
+    const about = { slot: key };
+    const script = this.#scriptFor('held', key, option);
+    if (option !== 'Drop' && this.#scripts(script, about)) return ok;
     const cure = /^(Eat|Drink)$/.test(option) && CURES.find(([name]) => name.test(it.name));
     if (cure) this.#poison = Math.min(this.#poison, -cure[1]);
-    if (option === 'Drop') this.drop(it.name, it.count);
+    if (option === 'Drop') this.drop(it.name, it.count, this.me, it.key);
     else if (option === 'Eat')
       this.hp = Math.min(this.level('hitpoints'), this.hp + (this.#land.foods[it.name] ?? 3));
     else if (option === 'Open' && it.name === 'Strange box') {
@@ -1575,7 +1919,10 @@ export class Game implements GameBridge {
       it.name = doses > 1 ? it.name.replace(/\d\)$/, `${doses - 1})`) : 'Vial';
       return ok;
     } else if (/^(Wield|Wear)$/.test(option)) this.worn.push(it.name);
-    else return ok;
+    else {
+      this.#scripts(script, about, true);
+      return ok;
+    }
     // The slot stays until the next tick, so that the others keep their numbers.
     it.count = 0;
     return ok;

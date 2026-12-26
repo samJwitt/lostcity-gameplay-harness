@@ -5,7 +5,8 @@
  *   pnpm sim travel <from> <to>      one journey, by names or x,z,level
  *   pnpm sim events                  every random event, at work and on the way
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
- *   pnpm sim play "<goal>"           the real model plays towards a goal
+ *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand
+ *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -30,12 +31,13 @@ import {
   contentUrl,
   fetchContent,
   filesIn,
+  readGuides,
   type Files,
 } from '@harness/knowledge';
 import { GufoProvider } from '@harness/model';
 import { askEach, summarise, type Decision } from '@harness/model/bench';
 import { operatorToolSchemas } from '@harness/protocol';
-import type { FoundPlace, Spot, Traveller } from '@harness/protocol';
+import type { FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
 import { Game, Land, mishaps, soak, STARTER, type GameOptions, type Mishap } from './src/index.ts';
 
@@ -72,7 +74,8 @@ const coins = Number(values.coins);
 const who: Traveller = { combat: 3, levels: {}, items: { Coins: coins } };
 
 const { files, folder } = await content();
-const atlas = new Atlas(knowledge(files, folder));
+const guides = readGuides(path.join(import.meta.dirname, '../../guides'));
+const atlas = new Atlas(knowledge(files, folder), guides);
 learnHunters(atlas.hunters);
 learnHits(atlas.hits);
 learnResources(atlas.resources);
@@ -211,6 +214,57 @@ async function events(seed: number): Promise<void> {
   process.exitCode = bad === 0 ? 0 : 1;
 }
 
+/** How often a guide may stop for something that can be mended by asking again. */
+const GOES = 6;
+/** Nobody new to the game walks past dark wizards unharmed, and that is not what is tested. */
+const FIT = 25;
+
+/** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
+async function quest(guide: Guide, seed: number): Promise<boolean> {
+  const { quests, skills, combat } = guide.requires;
+  const names = quests.map((key) => atlas.quests.find((q) => q.key === key)?.name ?? key);
+  // Other quests with guides give the points that it asks for.
+  let points = 0;
+  for (const { id, name } of guides) {
+    if (points >= guide.requires.quest_points || id === guide.id) continue;
+    points += atlas.quests.find((q) => q.key === id)?.points ?? 0;
+    names.push(name);
+  }
+  const fit = Math.max(FIT, combat);
+  const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
+  const { game, player } = open({
+    ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
+    levels: { ...fights, ...skills },
+    bank: { ...Object.fromEntries(guide.items.map((i) => [i.item, i.count])), Trout: 40 },
+  });
+  let end: Awaited<ReturnType<typeof runSkill>> | null = null;
+  for (let i = 0; i < GOES && !game.scripted.quests.done.includes(guide.name); i++) {
+    end = await runSkill(player, 'quest_step', { quest: guide.name, food: 'Trout' });
+    if (values.story) console.log(`${end.status}: ${end.reason}`);
+    // The owner does their part, and hands back with what it brings.
+    const own = end.waits && guide.steps.find((s) => s.id === end!.step);
+    for (const [item, n] of Object.entries((own && own.done?.has) || {})) game.give(item, n);
+  }
+  const isDone = game.scripted.quests.done.includes(guide.name);
+  const { problems, unknown } = game.scripted;
+  console.log(
+    `${isDone ? 'ok  ' : 'BAD '} ${guide.name}: ${Math.round((game.tick * 0.6) / 60)} min, ${game.deaths} deaths. ${isDone ? '' : `${end?.status}: ${end?.reason}`}`,
+  );
+  if (values.story || !isDone) {
+    for (const p of problems) console.log(`     script ${p}`);
+    if (unknown.size > 0) console.log(`     commands taken for nothing: ${[...unknown].join(' ')}`);
+  }
+  return isDone;
+}
+
+async function questGuides(keys: string[], seed: number): Promise<void> {
+  const all = guides.filter((g) => keys.length === 0 || keys.includes(g.id));
+  let bad = 0;
+  for (const guide of all) if (!(await quest(guide, seed))) bad++;
+  console.log(`${all.length - bad} of ${all.length} guides lead to the end, seed ${seed}.`);
+  process.exitCode = bad === 0 && all.length > 0 ? 0 : 1;
+}
+
 function realModel(): GufoProvider {
   const url = process.env['MODEL_BASE_URL'];
   if (!url) throw new Error('Set MODEL_BASE_URL in .env.');
@@ -241,11 +295,8 @@ async function decide(only: string): Promise<void> {
   );
 }
 
-async function play(goal: string, seed: number): Promise<void> {
+async function play(goal: string | null, seed: number): Promise<void> {
   const model = realModel();
-  const store = new Store(':memory:');
-  const operator = new Operator({ model: () => model, store });
-  operator.setGoal(goal);
   const abort = new AbortController();
   const { game, player } = open(
     {
@@ -254,8 +305,14 @@ async function play(goal: string, seed: number): Promise<void> {
     },
     abort.signal,
   );
+  // Time goes by the game, so that its hours count as hours for plans and for being stuck.
+  const start = Date.now();
+  const now = () => start + game.tick * 600;
+  const store = new Store(':memory:', now);
+  const operator = new Operator({ model: () => model, store, plans: goal === null, now });
+  if (goal) operator.setGoal(goal);
   const watch = setInterval(() => {
-    if (Date.now() > end || !operator.state.objective) abort.abort();
+    if (Date.now() > end || (goal && !operator.state.objective)) abort.abort();
   }, 200);
   await operator.play(player, abort.signal).catch((error: unknown) => {
     if (!abort.signal.aborted) throw error;
@@ -265,7 +322,13 @@ async function play(goal: string, seed: number): Promise<void> {
     console.log([e.title, e.text, e.status, e.result].filter(Boolean).join(' | '));
   }
   const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
-  const ended = operator.state.objective ? 'Out of time' : 'Goal reached';
+  if (!goal) {
+    const { queue, waiting } = operator.state;
+    for (const g of queue) console.log(`Planned: ${g.text}. ${g.why} ${g.steps.join('; ')}`);
+    for (const w of waiting) console.log(`Waiting for the owner: ${w.quest}: ${w.text}`);
+    console.log(`Quests done: ${game.scripted.quests.done.join(', ') || 'none'}`);
+  }
+  const ended = !goal || operator.state.objective ? 'Out of time' : 'Goal reached';
   console.log(`${ended} after ${game.tick} ticks. Deaths: ${game.deaths}. ${levels.join(', ')}`);
 }
 
@@ -311,11 +374,12 @@ else if (command === 'travel' && args.length === 2) {
   console.log(`${arrived} of ${times} arrived.`);
 } else if (command === 'events') await events(seed);
 else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
-else if (command === 'play' && args[0]) await play(args[0], seed);
+else if (command === 'quests') await questGuides(args, seed);
+else if (command === 'play') await play(args[0] ?? null, seed);
 else if (command === 'decide') await decide(args[0] ?? '');
 else {
   console.log(
-    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | play "<goal>" | decide [text]',
+    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | quests [key...] | play [goal] | decide [text]',
   );
   process.exitCode = 1;
 }

@@ -7,6 +7,9 @@ import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shownAs } from './facts.ts';
 import { readArms } from './arms.ts';
 import { findSites, findSources, readResources, type Source } from './gathering.ts';
+import { readExcerpts } from './excerpts.ts';
+import { readQuests } from './journals.ts';
+import { Library } from './runescript.ts';
 import { findDoors, findLinks, type Link } from './links.ts';
 import { parseMap } from './map-square.ts';
 import {
@@ -25,7 +28,7 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 10;
+export const SCHEMA = 11;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -41,6 +44,8 @@ const TABLES = `
   CREATE INDEX source_item ON source (item);
   CREATE TABLE site (json TEXT NOT NULL) STRICT;
   CREATE TABLE recipe (json TEXT NOT NULL) STRICT;
+  CREATE TABLE quest (json TEXT NOT NULL) STRICT;
+  CREATE TABLE excerpt (quest TEXT, name TEXT, text TEXT) STRICT;
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
@@ -234,6 +239,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     if (shop) add(`shop:${shop.title}`, it);
   }
   const objs = content.configs('obj');
+  const itemName = (key: string) => objs.get(key)?.lines.find(([k]) => k === 'name')?.[1];
   const itemIds = content.pack('obj');
   for (const it of ground) {
     const name = objs.get(itemIds.get(it.id) ?? '')?.lines.find(([k]) => k === 'name')?.[1];
@@ -308,6 +314,22 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const kind of made.stationKinds) put('station_kind', JSON.stringify(kind));
   for (const recipe of made.recipes) put('recipe', JSON.stringify(recipe));
   for (const [food, heals] of Object.entries(readFoods(content))) put('food', food, heals);
+
+  const library = new Library(content);
+  const quests = readQuests(content, library);
+  for (const quest of quests) put('quest', JSON.stringify(quest));
+  const called = new Map([
+    ...[...made.types.values()].map((t) => [t.key, t.name] as const),
+    ...[...npcs.values()].map((c) => [c.key, c.name] as const),
+    ...[...objs].map(([key]) => [key, itemName(key)] as const),
+  ]);
+  for (const { quest, name, text } of readExcerpts(
+    library,
+    quests,
+    (key) => called.get(key) ?? undefined,
+  )) {
+    put('excerpt', quest, name, text);
+  }
 
   const values = new Map<string, number>();
   const stacks = new Set<string>();

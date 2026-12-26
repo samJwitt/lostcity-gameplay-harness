@@ -401,9 +401,9 @@ describe('the simulated game', () => {
     });
 
     it('says what burnt', async () => {
-      const luck = [0.9, 0.1];
-      let i = 0;
-      const { game, run } = play({ start: at(3248, 3248), random: () => luck[i++ % 2]! });
+      let luck = 1;
+      const dice = () => (luck = (luck * 16807) % 2147483647) / 2147483647;
+      const { game, run } = play({ start: at(3248, 3248), random: dice });
       game.bank.set('Raw shrimps', 10);
       const report = await run('make', make('Shrimps'));
       expect(report.reason).toMatch(/Made \d Shrimps, \d failed/);

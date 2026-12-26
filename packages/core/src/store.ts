@@ -1,7 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { DecisionTrace, GameEvent, TimelineEntry } from '@harness/protocol';
+import type {
+  ChatMessage,
+  DecisionTrace,
+  GameEvent,
+  GuideFix,
+  OwnerStep,
+  QueuedGoal,
+  TimelineEntry,
+} from '@harness/protocol';
 import type { SkillReport } from './skills/runner.ts';
 
 const DAY_MS = 24 * 3_600_000;
@@ -61,6 +69,30 @@ const HISTORY = `
   PRAGMA user_version = 3;
 `;
 
+/** Added in version 4: what comes later, and what the owner and the model have to tell each other. */
+const PLANS = `
+  ALTER TABLE objectives ADD COLUMN why TEXT NOT NULL DEFAULT '';
+  ALTER TABLE objectives ADD COLUMN steps TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE objectives ADD COLUMN minutes INTEGER;
+  CREATE TABLE goals (
+    id INTEGER PRIMARY KEY, text TEXT NOT NULL, source TEXT NOT NULL, why TEXT NOT NULL,
+    steps TEXT NOT NULL, minutes INTEGER, until INTEGER, place INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE owner_steps (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, quest TEXT NOT NULL, step TEXT NOT NULL,
+    text TEXT NOT NULL, goal TEXT NOT NULL, done_at INTEGER
+  ) STRICT;
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE TABLE fixes (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, quest TEXT NOT NULL, step TEXT NOT NULL,
+    guide TEXT NOT NULL, worked TEXT NOT NULL, dropped INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  PRAGMA user_version = 4;
+`;
+
 /** Something learned about the world, by the model or by code. */
 export interface Fact {
   kind: 'danger' | 'lesson';
@@ -77,7 +109,25 @@ export interface Objective {
   text: string;
   startedAt: number;
   source: Source;
+  why: string;
+  /** How the model means to go about it. */
+  steps: string[];
+  /** About how long it takes, if that is known. */
+  minutes: number | null;
 }
+
+/** A goal that is over. */
+export interface PastObjective {
+  text: string;
+  source: Source;
+  status: 'done' | 'dropped' | 'blocked';
+  reason: string;
+  endedAt: number;
+}
+
+/** A goal for later, as it is put into the queue. */
+export type NewGoal = Pick<QueuedGoal, 'text' | 'source'> &
+  Partial<Pick<QueuedGoal, 'why' | 'steps' | 'minutes' | 'until'>>;
 
 /** Who wants it. Code only ever wants to pass the time usefully. */
 export type Source = 'owner' | 'qwen' | 'code';
@@ -127,10 +177,17 @@ const titles = {
   disconnected: 'Connection lost',
   question: 'Question for you',
   answer: 'Your answer',
+  owner_step: 'Waiting for you',
+  message: 'Your message',
+  guide_fix: 'A fix for a guide',
   objective: 'Goal',
 };
 /** What is worth telling later, besides decisions and goals. */
 export type StoryKind = Exclude<keyof typeof titles, 'objective'>;
+
+/** So many of the last jobs say how fast a skill goes, if they took this long together. */
+const MOST_RATED = 500;
+const LEAST_RATED_MS = 10 * 60_000;
 
 type Row = Record<string, string | number | null>;
 
@@ -153,6 +210,7 @@ export class Store {
     if (version === 0) this.#db.exec(`BEGIN; ${SCHEMA} COMMIT;`);
     if (Number(version) < 2) this.#db.exec(`BEGIN; ${MEMORY} COMMIT;`);
     if (Number(version) < 3) this.#db.exec(`BEGIN; ${HISTORY} COMMIT;`);
+    if (Number(version) < 4) this.#db.exec(`BEGIN; ${PLANS} COMMIT;`);
     this.closeDecisions();
     this.prune();
   }
@@ -282,15 +340,230 @@ export class Store {
       text: String(row['text']),
       startedAt: Number(row['started_at']),
       source: row['source'] as Source,
+      why: String(row['why']),
+      steps: texts(row['steps']),
+      minutes: numberOrNull(row['minutes']),
     };
   }
 
-  startObjective(text: string, source: Source): Objective {
+  startObjective(
+    text: string,
+    source: Source,
+    { why = '', steps = [], minutes = null }: Partial<NewGoal> = {},
+  ): Objective {
     const startedAt = this.#now();
     const { lastInsertRowid } = this.#db
-      .prepare('INSERT INTO objectives (text, source, status, started_at) VALUES (?, ?, ?, ?)')
-      .run(text, source, 'active', startedAt);
-    return { id: Number(lastInsertRowid), text, startedAt, source };
+      .prepare(
+        `INSERT INTO objectives (text, source, status, started_at, why, steps, minutes)
+         VALUES (?, ?, 'active', ?, ?, ?, ?)`,
+      )
+      .run(text, source, startedAt, why, JSON.stringify(steps), minutes);
+    return { id: Number(lastInsertRowid), text, startedAt, source, why, steps, minutes };
+  }
+
+  /** The model has thought again about how to go about it. */
+  saveSteps(id: number, steps: string[]): void {
+    this.#db.prepare('UPDATE objectives SET steps = ? WHERE id = ?').run(JSON.stringify(steps), id);
+  }
+
+  /** The goals that ended last, newest first. */
+  pastObjectives(most: number): PastObjective[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT * FROM objectives WHERE status != 'active' AND source != 'code'
+         ORDER BY ended_at DESC, id DESC LIMIT ?`,
+      )
+      .all(most) as Row[];
+    return rows.map((row) => ({
+      text: String(row['text']),
+      source: row['source'] as Source,
+      status: row['status'] as PastObjective['status'],
+      reason: String(row['reason']),
+      endedAt: Number(row['ended_at']),
+    }));
+  }
+
+  /** What comes later: the owner's goals first, then those of the model. */
+  goals(): QueuedGoal[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM goals ORDER BY source != 'owner', place, id")
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      text: String(row['text']),
+      source: row['source'] as QueuedGoal['source'],
+      why: String(row['why']),
+      steps: texts(row['steps']),
+      minutes: numberOrNull(row['minutes']),
+      until: numberOrNull(row['until']),
+    }));
+  }
+
+  /** Put a goal behind those of the same source, or before them. */
+  addGoal(g: NewGoal, where: 'first' | 'last' = 'last'): void {
+    const { low, high } = this.#db
+      .prepare('SELECT min(place) AS low, max(place) AS high FROM goals')
+      .get() as { low: number | null; high: number | null };
+    this.#db
+      .prepare(
+        `INSERT INTO goals (text, source, why, steps, minutes, until, place)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        g.text,
+        g.source,
+        g.why ?? '',
+        JSON.stringify(g.steps ?? []),
+        g.minutes ?? null,
+        g.until ?? null,
+        where === 'first' ? (low ?? 0) - 1 : (high ?? 0) + 1,
+      );
+  }
+
+  removeGoal(id: number): void {
+    this.#db.prepare('DELETE FROM goals WHERE id = ?').run(id);
+  }
+
+  /** The model has made another plan. The owner's goals stay, with what it thinks of them. */
+  plan(steps: Map<number, string[]>, own: NewGoal[]): void {
+    this.#db.exec("DELETE FROM goals WHERE source = 'qwen'");
+    for (const [id, list] of steps) {
+      this.#db.prepare('UPDATE goals SET steps = ? WHERE id = ?').run(JSON.stringify(list), id);
+    }
+    for (const goal of own) this.addGoal(goal);
+  }
+
+  /** Move a goal past its neighbour. One of the model's that goes to the top becomes the owner's. */
+  moveGoal(id: number, way: 'up' | 'down'): void {
+    const all = this.goals();
+    const i = all.findIndex((g) => g.id === id);
+    const goal = all[i];
+    if (!goal) return;
+    const other = all[way === 'up' ? i - 1 : i + 1];
+    if (other?.source !== goal.source) {
+      if (way === 'down' || goal.source === 'owner') return;
+      this.removeGoal(id);
+      this.addGoal({ ...goal, source: 'owner' });
+      return;
+    }
+    const place = this.#db.prepare('SELECT place FROM goals WHERE id = ?');
+    const [mine, theirs] = [goal.id, other.id].map((n) => Number((place.get(n) as Row)['place']));
+    const set = this.#db.prepare('UPDATE goals SET place = ? WHERE id = ?');
+    set.run(theirs!, goal.id);
+    set.run(mine!, other.id);
+  }
+
+  /** What the owner has to do by hand, oldest first. */
+  ownerSteps(): (OwnerStep & { goal: string })[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM owner_steps WHERE done_at IS NULL ORDER BY id')
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      at: Number(row['at']),
+      quest: String(row['quest']),
+      step: String(row['step']),
+      text: String(row['text']),
+      goal: String(row['goal']),
+    }));
+  }
+
+  /** `goal` is what is taken up again afterwards. False if it waits already. */
+  addOwnerStep(s: Pick<OwnerStep, 'quest' | 'step' | 'text'>, goal: string): boolean {
+    if (this.ownerSteps().some((o) => o.quest === s.quest && o.step === s.step)) return false;
+    this.#db
+      .prepare('INSERT INTO owner_steps (at, quest, step, text, goal) VALUES (?, ?, ?, ?, ?)')
+      .run(this.#now(), s.quest, s.step, s.text, goal);
+    this.addEvent('owner_step', `${s.quest}: ${s.text}`);
+    return true;
+  }
+
+  endOwnerStep(id: number): void {
+    this.#db.prepare('UPDATE owner_steps SET done_at = ? WHERE id = ?').run(this.#now(), id);
+  }
+
+  addMessage(from: ChatMessage['from'], text: string): void {
+    this.#db
+      .prepare('INSERT INTO messages (at, sender, text) VALUES (?, ?, ?)')
+      .run(this.#now(), from, text);
+    if (from === 'owner') this.addEvent('message', text);
+  }
+
+  /** What was said, oldest first. */
+  messages(most = 100): ChatMessage[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?')
+      .all(most) as Row[];
+    return rows.reverse().map((row) => ({
+      id: Number(row['id']),
+      at: Number(row['at']),
+      from: row['sender'] as ChatMessage['from'],
+      text: String(row['text']),
+    }));
+  }
+
+  /** What the owner has said that the model has not read, and mark it as read. */
+  takeMessages(): string[] {
+    const rows = this.#db
+      .prepare("SELECT text FROM messages WHERE sender = 'owner' AND told = 0 ORDER BY id")
+      .all() as Row[];
+    this.#db.exec('UPDATE messages SET told = 1');
+    return rows.map((row) => String(row['text']));
+  }
+
+  get hasMessages(): boolean {
+    const find = "SELECT 1 FROM messages WHERE sender = 'owner' AND told = 0 LIMIT 1";
+    return this.#db.prepare(find).get() !== undefined;
+  }
+
+  addFix(fix: Omit<GuideFix, 'id' | 'at'>): void {
+    this.#db
+      .prepare('INSERT INTO fixes (at, quest, step, guide, worked) VALUES (?, ?, ?, ?, ?)')
+      .run(this.#now(), fix.quest, fix.step, fix.guide, JSON.stringify(fix.worked));
+    this.addEvent('guide_fix', `${fix.quest}, step "${fix.step}"`);
+  }
+
+  /** What the owner has not looked at yet, newest first. */
+  fixes(): GuideFix[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM fixes WHERE dropped = 0 ORDER BY id DESC')
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      at: Number(row['at']),
+      quest: String(row['quest']),
+      step: String(row['step']),
+      guide: String(row['guide']),
+      worked: texts(row['worked']),
+    }));
+  }
+
+  dropFix(id: number): void {
+    this.#db.prepare('UPDATE fixes SET dropped = 1 WHERE id = ?').run(id);
+  }
+
+  /** Experience for each hour of the jobs that gave most of it, by skill. */
+  rates(since: number): Record<string, number> {
+    const rows = this.#db
+      .prepare('SELECT ms, xp FROM skill_runs WHERE started_at >= ? ORDER BY id DESC LIMIT ?')
+      .all(since, MOST_RATED) as Row[];
+    const sums: Record<string, { xp: number; ms: number }> = {};
+    for (const row of rows) {
+      const gains = Object.entries(counts(row['xp']));
+      const most = Math.max(0, ...gains.map(([, n]) => n));
+      for (const [skill, xp] of gains) {
+        // Hitpoints come with every fight.
+        if (xp < most && skill !== 'hitpoints') continue;
+        const sum = (sums[skill] ??= { xp: 0, ms: 0 });
+        sum.xp += xp;
+        sum.ms += Number(row['ms']);
+      }
+    }
+    return Object.fromEntries(
+      Object.entries(sums)
+        .filter(([, { ms }]) => ms >= LEAST_RATED_MS)
+        .map(([skill, { xp, ms }]) => [skill, Math.round((xp * 3_600_000) / ms)]),
+    );
   }
 
   endObjective(id: number, status: 'done' | 'dropped' | 'blocked', reason: string): void {
@@ -453,6 +726,8 @@ export class Store {
   }
 }
 
+const texts = (json: unknown) => JSON.parse(String(json)) as string[];
+const numberOrNull = (value: unknown) => (value === null ? null : Number(value));
 const counts = (json: unknown) =>
   JSON.parse(typeof json === 'string' ? json : '{}') as Record<string, number>;
 
@@ -468,6 +743,7 @@ export function callText(tool: string, args: object): string {
   const main = [
     'shop',
     'place',
+    'quest',
     'npc',
     'resource',
     'product',
@@ -478,6 +754,8 @@ export function callText(tool: string, args: object): string {
     'evidence',
     'fact',
     'question',
+    'problem',
+    'text',
   ]
     .filter((k) => a[k] !== undefined && a[k] !== null)
     .map((k) => (k === 'product' && a['amount'] ? `${a['amount']} ${a[k]}` : String(a[k])));

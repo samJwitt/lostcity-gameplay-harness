@@ -1,0 +1,86 @@
+import type { QuestFacts, Snapshot } from '@harness/protocol';
+import type { Player } from '../player.ts';
+import { closeWindow } from '../skills/skill.ts';
+
+/** Texts that are this much alike may be the same: the bag changes a line or two. */
+const NEARLY = 0.03;
+/** Less alike than this, it is some other text. */
+const ALIKE = 0.25;
+/** Words that follow each other tell more than words alone. */
+const RUN = 3;
+const WAIT_TICKS = 6;
+
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z\d]+/g, ' ');
+
+function runs(text: string): Set<string> {
+  const words = plain(text).trim().split(' ');
+  if (words.length < RUN) return new Set([words.join(' ')]);
+  return new Set(
+    words.slice(RUN - 1).map((_, i) => [words[i], words[i + 1], words[i + 2]].join(' ')),
+  );
+}
+
+/** How much two texts have in common, from 0 to 1. */
+export function likeness(a: string, b: string): number {
+  const [x, y] = [runs(a), runs(b)];
+  const both = [...x].filter((r) => y.has(r)).length;
+  return both / (x.size + y.size - both);
+}
+
+/**
+ * The stages at which the journal says this. There may be several, because the game does not
+ * always write something new.
+ */
+export function stagesFor(quest: QuestFacts, text: string): number[] {
+  const scores = quest.stages.map(({ at, texts }) => ({
+    at,
+    score: Math.max(...texts.map((t) => likeness(t, text))),
+  }));
+  const best = Math.max(0, ...scores.map((s) => s.score));
+  if (best < ALIKE) return [];
+  return scores.filter((s) => s.score >= best - NEARLY).map((s) => s.at);
+}
+
+/** What the game's list of quests says: by its colours alone, without opening anything. */
+export function colourOf(s: Snapshot, name: string): 'not begun' | 'begun' | 'done' | null {
+  if (!s.quests) return null;
+  if (s.quests.done.includes(name)) return 'done';
+  return s.quests.started.includes(name) ? 'begun' : 'not begun';
+}
+
+/** Open the page of a quest in the journal, read it and close it again. Null if that fails. */
+export async function readJournal(player: Player, name: string): Promise<string | null> {
+  await closeWindow(player);
+  const { tab } = await player.state();
+  await player.send({ do: 'tab', tab: 'quests' });
+  await player.next();
+  const entry = player.now!.side?.buttons.find((b) => plain(b.text) === plain(name));
+  let text: string | null = null;
+  if (entry) {
+    await player.send({ do: 'press', component: entry.component });
+    for (let i = 0; i < WAIT_TICKS && !player.now!.window; i++) await player.next();
+    // The lines arrive with the window or just after.
+    await player.next();
+    text = player.now!.window?.text.join(' ') ?? null;
+    await closeWindow(player);
+  }
+  if (tab !== 'quests') await player.send({ do: 'tab', tab });
+  return text;
+}
+
+export interface Stage {
+  /** The game's numbers for how far the quest may be. */
+  at: number[];
+  isDone: boolean;
+}
+
+/** How far a quest is, or null if that cannot be found out. */
+export async function stageOf(player: Player, quest: QuestFacts): Promise<Stage | null> {
+  const colour = colourOf(await player.state(), quest.name);
+  if (colour === 'done') return { at: [quest.complete], isDone: true };
+  if (colour === 'not begun') return { at: [0], isDone: false };
+  const text = await readJournal(player, quest.name);
+  if (!text) return null;
+  const at = stagesFor(quest, text).filter((n) => n !== 0 && n !== quest.complete);
+  return at.length > 0 ? { at, isDone: false } : null;
+}

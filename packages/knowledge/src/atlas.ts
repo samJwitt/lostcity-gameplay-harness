@@ -2,7 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
   FoundPlace,
+  Guide,
   Lair,
+  QuestFacts,
   Recipe,
   Resource,
   Route,
@@ -99,12 +101,15 @@ export class Atlas implements World {
   readonly recipes: Recipe[];
   readonly stationKinds: StationKind[];
   readonly foods: Record<string, number>;
+  readonly quests: QuestFacts[];
+  readonly guides: readonly Guide[];
   readonly #sites: Site[];
   readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
   readonly hits: World['hits'] = {};
 
-  constructor(file: string) {
+  constructor(file: string, guides: readonly Guide[] = []) {
+    this.guides = guides;
     this.#db = new DatabaseSync(file, { readOnly: true });
     const all = <T>(sql: string) => this.#db.prepare(sql).all() as T[];
     const json = <T>(table: string) =>
@@ -117,6 +122,7 @@ export class Atlas implements World {
     this.resources = json<Resource>('resource');
     this.#sites = json<Site>('site');
     this.recipes = json<Recipe>('recipe');
+    this.quests = json<QuestFacts>('quest');
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
     this.#lairs = json('lair');
@@ -282,6 +288,13 @@ export class Atlas implements World {
         .map(({ name, level, often }) => ({ name, level, often }));
       return [{ ...site, way, attackers }];
     });
+  }
+
+  script(quest: string, name: string): string | null {
+    const row = this.#db
+      .prepare('SELECT text FROM excerpt WHERE quest = ? AND name = ? COLLATE NOCASE')
+      .get(quest, name) as { text: string } | undefined;
+    return row?.text ?? null;
   }
 
   value(item: string): number | null {

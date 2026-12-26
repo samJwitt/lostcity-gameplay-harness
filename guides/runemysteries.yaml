@@ -1,0 +1,46 @@
+id: runemysteries
+name: Rune Mysteries Quest
+free: true
+minutes: 15
+requires: {}
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Duke Horacio
+      at: 3212,3220,1
+      choose: ['Have you any quests for me?', 'Sure, no problem.']
+  - id: talisman
+    when: { stage: 1 }
+    needs: { Air talisman: 1 }
+    do:
+      talk: Sedridor
+      at: 3103,9571,0
+      choose: ["I'm looking for the head wizard.", 'Ok, here you are.', 'Yes, certainly.']
+  - id: package
+    when: { stage: 2 }
+    do: { talk: Sedridor, at: '3103,9571,0', choose: ['Yes, certainly.'] }
+  - id: lost_package
+    note: Ask Sedridor for the package again.
+    when: { stage: 3, lacks: [Research package] }
+    do: { talk: Sedridor, at: '3103,9571,0' }
+    done: { has: { Research package: 1 } }
+  - id: aubury
+    when: { stage: 3 }
+    needs: { Research package: 1 }
+    do:
+      talk: Aubury
+      at: 3253,3402,0
+      choose: ['I have been sent here with a package for you.']
+  - id: notes
+    when: { stage: 4 }
+    do: { talk: Aubury, at: '3253,3402,0' }
+  - id: lost_notes
+    note: Ask Aubury for his notes again.
+    when: { stage: 5, lacks: [Notes] }
+    do: { talk: Aubury, at: '3253,3402,0' }
+    done: { has: { Notes: 1 } }
+  - id: finish
+    when: { stage: 5 }
+    needs: { Notes: 1 }
+    do: { talk: Sedridor, at: '3103,9571,0' }

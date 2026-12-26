@@ -1,0 +1,22 @@
+id: imp
+name: Imp Catcher
+free: true
+minutes: 40
+requires: { combat: 5 }
+risks: imps are weak, but they jump about, and drop a bead only now and then
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Wizard Mizgog
+      at: 3103,3163,2
+      choose: ['Give me a quest!', 'Give me a quest please.']
+  - id: beads
+    note: Kill imps for the four beads. Some live in the fields south of Falador.
+    when: { stage: 1 }
+    do: { kill: Imp, at: '3012,3312,0', loot: [Black bead, Red bead, White bead, Yellow bead] }
+    done: { has: { Black bead: 1, Red bead: 1, White bead: 1, Yellow bead: 1 } }
+  - id: give
+    when: { stage: 1 }
+    needs: { Black bead: 1, Red bead: 1, White bead: 1, Yellow bead: 1 }
+    do: { talk: Wizard Mizgog, at: '3103,3163,2' }

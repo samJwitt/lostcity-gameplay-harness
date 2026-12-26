@@ -63,7 +63,7 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
     lairs: () => [],
     hits: {},
     resources: [],
-    workplaces: () => [],
+    ...{ workplaces: () => [], quests: [], guides: [], script: () => null },
   };
   return { world, asked };
 }

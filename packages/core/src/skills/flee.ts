@@ -1,5 +1,5 @@
 import { inWilderness, type Snapshot, type Tile } from '@harness/protocol';
-import { distance, isFood } from '../facts.ts';
+import { distance } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { health, threats, toAvoid } from '../threats.ts';
 import { couldRun, turnRunOn } from './skill.ts';
@@ -56,7 +56,7 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
     const s = player.now!;
     const near = threats(s).filter((n) => n.target === 'me' || distance(n, s.me) <= 3);
     if (near.length === 0) return;
-    const food = s.inventory.find(isFood);
+    const food = s.inventory.find(player.isMeal);
     if (food && health(s) < 0.5 && s.tick - ateAt >= EAT_TICKS) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });

@@ -1,0 +1,48 @@
+id: priest
+name: The Restless Ghost
+free: true
+minutes: 15
+requires: { combat: 15 }
+risks: a skeleton of level 13 attacks when the skull is taken
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Father Aereck, at: '3244,3206,0', choose: ["I'm looking for a quest!"] }
+  - id: urhney
+    when: { stage: 1 }
+    do:
+      talk: Father Urhney
+      at: 3235,3153,0
+      choose:
+        - Father Aereck sent me to talk to you.
+        - He's got a ghost haunting his graveyard.
+  - id: lost_amulet
+    note: Ask Father Urhney for another amulet.
+    when: { stage: 2, lacks: [Ghostspeak amulet] }
+    do: { talk: Father Urhney, at: '3235,3153,0', choose: ["I've lost the amulet."] }
+    done: { has: { Ghostspeak amulet: 1 } }
+  - id: wear
+    when: { stage: 2 }
+    do: { wear: Ghostspeak amulet }
+    done: { wears: [Ghostspeak amulet] }
+  - id: ghost
+    when: { stage: 2 }
+    do:
+      - { interact: Coffin, option: Open, at: '3249,3192,0', maybe: true }
+      - talk: Restless ghost
+        at: 3249,3192,0
+        choose: ['Yep, now tell me what the problem is.']
+  - id: skull
+    when: { stage: 3 }
+    do: { take: Skull, at: '3120,9567,0' }
+  - id: lost_skull
+    note: Take the skull again.
+    when: { stage: 4, lacks: [Skull] }
+    do: { take: Skull, at: '3120,9567,0' }
+    done: { has: { Skull: 1 } }
+  - id: coffin
+    when: { stage: 4 }
+    needs: { Skull: 1 }
+    do:
+      - { interact: Coffin, option: Open, at: '3249,3192,0', maybe: true }
+      - { use: Skull, on: Coffin, at: '3249,3192,0' }

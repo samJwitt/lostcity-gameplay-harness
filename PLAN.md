@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M5 | **Complete.** The owner decides when a milestone is complete, and has done so for all six. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M6 | Next |
+| M6 | **Built, for the owner to judge.** 13 of 65 quests have guides, all free ones. The owner has not yet reviewed them or seen a run on the real server. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -136,7 +136,7 @@ packages/model/        OpenAI-compatible client, gufo specifics
 packages/knowledge/    build scripts and query API for the knowledge pack
 packages/sim/          a simulated game on the real map, for testing without a server
 vendor/webclient/      Client-TS at a pinned commit (git submodule)
-guides/                reviewed quest guides, one YAML file each (from M6)
+guides/                quest guides, one YAML file each
 fixtures/              recorded snapshots and model replies for tests
 ```
 
@@ -432,11 +432,11 @@ Shared behaviour, written once in the runner:
 | `shop` | shop, buy and sell lists | Fetches coins, and goods as notes, from the bank, sells first, then buys |
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
-| `quest_step` | quest | Performs the next guide step |
+| `quest_step` | quest, food | Follows the guide of a quest from where the journal says it is, step after step, until something is missing or fails |
 | `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
-**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `make`, `fight`, `bank`, `shop`, `equip`, `loot` and `wait`. `reclaim` fetches what was lost at a death, when the model asks for it.
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `make`, `fight`, `bank`, `shop`, `equip`, `loot`, `wait` and `quest_step`. `reclaim` fetches what was lost at a death, when the model asks for it.
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
@@ -447,6 +447,8 @@ Shared behaviour, written once in the runner:
 `fight` finds the creature by itself: the pack knows where each kind lives (`World.lairs`), with its hitpoints and hardest hit. The model is told whom it could train on (`FIGHT`), and what there is to eat (`FOOD`) while the goal needs fighting or the character is hurt. If it names a food, that is fetched from the bank before the fight and whenever it is eaten up; without one, the skill ends when the character has to run away. If there is food in the bank and none was named, it says so once. It picks up what the model lists, or else coins, runes, arrows and gems.
 
 `shop` knows the shops whose keeper has a "Trade" or "Buy" option, and from a reviewed list those that open in a conversation (`packages/knowledge/src/shops.ts`). It leaves out those that open after a quest until it is done. The two stores of Razmire in Mort'ton are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
+
+`quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it and how it is come by. With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). A step that only the owner can do ends the skill with `waits` (section 12).
 
 ### Reflexes
 
@@ -510,37 +512,41 @@ Where doors, ladders and trapdoors lead is not written down by hand: a small int
 
 ### 7.2 Quest guides
 
-Write one YAML file per quest. They are drafted by a model from the quest's `.rs2` scripts and journal file, then checked by a script and reviewed.
+One YAML file per quest in `guides/`, named by the quest's key in the scripts. The format is in `packages/protocol/src/guides.ts`. They are drafted by a model from the quest's `.rs2` scripts and journal file, then checked by a script and reviewed.
 
 ```yaml
-id: cook
-name: Cook's Assistant
-requires: { quests: [], skills: {}, quest_points: 0 }
+id: vampire
+name: Vampire Slayer
+free: true
+minutes: 15
+requires: { combat: 30 } # also quests, skills and quest_points
+risks: Count Draynor is level 34 …
 items:
-  - { obj: egg, count: 1, how: "ground spawn at the chicken farm" }
-  - { obj: bucket_milk, count: 1, how: "use a bucket on a dairy cow" }
-  - { obj: pot_flour, count: 1, how: "grind grain at the mill" }
+  - { item: Hammer, count: 1, how: '1 coin at a general store' }
 steps:
-  - id: start
-    when: { colour: red }
-    do: { talk: cook, at: lumbridge_castle_kitchen, choose: ["What's wrong?", "Yes, I'll help you."] }
-    done: { colour: yellow }
-  - id: deliver
-    when: { colour: yellow, has: [egg, bucket_milk, pot_flour] }
-    do: { talk: cook }
-    done: { colour: green }
+  - id: stake
+    when: { stage: [1, 2], lacks: [Stake] }
+    needs: { Beer: 1 }
+    do: { talk: Dr Harlow, at: '3277,3492,0' }
+    done: { has: { Stake: 1 } }
 ```
 
-The checker must confirm that:
+The next step is the first whose `when` holds and whose `done` does not. `stage` is the game's own number for how far the quest is. `do` is one of `talk`, `interact`, `use`, `take`, `kill`, `make`, `go`, `wear` and `owner`, or a short list of them.
 
-- every NPC, item, scenery and interface name exists in the packs;
-- every place resolves to a reachable tile;
-- every dialogue choice matches text in the scripts;
-- every journal stage in the script is covered by a step.
+`pnpm knowledge` checks (`packages/knowledge/guide-check.ts`) that:
 
-The journal scripts map each stage to its text, for example `if(%cookquest = 1) { $text = "It's the Duke of Lumbridge's…" }`. Extract these pairs automatically: they are how the harness works out the current stage after a restart.
+- every character, item and thing exists, with the option that is used, near the place given;
+- every place can be reached. This only looks at the first part of a step, and not at steps that say `near`;
+- every answer to choose is in the scripts of whoever is talked to;
+- every stage in the journal is covered by a step.
 
-When a guide step fails twice, give Qwen the guide, the live dialogue and the relevant script excerpt, and let it work the step out with basic skills. Save what worked as a proposed fix for the owner to review.
+It does not notice a way that ends beside the place but behind a wall. `pnpm sim quests` does, because it plays every guide to the end. Both run in CI.
+
+**The stage comes from the journal,** because the client is not told it. The harness runs the game's own journal script for every stage (`packages/knowledge/src/journals.ts`, with the interpreter in `runescript.ts`) and compares the text on the screen with the results. Where two stages have the same text, what the character has done and carries decides.
+
+When a step fails twice, the skill ends and Qwen gets the guide and the script's excerpt, and works the step out with basic skills. When the quest has moved on after that, what worked is saved as a proposed fix, which the Progress tab shows for the owner to review.
+
+**Guides so far,** all of free quests: Cook's Assistant, Doric's Quest, Ernest the Chicken, Goblin Diplomacy, Imp Catcher, The Knight's Sword, The Restless Ghost, Romeo & Juliet, Rune Mysteries, Sheep Shearer, Shield of Arrav, Vampire Slayer and Witch's Potion. For Shield of Arrav the character joins the Phoenix Gang. **Free quests still without one:** Black Knight's Fortress, whose doors open only for somebody dressed as a guard, which the router does not know; Demon Slayer; Dragon Slayer; Pirate's Treasure; and Prince Ali Rescue. All members' quests are missing too.
 
 ### 7.3 Training methods
 
@@ -634,9 +640,9 @@ SCREEN no dialogue, no window
 NOTES bank: Varrock east, 71 tiles
 ```
 
-**The queue.** After a short job, such as a trip to the bank, the model is asked at once for the next one, up to three. After a long one, such as gathering, it is not: that job asks for its own successor when it is nearly done. Every job has a field `only_if`, which is null or one check that code can make: `Raw lobster >= 10`, `bank Coal < 5`, `hitpoints >= 20`, `cooking >= 40`, `free slots >= 5`. It is checked when the job's turn comes. If it does not hold, or the job before did not end well, that job and all after it are dropped, and the model is told so. A `wait` means that nothing more is to be chosen ahead. `lookup`, `look`, `remember` and `ask_owner` do nothing in the game, so they are answered at once, also while a job runs.
+**The queue.** After a short job, such as a trip to the bank, the model is asked at once for the next one, up to three. After a long one, such as gathering, it is not: that job asks for its own successor when it is nearly done. Every job has a field `only_if`, which is null or one check that code can make: `Raw lobster >= 10`, `bank Coal < 5`, `hitpoints >= 20`, `cooking >= 40`, `free slots >= 5`. It is checked when the job's turn comes. If it does not hold, or the job before did not end well, that job and all after it are dropped, and the model is told so. A `wait` means that nothing more is to be chosen ahead. `lookup`, `look`, `remember`, `ask_owner` and `tell_owner` do nothing in the game, so they are answered at once, also while a job runs.
 
-Its tools are the skills in section 6, plus the following. `request_replan` is not built yet:
+Its tools are the skills in section 6, plus the following:
 
 | Tool | Use |
 | --- | --- |
@@ -646,18 +652,17 @@ Its tools are the skills in section 6, plus the following. `request_replan` is n
 | `finish_objective` | Claim completion; code verifies the levels and the amounts to gather, counted since the goal was given |
 | `request_replan` | Send the problem to the strategist |
 | `ask_owner` | Ask a question and carry on with something else |
+| `tell_owner` | Answer a message from the owner |
 
 Every tool call has a `why` field of at most 20 words, which is shown in the app. Keep the total number of tools below 30.
 
 ### 8.6 Strategist
 
-Not built yet; it comes with M6. Until then the owner types one goal at a time.
+Code (`packages/core/src/strategist`) does the arithmetic and Qwen makes the choice. The planner knows what each quest with a guide asks for, and works out which quests and levels are possible now. It gives the strategist up to eight candidates with estimated time, benefits, what is still to be brought, and risks. Times for levels come from the measured experience per hour, or else from a guess. Qwen orders the next three to five, says why, and writes a few steps for each. It has a conversation of its own, with thinking limited to 3,000 tokens, and three tries to give a plan that can be used.
 
-Code does the arithmetic and Qwen makes the choice. The planner keeps a dependency graph of 68 quests and 19 skills, and works out which objectives are possible now. It gives the strategist up to eight candidates with estimated time, benefits and risks. Qwen orders the next three to five and says why.
+It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours. An objective that goes on for three times its estimate, and at least an hour, is looked at again too: the strategist keeps it or puts it off. The next objective begins at once from the plan there is, while a new one is being made.
 
-It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours.
-
-**Planning within an objective.** For an objective such as "40 Fishing" the strategist gets the methods up to that level, with their levels, XP, equipment and costs, and writes a short plan, for example: net to 20; meanwhile earn the price of a fly fishing rod and feathers; buy them; fly fish to 40. The plan is saved and shown in the app and to the operator. Each job ends where the next step begins, not at the final level. The plan is looked at again when a method unlocks, a step fails, the character dies, or money or equipment is missing. The model then keeps it or changes it.
+**Planning within an objective.** So far the steps are written with the plan, and are changed when the plan is made anew. The methods for each skill are not in it yet; they come with M7. The aim: for an objective such as "40 Fishing" the strategist gets the methods up to that level, with their levels, XP, equipment and costs, and writes a short plan, for example: net to 20; meanwhile earn the price of a fly fishing rod and feathers; buy them; fly fish to 40. The plan is saved and shown in the app and to the operator. Each job ends where the next step begins, not at the final level. The plan is looked at again when a method unlocks, a step fails, the character dies, or money or equipment is missing. The model then keeps it or changes it.
 
 Suggested default order: Tutorial Island, early free quests, basic combat and gathering levels, coins and equipment, quests as their requirements are met, then 99s with the slowest skills spread out to avoid months of one activity.
 
@@ -687,6 +692,10 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 | `facts` | Dangers met and lessons saved, with place, how often and last use |
 | `memory` | Unfinished work and what else must survive a restart |
 | `questions` | What Qwen asked the owner, and the answers |
+| `goals` | What comes after the objective, in order, with the reason and steps |
+| `owner_steps` | Steps of quests that wait for the owner |
+| `messages` | What the owner and Qwen said to each other |
+| `fixes` | What worked where a guide did not |
 | `progress` | XP per skill and quest status, every 10 minutes |
 | `bank` | Last seen contents and time |
 
@@ -697,7 +706,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 ## 10. The app
 
-**Built so far:** the live game, the Now, Stats, Timeline and Settings tabs, the four controls and taking over. On the Now tab the owner sets a goal. So are the menu bar icon and the notifications for a death, a quest completed, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Model tab shows the delay, the writing speed, the cache hit rate and the errors since the app was started. The Now tab also shows Qwen's questions, with a field for the answer, and the time since the last progress. In Settings the owner sets the steps of the no-progress ladder and for how many days records are kept, and turns on the overlay: the way ahead as dots, and a ring with a name around the target. It is drawn on a canvas of its own over the game, so it is in no screenshot. The Steer and Progress tabs, and notifications for steps that wait for the owner, are not built yet.
+**Built so far:** all tabs below, the live game, the four controls and taking over. On the Steer tab the owner sets a goal, for now or for later. So are the menu bar icon and the notifications for a death, a quest completed, a step that waits for the owner, no progress for 30 minutes, a model that stays away, and needing the owner; the same kind comes at most every 10 minutes. The Model tab shows the delay, the writing speed, the cache hit rate and the errors since the app was started. The Now tab also shows Qwen's questions, with a field for the answer, and the time since the last progress. In Settings the owner sets the steps of the no-progress ladder and for how many days records are kept, and turns on the overlay: the way ahead as dots, and a ring with a name around the target. It is drawn on a canvas of its own over the game, so it is in no screenshot.
 
 **Main window**
 
@@ -738,15 +747,15 @@ A supervisor owns one state machine: `starting → logging_in → playing ⇄ pa
 | Mac woke from sleep | Check the connection, then recover as above. |
 | Memory growth | Go to a bank once a day, log out, reload the game page and log in. |
 
-**No-progress ladder** (`packages/core/src/operator/progress.ts`). Progress is XP, more of an item than ever before in the bag and the bank together, a new part of the map, or something not heard before in a conversation. What random events give does not count. Quest stage follows in M6. Time without the model does not count against the objective.
+**No-progress ladder** (`packages/core/src/operator/progress.ts`). Progress is XP, more of an item than ever before in the bag and the bank together, a new part of the map, something not heard before in a conversation, or a step of a quest. What random events give does not count. Time without the model does not count against the objective.
 
 1. After 5 minutes without any, tell the operator so and ask it again. A skill that is still getting closer to its end is left alone.
-2. After 15, start a new conversation with the failure history and the demand for another way, and forget unfinished work. From M6 on, ask the strategist to replan.
-3. After 30, give that objective a rest of 24 hours, notify the owner, and tell the model to train something safe meanwhile. What and where is its choice. Then try the objective again. A new goal from the owner ends the rest.
+2. After 15, start a new conversation with the failure history and the demand for another way, forget unfinished work, and ask the strategist to look at the plan again.
+3. After 30, give that objective a rest of 24 hours, notify the owner, and go on with the next one in the plan. Then try the objective again. A new goal from the owner ends the rest.
 
 The harness never waits for a person. Asking for help always comes with switching to other work.
 
-**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. Whatever else the harness knows better than the model is said, not enforced: the model gets a fact once, and may still insist. Training a skill that the goal does not ask for is one of these, and while the character is too weak to fight, the state names the other parts of the goal that can go on. **Not built yet:** a time budget for each objective, which comes with the strategist in M6, because until then there is only the owner's one goal.
+**Guardrails in code, not in the prompt** (`packages/core/src/guardrails.ts`): never drop or sell coins, the last tool of a kind or anything worth 1,000 coins or more, and stay out of the Wilderness unless the objective names it. Whatever else the harness knows better than the model is said, not enforced: the model gets a fact once, and may still insist. Training a skill that the goal does not ask for is one of these, and while the character is too weak to fight, the state names the other parts of the goal that can go on. Each objective has a time budget (section 8.6); one from the owner has none.
 
 ## 12. Steps the owner does by hand
 
@@ -760,12 +769,12 @@ Two quests cannot be finished alone, and two more depend on them:
 
 **How it works**
 
-1. Guides mark such steps with `owner: true`, plus plain instructions and the check that proves the step is done, usually an item in the inventory.
+1. Guides mark such steps with `owner:` and plain instructions and the check that proves the step is done, usually an item in the inventory.
 2. Qwen plays the quest up to that step. The app then notifies the owner, lists the step under "Waiting for you" and works on other objectives. It never idles while waiting.
 3. The owner presses Take over, does the step with a second account, and presses Hand back.
 4. The harness checks the result. If the step is done, it continues the quest; if not, it says what is missing.
 
-Until the owner acts, the other 64 quests and all skills go ahead. The planner should reach Shield of Arrav early, because three other quests wait behind it.
+Until the owner acts, the other 64 quests and all skills go ahead. The planner says of Shield of Arrav what waits behind it, so that the strategist can put it early.
 
 ## 13. Milestones
 
@@ -823,18 +832,18 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), and `pnpm sim play "<goal>"` lets the real model play. Three limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Three limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
-- Quests are missing, and of the spells all but the teleports.
+- Of the spells it has only the teleports. Quests, conversations and what else belongs to them run from the game's own scripts, but nobody has compared the result with a real server.
 
 It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one: a recording (so far one, from Tutorial Island), a test in the simulated game, or, if the model chose badly, a situation in the decision set.
 - **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after.
-- **Knowledge checks:** every guide and every router link is checked in CI. For links this is `pnpm knowledge`, which builds the knowledge pack from the pinned content.
+- **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part of Shield of Arrav is taken as done. Both run in CI.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.
 
 Developing against a live world is slow for rare events and high levels. If that becomes painful, the server image also runs locally with Docker, which would leave the live world untouched. It is not part of this plan.

@@ -1,0 +1,38 @@
+id: romeojuliet
+name: Romeo & Juliet
+free: true
+minutes: 12
+requires: {}
+steps:
+  - id: start
+    when: { stage: 0 }
+    do: { talk: Romeo, at: '3211,3425,0', choose: ['Can I help find her for you?'] }
+  - id: juliet
+    when: { stage: 10 }
+    do: { talk: Juliet, at: '3158,3425,1' }
+  - id: message
+    when: { stage: 20 }
+    needs: { Message: 1 }
+    do: { talk: Romeo, at: '3211,3425,0' }
+  - id: father
+    when: { stage: 30 }
+    do: { talk: Father Lawrence, at: '3254,3475,0' }
+  - id: apothecary
+    when: { stage: 40 }
+    do: { talk: Apothecary, at: '3195,3404,0' }
+  - id: berries
+    when: { stage: 50, lacks: [Cadava potion, Cadava berries] }
+    do: { take: Cadava berries, at: '3277,3370,0' }
+    done: { has: { Cadava berries: 1 } }
+  - id: potion
+    when: { stage: 50, lacks: [Cadava potion] }
+    needs: { Cadava berries: 1 }
+    do: { talk: Apothecary, at: '3195,3404,0' }
+    done: { has: { Cadava potion: 1 } }
+  - id: drink
+    when: { stage: 50 }
+    needs: { Cadava potion: 1 }
+    do: { talk: Juliet, at: '3158,3425,1' }
+  - id: finish
+    when: { stage: 60 }
+    do: { talk: Romeo, at: '3211,3425,0' }

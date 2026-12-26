@@ -143,7 +143,7 @@ async function resupply(
       for (;;) {
         const s = player.now!;
         const { now = 0, level = 0 } = s.stats['hitpoints'] ?? {};
-        const meal = s.inventory.find(isFood);
+        const meal = s.inventory.find(player.isMeal);
         if (!meal || now + healsOf(player.world, meal.name) > level || health(s) >= RECOVERED)
           break;
         const left = mealsIn(s);

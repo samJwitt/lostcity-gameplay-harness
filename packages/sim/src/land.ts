@@ -1,11 +1,23 @@
-import { isNoted, spotKey, unnoted, type Recipe, type Spot } from '@harness/protocol';
+import {
+  isNoted,
+  spotKey,
+  unnoted,
+  type QuestFacts,
+  type Recipe,
+  type Spot,
+} from '@harness/protocol';
 import {
   Collision,
+  get,
+  Library,
+  param,
   openContent,
+  readQuests,
   readFoods,
   readTeleports,
   readWorld,
   squareOf,
+  type Config,
   type Creature,
   type Files,
   type Link,
@@ -26,9 +38,17 @@ export interface Thing extends Placed {
 }
 
 export interface ItemType {
+  /** As the scripts call it. */
+  key: string;
   options: string[];
   stacks: boolean;
   value: number;
+}
+
+/** Something that lies there, and comes back after it was taken. */
+export interface GroundSpawn extends Spot {
+  key: string;
+  id: string;
 }
 
 const zoneOf = (level: number, x: number, z: number) => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
@@ -44,6 +64,17 @@ export class Land {
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
   readonly teleports: readonly Teleport[];
+  /** The game's own scripts. */
+  readonly library: Library;
+  readonly quests: readonly QuestFacts[];
+  /** By the names that the scripts have for them. */
+  readonly creatures: ReadonlyMap<string, Creature>;
+  readonly types: ReadonlyMap<string, SceneryType>;
+  readonly #objs: ReadonlyMap<string, Config>;
+  readonly #params: ReadonlyMap<string, Config>;
+  readonly #structs: ReadonlyMap<string, Config>;
+  readonly #enums: ReadonlyMap<string, Config>;
+  readonly #ground = new Map<number, GroundSpawn[]>();
   readonly #stations = new Map<number, string>();
   readonly #open: Collision;
   readonly #zones = new Map<number, Thing[]>();
@@ -53,7 +84,21 @@ export class Land {
 
   constructor(files: Files) {
     const content = openContent(files);
-    const { data, scenery, doors, types, open, spawns, shops, ...made } = readWorld(content);
+    const { data, scenery, doors, types, open, spawns, shops, npcs, ...made } = readWorld(content);
+    this.library = new Library(content);
+    this.quests = readQuests(content, this.library);
+    this.creatures = new Map([...npcs.values()].map((c) => [c.key, c]));
+    this.types = types;
+    this.#objs = content.configs('obj');
+    this.#params = content.configs('param');
+    this.#structs = content.configs('struct');
+    this.#enums = content.configs('enum');
+    const objIds = content.pack('obj');
+    for (const [i, { id, ...at }] of made.ground.entries()) {
+      const zone = zoneOf(at.level, at.x, at.z);
+      const spawn = { ...at, id: `gs${i}`, key: objIds.get(id) ?? '' };
+      this.#ground.set(zone, [...(this.#ground.get(zone) ?? []), spawn]);
+    }
     this.#open = open;
     this.spawns = spawns;
     this.shops = shops;
@@ -75,12 +120,13 @@ export class Land {
       const all = link.use.npc ? this.#crews : this.#links;
       all.set(key, [...(all.get(key) ?? []), link]);
     }
-    for (const { lines } of content.configs('obj').values()) {
+    for (const { name: key, lines } of this.#objs.values()) {
       const get = (key: string) => lines.find(([k]) => k === key)?.[1];
       const name = get('name');
       if (!name || this.#items.has(name)) continue;
       const options = [1, 2, 3, 4, 5].map((n) => get(`iop${n}`)).filter((o) => o !== undefined);
       this.#items.set(name, {
+        key,
         options: options.includes('Drop') ? options : [...options, 'Drop'],
         stacks: get('stackable') === 'yes',
         value: Number(get('cost') ?? 1),
@@ -90,8 +136,60 @@ export class Land {
 
   item(name: string): ItemType {
     if (isNoted(name))
-      return { options: ['Drop'], stacks: true, value: this.item(unnoted(name)).value };
-    return this.#items.get(name) ?? { options: ['Drop'], stacks: false, value: 1 };
+      return { key: '', options: ['Drop'], stacks: true, value: this.item(unnoted(name)).value };
+    return this.#items.get(name) ?? { key: '', options: ['Drop'], stacks: false, value: 1 };
+  }
+
+  /** The name that players see of an item in the scripts. */
+  nameOf = (key: string): string => {
+    const config = this.#objs.get(key);
+    return (config && get(config, 'name')) ?? key;
+  };
+
+  /** A setting of an item that its scripts look up. */
+  itemParam = (key: string, name: string): string | undefined => {
+    const config = this.#objs.get(key);
+    return config && (param(config, name) ?? get(config, name));
+  };
+
+  /** A setting of one of the groups of settings that scripts keep. */
+  struct(key: string, name: string): string | undefined {
+    const config = this.#structs.get(key);
+    return config && param(config, name);
+  }
+
+  /** What a table of the scripts has for a key. */
+  lookUp(table: string, key: string): string | undefined {
+    const lines = this.#enums.get(table)?.lines ?? [];
+    const found = lines.find(([k, v]) => k === 'val' && v.startsWith(`${key},`));
+    return found?.[1].slice(key.length + 1) ?? lines.find(([k]) => k === 'default')?.[1];
+  }
+
+  /** What a setting is where nothing else is said. */
+  usual(name: string): string | undefined {
+    const config = this.#params.get(name);
+    return config && get(config, 'default');
+  }
+
+  /** What lies there by itself. */
+  ground({ x, z, level }: Spot, radius: number): GroundSpawn[] {
+    const found: GroundSpawn[] = [];
+    for (let zx = (x - radius) >> 3; zx <= (x + radius) >> 3; zx++) {
+      for (let zz = (z - radius) >> 3; zz <= (z + radius) >> 3; zz++) {
+        found.push(...(this.#ground.get(zoneOf(level, zx * 8, zz * 8)) ?? []));
+      }
+    }
+    return found;
+  }
+
+  /** The number that an entry of a menu has in the scripts. */
+  entry(config: Config, option: string, kind: 'op' | 'iop'): number | null {
+    return [1, 2, 3, 4, 5].find((n) => get(config, `${kind}${n}`) === option) ?? null;
+  }
+
+  heldEntry(key: string, option: string): number | null {
+    const config = this.#objs.get(key);
+    return config ? this.entry(config, option, 'iop') : null;
   }
 
   /** What can be made at it, such as at a range. */

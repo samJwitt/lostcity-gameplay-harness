@@ -1,0 +1,101 @@
+id: gobdip
+name: Goblin Diplomacy
+free: true
+minutes: 25
+requires: {}
+items:
+  - { item: Goblin mail, count: 3, how: 'dropped by goblins' }
+  - {
+      item: Redberries,
+      count: 3,
+      how: 'on the ground south of Varrock, 3271,3366, or from a food shop',
+    }
+  - { item: Coins, count: 35, how: 'for the woad leaves and the dyes' }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Bartender
+      at: 3045,3257,0
+      choose: ['Not very busy in here today, is it?']
+  - id: onions
+    when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye, Yellow dye] }
+    do: { interact: Onion, option: Pick, at: '2950,3251,0' }
+    done: { has: { Onion: 2 } }
+  - id: woad
+    when: { stage: [1, 2, 3], lacks: [Blue goblin mail, Blue dye] }
+    needs: { Coins: 20 }
+    do:
+      talk: Wyson the gardener
+      at: 3027,3379,0
+      choose: ["I'm looking for woad leaves.", 'How about 20 coins?']
+    done: { has: { Woad leaf: 2 } }
+  - id: blue
+    when: { stage: [1, 2, 3], lacks: [Blue goblin mail, Blue dye] }
+    needs: { Woad leaf: 2, Coins: 5 }
+    do:
+      talk: Aggie
+      at: 3086,3259,0
+      choose:
+        - Can you make dyes for me please?
+        - What do you need to make blue dye?
+        - Okay, make me some blue dye please.
+    done: { has: { Blue dye: 1 } }
+  - id: yellow
+    when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye, Yellow dye] }
+    needs: { Onion: 2, Coins: 5 }
+    do:
+      talk: Aggie
+      at: 3086,3259,0
+      choose:
+        - Can you make dyes for me please?
+        - What do you need to make yellow dye?
+        - Okay, make me some yellow dye please.
+    done: { has: { Yellow dye: 1 } }
+  - id: red
+    when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye, Red dye] }
+    needs: { Redberries: 3, Coins: 5 }
+    do:
+      talk: Aggie
+      at: 3086,3259,0
+      choose:
+        - Can you make dyes for me please?
+        - What do you need to make red dye?
+        - Okay, make me some red dye please.
+    done: { has: { Red dye: 1 } }
+  - id: orange
+    when: { stage: [1, 2], lacks: [Orange goblin mail, Orange dye] }
+    needs: { Red dye: 1, Yellow dye: 1 }
+    do: { use: Red dye, on: Yellow dye }
+    done: { has: { Orange dye: 1 } }
+  - id: orange_mail
+    when: { stage: [1, 2], lacks: [Orange goblin mail] }
+    needs: { Orange dye: 1, Goblin mail: 1 }
+    do: { use: Orange dye, on: Goblin mail }
+    done: { has: { Orange goblin mail: 1 } }
+  - id: blue_mail
+    when: { stage: [1, 2, 3], lacks: [Blue goblin mail] }
+    needs: { Blue dye: 1, Goblin mail: 1 }
+    do: { use: Blue dye, on: Goblin mail }
+    done: { has: { Blue goblin mail: 1 } }
+  - id: offer
+    when: { stage: 1 }
+    do:
+      talk: General Wartface
+      at: 2957,3511,0
+      choose: ['Do you want me to pick an armour colour for you?']
+  - id: give_orange
+    when: { stage: 2 }
+    needs: { Orange goblin mail: 1 }
+    do: { talk: General Wartface, at: '2957,3511,0' }
+  - id: give_blue
+    when: { stage: 3 }
+    needs: { Blue goblin mail: 1 }
+    do: { talk: General Wartface, at: '2957,3511,0' }
+  - id: give_brown
+    when: { stage: 4 }
+    needs: { Goblin mail: 1 }
+    do: { talk: General Wartface, at: '2957,3511,0' }
+  - id: finish
+    when: { stage: 5 }
+    do: { talk: General Wartface, at: '2957,3511,0' }

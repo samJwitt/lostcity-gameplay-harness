@@ -1,0 +1,322 @@
+import { isTool } from '../facts.ts';
+import { findFood } from '../food.ts';
+import type { Guide, GuideStep, QuestFacts, World } from '@harness/protocol';
+import {
+  describeStep,
+  findQuest,
+  freshMemory,
+  guideFor,
+  holds,
+  itemsToGet,
+  lacking,
+  nextStep,
+  subjects,
+  unmet,
+  type QuestMemory,
+} from '../quests/guide.ts';
+import { perform } from '../quests/perform.ts';
+import { stageOf, type Stage } from '../quests/stage.ts';
+import type { Player } from '../player.ts';
+import { useBank } from './bank.ts';
+import {
+  blocked,
+  closeWindow,
+  done,
+  INVENTORY_SIZE,
+  isFull,
+  type Ctx,
+  type Skill,
+  type SkillEnd,
+} from './skill.ts';
+
+/** After this many failures the model gets all that is known, and works it out by itself. */
+const GIVE_UP = 2;
+/** No quest has more steps than this without anything that has to be brought. */
+const MOST_STEPS = 200;
+const READINGS = 3;
+const PAUSE_TICKS = 4;
+const MOST_SCRIPT = 2500;
+/** Slots to leave free for what the steps bring. */
+const SPARE = 4;
+const MEALS = 16;
+
+const list = (items: Record<string, number>) =>
+  Object.entries(items)
+    .map(([item, n]) => (n > 1 ? `${n} ${item}` : item))
+    .join(', ');
+
+/** What is not in the bag, and how to come by it. */
+function shoppingList(guide: Guide, lacks: Record<string, number>): string {
+  return Object.entries(lacks)
+    .map(([item, n]) => {
+      const how = guide.items.find((i) => i.item === item)?.how;
+      return `${n > 1 ? `${n} ` : ''}${item}${how ? ` (${how})` : ''}`;
+    })
+    .join('; ');
+}
+
+/** Everything that helps to work out a step without the guide. */
+function handOver(world: World, quest: QuestFacts, step: GuideStep, why: string): string {
+  const about = subjects(step).find((name) => world.script(quest.key, name) !== null);
+  const script = about ? world.script(quest.key, about) : null;
+  return [
+    `Step "${step.id}" of the guide for ${quest.name} has failed ${GIVE_UP} times: ${why}`,
+    `The guide says: ${describeStep(step)}. Work it out with the other tools, then ask for quest_step again.`,
+    ...(script ? [`From the game's script for ${about}: ${script.slice(0, MOST_SCRIPT)}`] : []),
+  ].join('\n');
+}
+
+/** How far a quest is, with what is remembered of it. */
+async function lookUp(
+  player: Player,
+  quest: QuestFacts,
+): Promise<{ stage: Stage; memory: QuestMemory } | null> {
+  let stage = await stageOf(player, quest);
+  // At the end of a quest the game is busy with its own window for a moment.
+  for (let i = 0; !stage && i < READINGS; i++) {
+    for (let tick = 0; tick < PAUSE_TICKS; tick++) await player.next();
+    stage = await stageOf(player, quest);
+  }
+  if (!stage) return null;
+  const before = player.quests.get(quest.key);
+  // Where the journal says the same of several stages, the quest has not gone back.
+  const later = before ? stage.at.filter((n) => n >= before.at) : [];
+  const at = later.length > 0 ? later : stage.at;
+  const isSame = before !== undefined && at.includes(before.at);
+  const memory = isSame ? before : freshMemory(at[0]!);
+  player.quests.set(quest.key, memory);
+  return { stage: { ...stage, at }, memory };
+}
+
+/** Get what is missing out of the bank. Returns why that is not possible, or null. */
+async function fetch(
+  ctx: Ctx,
+  guide: Guide,
+  step: GuideStep,
+  needs: Record<string, number>,
+  at: number[],
+): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const later = () =>
+    itemsToGet(guide, at, player.now!, player.bank).filter(({ item }) => !(item in needs));
+  const missing = () => lacking(needs, player.now!);
+  const lacks = missing();
+  if (Object.keys(lacks).length === 0) return null;
+  const isWorthIt = (item: string) => player.bank === null || (player.bank[item] ?? 0) > 0;
+  if (Object.keys(lacks).some(isWorthIt)) {
+    const kept = new Set([...guide.items.map((i) => i.item), ...keepFor(guide)]);
+    const slots = Object.entries(lacks).reduce(
+      (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
+      0,
+    );
+    const isTight = player.now!.inventory.length + slots > INVENTORY_SIZE;
+    const end = await useBank(
+      ctx,
+      (i) => isTight && !kept.has(i.name),
+      (holds) => {
+        const wanted = Object.entries(missing()).map(([item, amount]) => ({ item, amount }));
+        // What later steps take comes along, if there is room, to save the way back.
+        let room = INVENTORY_SIZE - player.now!.inventory.length - slots - SPARE;
+        for (const { item, count } of later()) {
+          room -= player.world?.stacks(item) ? 1 : count;
+          if (room >= 0) wanted.push({ item, amount: count });
+        }
+        return wanted.filter(({ item }) => holds.includes(item));
+      },
+    );
+    if (end.status !== 'done') return end;
+  }
+  const still = missing();
+  if (Object.keys(still).length === 0) return null;
+  const others = later().filter(({ count, inBank }) => count > inBank);
+  const also = Object.fromEntries(others.map(({ item, count, inBank }) => [item, count - inBank]));
+  return blocked(
+    `Next in the guide: ${describeStep(step)}. That takes ${list(needs)}. Still missing, and not in the bank: ${shoppingList(guide, still)}.` +
+      (others.length > 0 ? ` Later steps also take: ${shoppingList(guide, also)}.` : ''),
+  );
+}
+
+/** Everything that the steps of a guide handle. */
+const keepFor = (guide: Guide) =>
+  guide.steps.flatMap((s) => [
+    ...Object.keys(s.needs ?? {}),
+    ...Object.keys(s.when.has ?? {}),
+    ...Object.keys(s.done?.has ?? {}),
+    ...s.do.flatMap((d) => (d.use ? [d.use] : [])),
+  ]);
+
+export interface QuestArgs {
+  quest: string;
+  /** What to eat in its fights, from the bank. */
+  food?: string | null;
+}
+
+/** Fill the bag up with food for a fight, but leave some room. */
+async function takeFood(ctx: Ctx, wanted: string, kept: Set<string>): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  if (player.now!.inventory.some(player.isMeal)) return null;
+  if (player.bank !== null && !findFood(player.world, player.bank, wanted)) return null;
+  const end = await useBank(
+    ctx,
+    (i) => !kept.has(i.name) && !isTool(i.name),
+    () => {
+      const item = findFood(player.world, player.bank, wanted);
+      const room = INVENTORY_SIZE - player.now!.inventory.length - SPARE;
+      return item && room > 0 ? [{ item, amount: Math.min(MEALS, room) }] : [];
+    },
+  );
+  return end.status === 'done' ? null : end;
+}
+
+async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
+  let at: string | null = null;
+  const { player } = ctx;
+  const quest = findQuest(player.world!, args.quest);
+  const guide = quest && guideFor(player.world!, quest);
+  if (guide) player.kept = new Set(keepFor(guide));
+  try {
+    const end = await follow(ctx, args, (step) => void (at = step));
+    return { ...end, step: at };
+  } finally {
+    player.kept = new Set();
+  }
+}
+
+/** Whether a step that only the owner can do has been done. */
+export async function isOwnerStepDone(player: Player, name: string, id: string): Promise<boolean> {
+  const quest = player.world && findQuest(player.world, name);
+  const guide = quest && guideFor(player.world!, quest);
+  if (!quest || !guide) return false;
+  const found = await lookUp(player, quest);
+  if (!found) return false;
+  const { stage, memory } = found;
+  return stage.isDone || nextStep(guide, stage.at, player.now!, memory)?.id !== id;
+}
+
+async function follow(
+  ctx: Ctx,
+  { quest: text, food = null }: QuestArgs,
+  next: (step: string | null) => void,
+): Promise<SkillEnd> {
+  const { player } = ctx;
+  const world = player.world!;
+  const quest = findQuest(world, text)!;
+  const guide = guideFor(world, quest)!;
+  const taken: string[] = [];
+  const told = () => (taken.length > 0 ? ` Done now: ${taken.join('; ')}.` : '');
+  let found = await lookUp(player, quest);
+  let isPacked = false;
+  for (let i = 0; i < MOST_STEPS; i++) {
+    if (!found) return blocked(`The journal does not say how far ${quest.name} is.${told()}`);
+    const { stage, memory } = found;
+    if (stage.isDone) {
+      next(null);
+      // The game shows what was won.
+      await closeWindow(player);
+      return done(`${quest.name} is complete.${told()}`);
+    }
+    if (stage.at.includes(0)) {
+      const missing = unmet(world, guide, player.now!);
+      if (missing.length > 0) {
+        return blocked(`${quest.name} cannot be begun yet. It takes ${missing.join(' and ')}.`);
+      }
+    }
+    const step = nextStep(guide, stage.at, player.now!, memory);
+    next(step?.id ?? null);
+    if (!step) {
+      return blocked(
+        `The guide for ${quest.name} has no step for stage ${stage.at.join(' or ')} as things are.${told()}`,
+      );
+    }
+    const share = Math.min(0.99, guide.steps.indexOf(step) / guide.steps.length);
+    ctx.progress(share, `${quest.name}: ${describeStep(step)}`);
+    const owner = step.do.find((d) => d.owner)?.owner;
+    if (owner) {
+      const waits = { quest: quest.name, step: step.id, text: owner };
+      return { ...blocked(`${quest.name} waits for the owner: ${owner}${told()}`), waits };
+    }
+    // One visit to the bank for all of it, once the quest has begun.
+    if (!isPacked && !stage.at.includes(0)) {
+      isPacked = true;
+      const all = itemsToGet(guide, stage.at, player.now!, player.bank)
+        .filter(({ inBank }) => player.bank === null || inBank > 0)
+        .map(({ item, count }) => [item, count] as const);
+      if (all.length > 0) {
+        await fetch(ctx, guide, step, Object.fromEntries(all), stage.at);
+        continue;
+      }
+    }
+    // What a step is meant to get may be in the bank already.
+    const gets = step.done?.has ?? {};
+    const stored = Object.fromEntries(
+      Object.entries(lacking(gets, player.now!)).filter(
+        ([item, n]) => (player.bank?.[item] ?? 0) >= n,
+      ),
+    );
+    if (Object.keys(stored).length > 0) {
+      const end = await fetch(ctx, guide, step, stored, stage.at);
+      if (end) return { ...end, reason: `${end.reason}${told()}` };
+      continue;
+    }
+    const refused = await fetch(ctx, guide, step, step.needs ?? {}, stage.at);
+    if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
+    if (food && (step.danger || step.do.some((d) => d.kill))) {
+      const failed = await takeFood(ctx, food, new Set(keepFor(guide)));
+      if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
+    }
+    if (isFull(player.now!) && Object.keys(gets).length > 0) {
+      return blocked(
+        `Next in the guide: ${describeStep(step)}. The bag is full, so there is no room for ${list(gets)}. Put away what is not needed.${told()}`,
+      );
+    }
+
+    const before = player.now!;
+    const problem = await perform(ctx, step);
+    ctx.fighting = false;
+    if (problem !== null && typeof problem !== 'string') {
+      return { ...problem, reason: `${describeStep(step)}: ${problem.reason}${told()}` };
+    }
+    if (!memory.after.includes(step.id) && problem === null) memory.after.push(step.id);
+    const now = await lookUp(player, quest);
+    found = now;
+    const isOver =
+      now &&
+      (now.stage.isDone ||
+        now.memory !== memory ||
+        nextStep(guide, now.stage.at, player.now!, memory) !== step ||
+        // A step that is done again and again, such as putting ten bananas in a crate.
+        (step.done && holds(step.done, now.stage.at, player.now!, memory)));
+    if (isOver) {
+      taken.push(describeStep(step));
+      continue;
+    }
+    const isCloser =
+      problem === null &&
+      JSON.stringify([before.inventory, before.worn]) !==
+        JSON.stringify([player.now!.inventory, player.now!.worn]);
+    if (isCloser) continue;
+    memory.after = memory.after.filter((id) => id !== step.id);
+    const failed = (memory.failed[step.id] = (memory.failed[step.id] ?? 0) + 1);
+    const why = problem ?? 'nothing came of it.';
+    if (failed >= GIVE_UP) {
+      const gaveUp = { quest: quest.name, step: step.id, guide: describeStep(step) };
+      return { ...blocked(`${handOver(world, quest, step, why)}${told()}`), gaveUp };
+    }
+  }
+  return blocked(`${quest.name} does not come to an end.${told()}`);
+}
+
+export const questStep: Skill<QuestArgs> = {
+  windows: true,
+  check(_, { quest: text }, world) {
+    if (!world) return 'The knowledge pack is not ready yet, so no quest can be done.';
+    const quest = findQuest(world, text);
+    if (!quest) return `There is no quest "${text}".`;
+    if (!guideFor(world, quest)) {
+      const others = world.guides.map((g) => g.name).join(', ');
+      return `There is no guide for ${quest.name} yet. There are guides for: ${others}.`;
+    }
+    return null;
+  },
+  run,
+};

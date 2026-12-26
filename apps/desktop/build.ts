@@ -1,5 +1,5 @@
 /** Build the game client, the app and its window into dist/, or into the folder given. */
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { build, type BuildOptions } from 'esbuild';
@@ -82,6 +82,7 @@ await Promise.all([
     minify: true,
     define: { 'process.env.NODE_ENV': '"production"' },
   }),
+  cp(`${root}guides`, `${out}/guides`, { recursive: true }),
   copyFile(`${root}apps/desktop/src/ui/index.html`, `${out}/index.html`),
   copyFile(`${root}packages/bridge/page/page.css`, `${out}/client/page.css`),
   copyFile(`${client}/src/3rdparty/tinymidipcm/tinymidipcm.wasm`, `${out}/client/tinymidipcm.wasm`),

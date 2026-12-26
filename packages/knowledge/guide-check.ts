@@ -1,0 +1,199 @@
+import type { Doing, Guide, QuestFacts, Spot, Traveller } from '@harness/protocol';
+import { stagesFor } from '../core/src/quests/stage.ts';
+import { get, type Atlas, type Content, type Library, type readWorld } from './src/index.ts';
+
+/** Characters walk about, and big things have a middle of their own. */
+const NEARBY = 14;
+/** Something is used from beside it. */
+const BESIDE = 3;
+const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[^a-z\d]+/g, ' ')
+    .trim();
+const far = (a: Spot, b: Spot) =>
+  a.level === b.level ? Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) : Infinity;
+
+export interface Findings {
+  problems: string[];
+  /** Stages whose pages in the journal are the same, so that something else has to tell. */
+  alike: string[];
+}
+
+/** Compare guides with the game's own scripts and maps (PLAN.md, section 7.2). */
+export function checkGuides(
+  guides: readonly Guide[],
+  {
+    atlas,
+    library,
+    content,
+    world,
+  }: { atlas: Atlas; library: Library; content: Content; world: ReturnType<typeof readWorld> },
+): Findings {
+  const problems: string[] = [];
+  const alike: string[] = [];
+  const objs = content.configs('obj');
+  const itemName = (key: string) => {
+    const config = objs.get(key);
+    return config && get(config, 'name');
+  };
+  const items = new Set(
+    [...objs.keys()]
+      .map(itemName)
+      .filter((n) => n !== undefined)
+      .map(plain),
+  );
+  const itemKeys = (name: string) =>
+    [...objs.keys()].filter((k) => plain(itemName(k) ?? '') === plain(name));
+  const objIds = content.pack('obj');
+  const ground = world.ground.map((g) => ({ ...g, name: itemName(objIds.get(g.id) ?? '') ?? '' }));
+  const creatures = [...world.npcs.values()];
+  const types = [...world.types.values()];
+  const expert: Traveller = {
+    ...{ combat: 126, quests: atlas.quests.map((q) => q.name), items: { Coins: 1000 } },
+    levels: Object.fromEntries(
+      ['agility', 'mining', 'woodcutting', 'strength'].map((s) => [s, 99]),
+    ),
+  };
+  const triggers = [...library.names()].filter((n) => /^(op|ap)/.test(n));
+
+  /** All that may be said when these are used. */
+  function talk(keys: string[]): string {
+    const names = triggers.filter((n) => keys.includes(n.slice(n.indexOf(',') + 1)));
+    const all = new Set(names.flatMap((n) => [...library.reach(n)]));
+    return plain([...all].map((n) => library.source(n)).join(' '));
+  }
+
+  function doing(d: Doing, isFirst: boolean): string[] {
+    const wrong: string[] = [];
+    const { at, exact, option } = d;
+    const isNear = (s: Spot) => !at || far(s, at) <= (exact ? 0 : NEARBY);
+    const keys: string[] = [];
+    if (at && isFirst) {
+      const route = atlas.route(LUMBRIDGE, at, expert);
+      if (!route) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
+      else if (route.short > BESIDE) wrong.push(`the way ends ${route.short} tiles short`);
+    }
+    for (const item of [d.use, d.take, d.wear, d.make, ...(d.loot ?? [])]) {
+      if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
+    }
+    if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
+      wrong.push(`no "${d.take}" lies there`);
+    }
+    const who = d.talk ?? d.kill;
+    const about = who ?? d.interact ?? d.on;
+    if (about) {
+      const name = plain(about);
+      const people = creatures.filter((c) => plain(c.name) === name);
+      const living = world.spawns.filter((s) => plain(s.creature.name) === name && isNear(s));
+      const things = who
+        ? []
+        : world.scenery.filter((s) => plain(s.type.name ?? '') === name && isNear(s));
+      // Some come only when they are called, and are nowhere on the map.
+      const isCalled =
+        people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name);
+      const isItem = !who && items.has(name) && things.length === 0 && living.length === 0;
+      if (living.length + things.length === 0 && !isCalled && !isItem) {
+        wrong.push(`there is no "${about}" there`);
+      }
+      const wanted = d.talk ? 'Talk-to' : d.kill ? 'Attack' : option;
+      const options = [
+        ...people.flatMap((c) => c.options),
+        ...types.filter((t) => plain(t.name ?? '') === name).flatMap((t) => t.options),
+        ...(isItem
+          ? itemKeys(about).flatMap((k) => [1, 2, 3, 4, 5].map((n) => get(objs.get(k)!, `iop${n}`)))
+          : []),
+      ];
+      if (wanted && !options.some((o) => o && plain(o) === plain(wanted))) {
+        wrong.push(`"${about}" has no option "${wanted}"`);
+      }
+      keys.push(
+        ...(living.length > 0 ? living.map((s) => s.creature.key) : people.map((c) => c.key)),
+      );
+      keys.push(...things.flatMap((t) => [t.type.key, `_${t.type.category}`]));
+      if (isItem) keys.push(...itemKeys(about));
+    }
+    if (d.choose) {
+      const said = talk(keys);
+      for (const choice of d.choose) {
+        if (!said.includes(plain(choice))) wrong.push(`nobody offers "${choice}"`);
+      }
+    }
+    return wrong;
+  }
+
+  for (const guide of guides) {
+    const tell = (what: string) => problems.push(`${guide.id}: ${what}`);
+    const quest = atlas.quests.find((q) => q.key === guide.id);
+    if (!quest) {
+      tell('there is no such quest');
+      continue;
+    }
+    if (quest.name !== guide.name) tell(`its name is "${quest.name}"`);
+    for (const key of guide.requires.quests) {
+      if (!atlas.quests.some((q) => q.key === key)) tell(`there is no quest "${key}" to require`);
+    }
+    const made = new Set(guide.steps.flatMap((s) => Object.keys(s.done?.has ?? {})));
+    const brought = new Set(guide.items.map((i) => i.item));
+    const ids = new Set(guide.steps.map((s) => s.id));
+    if (ids.size < guide.steps.length) tell('two steps have the same id');
+    for (const step of guide.steps) {
+      const { when, needs, done } = step;
+      const named = [when.has, needs, done?.has].flatMap((i) => Object.keys(i ?? {}));
+      for (const item of [...named, ...(when.lacks ?? []), ...(done?.wears ?? [])]) {
+        if (!items.has(plain(item))) tell(`${step.id}: there is no item "${item}"`);
+      }
+      for (const item of Object.keys(needs ?? {})) {
+        if (!made.has(item) && !brought.has(item) && !given(guide, item)) {
+          tell(`${step.id}: nothing says where ${item} comes from`);
+        }
+      }
+      for (const id of [when, done].flatMap((c) => [...(c?.after ?? []), ...(c?.before ?? [])])) {
+        if (!ids.has(id)) tell(`${step.id}: there is no step "${id}"`);
+      }
+      step.do.forEach((d, i) =>
+        doing(d, i === 0 && !step.when.near).forEach((w) => tell(`${step.id}: ${w}`)),
+      );
+    }
+    for (const { item } of guide.items) {
+      if (!items.has(plain(item))) tell(`there is no item "${item}" to bring`);
+      if (!guide.steps.some((s) => s.needs?.[item])) tell(`no step needs ${item}`);
+    }
+    stages(guide, quest, tell);
+  }
+  return { problems, alike };
+
+  /** Things that a character hands over in a talk, which the simulated run proves. */
+  function given(guide: Guide, item: string): boolean {
+    const keys = itemKeys(item);
+    return guide.steps
+      .flatMap((s) => s.do)
+      .filter((d) => d.talk)
+      .some((d) => {
+        const people = creatures.filter((c) => plain(c.name) === plain(d.talk!)).map((c) => c.key);
+        const said = talk(people);
+        return keys.some((k) => said.includes(plain(`inv_add(inv, ${k}`)));
+      });
+  }
+
+  function stages(guide: Guide, quest: QuestFacts, tell: (what: string) => void): void {
+    for (const { at, texts } of quest.stages) {
+      if (at >= quest.complete) continue;
+      const covers = guide.steps.some(
+        ({ when }) => when.stage === undefined || [when.stage].flat().includes(at),
+      );
+      if (!covers && !(String(at) in guide.skips)) tell(`no step is for stage ${at}`);
+      // The first stage is known by its colour.
+      if (at === 0) continue;
+      for (const text of texts) {
+        const found = stagesFor(quest, text).filter((n) => n !== 0 && n !== quest.complete);
+        if (!found.includes(at))
+          tell(`the journal of stage ${at} is taken for ${found.join(' or ')}`);
+        else if (found.length > 1) alike.push(`${guide.id} ${found.join(' = ')}`);
+      }
+    }
+  }
+}

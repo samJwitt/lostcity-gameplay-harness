@@ -10,7 +10,8 @@ import type { SkillReport } from '../skills/runner.ts';
 import { xpForLevel } from '../skills/until.ts';
 import { bankNear, placeAt, traveller } from '../whereabouts.ts';
 import { safeWork } from '../workplaces.ts';
-import { missing, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
+import { describeQuest, type QuestMemory } from '../quests/guide.ts';
+import { missing, openQuests, parts, type AmountGoal, type ParsedGoal } from './goal.ts';
 
 const MOST_NPCS = 10;
 const MOST_THINGS = 12;
@@ -90,10 +91,13 @@ export function describe(
     text: string;
     parsed: ParsedGoal;
     amounts?: (AmountGoal & { now: number })[];
+    /** How the model meant to go about it. */
+    steps?: string[];
   } | null,
   memory: string[] = [],
   world: World | null = null,
   bank: Holdings | null = null,
+  quests: ReadonlyMap<string, QuestMemory> = new Map(),
 ): string {
   const lines: string[] = [];
   const { me } = s;
@@ -107,6 +111,13 @@ export function describe(
     });
     const all = [...levels, ...amounts];
     lines.push(`OBJECTIVE ${goal.text}${all.length > 0 ? ` (now ${all.join('; ')})` : ''}`);
+  }
+  if (goal?.steps?.length) {
+    lines.push(`PLAN ${goal.steps.map((step, i) => `${i + 1}. ${step}`).join(' ')}`);
+  }
+  if (goal && world) {
+    const open = openQuests(s, goal.parsed);
+    lines.push(...open.map((name) => describeQuest(world, name, s, bank, quests)));
   }
   lines.push(...memory);
   const meanwhile = goal && whileHealing(s, goal.parsed, world);
@@ -220,16 +231,21 @@ How the tools work:
 - shop sells first and then buys, and takes the items and coins out of the bank. Coins in the bank count too. General stores buy anything, for less the more they have of it.
 - make cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil.
 - fight walks to the creature, eats when hurt and picks things up. With food set, it fills the bag with that food from the bank before, and again when it is eaten up, and goes back.
+- quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
 - lookup answers from the game's own data: where something is, who sells or drops it, how it is made, what a skill, spell or quest needs. It takes a name of one to three words.
 - look answers a question about a picture of the screen, such as a window or puzzle that the state does not explain. It is slow, and sees nothing of hitpoints, items or places that the state does not say already.
 - remember saves something for later days.
+- request_replan has the plan thought over if OBJECTIVE cannot be reached now, whatever you do.
+- tell_owner answers what the owner has said. Owners also read why.
 - ask_owner is for what only the owner can know. The owner may take hours to answer, and leaves what to do next to you.
 - finish_objective is accepted only when all of OBJECTIVE is done, amounts too.
 - only_if belongs to a job chosen ahead. It is checked when the job's turn comes, and if it is not so, the job is dropped and you choose again. Examples: "Raw lobster >= 10", "bank Coal < 5", "hitpoints >= 20", "cooking >= 40", "free slots >= 5". null = do it whatever happens before.
 - why is for the owner: one short, plain sentence.
 
 What the state says:
+- PLAN is how you meant to go about OBJECTIVE when you had time to think. Keep to it, unless the state shows a better way.
+- QUEST says what is known of a quest that OBJECTIVE asks for.
 - BAG and BANK list all that the character has.
 - WORK lists what can be gathered and where, FIGHT whom to train on and where. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.

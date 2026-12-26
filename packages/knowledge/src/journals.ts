@@ -1,0 +1,116 @@
+import type { JournalStage, QuestFacts } from '@harness/protocol';
+import { get, type Content } from './content.ts';
+import { questNames, questVariables } from './quests.ts';
+import type { Host, Library, Value } from './runescript.ts';
+
+/** What a page of the journal says, without its colours and line ends. */
+export const plainText = (text: string): string =>
+  text
+    .replace(/@\w{3}@/g, '')
+    .replace(/\\n|\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** What the journal says of a quest, for a character as far as `get` says, and with this bag. */
+export function journalText(
+  library: Library,
+  key: string,
+  read: (variable: string) => Value,
+  count: (item: string) => number,
+): string | null {
+  let said: string | null = null;
+  const host: Host = {
+    get: read,
+    set: () => {},
+    command(name, args) {
+      if (name === 'inv_total') return args[0] === 'inv' ? count(String(args[1])) : 0;
+      if (name === 'map_members') return true;
+      if (name === 'stat' || name === 'stat_base') return 1;
+      return undefined;
+    },
+    own(name, args) {
+      if (name === 'proc,quest_journal') said = plainText(String(args[1] ?? ''));
+      else if (!/^proc,(send_quest|music|if_|quest_journal)/.test(name)) return undefined;
+      return nothing();
+    },
+  };
+  try {
+    // A journal never waits.
+    const run = library.run(`if_button,questlist:${key}`, [], host);
+    for (let step = run.next(); !step.done; step = run.next(0));
+  } catch {
+    return null;
+  }
+  return said;
+}
+
+// eslint-disable-next-line require-yield
+function* nothing(): Generator<never, Value[], number> {
+  return [];
+}
+
+const number = (library: Library, text: string): number | null => {
+  const value = text.startsWith('^') ? library.constant(text.slice(1)) : Number(text);
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+};
+
+/**
+ * All quests of the game's list: what tells how far each of them is, and what it gives. The
+ * journal's texts are found by having the game's own scripts write them for every stage.
+ */
+export function readQuests(content: Content, library: Library): QuestFacts[] {
+  const names = questNames(content);
+  const variables = questVariables(content);
+  const objs = content.configs('obj');
+  const itemName = (key: string) =>
+    get(objs.get(key) ?? { name: key, file: '', lines: [] }, 'name');
+  const scripts = [...library.names()];
+  const quests: QuestFacts[] = [];
+  for (const [key, name] of names) {
+    const found = [...variables].find(([, quest]) => quest.name === name);
+    if (!found) continue;
+    const [variable, quest] = found;
+    const complete = number(library, `^${quest.complete}`) ?? number(library, quest.complete);
+    if (complete === null) continue;
+    const values = new Set([0, complete]);
+    const uses = new RegExp(`%${variable}\\s*(?:[<>]=?|[=!])\\s*(\\^\\w+|\\d+)`, 'g');
+    const cases = new RegExp(`switch_int\\s*\\(\\s*%${variable}\\s*\\)`);
+    for (const script of scripts) {
+      const source = library.source(script);
+      if (!source.includes(`%${variable}`)) continue;
+      const all = [...source.matchAll(uses)].map((m) => m[1]!);
+      if (cases.test(source)) {
+        for (const [, list] of source.matchAll(/case\s+([^:]+):/g)) all.push(...list!.split(','));
+      }
+      for (const text of all) {
+        const value = number(library, text.trim());
+        if (value !== null && value >= 0 && value <= complete) values.add(value);
+      }
+    }
+    const stages: JournalStage[] = [];
+    for (const at of [...values].sort((a, b) => a - b)) {
+      const read = (v: string) => (v === variable ? at : 0);
+      const texts = [0, 100].map((n) => journalText(library, key, read, () => n));
+      const said = [...new Set(texts.filter((t) => t !== null && t !== ''))] as string[];
+      if (said.length > 0) stages.push({ at, texts: said });
+    }
+    const ends = scripts.filter((s) => library.source(s).includes(`questlist:${key},`));
+    const end = ends.find((s) => /~send_quest_complete2?\(/.test(library.source(s))) ?? '';
+    const source = library.source(end);
+    const xp: Record<string, number> = {};
+    for (const [, skill, tenths] of source.matchAll(/stat_advance\((\w+), *(\d+)\)/g)) {
+      xp[skill!] = (xp[skill!] ?? 0) + Number(tenths) / 10;
+    }
+    const items: Record<string, number> = {};
+    for (const [, item, count] of source.matchAll(/inv_add\(inv, *(\w+), *(\d+)\)/g)) {
+      const called = itemName(item!) ?? item!;
+      items[called] = (items[called] ?? 0) + Number(count);
+    }
+    const points = /questlist:\w+, *[^;]*?\^(\w+_questpoints)/.exec(source)?.[1];
+    quests.push({
+      ...{ key, name, variable, complete, stages, xp, items },
+      points: number(library, `^${points ?? `${key}_questpoints`}`) ?? 0,
+    });
+  }
+  return quests;
+}

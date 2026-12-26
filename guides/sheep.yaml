@@ -1,0 +1,29 @@
+id: sheep
+name: Sheep Shearer
+free: true
+minutes: 20
+requires: {}
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Fred the Farmer
+      at: 3189,3273,0
+      choose: ["I'm looking for a quest.", 'Yes okay. I can do that.']
+  - id: shears
+    when: { stage: [1, 20], lacks: [Shears, Wool, Ball of wool] }
+    do: { take: Shears, at: '3152,3306,0' }
+    done: { has: { Shears: 1 } }
+  - id: shear
+    when: { stage: [1, 20], lacks: [Ball of wool] }
+    do: { use: Shears, on: Sheep, at: '3201,3267,0' }
+    done: { has: { Wool: 20 } }
+  - id: spin
+    when: { stage: [1, 20] }
+    needs: { Wool: 20 }
+    do: { make: Ball of wool }
+    done: { has: { Ball of wool: 20 } }
+  - id: give
+    when: { stage: [1, 20] }
+    needs: { Ball of wool: 20 }
+    do: { talk: Fred the Farmer, at: '3189,3273,0' }

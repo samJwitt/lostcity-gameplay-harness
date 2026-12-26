@@ -65,7 +65,7 @@ dt {
 }
 main {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: 1fr 400px;
   min-height: 0;
 }
 .game {
@@ -84,7 +84,8 @@ aside {
 }
 nav {
   display: flex;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 8px;
   position: sticky;
   top: 0;
   background: var(--back);
@@ -146,6 +147,9 @@ form,
 .fixed {
   margin: 14px 0 18px;
 }
+section > h2 {
+  margin-top: 16px;
+}
 h2 {
   font-size: 14px;
   margin: 0 0 8px;
@@ -154,7 +158,8 @@ label {
   display: block;
   margin-bottom: 8px;
 }
-input {
+input,
+textarea {
   display: block;
   width: 100%;
   margin-top: 3px;
@@ -176,6 +181,82 @@ dd {
 }
 .notice {
   color: var(--wait);
+}
+.good {
+  color: var(--good);
+}
+textarea {
+  resize: vertical;
+}
+.waiting {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-left: 3px solid var(--wait);
+  border-radius: 6px;
+}
+.waiting ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.waiting p {
+  margin: 8px 0 0;
+}
+.steps {
+  margin: 0;
+  padding-left: 18px;
+}
+.queue,
+.messages,
+.fixes {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.queue li,
+.fixes > li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: var(--panel);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.queue .current {
+  border-left: 3px solid var(--act);
+}
+.fixes button {
+  justify-self: start;
+}
+.messages li {
+  display: grid;
+  max-width: 88%;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.messages .owner {
+  margin-left: auto;
+  background: #26384d;
+}
+table {
+  width: 100%;
+  margin: 14px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 4px 6px 4px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-weight: 500;
+  color: var(--quiet);
 }
 .checks {
   list-style: none;

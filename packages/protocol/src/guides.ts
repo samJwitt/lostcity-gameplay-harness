@@ -1,0 +1,139 @@
+import { z } from 'zod';
+
+/**
+ * Quest guides (PLAN.md, section 7.2). One file for each quest, written from the game's own
+ * scripts and checked against them by `pnpm knowledge`. A guide is a list of steps. The first one
+ * whose `when` holds, and whose `done` does not, is the next one.
+ */
+
+/** "x,z,level", as everywhere else. */
+const spot = z
+  .string()
+  .regex(/^\d+,\d+,[0-3]$/)
+  .transform((text) => {
+    const [x, z, level] = text.split(',').map(Number);
+    return { x: x!, z: z!, level: level! };
+  });
+
+const amounts = z.record(z.string(), z.int().min(1));
+
+const condition = z.strictObject({
+  /** The game's numbers for how far the quest is, as in its journal script. */
+  stage: z.union([z.int(), z.array(z.int()).min(1)]).optional(),
+  /** Items in the bag or worn. */
+  has: amounts.optional(),
+  /** Items of which there are none in the bag, nor worn. */
+  lacks: z.array(z.string()).optional(),
+  wears: z.array(z.string()).optional(),
+  /** Within this many tiles of a place, on its level. */
+  near: z.strictObject({ at: spot, within: z.int().min(0).max(100) }).optional(),
+  /** Farther away than that, or on another level. */
+  away: z.strictObject({ at: spot, within: z.int().min(0).max(100) }).optional(),
+  /** Steps that this character has done since the quest was last at another stage. */
+  after: z.array(z.string()).optional(),
+  /** Steps that it has not done since then. */
+  before: z.array(z.string()).optional(),
+});
+export type Condition = z.infer<typeof condition>;
+
+const actions = {
+  /** Talk to a character. */
+  talk: z.string(),
+  /** Choose an option of a character, of scenery, or of something in the bag. */
+  interact: z.string(),
+  /** Use something from the bag on a character, on scenery, or on something else in the bag. */
+  use: z.string(),
+  /** Pick something up from the ground. It is waited for if it is not there. */
+  take: z.string(),
+  /** Fight until as many of these are dead, or until what is wanted has been picked up. */
+  kill: z.string(),
+  /** Make something from what is in the bag, at the nearest place for it. */
+  make: z.string(),
+  /** Go somewhere, for the way itself. */
+  go: z.literal(true),
+  /** Wear something from the bag. */
+  wear: z.string(),
+  /** Only the owner can do this: plain instructions for a person. */
+  owner: z.string(),
+};
+
+const doing = z
+  .strictObject({
+    ...Object.fromEntries(Object.entries(actions).map(([k, v]) => [k, v.optional()])),
+  } as { [K in keyof typeof actions]: z.ZodOptional<(typeof actions)[K]> })
+  .extend({
+    /** What to choose from the menu, with `interact`. */
+    option: z.string().optional(),
+    /** What to use it on, with `use`. */
+    on: z.string().optional(),
+    /** What to pick up, with `kill`. */
+    loot: z.array(z.string()).optional(),
+    /** Where it is. Without it, whoever or whatever has the name and is nearest. */
+    at: spot.optional(),
+    /** How near to it to go first. */
+    within: z.int().min(0).max(20).optional(),
+    /** Whoever or whatever stands on exactly this tile, for things of the same name. */
+    exact: z.literal(true).optional(),
+    /** What to say when asked, as the game words it. */
+    choose: z.array(z.string()).optional(),
+    /** It may be that there is nothing to do, such as opening a door that stands open. */
+    maybe: z.literal(true).optional(),
+    /** The game goes on by itself for this many ticks after it. */
+    wait: z.int().min(1).max(200).optional(),
+    /**
+     * Do it this often. Without it, a step that is to bring something is done again until there
+     * is enough of it.
+     */
+    times: z.int().min(2).max(100).optional(),
+  })
+  .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
+    error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,
+  });
+export type Doing = z.infer<typeof doing>;
+
+const step = z
+  .strictObject({
+    id: z.string().regex(/^[a-z\d_]+$/),
+    /** For the owner and the model, when it is not plain from the rest. */
+    note: z.string().optional(),
+    when: condition,
+    /** Something attacks there, so food is taken along. Steps with a fight always take some. */
+    danger: z.literal(true).optional(),
+    /** What has to be in the bag for it. The bank is asked for what is missing. */
+    needs: amounts.optional(),
+    /** One thing, or several that only make sense in one go, such as a riddle of levers. */
+    do: z.union([doing.transform((d) => [d]), z.array(doing).min(1)]),
+    /** Without it, the step is done once `when` no longer holds. */
+    done: condition.optional(),
+  })
+  .refine((s) => s.do.length <= 3 || s.note !== undefined, {
+    error: 'A step of so many parts needs a note.',
+  });
+export type GuideStep = z.infer<typeof step>;
+
+export const guideSchema = z.strictObject({
+  /** The quest's key in the scripts. The file has the same name. */
+  id: z.string(),
+  name: z.string(),
+  requires: z.strictObject({
+    quests: z.array(z.string()).default([]),
+    skills: z.record(z.string(), z.int().min(2).max(99)).default({}),
+    quest_points: z.int().default(0),
+    /** A combat level at which its fights go well, from their strength. */
+    combat: z.int().min(3).max(126).default(3),
+  }),
+  /** Free players can do it. */
+  free: z.boolean().default(false),
+  /** About how long it takes, with everything at hand. */
+  minutes: z.int().min(1),
+  /** What to be careful of. */
+  risks: z.string().default('none'),
+  /** What to bring, and how it is come by. */
+  items: z
+    .array(z.strictObject({ item: z.string(), count: z.int().min(1), how: z.string() }))
+    .default([]),
+  /** Stages that nobody needs a step for, and why. */
+  skips: z.record(z.string(), z.string()).default({}),
+  steps: z.array(step).min(1),
+});
+export type Guide = z.infer<typeof guideSchema>;

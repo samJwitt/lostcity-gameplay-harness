@@ -1,0 +1,183 @@
+import type {
+  Condition,
+  Doing,
+  Guide,
+  GuideStep,
+  QuestFacts,
+  Snapshot,
+  World,
+} from '@harness/protocol';
+import { distance } from '../facts.ts';
+import { carried } from '../player.ts';
+
+/** What a character remembers of a quest that nothing in the game shows. */
+export interface QuestMemory {
+  /** The stage that it was last seen at. */
+  at: number;
+  /** The steps done since the quest came to that stage. */
+  after: string[];
+  /** How often each step has failed there. */
+  failed: Record<string, number>;
+}
+
+export const freshMemory = (at: number): QuestMemory => ({ at, after: [], failed: {} });
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\bquest\b/g, '')
+    .replace(/[^a-z\d]+/g, '');
+
+/** A quest by its name or its key in the scripts. */
+export function findQuest(world: World, text: string): QuestFacts | null {
+  const wanted = plain(text);
+  if (!wanted) return null;
+  const all = world.quests.map((quest) => ({ quest, names: [quest.name, quest.key].map(plain) }));
+  const [found] = [
+    ...all.filter(({ names }) => names.includes(wanted)),
+    ...all.filter(
+      ({ names }) => names[0] === wanted.replace(/^the/, '') || names[0] === `the${wanted}`,
+    ),
+    ...all.filter(({ names }) => wanted.length > 4 && wanted.includes(names[0]!)),
+  ];
+  return found?.quest ?? null;
+}
+
+export const guideFor = (world: World, quest: QuestFacts): Guide | null =>
+  world.guides.find((g) => g.id === quest.key) ?? null;
+
+/** Quest points so far, as the quests that are done give them. */
+export const questPoints = (world: World, s: Snapshot): number =>
+  world.quests.filter((q) => s.quests?.done.includes(q.name)).reduce((n, q) => n + q.points, 0);
+
+/** What is still missing before a quest can be begun. */
+export function unmet(world: World, guide: Guide, s: Snapshot): string[] {
+  const { quests, skills, quest_points } = guide.requires;
+  const names = quests.map((key) => world.quests.find((q) => q.key === key)?.name ?? key);
+  const missing = names
+    .filter((name) => !s.quests?.done.includes(name))
+    .map((name) => `the quest "${name}"`);
+  for (const [skill, level] of Object.entries(skills)) {
+    const has = s.stats[skill]?.level ?? 1;
+    if (has < level) missing.push(`${skill} ${level} (now ${has})`);
+  }
+  const points = questPoints(world, s);
+  if (points < quest_points) missing.push(`${quest_points} quest points (now ${points})`);
+  return missing;
+}
+
+/** Items that are asked for, less what is carried. */
+export function lacking(needs: Record<string, number>, s: Snapshot): Record<string, number> {
+  const has = carried(s);
+  return Object.fromEntries(
+    Object.entries(needs)
+      .map(([item, n]) => [item, n - (has[item] ?? 0)] as const)
+      .filter(([, n]) => n > 0),
+  );
+}
+
+export function holds(c: Condition, at: number[], s: Snapshot, memory: QuestMemory): boolean {
+  if (c.stage !== undefined && ![c.stage].flat().some((n) => at.includes(n))) return false;
+  if (c.has && Object.keys(lacking(c.has, s)).length > 0) return false;
+  const has = carried(s);
+  if (c.lacks?.some((item) => has[item])) return false;
+  if (c.wears && !c.wears.every((item) => s.worn.some((w) => w.name === item))) return false;
+  const isNear = ({ at: spot, within }: NonNullable<Condition['near']>) =>
+    s.me.level === spot.level && distance(s.me, spot) <= within;
+  if (c.near && !isNear(c.near)) return false;
+  if (c.away && isNear(c.away)) return false;
+  if (c.before?.some((id) => memory.after.includes(id))) return false;
+  return c.after?.every((id) => memory.after.includes(id)) ?? true;
+}
+
+/** Whether nothing is left to do for a step. */
+const isDone = (step: GuideStep, at: number[], s: Snapshot, memory: QuestMemory) =>
+  !holds(step.when, at, s, memory) || (step.done !== undefined && holds(step.done, at, s, memory));
+
+/** The next step of a guide, or null if it has none for how things are. */
+export const nextStep = (
+  guide: Guide,
+  at: number[],
+  s: Snapshot,
+  memory: QuestMemory,
+): GuideStep | null => guide.steps.find((step) => !isDone(step, at, s, memory)) ?? null;
+
+function describeDoing(doing: Doing): string {
+  const { talk, interact, option, use, on, take, kill, wear, make, at, owner, choose, loot } =
+    doing;
+  const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
+  const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
+  if (owner) return `Only the owner can do this: ${owner}`;
+  if (talk) return `Talk to ${talk}${where}${says}`;
+  if (interact) return `${option} ${interact}${where}${says}`;
+  if (use) return `Use ${use} on ${on}${where}${says}`;
+  if (take) return `Take ${take}${where}`;
+  if (kill) return `Kill ${kill}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
+  if (wear) return `Wear ${wear}`;
+  if (make) return `Make ${make}`;
+  return `Go${where}`;
+}
+
+/** A step in words, for the owner and the model. */
+export const describeStep = (step: GuideStep): string =>
+  step.note ?? step.do.map(describeDoing).join('. ');
+
+/** What a step is about, for looking it up in the scripts. */
+export const subjects = (step: GuideStep): string[] =>
+  step.do.flatMap(({ talk, interact, on, kill, use, take }) => [
+    ...new Set([talk, interact, on, kill, use, take].filter((name) => name !== undefined)),
+  ]);
+
+/** What is still to be brought for a quest that is this far, with how to come by it. */
+export function itemsToGet(
+  guide: Guide,
+  at: number[],
+  s: Snapshot,
+  bank: Record<string, number> | null,
+): { item: string; count: number; how: string; inBank: number }[] {
+  const has = carried(s);
+  const from = Math.min(...at);
+  // Steps that make something are over once it is there.
+  const ahead = guide.steps.filter(
+    ({ when, done }) =>
+      (when.stage === undefined || Math.max(...[when.stage].flat()) >= from) &&
+      !when.lacks?.some((item) => has[item]) &&
+      !(done?.has && Object.keys(lacking(done.has, s)).length === 0),
+  );
+  const needed = (item: string) => ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0), 0);
+  return guide.items
+    .map(({ item, count, how }) => ({
+      ...{ item, how, count: Math.min(count, needed(item)) - (has[item] ?? 0) },
+      inBank: bank?.[item] ?? 0,
+    }))
+    .filter(({ count }) => count > 0);
+}
+
+/** What is known of a quest that the goal asks for, for the model. */
+export function describeQuest(
+  world: World,
+  name: string,
+  s: Snapshot,
+  bank: Record<string, number> | null,
+  memory: ReadonlyMap<string, QuestMemory>,
+): string {
+  const quest = findQuest(world, name)!;
+  const guide = guideFor(world, quest);
+  if (!guide) return `QUEST ${name}: there is no guide for it, so quest_step cannot do it.`;
+  const at = memory.get(quest.key)?.at ?? 0;
+  const lacks = s.quests?.started.includes(name) ? [] : unmet(world, guide, s);
+  const items = itemsToGet(guide, [at], s, bank).map(({ item, count, how, inBank }) => {
+    const missing = count - inBank;
+    return missing > 0 ? `${missing} ${item} (${how})` : `${count} ${item} (in the bank)`;
+  });
+  return [
+    `QUEST ${name}: quest_step does it by a guide, in about ${guide.minutes} minutes.`,
+    lacks.length > 0 && `Before it can begin it takes ${lacks.join(' and ')}.`,
+    items.length > 0 && `Still to bring: ${items.join('; ')}.`,
+    guide.risks !== 'none' && `Risks: ${guide.risks}.`,
+    guide.requires.combat > s.me.combatLevel &&
+      `Its fights go well from combat level ${guide.requires.combat}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}

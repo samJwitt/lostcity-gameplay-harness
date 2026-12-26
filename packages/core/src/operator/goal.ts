@@ -17,7 +17,9 @@ export interface AmountGoal {
 export interface ParsedGoal {
   levels: LevelGoal[];
   amounts: AmountGoal[];
-  /** The levels are all there is to it, so code can tell when it is reached. */
+  /** Quests to complete, by their names in the game. */
+  quests?: string[];
+  /** The levels and quests are all there is to it, so code can tell when it is reached. */
   complete: boolean;
 }
 
@@ -146,9 +148,39 @@ function parseAmounts(text: string): { amounts: AmountGoal[]; rest: string } {
   return { amounts, rest: rest.join(' ') };
 }
 
-/** Find levels and amounts in a goal such as "get 15 Mining and mine 100 iron ore". */
-export function parseGoal(text: string): ParsedGoal {
-  const found = parseAmounts(text.toLowerCase());
+const simple = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z\d]+/g, ' ')
+    .trim();
+const QUEST_WORDS = /\b(quests?|complete|finish|do|start|begin)\b/g;
+
+/** Find quests, but only where it is plain that a quest is meant and no place of that name. */
+function parseQuests(text: string, names: string[]): { quests: string[]; rest: string } {
+  let rest = simple(text);
+  const isPlain = rest.search(QUEST_WORDS) >= 0;
+  const quests: string[] = [];
+  const all = names
+    .map((name) => ({ name, short: simple(name).replace(/^the | quest$/g, '') }))
+    .sort((a, b) => b.short.length - a.short.length);
+  for (const { name, short } of all) {
+    if (!isPlain && rest !== short && rest !== simple(name)) continue;
+    const without = ` ${rest} `.replace(` ${short} `, ' , ');
+    if (without === ` ${rest} `) continue;
+    quests.push(name);
+    rest = without.trim();
+  }
+  return { quests, rest: quests.length > 0 ? rest.replace(QUEST_WORDS, ' ') : text.toLowerCase() };
+}
+
+/**
+ * Find levels, amounts and quests in a goal such as "get 15 Mining and mine 100 iron ore".
+ * `questNames` are those of the game, once they are known.
+ */
+export function parseGoal(text: string, questNames: string[] = []): ParsedGoal {
+  const { quests, rest: other } = parseQuests(text, questNames);
+  const found = parseAmounts(other);
   const { amounts } = found;
   // The mark for an amount stays in between, so that no words meet that did not before.
   const each = (list: string, level: string) =>
@@ -168,14 +200,23 @@ export function parseGoal(text: string): ParsedGoal {
   rest = rest.replace(LEVEL_FIRST, (_, level: string, name: string) => add(name, level));
   rest = rest.replace(SKILL_FIRST, (_, name: string, level: string) => add(name, level));
   const valid = levels.filter((l) => l.level >= 2 && l.level <= 99);
-  const complete = valid.length > 0 && rest.replace(FILLER, ' ').trim() === '';
-  return { levels: valid, amounts, complete };
+  const complete =
+    valid.length + quests.length > 0 && rest.replace(FILLER, ' ').replace(/[ ,]+/g, '') === '';
+  return { levels: valid, amounts, ...(quests.length > 0 && { quests }), complete };
 }
 
 const levelOf = (s: Snapshot, skill: string) => s.stats[skill]?.level ?? 1;
 
 export const missing = (s: Snapshot, goal: ParsedGoal): LevelGoal[] =>
   goal.levels.filter((l) => levelOf(s, l.skill) < l.level);
+
+/** The quests of the goal that are not done. */
+export const openQuests = (s: Snapshot, goal: ParsedGoal): string[] =>
+  (goal.quests ?? []).filter((name) => !s.quests?.done.includes(name));
+
+/** Nothing of what code can check is left. */
+export const isReached = (s: Snapshot, goal: ParsedGoal): boolean =>
+  goal.complete && missing(s, goal).length === 0 && openQuests(s, goal).length === 0;
 
 export const parts = (s: Snapshot, goal: ParsedGoal) =>
   goal.levels.map((l) => ({ label: l.skill, now: levelOf(s, l.skill), goal: l.level }));

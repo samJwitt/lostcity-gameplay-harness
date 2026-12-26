@@ -198,6 +198,15 @@ function current(): Game {
   return game;
 }
 
+/** What the owner wants of Qwen, in one line. */
+function wish(input: string): string {
+  const clean = String(input).replace(/\s+/g, ' ').trim();
+  if (!clean) throw new Error('Write something first.');
+  if (clean.length > MAX_GOAL) throw new Error(`Use at most ${MAX_GOAL} characters.`);
+  if (!settings.modelUrl) throw new Error('Set the model server first, under Settings.');
+  return clean;
+}
+
 const commands: {
   [K in keyof AppCommands]: (...args: Parameters<AppCommands[K]>) => Promise<void>;
 } = {
@@ -246,10 +255,26 @@ const commands: {
     if (failed) throw new Error(failed);
   },
   async setGoal(goal) {
-    const clean = String(goal).replace(/\s+/g, ' ').trim();
-    if (clean.length > MAX_GOAL) throw new Error(`Use at most ${MAX_GOAL} characters.`);
-    if (clean && !settings.modelUrl) throw new Error('Set the model server first, under Settings.');
-    current().operator.setGoal(clean || null);
+    current().operator.setGoal(String(goal).trim() ? wish(goal) : null);
+  },
+  async addGoal(goal) {
+    current().operator.addGoal(wish(goal));
+  },
+  async doNow(goal) {
+    current().operator.doNow(wish(goal));
+  },
+  async moveGoal(id, way) {
+    if (way !== 'up' && way !== 'down') throw new Error('Unknown way.');
+    current().operator.moveGoal(Number(id), way);
+  },
+  async deleteGoal(id) {
+    current().operator.deleteGoal(Number(id));
+  },
+  async tell(message) {
+    current().operator.tell(wish(message));
+  },
+  async dropFix(id) {
+    current().store.dropFix(Number(id));
   },
   async answer(id, answer) {
     const clean = String(answer).replace(/\s+/g, ' ').trim();
@@ -273,6 +298,8 @@ const commands: {
 const queries: AppQueries = {
   timeline: async () => game?.store.timeline() ?? [],
   trace: async (id) => game?.store.trace(String(id)) ?? null,
+  progress: async () => game?.operator.progress(knowledge.atlas) ?? null,
+  messages: async () => game?.store.messages() ?? [],
 };
 
 function showWindow(): void {
