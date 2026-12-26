@@ -1,0 +1,84 @@
+id: junglepotion
+name: Jungle Potion
+minutes: 30
+requires: { quests: [druid], skills: { herblore: 3 }, combat: 55 }
+risks: >-
+  the last herb grows in a cave of jogres of level 53, which attack; jungle spiders of level 44,
+  snakes that poison and tribesmen of level 32 live in the jungle
+items:
+  - { item: Coins, count: 120, how: 'the ship from Port Sarim to Karamja takes 30 each way' }
+steps:
+  - id: start
+    danger: true
+    when: { stage: 0 }
+    needs: { Coins: 60 }
+    do:
+      talk: Trufitus
+      at: 2809,3086,0
+      choose:
+        - It's a nice village, where is everyone?
+        - Me? How can I help?
+        - It sounds like just the challenge for me.
+  - id: snake
+    note: Pick the herb from the Marshy jungle vine at 2761,3017,0, and identify it.
+    danger: true
+    when: { stage: [1, 2], lacks: [Snake weed] }
+    do:
+      - { interact: Marshy jungle vine, option: Search, at: '2761,3017,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Snake weed: 1 } }
+  - id: give_snake
+    when: { stage: [1, 2] }
+    needs: { Snake weed: 1 }
+    do: { talk: Trufitus, at: '2809,3086,0', choose: ['Of course!'] }
+  - id: ardrigal
+    note: Pick the herb from the Palm tree at 2874,3121,0, and identify it.
+    danger: true
+    when: { stage: [3, 4], lacks: [Ardrigal] }
+    do:
+      - { interact: Palm tree, option: Search, at: '2874,3121,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Ardrigal: 1 } }
+  - id: give_ardrigal
+    when: { stage: [3, 4] }
+    needs: { Ardrigal: 1 }
+    do: { talk: Trufitus, at: '2809,3086,0', choose: ['Of course!'] }
+  - id: sito
+    note: Pick the herb from the Scorched earth at 2790,3048,0, and identify it.
+    danger: true
+    when: { stage: [5, 6], lacks: [Sito foil] }
+    do:
+      - { interact: Scorched earth, option: Search, at: '2790,3048,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Sito foil: 1 } }
+  - id: give_sito
+    when: { stage: [5, 6] }
+    needs: { Sito foil: 1 }
+    do: { talk: Trufitus, at: '2809,3086,0', choose: ['Of course!'] }
+  - id: moss
+    note: Pick the herb from the Rock at 2851,3035,0, and identify it.
+    danger: true
+    when: { stage: [7, 8], lacks: [Volencia moss] }
+    do:
+      - { interact: Rock, option: Search, at: '2851,3035,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Volencia moss: 1 } }
+  - id: give_moss
+    when: { stage: [7, 8] }
+    needs: { Volencia moss: 1 }
+    do: { talk: Trufitus, at: '2809,3086,0', choose: ['Of course!'] }
+  - id: purse
+    note: Pick the herb from the Fungus covered Cavern wall at 2850,9476,0, and identify it.
+    danger: true
+    when: { stage: [9, 10], lacks: [Rogues purse] }
+    do:
+      - { interact: Fungus covered Cavern wall, option: Search, at: '2850,9476,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Rogues purse: 1 } }
+  - id: give_purse
+    when: { stage: [9, 10] }
+    needs: { Rogues purse: 1 }
+    do: { talk: Trufitus, at: '2809,3086,0', choose: ['Of course!'] }
+  - id: finish
+    when: { stage: 11 }
+    do: { talk: Trufitus, at: '2809,3086,0' }
