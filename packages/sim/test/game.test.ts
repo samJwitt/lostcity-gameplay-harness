@@ -11,9 +11,10 @@ import {
   Player,
   runSkill,
 } from '@harness/core';
-import { Atlas, buildKnowledge } from '@harness/knowledge';
+import { Atlas, buildKnowledge, filesFrom, Library, openContent } from '@harness/knowledge';
 import { files } from '../../knowledge/test/world.ts';
 import { Game, Land, type GameOptions } from '../src/index.ts';
+import { Tables } from '../src/tables.ts';
 
 const at = (x: number, z: number, level = 0) => ({ x, z, level });
 const HOME = at(3205, 3205);
@@ -591,5 +592,28 @@ describe('the simulated game', () => {
       return [game.hp, game.deaths, game.look().npcs];
     };
     expect(await same()).toEqual(await same());
+  });
+});
+
+describe('the tables of the scripts', () => {
+  it('are searched by a column, and have one or more values to an entry', () => {
+    const text = {
+      'scripts/a.constant': '^most = 9',
+      'scripts/a.dbtable':
+        '[pens]\ncolumn=animal,npc,INDEXED\ncolumn=area,coord,coord\ncolumn=note,string',
+      'scripts/a.dbrow': [
+        '[one]\ntable=pens\ndata=animal,sheep\ndata=area,0_50_50_1_2,^most\ndata=area,3,null',
+        '[two]\ntable=pens\ndata=animal,cow\ndata=note,Moo, it says',
+      ].join('\n'),
+    };
+    const content = openContent(filesFrom(new Map(Object.entries(text))));
+    const tables = new Tables(content, new Library(content));
+    expect(tables.rows('pens')).toEqual(['one', 'two']);
+    expect(tables.rowsWith('pens:animal', 'cow')).toEqual(['two']);
+    expect(tables.entries('one', 'pens:area')).toEqual([
+      [expect.objectContaining({ x: 3201, z: 3202, level: 0 }), 9],
+      [3, null],
+    ]);
+    expect(tables.entries('two', 'pens:note')).toEqual([['Moo, it says']]);
   });
 });

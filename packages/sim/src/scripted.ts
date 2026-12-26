@@ -147,6 +147,8 @@ export class Scripted implements Host {
   /** A long text in lines, and how many of them go on a page. */
   #lines: string[] = [];
   #perPage = 1;
+  /** The rows of a table that were found and not yet asked for. */
+  #rows: string[] = [];
   /** Whether a script that looks for players has still to be told of the only one. */
   #isSeen = false;
   readonly #wanted = new Map<string, boolean>();
@@ -447,6 +449,9 @@ export class Scripted implements Host {
     switch (name) {
       case 'command,p_delay':
         return this.#pause(Number(a) + 1);
+      // One entry of a table may be several values.
+      case 'command,db_getfield':
+        return nothing(...(this.#land.tables.entries(String(a), String(b))[Number(c)] ?? [null]));
       case 'command,p_arrivedelay':
         return this.#pause(1);
       case 'command,p_pausebutton':
@@ -556,6 +561,24 @@ export class Scripted implements Host {
     switch (name) {
       case 'coord':
         return world.me();
+      case 'db_find':
+      case 'db_find_with_count':
+        this.#rows = this.#land.tables.rowsWith(key, b ?? null);
+        return this.#rows.length;
+      case 'db_find_refine':
+      case 'db_find_refine_with_count': {
+        const also = this.#land.tables.rowsWith(key, b ?? null);
+        this.#rows = this.#rows.filter((row) => also.includes(row));
+        return this.#rows.length;
+      }
+      case 'db_listall':
+      case 'db_listall_with_count':
+        this.#rows = this.#land.tables.rows(key);
+        return this.#rows.length;
+      case 'db_findnext':
+        return this.#rows.shift() ?? null;
+      case 'db_getfieldcount':
+        return this.#land.tables.entries(key, String(b)).length;
       case 'map_clock':
         return world.tick();
       case 'map_members':

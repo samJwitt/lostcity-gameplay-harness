@@ -5,6 +5,10 @@
  */
 const all: [id: number, key: string, name: string][] = [
   [275, 'closet_key', 'Key (manor closet)'],
+  [280, 'sheepbonesa', 'Bones (sheep 1)'],
+  [281, 'sheepbonesb', 'Bones (sheep 2)'],
+  [282, 'sheepbonesc', 'Bones (sheep 3)'],
+  [283, 'sheepbonesd', 'Bones (sheep 4)'],
   [423, 'mournerkeytw', 'Key (mourners)'],
   [425, 'pigeoncage', 'Pigeon cage (empty)'],
   [426, 'priest_gown', 'Priest gown (top)'],

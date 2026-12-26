@@ -72,6 +72,8 @@ export interface Stage {
   /** The game's numbers for how far the quest may be. */
   at: number[];
   isDone: boolean;
+  /** What the journal says, where it was asked. */
+  text?: string;
 }
 
 /** How far a quest is, or null if that cannot be found out. */
@@ -82,5 +84,5 @@ export async function stageOf(player: Player, quest: QuestFacts): Promise<Stage 
   const text = await readJournal(player, quest.name);
   if (!text) return null;
   const at = stagesFor(quest, text).filter((n) => n !== 0 && n !== quest.complete);
-  return at.length > 0 ? { at, isDone: false } : null;
+  return at.length > 0 ? { at, isDone: false, text } : null;
 }

@@ -60,6 +60,25 @@ export class Collision {
     } else if (shape === 22 && type.active) this.#add(level, x, z, GROUND);
   }
 
+  /** Take something away again. `others` are those about there that stay. */
+  lift(it: Scenery, others: Iterable<Scenery>): void {
+    const { level, x, z } = it;
+    const alone = new Collision();
+    const { width, length } = size(it);
+    const about: [number, number][] = [];
+    for (let tx = x - 1; tx <= x + width; tx++) {
+      for (let tz = z - 1; tz <= z + length; tz++) about.push([tx, tz]);
+    }
+    for (const [tx, tz] of about) alone.open(level, tx, tz);
+    alone.place(it);
+    for (const [tx, tz] of about) {
+      const square = this.squares.get(squareOf(level, tx, tz));
+      // Ground that is blocked by itself stays so.
+      if (square) square[tileOf(tx, tz)]! &= ~(alone.at(level, tx, tz) & ~GROUND);
+    }
+    for (const other of others) this.place(other);
+  }
+
   #wall(level: number, x: number, z: number, shape: number, angle: number): void {
     const sides = [
       [W, -1, 0, E],

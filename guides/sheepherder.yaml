@@ -1,0 +1,129 @@
+id: sheepherder
+name: Sheep Herder
+minutes: 30
+requires: {}
+risks: >-
+  none of the sheep fights. The suit and the prod take the places of armour and of a weapon, which
+  stay in the bag
+items:
+  - {
+      item: Coins,
+      count: 100,
+      how: 'for the protective suit. They come back with the reward of 3000',
+    }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Councillor Halgrive
+      at: '2617,3299,0'
+      choose: ["What's wrong?", 'I can do that for you.']
+  - id: suit
+    when: { stage: [1, 2], lacks: [Plague jacket] }
+    needs: { Coins: 100 }
+    do: &orbon { talk: Doctor Orbon, at: '2614,3306,0', choose: ["Ok, I'll take it."] }
+  - id: suit_again
+    when: { stage: [1, 2], lacks: [Plague trousers] }
+    needs: { Coins: 100 }
+    do: *orbon
+  - id: report
+    when: { stage: 2, written: [I should return to Councillor Halgrive] }
+    do: { talk: Councillor Halgrive, at: '2617,3299,0', wait: 4 }
+  - id: feed
+    when: { stage: 2, lacks: [Feed] }
+    do: { talk: Councillor Halgrive, at: '2617,3299,0' }
+    done: { has: { Feed: 1 } }
+  - id: jacket
+    when: { stage: 2 }
+    needs: { Plague jacket: 1 }
+    do: { wear: Plague jacket }
+    done: { wears: [Plague jacket] }
+  - id: trousers
+    when: { stage: 2 }
+    needs: { Plague trousers: 1 }
+    do: { wear: Plague trousers }
+    done: { wears: [Plague trousers] }
+  - id: prod
+    note: Fetch the cattle prod from the enclosure north of East Ardougne.
+    when: { stage: 2, lacks: [Prod] }
+    do:
+      - &gate { interact: Gate, option: Open, at: '2594,3361,0', exact: true, into: '2597,3361,0' }
+      - { take: Prod, at: '2604,3357,0' }
+    done: { has: { Prod: 1 } }
+  - id: wield
+    when: { stage: 2 }
+    needs: { Prod: 1 }
+    do: { wear: Prod }
+    done: { wears: [Prod] }
+  - id: burn_1
+    when: { stage: 2, has: { Bones (sheep 1): 1 } }
+    do:
+      - *gate
+      - { use: Bones (sheep 1), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: burn_2
+    when: { stage: 2, has: { Bones (sheep 2): 1 } }
+    do:
+      - *gate
+      - { use: Bones (sheep 2), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: burn_3
+    when: { stage: 2, has: { Bones (sheep 3): 1 } }
+    do:
+      - *gate
+      - { use: Bones (sheep 3), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: burn_4
+    when: { stage: 2, has: { Bones (sheep 4): 1 } }
+    do:
+      - *gate
+      - { use: Bones (sheep 4), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: sheep_1
+    note: >-
+      Drive the first sheep to the gate of the enclosure with the prod, poison it inside, and burn its
+      bones.
+    when: { stage: 2, unwritten: [I have killed the first sheep and incinerated] }
+    needs: { Feed: 1 }
+    do:
+      - &out { interact: Gate, option: Open, at: '2594,3361,0', exact: true, into: '2592,3361,0' }
+      - { drive: Diseased sheep 1, option: Prod, at: '2610,3344,0', to: '2593,3361,0' }
+      - *gate
+      - { use: Feed, on: Diseased sheep 1, at: '2596,3362,0', wait: 6 }
+      - { take: Bones (sheep 1), at: '2596,3362,0' }
+      - { use: Bones (sheep 1), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: sheep_2
+    note: >-
+      Drive the second sheep to the gate of the enclosure with the prod, poison it inside, and burn its
+      bones.
+    when: { stage: 2, unwritten: [I have killed the second sheep and incinerated] }
+    needs: { Feed: 1 }
+    do:
+      - *out
+      - { drive: Diseased sheep 2, option: Prod, at: '2622,3366,0', to: '2593,3361,0' }
+      - *gate
+      - { use: Feed, on: Diseased sheep 2, at: '2597,3363,0', wait: 6 }
+      - { take: Bones (sheep 2), at: '2597,3363,0' }
+      - { use: Bones (sheep 2), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: sheep_4
+    note: >-
+      Drive the fourth sheep to the gate of the enclosure with the prod, poison it inside, and burn its
+      bones.
+    when: { stage: 2, unwritten: [I have killed the fourth sheep and incinerated] }
+    needs: { Feed: 1 }
+    do:
+      - *out
+      - { drive: Diseased sheep 4, option: Prod, at: '2611,3391,0', to: '2593,3361,0' }
+      - *gate
+      - { use: Feed, on: Diseased sheep 4, at: '2596,3359,0', wait: 6 }
+      - { take: Bones (sheep 4), at: '2596,3359,0' }
+      - { use: Bones (sheep 4), on: Furnace, at: '2605,3360,0', wait: 6 }
+  - id: sheep_3
+    note: >-
+      Drive the third sheep to the gate of the enclosure with the prod, poison it inside, and burn its
+      bones.
+    when: { stage: 2, unwritten: [I have killed the third sheep and incinerated] }
+    needs: { Feed: 1 }
+    do:
+      - *out
+      - { drive: Diseased sheep 3, option: Prod, at: '2561,3389,0', to: '2593,3361,0' }
+      - *gate
+      - { use: Feed, on: Diseased sheep 3, at: '2597,3360,0', wait: 6 }
+      - { take: Bones (sheep 3), at: '2597,3360,0' }
+      - { use: Bones (sheep 3), on: Furnace, at: '2605,3360,0', wait: 6 }

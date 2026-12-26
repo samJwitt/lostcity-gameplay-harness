@@ -31,6 +31,7 @@ const plain = (text: string) =>
     .toLowerCase()
     // Not what is less than something.
     .replace(/<(?! )[^<>\n]*>/g, ' ')
+    .replace(/@\w{3}@/g, ' ')
     .replace(/[^a-z\d]+/g, ' ')
     .trim();
 const far = (a: Spot, b: Spot) =>
@@ -140,7 +141,7 @@ export function checkGuides(
   }
 
   /** `parts` are the parts of the map that the guide itself finds a way into. */
-  function doing(d: Doing, isFirst: boolean, parts: Spot[]): string[] {
+  function doing(d: Doing, isFirst: boolean, isDriven: boolean, parts: Spot[]): string[] {
     const wrong: string[] = [];
     const { at, exact, option } = d;
     const isNear = (s: Spot) => !at || far(s, at) <= (exact ? 0 : NEARBY);
@@ -155,7 +156,12 @@ export function checkGuides(
       if (item && !items.has(plain(item))) wrong.push(`there is no item "${item}"`);
     }
     if (d.take && !ground.some((g) => plain(g.name) === plain(d.take!) && isNear(g))) {
-      wrong.push(`no "${d.take}" lies there`);
+      // Some things lie nowhere on the map, and are only dropped by the scripts.
+      const keys = itemKeys(d.take).filter((k) => !ground.some((g) => g.key === k));
+      if (keys.length === 0) wrong.push(`no "${d.take}" lies there`);
+    }
+    if (d.drive && !(d.to && at && atlas.drive(at, d.to, at))) {
+      wrong.push(`"${d.drive}" cannot be driven there`);
     }
     const isSold = () =>
       atlas
@@ -171,7 +177,7 @@ export function checkGuides(
       wrong.push(`there is no "${d.unseen.by}" to hide from`);
     }
     const who = d.talk ?? d.kill;
-    const about = who ?? d.interact ?? d.on;
+    const about = who ?? d.interact ?? d.drive ?? d.on;
     if (about) {
       const name = plain(about);
       const people = creatures.filter((c) => plain(c.name) === name);
@@ -183,7 +189,7 @@ export function checkGuides(
       const isCalled =
         people.length > 0 && !world.spawns.some((s) => plain(s.creature.name) === name);
       const isItem = !who && items.has(name) && things.length === 0 && living.length === 0;
-      if (living.length + things.length === 0 && !isCalled && !isItem) {
+      if (living.length + things.length === 0 && !isCalled && !isItem && !isDriven) {
         wrong.push(`there is no "${about}" there`);
       }
       const wanted = d.talk ? 'Talk-to' : d.kill ? 'Attack' : option;
@@ -248,6 +254,8 @@ export function checkGuides(
       for (const text of [when, done].flatMap((c) => [
         ...(c?.heard ?? []),
         ...(c?.unheard ?? []),
+        ...(c?.written ?? []),
+        ...(c?.unwritten ?? []),
       ])) {
         if (!isSaid(text)) tell(`${step.id}: nobody ever says "${text}"`);
       }
@@ -258,9 +266,12 @@ export function checkGuides(
       for (const id of [when, done].flatMap((c) => [...(c?.after ?? []), ...(c?.before ?? [])])) {
         if (!ids.has(id)) tell(`${step.id}: there is no step "${id}"`);
       }
-      step.do.forEach((d, i) =>
-        doing(d, i === 0 && !step.when.near, parts).forEach((w) => tell(`${step.id}: ${w}`)),
-      );
+      step.do.forEach((d, i) => {
+        const isFirst = i === 0 && !step.when.near;
+        // Whoever has been driven somewhere is there now.
+        const isDriven = step.do.slice(0, i).some((p) => p.drive !== undefined && p.drive === d.on);
+        doing(d, isFirst, isDriven, parts).forEach((w) => tell(`${step.id}: ${w}`));
+      });
     }
     const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));
     if (isWild && !/wilderness/i.test(guide.risks)) {

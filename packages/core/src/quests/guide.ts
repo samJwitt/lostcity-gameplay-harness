@@ -22,6 +22,8 @@ export interface QuestMemory {
   failed: Record<string, number>;
   /** What was said, of the texts that the guide asks about. Lasts for the whole quest. */
   heard?: string[] | undefined;
+  /** The page of the quest in the journal, as it was last read. */
+  journal?: string | undefined;
   /** Weapons and armour that were worn, and are in the bank for a while. Lasts as long. */
   laid?: string[] | undefined;
   /** The step that was begun and not ended, for going on in the middle of it. */
@@ -145,6 +147,10 @@ export function holds(
   if (c.before?.some((id) => memory.after.includes(id))) return false;
   if (c.heard?.some((text) => !memory.heard?.includes(text))) return false;
   if (c.unheard?.some((text) => memory.heard?.includes(text))) return false;
+  const page = spoken(memory.journal ?? '');
+  const isWritten = (text: string) => page.includes(spoken(text).trim());
+  if (c.written && !c.written.every(isWritten)) return false;
+  if (c.unwritten?.some(isWritten)) return false;
   if (c.after?.some((id) => !memory.after.includes(id))) return false;
   // Last, because it takes the longest to find out.
   if (!c.reach && !c.cut_off) return true;
@@ -188,7 +194,7 @@ export const nextStep = (
 function describeDoing(doing: Doing): string {
   const { talk, interact, option, use, on, take, kill, wear, make, buy, at, owner, choose, loot } =
     doing;
-  const { press, cast, remove } = doing;
+  const { press, cast, remove, drive, to } = doing;
   const where = at ? ` at ${at.x},${at.z},${at.level}` : '';
   const says = choose?.length ? `, and say: ${choose.map((c) => `"${c}"`).join(', then ')}` : '';
   if (owner) return `Only the owner can do this: ${owner}`;
@@ -197,6 +203,7 @@ function describeDoing(doing: Doing): string {
   if (use) return `Use ${use} on ${on}${where}${says}`;
   if (take) return `Take ${take}${where}`;
   if (kill) return `Kill ${kill}${where}${loot ? ` for ${loot.join(', ')}` : ''}`;
+  if (drive) return `Drive ${drive}${where} to ${to!.x},${to!.z}, with ${option}`;
   if (wear) return `Wear ${wear}`;
   if (buy) return `Buy ${buy}${where}`;
   if (make) return `Make ${make}`;
@@ -212,8 +219,8 @@ export const describeStep = (step: GuideStep): string =>
 
 /** What a step is about, for looking it up in the scripts. */
 export const subjects = (step: GuideStep): string[] =>
-  step.do.flatMap(({ talk, interact, on, kill, use, take }) => [
-    ...new Set([talk, interact, on, kill, use, take].filter((name) => name !== undefined)),
+  step.do.flatMap(({ talk, interact, on, kill, use, take, drive }) => [
+    ...new Set([talk, interact, on, kill, use, take, drive].filter((name) => name !== undefined)),
   ]);
 
 /** What is still to be brought for a quest that is this far, with how to come by it. */

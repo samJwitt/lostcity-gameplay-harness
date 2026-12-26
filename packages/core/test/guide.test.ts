@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callItem, guideSchema, type QuestFacts, type World } from '@harness/protocol';
+import { callItem, guideSchema, type QuestFacts, type Spot, type World } from '@harness/protocol';
 import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/quests/guide.ts';
 import { finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
@@ -96,6 +96,22 @@ describe('a guide', () => {
     expect(from(cave)).toBe('swing');
     expect(from(cave, pit)).toBe('swing');
     expect(from()).toBeUndefined();
+  });
+
+  it('knows by the journal what parts of a stage are done', () => {
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        { id: 'end', when: { written: ['back to the Baker'] }, do: { talk: 'Baker' } },
+        { id: 'egg', when: { unwritten: ['I have the egg'] }, do: { take: 'Egg' } },
+        { id: 'milk', when: { unwritten: ['I have the milk'] }, do: { talk: 'Farmer' } },
+      ],
+    });
+    const next = (journal: string) =>
+      nextStep({ ...guide, steps }, [1], having(), { ...freshMemory(1), journal })?.id;
+    expect(next('I must find things.')).toBe('egg');
+    expect(next('I have the egg. I must find milk.')).toBe('milk');
+    expect(next('Now I should go back to the baker.')).toBe('end');
   });
 
   it('knows what is still to be brought', () => {
@@ -203,6 +219,45 @@ describe('a guide', () => {
     expect(game.now.me.x).toBe(3104);
     // On the third tile, after three ticks, she can still not be within three of it.
     expect(set).toEqual([3111]);
+  });
+
+  it('drives an animal from behind, until the game takes it on', async () => {
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          id: 'drive',
+          when: {},
+          do: { drive: 'Sheep', option: 'Prod', at: '3105,3095,0', to: '3108,3095,0' },
+        },
+      ],
+    });
+    const PEN = 3200;
+    const { bridge, actions, game } = fakeBridge(
+      snapshot({ npcs: [npc('n1', 'Sheep', ['Prod'], { x: 3105 })] }),
+      (action, s) => {
+        if (action.do === 'walk') return { me: { ...s.me, x: action.x, z: action.z } };
+        if (action.do !== 'interact') return {};
+        const [sheep] = s.npcs;
+        const x = sheep!.x === 3108 ? PEN : sheep!.x + Math.sign(sheep!.x - s.me.x);
+        return { me: { ...s.me, x: sheep!.x - 1 }, npcs: [{ ...sheep!, x }] };
+      },
+    );
+    const world = {
+      drive: (from: Spot, to: Spot) =>
+        from.x === PEN
+          ? null
+          : Array.from({ length: to.x - from.x }, (_, i) => ({ ...from, x: from.x + i + 1 })),
+      reaches: () => false,
+    } as unknown as World;
+    const signal = new AbortController().signal;
+    const player = new Player(bridge, signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    expect(game.now.npcs[0]!.x).toBe(PEN);
+    // Behind it once, and then three steps and the last one.
+    expect(actions.map((a) => a.do)).toEqual(['walk', ...Array(4).fill('interact')]);
   });
 
   it('leaves out an enemy that may be dead already', async () => {
@@ -341,6 +396,38 @@ describe('buying', () => {
       'Trade',
       'Buy 1',
     ]);
+  });
+});
+
+describe('somebody who is meant to be on another floor', () => {
+  it('is not mixed up with one of the same name on this one', async () => {
+    const steps = [{ id: 'tell', when: {}, do: { talk: 'Ceril', at: '3105,3095,1' } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const here = snapshot({ npcs: [npc('n1', 'Ceril', ['Talk-to'], { steps: 1 })] });
+    const { bridge, actions } = fakeBridge(here, () => ({}));
+    const world = { route: () => null, missing: () => null } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, step!, freshMemory(1))).not.toBeNull();
+    expect(actions.some((a) => a.do === 'interact')).toBe(false);
+  });
+});
+
+describe('something that was picked up when a step was broken off', () => {
+  it('is not waited for again', async () => {
+    const doing = [{ interact: 'Tree', option: 'Chop' }, { take: 'Bones' }, { wear: 'Hat' }];
+    const steps = [{ id: 'bones', when: {}, do: doing }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const start = snapshot({ inventory: [item('i0', 'Bones'), item('i1', 'Hat', ['Wear'])] });
+    const { bridge, actions } = fakeBridge(start, () => ({ inventory: [item('i0', 'Bones')] }));
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const open = { step: 'bones', part: 1, acted: 0, from: start.me };
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await perform(ctx as never, step!, { ...freshMemory(1), open });
+    expect(actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []))).not.toContain('Chop');
+    expect(actions.length).toBeGreaterThan(0);
   });
 });
 

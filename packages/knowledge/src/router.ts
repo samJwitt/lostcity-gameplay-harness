@@ -39,6 +39,10 @@ const COIN = 5;
 const FAR = 0x7fffffff;
 /** More than the most that one step can cost. */
 const RING = 1024;
+/** Whoever drives an animal round a corner has to walk round it, which takes about so long. */
+const TURN = 4;
+/** No animal is driven farther than this many ways of standing beside it. */
+const MOST_DRIVEN = 60_000;
 /** How far beside a goal that nobody can stand on a way may end. */
 const BESIDE = 3;
 
@@ -282,6 +286,50 @@ export class Router {
       cost: this.#cost[end]!,
       short: Math.max(Math.abs(at.x - to.x), Math.abs(at.z - to.z)),
     };
+  }
+
+  /**
+   * The way for an animal that goes one step away from whoever is beside it: the tile behind it
+   * has to be free as well. Nobody opens a door for it.
+   */
+  drive(from: Spot, to: Spot, by: Spot): Spot[] | null {
+    const [start, end] = [this.#node(from), this.#node(to)];
+    if (start < 0 || end < 0) return null;
+    const [dx, dz] = [from.x - by.x, from.z - by.z];
+    // As the first four of STEPS.
+    const facing = Math.abs(dz) > Math.abs(dx) ? (dz > 0 ? 3 : 2) : dx > 0 ? 1 : 0;
+    const isOpen = (node: number, way: number) => ((this.#closed[node]! >> way) & 1) === 1;
+    const first = start * 4 + facing;
+    const cost = new Map([[first, 0]]);
+    const before = new Map<number, number>();
+    const lists: number[][] = [[first]];
+    for (let now = 0; now < lists.length && cost.size < MOST_DRIVEN; now++) {
+      for (const state of lists[now] ?? []) {
+        if (cost.get(state) !== now) continue;
+        const node = Math.floor(state / 4);
+        if (node === end) {
+          const way: Spot[] = [];
+          for (let s = state; s !== first; s = before.get(s)!) {
+            way.push(this.#spot(Math.floor(s / 4)));
+          }
+          return way.reverse();
+        }
+        for (let way = 0; way < 4; way++) {
+          const step = STEPS[way]!;
+          const behind = this.#step(node, -step.dx, -step.dz);
+          if (behind < 0 || !isOpen(behind, way) || !isOpen(node, way)) continue;
+          // Some edges can only be crossed one way, so nobody gets behind it there.
+          if (!isOpen(node, way ^ 1)) continue;
+          const next = this.#step(node, step.dx, step.dz) * 4 + way;
+          const at = now + 1 + (way === state % 4 ? 0 : TURN);
+          if (next < 0 || at >= (cost.get(next) ?? Infinity)) continue;
+          cost.set(next, at);
+          before.set(next, state);
+          (lists[at] ??= []).push(next);
+        }
+      }
+    }
+    return null;
   }
 
   /** What has to be used to get from one tile to the next on a route. */

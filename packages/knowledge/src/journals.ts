@@ -59,15 +59,24 @@ const MOST_PAGES = 200;
 
 /**
  * What a page compares each variable with, but for one, and how these can go together. First comes
- * how all are at the beginning.
+ * how all are at the beginning. For those that it only looks at in parts, `elsewhere` tells what
+ * other scripts compare them with.
  */
-function sidesOf(library: Library, key: string, but: string): Map<string, number>[] {
+function sidesOf(
+  library: Library,
+  key: string,
+  but: string,
+  elsewhere: (variable: string) => number[],
+): Map<string, number>[] {
   const known = new Map<string, Set<number>>();
   const source = library.source(`if_button,questlist:${key}`);
   for (const [, name, text] of source.matchAll(/%(\w+)\s*(?:[<>]=?|[=!])\s*(\^\w+|\d+)/g)) {
     const value = number(library, text!);
     if (name === but || value === null) continue;
     known.set(name!, (known.get(name!) ?? new Set([0])).add(value));
+  }
+  for (const [, name] of source.matchAll(/%(\w+)/g)) {
+    if (name !== but && !known.has(name!)) known.set(name!, new Set([0, ...elsewhere(name!)]));
   }
   let all = [new Map<string, number>()];
   for (const [name, values] of known) {
@@ -89,6 +98,14 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
     get(objs.get(key) ?? { name: key, file: '', lines: [] }, 'name');
   const scripts = [...library.names()];
   const quests: QuestFacts[] = [];
+  /** The values that the scripts compare a variable with, whole or in part. */
+  const compared = (variable: string): number[] => {
+    // How far another quest is has its own pages.
+    if (variables.has(variable)) return [];
+    const use = new RegExp(`%${variable}\\b[^;{&|]*?[<>=!]\\s*(\\^\\w+|\\d+)`, 'g');
+    const all = scripts.flatMap((s) => [...library.source(s).matchAll(use)].map((m) => m[1]!));
+    return [...new Set(all.map((text) => number(library, text)))].filter((n) => n !== null);
+  };
   for (const [key, name] of names) {
     const found = [...variables].find(([, quest]) => quest.name === name);
     if (!found) continue;
@@ -110,7 +127,7 @@ export function readQuests(content: Content, library: Library): QuestFacts[] {
         if (value !== null && value >= 0 && value <= complete) values.add(value);
       }
     }
-    const sides = sidesOf(library, key, variable);
+    const sides = sidesOf(library, key, variable, compared);
     const all = [...values]
       .sort((a, b) => a - b)
       .map((at) => {

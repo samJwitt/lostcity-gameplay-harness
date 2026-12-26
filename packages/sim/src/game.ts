@@ -262,6 +262,8 @@ export class Game implements GameBridge {
   readonly #gone = new Map<string, number>();
   /** Scenery that looks different for some time, or is not there. */
   readonly #changed = new Map<number, { type: SceneryType | null; until: number }>();
+  /** When something that a script took out of the way is back. */
+  readonly #standsAgain = new Set<number>();
   /** Characters that are of another type for some time, such as sheep that were shorn. */
   readonly #turned = new Map<Being, { type: string; until: number }>();
   #built: (Thing & { until: number })[] = [];
@@ -549,7 +551,8 @@ export class Game implements GameBridge {
         return being;
       },
       remove: (actor) => {
-        beingOf(actor).back = Infinity;
+        const being = beingOf(actor);
+        being.back = this.#backOf(being);
       },
       change: (actor, type, ticks) => {
         const being = beingOf(actor);
@@ -567,7 +570,7 @@ export class Game implements GameBridge {
       send: (actor, to, isAtOnce) => {
         const being = beingOf(actor);
         if (isAtOnce) Object.assign(being, { x: to.x, z: to.z, level: to.level, goal: null });
-        else being.goal = { x: to.x, z: to.z };
+        else Object.assign(being, { goal: { x: to.x, z: to.z }, aim: null });
       },
       slot: (n) => {
         const it = this.bag[n];
@@ -592,6 +595,9 @@ export class Game implements GameBridge {
         if (type === 'inviswall') return;
         const next = type === null ? null : (land.types.get(type) ?? null);
         this.#changed.set(thing.key, { type: next, until: this.tick + ticks });
+        if (!thing.type.blocks || next?.blocks) return;
+        this.#standsAgain.add(this.tick + ticks);
+        this.#build();
       },
       build: (key, { x, z, level }, angle, ticks) => {
         const type = land.types.get(key);
@@ -672,6 +678,11 @@ export class Game implements GameBridge {
   // The area around
 
   readonly #isOpen = (t: Thing) => this.#opened.has(t.key);
+  /** Whether a script has taken away what stood in the way there. */
+  readonly #isGone = (t: Thing) => {
+    const change = this.#changed.get(t.key);
+    return change !== undefined && change.until > this.tick && !change.type?.blocks;
+  };
 
   /** Load the area again when the character nears its edge, as the client does. */
   #load(): void {
@@ -695,7 +706,7 @@ export class Game implements GameBridge {
 
   #build(): void {
     const { level } = this.me;
-    this.#walls = this.#land.walls({ ...this.#base, level }, this.#isOpen);
+    this.#walls = this.#land.walls({ ...this.#base, level }, this.#isOpen, this.#isGone);
     this.#screens = null;
     for (let x = 0; x < SIZE; x++) {
       for (let z = 0; z < SIZE; z++) {
@@ -782,6 +793,7 @@ export class Game implements GameBridge {
     this.#busy = false;
     this.#walk();
     this.#swingDoors();
+    if (this.#standsAgain.delete(this.tick)) this.#build();
     this.#fight();
     if (this.#o.mishaps) this.#mishap();
     this.#events();
@@ -937,9 +949,9 @@ export class Game implements GameBridge {
         Object.assign(b, b.home, { back: 0, hp: b.most, angry: false, mode: undefined });
       const away = far(b, this.me);
       if (b.goal && !b.angry) {
-        b.x += Math.sign(b.goal.x - b.x);
-        b.z += Math.sign(b.goal.z - b.z);
-        if (b.x === b.goal.x && b.z === b.goal.z) b.goal = null;
+        // It does not find a way around anything either.
+        const isOnTheWay = this.#stepTo(b, b.goal);
+        if (!isOnTheWay || (b.x === b.goal.x && b.z === b.goal.z)) b.goal = null;
         continue;
       }
       if (b.mode === 'none' && !b.angry) continue;
@@ -1009,6 +1021,11 @@ export class Game implements GameBridge {
     ].find((t) => far(t, b) > 0 && this.#isOpenBetween(b, t));
     if (to) Object.assign(b, to);
     return to !== undefined;
+  }
+
+  /** When it is there again: those that belong on the map come back. */
+  #backOf(b: Being): number {
+    return b.until === Infinity ? this.tick + 50 : Infinity;
   }
 
   /** Now and then it sets out for a place around its home, and goes as far as it gets. */
@@ -1346,7 +1363,7 @@ export class Game implements GameBridge {
     if (own) this.scripted.atOnce(own, { npc: b, last: damage });
     else b.hp -= damage;
     if (b.hp <= 0 && this.#fall(b)) {
-      b.back = b.fights > 0 && b.until === Infinity ? this.tick + 50 : Infinity;
+      b.back = b.fights > 0 ? this.#backOf(b) : Infinity;
       this.#job = null;
       this.counts.kills++;
     }
@@ -2179,7 +2196,7 @@ export class Game implements GameBridge {
       // The same slot holds what is left.
       it.name = doses > 1 ? it.name.replace(/\d\)$/, `${doses - 1})`) : 'Vial';
       return ok;
-    } else if (/^(Wield|Wear)$/.test(option)) {
+    } else if (/^(Wield|Wear|Equip|Hold)$/.test(option)) {
       const place = this.#land.itemParam(key, 'wearpos');
       const i = this.worn.findIndex(
         (w) => this.#land.itemParam(this.#land.item(w).key, 'wearpos') === place,

@@ -160,6 +160,16 @@ describe('routes', () => {
     expect(atlas.find('Old yard', at(5, 5), who)).toEqual({ name: 'Old yard', ...inside });
   });
 
+  it('are found for an animal that goes away from whoever is behind it', () => {
+    const way = atlas.drive(at(10, 15), at(15, 20), at(9, 15))!;
+    expect(way).toHaveLength(10);
+    // It goes on as it was going, and round one corner.
+    expect([way[0], way[4], way[5]]).toEqual([at(11, 15), at(15, 15), at(15, 16)]);
+    // Nobody can get behind it by the water, and doors stay closed for it.
+    expect(atlas.drive(at(1, 20), at(5, 20), at(2, 20))).toBeNull();
+    expect(atlas.drive(at(27, 40), at(32, 40), at(26, 40))).toBeNull();
+  });
+
   it('tell when a place can only be got near to', () => {
     const vault = atlas.places().find((p) => p.name === 'Vault')!;
     expect(vault.outside).toBe(true);
@@ -343,6 +353,16 @@ describe('walls', () => {
       walls.sees(0, { x, z }, { x: tx, z: tz });
     expect([sees(3, 5, 7, 5), sees(3, 5, 5, 5), sees(3, 4, 7, 4)]).toEqual([false, true, true]);
     expect([sees(8, 5, 9, 5), sees(9, 5, 8, 5), sees(8, 6, 9, 6)]).toEqual([false, false, true]);
+  });
+
+  it('leave the others as they are when one is taken away', () => {
+    const [gate, fence, crate] = [wall(5, 5, 0), wall(5, 5, 0, 1), wall(4, 5, 10)];
+    const walls = land(gate, fence, crate);
+    walls.block(0, 5, 6);
+    walls.lift(gate, [fence, crate]);
+    const without = land(fence, crate);
+    without.block(0, 5, 6);
+    expect(walls.squares).toEqual(without.squares);
   });
 
   it('are used from all sides but from behind their tile', () => {

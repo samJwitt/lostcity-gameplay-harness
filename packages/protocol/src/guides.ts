@@ -51,6 +51,10 @@ const condition = z.strictObject({
   heard: z.array(z.string().min(4)).optional(),
   /** None of these has been. */
   unheard: z.array(z.string().min(4)).optional(),
+  /** The page of the quest in the journal has all of these texts in it now. */
+  written: z.array(z.string().min(4)).optional(),
+  /** It has none of these. For parts of a stage that can be done in any order. */
+  unwritten: z.array(z.string().min(4)).optional(),
 });
 export type Condition = z.infer<typeof condition>;
 
@@ -67,6 +71,11 @@ const actions = {
   kill: z.string(),
   /** Buy as many as `done` asks for, or one, at the shop nearest to `at`. */
   buy: z.string(),
+  /**
+   * Drive an animal to the tile `to`, by an `option` that sends it one step away from whoever
+   * chooses it. There it is driven once more, for what the game does with it then.
+   */
+  drive: z.string(),
   /** Make something from what is in the bag, at the nearest place for it. */
   make: z.string(),
   /** Press a button in the open window: by its text, or by its number if it shows none. */
@@ -88,7 +97,7 @@ const doing = z
     ...Object.fromEntries(Object.entries(actions).map(([k, v]) => [k, v.optional()])),
   } as { [K in keyof typeof actions]: z.ZodOptional<(typeof actions)[K]> })
   .extend({
-    /** What to choose from the menu, with `interact`. */
+    /** What to choose from the menu, with `interact` and `drive`. */
     option: z.string().optional(),
     /** What to use or cast it on. */
     on: z.string().optional(),
@@ -96,6 +105,8 @@ const doing = z
     loot: z.array(z.string()).optional(),
     /** Where it is. Without it, whoever or whatever has the name and is nearest. */
     at: spot.optional(),
+    /** Where to drive it. */
+    to: spot.optional(),
     /** How near to it to go first. */
     within: z.int().min(0).max(20).optional(),
     /** Whoever or whatever stands on exactly this tile, for things of the same name. */

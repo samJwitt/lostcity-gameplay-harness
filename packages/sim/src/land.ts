@@ -30,6 +30,7 @@ import {
   type ShopType,
   type Teleport,
 } from '@harness/knowledge';
+import { Tables } from './tables.ts';
 import path from 'node:path';
 import { SIZE } from '@harness/bridge/paths';
 
@@ -103,6 +104,7 @@ export class Land {
   readonly #params: ReadonlyMap<string, Config>;
   readonly #structs: ReadonlyMap<string, Config>;
   readonly #enums: ReadonlyMap<string, Config>;
+  readonly tables: Tables;
   readonly #ground = new Map<number, GroundSpawn[]>();
   readonly #stations = new Map<number, string>();
   readonly #open: Collision;
@@ -123,6 +125,7 @@ export class Land {
     this.#params = content.configs('param');
     this.#structs = content.configs('struct');
     this.#enums = content.configs('enum');
+    this.tables = new Tables(content, this.library);
     const objIds = content.pack('obj');
     for (const [i, { id, ...at }] of made.ground.entries()) {
       const zone = zoneOf(at.level, at.x, at.z);
@@ -291,7 +294,11 @@ export class Land {
   }
 
   /** What stops walking in the loaded area, with these doors open. */
-  walls({ x, z, level }: Spot, isOpen: (door: Thing) => boolean): Collision {
+  walls(
+    { x, z, level }: Spot,
+    isOpen: (door: Thing) => boolean,
+    isGone: (thing: Thing) => boolean = () => false,
+  ): Collision {
     const walls = new Collision();
     for (let sx = x >> 6; sx <= (x + SIZE) >> 6; sx++) {
       for (let sz = z >> 6; sz <= (z + SIZE) >> 6; sz++) {
@@ -301,8 +308,11 @@ export class Land {
       }
     }
     const middle = { x: x + SIZE / 2, z: z + SIZE / 2, level };
-    for (const thing of this.near(middle, SIZE / 2)) {
-      if (thing.door && !isOpen(thing)) walls.place(thing);
+    const stays = (thing: Thing) => !isGone(thing) && !(thing.door && isOpen(thing));
+    const all = this.near(middle, SIZE / 2);
+    for (const thing of all) if (thing.door && stays(thing)) walls.place(thing);
+    for (const thing of all) {
+      if (!thing.door && isGone(thing)) walls.lift(thing, this.near(thing, 8).filter(stays));
     }
     return walls;
   }

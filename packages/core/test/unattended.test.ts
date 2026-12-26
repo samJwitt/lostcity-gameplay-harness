@@ -20,6 +20,7 @@ const world = (steps = 50): World => ({
     cost: steps,
     short: 0,
   }),
+  drive: () => null,
   missing: () => null,
   reaches: () => true,
   find: () => null,

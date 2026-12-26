@@ -116,6 +116,7 @@ async function lookUp(
   const memory = isSame
     ? before
     : { ...freshMemory(at[0]!), heard, laid: before?.laid, ...(goesOn && { open: before?.open }) };
+  memory.journal = stage.text;
   player.quests.set(quest.key, memory);
   return { stage: { ...stage, at }, memory };
 }

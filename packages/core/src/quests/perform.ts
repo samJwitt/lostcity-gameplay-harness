@@ -9,6 +9,7 @@ import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
+import { drive } from './drive.ts';
 import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
@@ -108,7 +109,9 @@ const inBag = (s: Snapshot, name: string, used?: Map<string, number>): ItemSlot 
 async function approach(ctx: Ctx, name: string | null, doing: Doing): Promise<Problem> {
   const { player } = ctx;
   const s = await player.state();
-  const seen = name === null ? undefined : target(s, name, doing);
+  // Somebody of the same name may be on another floor.
+  const isOnFloor = !doing.at || doing.at.level === s.me.level;
+  const seen = name === null || !isOnFloor ? undefined : target(s, name, doing);
   const within = doing.within ?? NEAR;
   if (seen && seen.steps !== null && seen.steps <= within + NEAR && !doing.within) return null;
   let place: (Spot & { name: string }) | null = doing.at
@@ -313,10 +316,11 @@ function isOpenTo({ world, now }: Player, spot: Spot): boolean {
 
 /** Whether what was clicked before a step was broken off has come about. Null if that is not known. */
 function cameAbout(player: Player, doing: Doing, open: OpenStep) {
-  const { talk, option, use, on, interact, into } = doing;
+  const { talk, option, use, on, interact, take, into } = doing;
   if (into) return isOpenTo(player, into);
   if (open.acted === null) return false;
   const s = player.now!;
+  if (take) return count(s, take) > 0;
   const said = s.messages.filter((m) => m.seq > open.acted!);
   if (option === 'Pull') return said.some((m) => /you pull/i.test(m.text));
   if (talk || !/\b(door|gate)\b/i.test(interact ?? on ?? '') || !(use || option === 'Open')) {
@@ -473,6 +477,7 @@ async function one(
   if (doing.unseen && doing.at) {
     return slip(ctx, doing.at, doing.unseen.by, doing.unseen.within);
   }
+  if (doing.drive) return drive(ctx, doing);
   const about = talk ?? interact ?? on ?? null;
   const problem = await approach(ctx, about, doing);
   if (problem) return problem;

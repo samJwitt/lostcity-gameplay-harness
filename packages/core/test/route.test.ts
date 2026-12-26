@@ -45,6 +45,7 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
       const steps = way(from, closed);
       return steps && { steps, cost: steps.length, short: 0 };
     },
+    drive: () => null,
     missing: () => null,
     reaches: () => true,
     find: (text) => (text.toLowerCase() === 'goal' ? place : null),
