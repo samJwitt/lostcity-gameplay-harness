@@ -228,7 +228,9 @@ export function reflexes(ctx: Ctx): Guard {
 
   function mustFlee(s: Snapshot, enemy: NpcSeen, food: boolean): boolean {
     if (ctx.hurry && !ctx.fighting && isPassable(s, enemy)) return false;
-    const strong = isStrong(s, enemy);
+    // Whoever is behind bars, and has not hurt it from there, does no harm.
+    const isShutIn = enemy.steps === null && !ctx.met.has(enemy.name);
+    const strong = isStrong(s, enemy) && !isShutIn;
     // On the way somewhere, running on is as good as running away.
     if (strong && !ctx.fighting && !(ctx.hurry && health(s) >= EAT_BELOW)) return true;
     return isLow(s, FLEE_BELOW) && !food && (strong || ctx.fighting || nearlyDead(s));

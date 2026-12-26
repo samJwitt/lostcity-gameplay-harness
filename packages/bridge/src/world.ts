@@ -97,6 +97,7 @@ export function createWorld({ client, Client, LocType, ObjType, VarBitType }: Cl
           animating: npc.primaryAnim !== -1,
           animation: npc.primaryAnim === -1 ? null : npc.primaryAnim,
           target: facing < 0 ? null : facing - 32768 === client.selfSlot ? 'me' : 'other',
+          ...(type.size > 1 && { size: type.size }),
         },
         target: {
           id,

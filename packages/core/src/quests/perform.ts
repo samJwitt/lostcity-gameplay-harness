@@ -24,7 +24,7 @@ import {
   type Ctx,
   type SkillEnd,
 } from '../skills/skill.ts';
-import { fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
+import { canCast, fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { openShop, trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -292,6 +292,13 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
   return `There was no ${item} to pick up.`;
 }
 
+/** Whether there is what it takes to fight so, or else it is done by hand. */
+const isAble = (player: Player, by: Doing['by']): boolean =>
+  by !== undefined && (!('cast' in by) || by.cast.some((spell) => canCast(player, spell)));
+
+const canFightFrom = (player: Player, { by, from }: Pick<Doing, 'by' | 'from'>) =>
+  from !== undefined && isAble(player, by);
+
 /**
  * Fight until what is wanted has been dropped and picked up, or enough are dead, or until the
  * loser has asked something and got its answer. If the step does not say what is wanted, any of
@@ -300,7 +307,7 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
 async function kill(
   ctx: Ctx,
   npc: string,
-  { loot, at, by, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
+  { loot, at: home, by, from, level, says, times = says ? Infinity : 1, choose, lose }: Doing,
   wanted: Record<string, number>,
   /** The game has said what the step waits for. */
   isTold: () => boolean,
@@ -317,8 +324,13 @@ async function kill(
   const styles = ['attack', 'strength', 'defence'] as const;
   const xp = (skill: string) => player.now!.stats[skill]?.xp ?? 0;
   const byHand = [...styles].sort((a, b) => xp(a) - xp(b))[0]!;
-  const style = by === undefined ? byHand : Array.isArray(by) ? 'magic' : 'ranged';
   const spells = Array.isArray(by) ? by : null;
+  const cast = by && 'cast' in by && isAble(player, by) ? by.cast : null;
+  const isShot = by !== undefined && 'bow' in by;
+  const style = isShot ? 'ranged' : spells || cast ? 'magic' : byHand;
+  // By hand, there is nothing to be had from standing behind something.
+  const posts = canFightFrom(player, { by, from }) ? from! : null;
+  const at = posts?.[0] ?? home;
   const area = at ? `${at.x},${at.z},${at.level}` : null;
   const until = { count: loot ? 1 : times, level: null, minutes: HUNT_MINUTES };
   const { ownDialogue } = ctx;
@@ -335,7 +347,7 @@ async function kill(
           most: wanted,
           talks: choose !== undefined,
           isOver: isTold,
-          spells,
+          ...{ spells, cast, from: posts },
           forGuide: true,
         },
       } as never);
@@ -671,6 +683,8 @@ export async function perform(
       : one(ctx, doing, gets, had, click, isTold, foe, came, memory);
     const problem = await deed.finally(() => {
       ctx.hurry = hurry;
+      // Nor is anybody run away from where that is endured.
+      ctx.fighting ||= step.danger === 'endure';
     });
     // What had to make room is worn again when the guide says so.
     const off = worn.filter((name) => !player.now!.worn.some((i) => i.name === name));
@@ -882,7 +896,9 @@ async function one(
   const isVain = () => doing.maybe && sought && !isThere(sought);
   // What the guide knows no place for is either here or nowhere.
   if (!doing.at && isVain()) return null;
-  const problem = await approach(ctx, about, doing);
+  // Whoever fights from out of reach goes straight there, and not to the enemy.
+  const [post] = canFightFrom(player, doing) ? doing.from! : [];
+  const problem = await approach(ctx, about, post ? { ...doing, at: post } : doing);
   if (problem) return problem;
   if (isVain()) return null;
   if (doing.make) {

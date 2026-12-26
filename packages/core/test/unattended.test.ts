@@ -23,6 +23,8 @@ const world = (steps = 50): World => ({
   drive: () => null,
   missing: () => null,
   reaches: () => true,
+  sees: () => true,
+  spells: {},
   find: () => null,
   places: () => [],
   near: () => null,

@@ -12,8 +12,8 @@ export interface Creature {
   /** What to choose to have it open its shop, and what has to be done before. */
   opens: (OpenedShop & { option: string; answers: string[] }) | null;
   category: string | null;
-  /** Attacks first, from how many tiles away. */
-  hunts: { range: number; always: boolean } | null;
+  /** Attacks first, from how many tiles away, and whether it does so from afar. */
+  hunts: { range: number; always: boolean; afar: boolean } | null;
   /** The most that one attack takes, in hitpoints. A guess if it fights in a way of its own. */
   hit: number;
   /** The most that a blow of it takes, without its spells and arrows. */
@@ -96,13 +96,22 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && (options.includes('Attack') || scripts.fightsOwnWay(key, category))
-          ? { range, always: !minds }
+          ? { range, always: !minds, afar: get(mode, 'find_newmode') === 'applayer2' }
           : null,
       config,
     });
   }
   return all;
 }
+
+const numberOf = ({ config }: Creature, key: string, usual: number) =>
+  Number(get(config, key) ?? usual);
+/** How many tiles wide it is. */
+export const sizeOf = (c: Creature): number => numberOf(c, 'size', 1);
+/** How far from where it appears it goes after somebody. */
+export const maxRange = (c: Creature): number => numberOf(c, 'maxrange', 7);
+/** From how far off it shoots or casts, if it can. */
+export const attackRange = (c: Creature): number => numberOf(c, 'attackrange', 7);
 
 /** How far from where it appears it may be met. */
 export const wander = ({ config }: Creature): number =>

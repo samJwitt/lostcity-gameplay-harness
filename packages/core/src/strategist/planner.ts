@@ -2,7 +2,14 @@ import type { Guide, Snapshot, World } from '@harness/protocol';
 import { recipes, resources } from '../facts.ts';
 import { fighting } from '../operator/describe.ts';
 import type { PastObjective } from '../store.ts';
-import { belowAdvice, itemsToGet, questPoints, unmet } from '../quests/guide.ts';
+import {
+  belowAdvice,
+  fightsFrom,
+  itemsToGet,
+  questPoints,
+  strain,
+  unmet,
+} from '../quests/guide.ts';
 import { xpForLevel } from '../skills/until.ts';
 
 /**
@@ -149,11 +156,10 @@ function opens(world: World, key: string, seen = new Set<string>()): string[] {
 function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
   const quest = world.quests.find((q) => q.key === guide.id)!;
   const items = itemsToGet(guide, [0], s, bank);
-  const missing = items.filter((i) => i.inBank < i.count);
+  const missing = items.filter((i) => i.inBank < i.count && !i.isOptional);
   const isBegun = s.quests?.started.includes(guide.name) ?? false;
   const later = opens(world, guide.id);
   const unfit = belowAdvice(guide, s);
-  const isWeak = s.me.combatLevel < guide.requires.combat;
   return {
     text: questGoal(guide.name),
     minutes: guide.minutes + missing.length * FETCH_MINUTES,
@@ -171,10 +177,8 @@ function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
     ],
     risks: [
       ...(guide.risks === 'none' ? [] : [guide.risks]),
-      ...(isWeak
-        ? [
-            `its fights go well from combat level ${guide.requires.combat}, and it is ${s.me.combatLevel}`,
-          ]
+      ...(strain(guide, s) > 0
+        ? [`its fights go well ${fightsFrom(guide)}, and it is ${s.me.combatLevel}`]
         : []),
       ...(unfit ? [`its traps and climbs go well from ${unfit}`] : []),
     ].join('; '),
@@ -235,9 +239,8 @@ export function candidates(k: Known): Candidate[] {
     !k.taken.includes(c.text) && !k.avoid.some((a) => a.text === c.text);
   const guides = openGuides(k).filter(({ guide }) => !k.waiting.includes(guide.name));
   const ready = guides.filter(({ lacks }) => lacks.length === 0).map(({ guide }) => guide);
-  const strain = (g: Guide) => Math.max(0, g.requires.combat - s.me.combatLevel);
   const quests = ready
-    .sort((a, b) => Number(strain(a) > 0) - Number(strain(b) > 0) || a.minutes - b.minutes)
+    .sort((a, b) => Number(strain(a, s) > 0) - Number(strain(b, s) > 0) || a.minutes - b.minutes)
     .map((guide) => questCandidate(k, guide))
     .filter(isOpen);
 
@@ -260,7 +263,7 @@ export function candidates(k: Known): Candidate[] {
   const fights = Object.fromEntries(
     melee.filter((skill) => levelOf(s, skill) < fightTo).map((skill) => [skill, fightTo]),
   );
-  const weak = ready.filter((g) => strain(g) > 0).map((g) => g.name);
+  const weak = ready.filter((g) => strain(g, s) > 0).map((g) => g.name);
   const others = [...gathered, ...made, 'ranged', 'magic'].filter(
     (skill) => canTrain(skill) && levelOf(s, skill) < HIGHEST,
   );

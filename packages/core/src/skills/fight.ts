@@ -1,4 +1,4 @@
-import type { FoundPlace, NpcSeen, Snapshot, World } from '@harness/protocol';
+import type { FoundPlace, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
 import { distance, isFood, isTool, named } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
@@ -36,6 +36,10 @@ export interface FightArgs {
   most?: Record<string, number>;
   /** With magic: the spells, each until it has hit. Without them, whatever is set to be cast. */
   spells?: string[] | null;
+  /** With magic: the first of these for which the level and the runes are there, all the time. */
+  cast?: string[] | null;
+  /** With magic or a bow: the tiles to fight from, out of reach of whoever is fought there. */
+  from?: Spot[] | null;
   /**
    * For a guide, which knows how to go on: with a bow, shoot as fast as it goes. With a bow or with
    * spells, stop when the food is eaten up, with the arrows picked up.
@@ -83,6 +87,47 @@ const HARMLESS = 1;
 export function isHarmless(world: World, npc: string): boolean {
   const hits = Object.values(world.hits[knownAs(world, npc)] ?? {});
   return hits.length > 0 && Math.max(...hits) <= HARMLESS;
+}
+
+/** How far spells go, and arrows from any bow. */
+const SPELL_RANGE = 10;
+const BOW_RANGE = 7;
+/** Whoever is not in sight from where the character stands is shot at from anywhere after this. */
+const LURE_TICKS = 25;
+
+/** Whether the level and the runes for a spell are there. */
+export function canCast({ world, now }: Player, spell: string): boolean {
+  const known = world?.spells[spell];
+  return (
+    !!known &&
+    (now!.stats['magic']?.now ?? 1) >= known.level &&
+    Object.entries(known.runes).every(([rune, n]) => count(now!, rune) >= n)
+  );
+}
+
+/** The tile of a creature that is nearest, as large ones cover several. */
+function nearestTile({ x, z, size = 1 }: NpcSeen, to: { x: number; z: number }) {
+  const within = (n: number, low: number) => Math.min(Math.max(n, low), low + size - 1);
+  return { x: within(to.x, x), z: within(to.z, z) };
+}
+
+/** Whether somebody can be shot at from where the character stands. */
+function isInSight({ world, now }: Player, n: NpcSeen, range: number): boolean {
+  const { me } = now!;
+  const near = nearestTile(n, me);
+  const away = distance(near, me);
+  return away > 0 && away <= range && world!.sees(me, { ...near, level: me.level });
+}
+
+/** Go to exactly this tile, whoever is behind the character. */
+async function takePost(ctx: Ctx, at: Spot): Promise<SkillEnd> {
+  const { hurry } = ctx;
+  ctx.hurry = true;
+  try {
+    return await travelTo(ctx, { ...at, name: 'the place to fight from' }, 0);
+  } finally {
+    ctx.hurry = hurry;
+  }
 }
 
 /** The button for a way of fighting. Numbers are the game's own: 0 accurate, 1 aggressive. */
@@ -354,6 +399,12 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let ammo: string | null = null;
   /** The spells for which there are runes, the one whose turn it is first. */
   let spells = style === 'magic' ? [...(args.spells ?? [])] : [];
+  const isPost = (at: Spot | undefined, { me }: Snapshot) =>
+    at !== undefined && me.x === at.x && me.z === at.z && me.level === at.level;
+  const posts = args.from ?? [];
+  let post = 0;
+  /** Since when the character stands there, and with how many hitpoints. */
+  let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
     const visit = await resupply(ctx, food, style);
     if (visit.status !== 'done') return visit;
@@ -399,10 +450,42 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // Where only one may fight at a time, whoever began has to be dealt with first.
     const isRival = (n: NpcSeen) =>
       isBeset && n.target === 'me' && n.options.includes('Attack') && n.health !== 0;
+    const casts = (args.cast ?? []).find((spell) => canCast(player, spell));
+    const range = style === 'ranged' ? BOW_RANGE : SPELL_RANGE;
+    const at = style === 'ranged' || casts || spells.length > 0 ? posts[post] : undefined;
+    const hp = s.stats['hitpoints']?.now ?? 0;
+    if (at) {
+      const isNear = s.npcs.some((n) => isPrey(n) && distance(nearestTile(n, s.me), s.me) <= 1);
+      // Whoever has got here all the same may not find the way to the next place.
+      if (stood && isPost(at, s) && isNear && hp < stood.hp) {
+        post = (post + 1) % posts.length;
+        stood = null;
+        if (posts.length > 1) continue;
+      }
+      if (!isPost(at, s)) {
+        stood = null;
+        const there = await takePost(ctx, at);
+        if (there.status !== 'done') return there;
+        ctx.fighting = true;
+        continue;
+      }
+      stood ??= { at: s.tick, hp };
+      stood.hp = hp;
+    }
+    // Whoever stands there waits for somebody to shoot at, but not for ever.
+    const isPatient = at !== undefined && s.tick < stood!.at + LURE_TICKS;
+    const isAimable = (n: NpcSeen) => !isPatient || isInSight(player, n, range);
     const [prey] = s.npcs
       .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
-      .filter((n) => n.steps !== null)
+      .filter((n) => (at && isInSight(player, n, range)) || (n.steps !== null && isAimable(n)))
       .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
+    if (!prey && at) {
+      if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be shot at from here.`);
+      ctx.patient = true;
+      await player.next();
+      ctx.patient = false;
+      continue;
+    }
     if (!prey) {
       const [shut] = s.npcs
         .filter((n) => free(n) && distance(n, base) <= AREA)
@@ -444,8 +527,11 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       return !seen || seen.health === 0;
     };
     // The runes are for whom it was sent to fight, not for whoever comes between.
-    const [spell] = isSought ? spells : [];
+    const spell = isSought ? (casts ?? spells[0]) : undefined;
     let castAt = Infinity;
+    // To draw it near, the character may have to go after it first.
+    const isLured = at !== undefined && !isInSight(player, prey, range);
+    if (isLured) stood = null;
     const outcome = await player.do(
       spell
         ? { do: 'cast', spell, target: prey.id }
@@ -454,6 +540,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         if (isDead(now)) return 'It is dead.';
         if (args.isOver?.()) return 'It is over.';
         if (isSpent(now)) return 'No food is left.';
+        if (at && isSought && !isPost(at, now) && !isLured) return 'That led away from the place.';
         if (!spell) return null;
         if (learned(now) > before) castAt = Math.min(castAt, now.tick);
         return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
@@ -464,13 +551,13 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     if (isDead(player.now!) && !isSought) continue;
     if (spell) {
       const hurt = (at: Snapshot) => at.stats['hitpoints']?.xp ?? 0;
-      const rest = spells.slice(1);
+      const rest = casts ? spells : spells.slice(1);
       const said = [outcome.reason, ...words(outcome.events)].join(' ');
       if (/not have enough .*runes/i.test(said)) {
         spells = rest;
         continue;
       }
-      if (hurt(player.now!) > hurt(s)) spells = [...rest, spell];
+      if (!casts && hurt(player.now!) > hurt(s)) spells = [...rest, spell];
     }
     // Some have something to say about their death, which ends the action too.
     if (isDead(player.now!) && learned(player.now!) > since) {

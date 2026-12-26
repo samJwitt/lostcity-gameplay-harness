@@ -13,6 +13,17 @@ One file for each quest, written from the game's own scripts at the pinned commi
 7. What differs from player to player, such as who the murderer is, is told apart with `heard`.
 8. A door that only a quest opens is a wall on the map. `reach` and `cut_off` ask whether there is a way from here to a place, so a step can be meant for one side of it. That is also how a guide finds its way on after a fall. A step that depends on luck has `tries`.
 9. Steps that several quests have in common are in `parts/<name>.yaml`, a plain list of steps. `{ part: <name>, when: … }` puts them into a guide, each with these conditions besides its own. The items they need are listed in every guide that uses them.
+10. A fight by hand is `kill` and no more. `by` names a bow or spells for it, and `from` the tiles to stand on, where whoever is fought cannot get. Then `requires.afar` has the combat level and the skill that this way takes, next to `requires.combat` for fighting by hand, and `wants` in place of `needs` has the runes, as the guide goes on without them. What the character carries and can do settles which way is taken.
+
+## Safe spots
+
+Most creatures walk straight at whoever they fight, and stop at the first thing in the way. Those that only fight side by side can be shot at from behind it.
+
+```bash
+node packages/knowledge/safe-spots.ts cache/content-<commit> <creature> [x,z,level] [range]
+```
+
+lists the tiles around a creature's home where it gets stuck in range and in sight, by the game's own rules for its steps, its size, and what stops steps but not arrows. For somebody whom a script brings, name the tile where it appears. The best tile is in range from most tiles near its home, and never reached. It is of no use against those who shoot, cast spells or breathe fire. The check of the guides goes through every `from` in the same way.
 
 ## Testing one
 
@@ -20,6 +31,6 @@ One file for each quest, written from the game's own scripts at the pinned commi
 node packages/sim/cli.ts quests <key> --story --seed 1
 ```
 
-plays it in the simulated game, from nothing but its `requires` and `items`. `--broken` breaks it off a dozen times on the way. `--die <step>` lets the character die as that step begins, and lose all that it carries. `pnpm knowledge` compares every guide with the scripts and the map. All three have to pass, for several seeds.
+plays it in the simulated game, from nothing but its `requires` and `items`. `--broken` breaks it off a dozen times on the way. `--die <step>` lets the character die as that step begins, and lose all that it carries. A guide with `requires.afar` is played that way, and by hand with `--hand`. `pnpm knowledge` compares every guide with the scripts and the map. All three have to pass, for several seeds.
 
 The simulated game runs the game's own scripts. Where it lacks a command or does something else than the real game, mend it in `packages/sim/src` to do what the real game does. Never bend it, the checks or the scripts so that a guide gets through.

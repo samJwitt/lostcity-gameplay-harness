@@ -27,6 +27,8 @@ export interface NpcSeen extends Entity {
   animation: number | null;
   /** What it is facing: this character, someone else, or nothing. */
   target: 'me' | 'other' | null;
+  /** How many tiles wide it is, if that is more than one. It stands on the south western one. */
+  size?: number;
 }
 
 export interface Scenery extends Entity {

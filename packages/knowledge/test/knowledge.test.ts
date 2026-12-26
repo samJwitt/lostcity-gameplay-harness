@@ -14,11 +14,13 @@ import {
   readWorld,
 } from '../src/index.ts';
 import { snares } from '../src/build.ts';
+import { chase, touches, type Body, type Tile } from '../src/chase.ts';
 import { Collision } from '../src/collision.ts';
 import { filesFrom, get, parseConfigs } from '../src/content.ts';
-import { creatures } from '../src/creatures.ts';
+import { creatures, type Creature } from '../src/creatures.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
+import { judge } from '../src/safe-spots.ts';
 import type { Scenery } from '../src/scenery.ts';
 import { Scripts } from '../src/script.ts';
 import { files } from './world.ts';
@@ -638,7 +640,11 @@ check_nottoostrong=off
     const scripts = new Scripts({ files: () => [] });
     scripts.add('[ai_opplayer2,ghost]\nnpc_say("Boo!");');
     const hunts = [...creatures(openContent(filesFrom(all)), scripts).values()].map((c) => c.hunts);
-    expect(hunts).toEqual([{ range: 5, always: true }, { range: 2, always: true }, null]);
+    expect(hunts).toEqual([
+      { range: 5, always: true, afar: false },
+      { range: 2, always: true, afar: false },
+      null,
+    ]);
   });
 });
 
@@ -697,5 +703,50 @@ describe('walls', () => {
     const door = wall(5, 5, 0);
     const from = [...land(door).around(door)].map(({ x, z }) => `${x},${z}`).sort();
     expect(from).toEqual(['4,5', '5,4', '5,5', '5,6']);
+  });
+
+  const creature = { config: { lines: [] }, key: 'beast' } as unknown as Creature;
+  const follow = (walls: Collision, body: Body, to: Tile) => {
+    const way = [body];
+    for (let i = 0; i < 9; i++) {
+      const next = chase(walls, 0, way.at(-1)!, to);
+      if (!next || touches(walls, 0, way.at(-1)!, to)) break;
+      way.push(next);
+    }
+    return way.map(({ x, z }) => `${x},${z}`);
+  };
+
+  it('hold up creatures, which walk straight at somebody', () => {
+    const rock = land(wall(5, 5, 10));
+    expect(follow(rock, { x: 3, z: 5, size: 1 }, { x: 7, z: 5 })).toEqual(['3,5', '4,5']);
+    expect(follow(land(), { x: 3, z: 3, size: 1 }, { x: 7, z: 5 }).at(-1)).toBe('6,5');
+  });
+
+  it('hold up large creatures where a small one gets through', () => {
+    const gap = land(wall(5, 5, 10), wall(5, 3, 10));
+    expect(follow(gap, { x: 2, z: 4, size: 1 }, { x: 8, z: 4 }).at(-1)).toBe('7,4');
+    const [x, z] = follow(gap, { x: 2, z: 4, size: 2 }, { x: 8, z: 4 }).at(-1)!.split(',');
+    expect([Number(x), Number(z)]).toEqual([3, 4]);
+  });
+
+  it('are no use slantwise, and no blow gets through them', () => {
+    const at = { x: 5, z: 5 };
+    expect(touches(land(), 0, { x: 4, z: 4, size: 1 }, at)).toBe(false);
+    expect(touches(land(), 0, { x: 4, z: 5, size: 1 }, at)).toBe(true);
+    expect(touches(land(wall(5, 5, 0)), 0, { x: 4, z: 5, size: 1 }, at)).toBe(false);
+    expect(touches(land(), 0, { x: 3, z: 4, size: 2 }, at)).toBe(true);
+  });
+
+  it('make a tile safe that a creature is stuck in front of, if they can be looked over', () => {
+    // A long table, which nobody walks over but anybody can look over.
+    const table = land(...Array.from({ length: 40 }, (_, i) => wall(30, 10 + i, 10)));
+    const home = { x: 26, z: 30 };
+    const behind = { x: 32, z: 30 };
+    const low = { walls: table, screens: land() };
+    expect(judge(low, 0, behind, creature, home, 10)).toMatchObject({ hits: 1, isOpen: false });
+    expect(judge(low, 0, { x: 28, z: 30 }, creature, home, 10)).toMatchObject({ isOpen: true });
+    expect(judge({ walls: table, screens: table }, 0, behind, creature, home, 10)?.hits).toBe(0);
+    // Out of the range in which it goes after anybody.
+    expect(judge(low, 0, { x: 40, z: 30 }, creature, home, 10)).toBeNull();
   });
 });

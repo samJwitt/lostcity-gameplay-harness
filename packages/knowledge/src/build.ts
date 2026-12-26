@@ -26,18 +26,19 @@ import {
 } from './passages.ts';
 import { readFoods, readRecipes, readStations } from './recipes.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
-import { sceneryTypes, type Scenery } from './scenery.ts';
+import { isScreen, sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
+import { readAimed } from './spells.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 13;
+export const SCHEMA = 14;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
 const TABLES = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-  CREATE TABLE square (id INTEGER PRIMARY KEY, closed BLOB NOT NULL, open BLOB NOT NULL) STRICT;
+  CREATE TABLE square (id INTEGER PRIMARY KEY, closed BLOB NOT NULL, open BLOB NOT NULL, screens BLOB NOT NULL) STRICT;
   CREATE TABLE door (x INTEGER, z INTEGER, level INTEGER, id INTEGER, name TEXT, option TEXT) STRICT;
   CREATE TABLE link (json TEXT NOT NULL) STRICT;
   CREATE TABLE hunter (json TEXT NOT NULL) STRICT;
@@ -53,6 +54,7 @@ const TABLES = `
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
   CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER) STRICT;
+  CREATE TABLE spell (json TEXT NOT NULL) STRICT;
   CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
@@ -96,6 +98,8 @@ export function readWorld(content: Content) {
   const npcs = creatures(content, scripts);
   const closed = new Collision();
   const open = new Collision();
+  /** What stops looking and shooting. */
+  const screens = new Collision();
   const scenery: Scenery[] = [];
   const spawns: (Spot & { creature: Creature })[] = [];
   const ground: (Spot & { id: number })[] = [];
@@ -105,6 +109,7 @@ export function readWorld(content: Content) {
     for (let level = 0; level < 4; level++) {
       closed.open(level, x0, z0);
       open.open(level, x0, z0);
+      screens.open(level, x0, z0);
     }
     for (const tile of square.blocked) {
       const [level, x, z] = [tile >> 12, x0 + ((tile >> 6) & 63), z0 + (tile & 63)];
@@ -127,6 +132,7 @@ export function readWorld(content: Content) {
   const byKey = new Map([...types.values()].map((t) => [t.key, t]));
   for (const it of scenery) {
     closed.place(it);
+    if (isScreen(it.type)) screens.place(it);
     if (!doors.has(it)) open.place(it);
   }
   const objs = content.configs('obj');
@@ -181,6 +187,7 @@ export function readWorld(content: Content) {
     recipes: readRecipes(content).filter((r) => r.stations?.some((k) => kinds.has(k)) ?? true),
     stationKinds,
     closed,
+    screens,
     /** Without the doors that anyone can open, which are these. */
     open,
     doors,
@@ -263,7 +270,7 @@ function ways(
 /** Build the database from the files of the pinned content. */
 export function buildKnowledge(files: Files, to: string, commit: string): Built {
   const content = openContent(files);
-  const { data, scenery, spawns, shops, ground, npcs, resources, closed, ...made } =
+  const { data, scenery, spawns, shops, ground, npcs, resources, closed, screens, ...made } =
     readWorld(content);
   const router = new Router(data);
 
@@ -317,7 +324,9 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     statement(db, `INSERT INTO ${table} VALUES (${values.map(() => '?').join(', ')})`).run(
       ...values,
     );
-  for (const [id, { closed: shut, open }] of data.squares) put('square', id, shut, open);
+  for (const [id, { closed: shut, open }] of data.squares) {
+    put('square', id, shut, open, screens.packed(id));
+  }
   for (const d of data.doors) put('door', d.x, d.z, d.level, d.id, d.name, d.option);
   for (const link of data.links) put('link', JSON.stringify(link));
   for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
@@ -384,6 +393,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const kind of made.stationKinds) put('station_kind', JSON.stringify(kind));
   for (const recipe of made.recipes) put('recipe', JSON.stringify(recipe));
   for (const [food, heals] of Object.entries(readFoods(content))) put('food', food, heals);
+  for (const spell of readAimed(content)) if (spell.most) put('spell', JSON.stringify(spell));
 
   const library = new Library(content);
   const quests = readQuests(content, library);

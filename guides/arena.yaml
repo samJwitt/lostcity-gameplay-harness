@@ -1,51 +1,80 @@
 id: arena
 name: Fight Arena
 minutes: 30
-requires: { combat: 85, food: 14 }
+requires: { combat: 85, food: 14, afar: { combat: 40, skills: { magic: 13 } } }
 risks: >-
   three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
-  (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13). Together they do
-  about 100 to 250 damage to somebody with 85 in all fighting skills, an Iron platebody and an Iron
-  longsword. Bouncer has to be killed, and his attacks are stabs: at Defence 85 every second one
-  hits an Iron platebody, every third a Rune platebody, and every sixth rune armour from head to
-  foot. The Khazard armour, worse than iron, is worn only until the cell keys are got. Until the
-  fights are won, only a teleport leads out of the arena, but the guard lets whoever left back in.
-  After them General Khazard (level 112, 170 hitpoints) attacks, but he need not be fought. Guards
-  of level 23 are all around
+  (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13), whose arena stays
+  shut until he is dead, but for a teleport. None of them shoots or casts, and the arena has tiles
+  behind its skeletons and fences where they cannot get at anybody. With Magic 13 and the runes for
+  Fire strike, which hits up to 8, all three are fought from there, in 80 to 120 casts. That takes
+  few hitpoints at any combat level from 40. By hand they do about 100 to 250 damage to somebody
+  with 85 in all fighting skills, an Iron platebody and an Iron longsword. Bouncer's attacks are
+  stabs: at Defence 85 every second one hits an Iron platebody, every third a Rune platebody, and
+  every sixth rune armour from head to foot. The Khazard armour, worse than iron, is worn only until
+  the cell keys are got. The guard lets whoever left back in. After the fights General Khazard
+  (level 112, 170 hitpoints) attacks, but he need not be fought. Guards of level 23 are all around
 items:
   - item: Coins
     count: 5
     how: the price of the Khali brew
+  - item: Mind rune
+    count: 130
+    how: about 3 coins each in the rune shops of Varrock and Port Sarim
+  - item: Air rune
+    count: 260
+    how: about 4 coins each there
+  - item: Fire rune
+    count: 390
+    how: about 4 coins each there
 steps:
   # In the arena. Its doors stay shut until the fights are over, so no food can be fetched.
   - id: ogre
     when:
       stage: 6
       near: &arena [{ at: '2592,3164,0', within: 11 }, { at: '2596,3163,0', within: 10 }]
+    danger: endure
     meals: 0
     do:
       - { talk: Jeremy Servil, at: '2602,3154,0', wait: 20 }
-      - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
+      - {
+          kill: Khazard Ogre,
+          at: '2604,3168,0',
+          by: &spells { cast: [Fire strike] },
+          from: &far_side ['2605,3156,0', '2595,3170,0'],
+          wait: 10,
+        }
   - id: general
     when: { stage: 8, near: *arena }
+    danger: endure
     do: { talk: Jeremy Servil, at: '2602,3154,0', wait: 10 }
   - id: scorpion
     when: { stage: 9, near: *arena }
+    danger: endure
     meals: 0
     do:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
-      - { kill: Khazard Scorpion, at: '2597,3159,0', wait: 10 }
+      - {
+          kill: Khazard Scorpion,
+          at: '2606,3159,0',
+          by: *spells,
+          from: &corner ['2605,3156,0', '2605,3169,0'],
+          wait: 10,
+        }
   - id: bouncer
     when: { stage: 10, near: *arena }
+    danger: endure
     meals: 0
     do:
       - { talk: Justin Servil, at: '2601,3168,0', wait: 8 }
-      - { kill: Bouncer, at: '2597,3159,0', wait: 10 }
+      - { kill: Bouncer, at: '2606,3162,0', by: *spells, from: *corner, wait: 10 }
   - id: agreement
     when: { stage: 11, near: *arena }
+    danger: endure
     do: { talk: Justin Servil, at: '2601,3168,0' }
   - id: leave_arena
     when: { stage: [12, 13], near: *arena }
+    danger: endure
     do: { interact: Door, option: Open, at: '2606,3152,0', exact: true, wait: 5 }
   # Around the arena, behind its two locked doors.
   - id: fights
@@ -53,10 +82,11 @@ steps:
       Talk to Hengrad in the cell until the guard comes, then win the fights against the Khazard
       Scorpion and Bouncer.
     when: { stage: 9, near: { at: '2599,3143,0', within: 2 } }
+    danger: endure
     do:
-      - { talk: Hengrad, at: '2598,3142,0', wait: 30 }
-      - { kill: Khazard Scorpion, at: '2597,3159,0', wait: 10 }
-      - { kill: Bouncer, at: '2597,3159,0', wait: 10 }
+      - { talk: Hengrad, at: '2598,3142,0', wait: 45 }
+      - { kill: Khazard Scorpion, at: '2606,3159,0', by: *spells, from: *corner, wait: 10 }
+      - { kill: Bouncer, maybe: true, at: '2606,3162,0', by: *spells, from: *corner, wait: 10 }
   - id: drunk
     when:
       stage: 2
@@ -90,10 +120,11 @@ steps:
   # From here on nobody asks for the disguise, which keeps off less than most armour.
   - id: free_jeremy
     when: { stage: 5, near: *inside }
+    danger: endure
     arms: back
     do:
       - { use: Khazard cell keys, on: Prison Door, at: '2617,3167,0', exact: true, wait: 45 }
-      - { kill: Khazard Ogre, at: '2597,3162,0', wait: 10 }
+      - { kill: Khazard Ogre, at: '2604,3168,0', by: *spells, from: *far_side, wait: 10 }
   - id: enter_arena
     when: { stage: [6, 8], near: *inside }
     arms: back
@@ -133,14 +164,17 @@ steps:
     done: { has: { Khali brew: 1 } }
   - id: enter_with_brew
     when: { stage: 3 }
+    wants: &runes { Mind rune: 130, Air rune: 260, Fire rune: 390 }
     danger: far
     do: { interact: Door, option: Open, at: '2585,3141,0', exact: true }
   - id: enter
     when: { stage: [2, 5, 6, 8] }
+    wants: *runes
     danger: far
     do: { interact: Door, option: Open, at: '2617,3171,0', exact: true }
   - id: back_to_fights
     when: { stage: [9, 10, 11] }
+    wants: *runes
     danger: far
     arms: back
     do: { interact: Door, option: Open, at: '2617,3171,0', exact: true, wait: 15 }

@@ -152,7 +152,7 @@ describe('a guide', () => {
 
   it('knows what is still to be brought', () => {
     expect(itemsToGet(guide, [0], having(), { Coins: 2 })).toEqual([
-      { item: 'Coins', count: 5, how: 'work', inBank: 2, isLater: false },
+      { item: 'Coins', count: 5, how: 'work', inBank: 2, isLater: false, isOptional: false },
     ]);
     // The egg is there, so nothing has to be paid any more.
     expect(itemsToGet(guide, [1], having('Egg'), null)).toEqual([]);
@@ -1144,6 +1144,56 @@ describe('a fight with a bow', () => {
     expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
     expect(held.sort()).toEqual(['Bow', 'Ice arrows']);
     expect(player.now!.worn.map((i) => i.name)).toContain('Sword');
+  });
+});
+
+describe('a fight from out of reach', () => {
+  const spells = { 'Fire strike': { level: 13, runes: { 'Fire rune': 3 } } };
+  const known = {
+    ...{ spells, sees: () => true, hits: {}, nearestBank: () => null },
+    route: () => ({ steps: [], cost: 0, short: 0 }),
+  };
+  const world = known as unknown as World;
+  const { steps } = guideSchema.parse({
+    ...guide,
+    steps: [
+      {
+        id: 'fight',
+        when: {},
+        do: { kill: 'Ogre', by: { cast: ['Fire strike'] }, from: '3200,3200,0' },
+      },
+    ],
+  });
+  const fightWith = async (magic: number, x: number) => {
+    const runes = item('i1', 'Fire rune', ['Drop'], 9);
+    const ogre = npc('n1', 'Ogre', ['Attack'], { level: 5, health: 1, x, z: 3200, size: 2 });
+    const start = snapshot({ inventory: [runes], npcs: [ogre] });
+    const stats = { ...start.stats, magic: { level: magic, now: magic, xp: 0 } };
+    const me = { ...start.me, x: 3200, z: 3200, level: 0 };
+    const { bridge, actions } = fakeBridge({ ...start, me, stats }, (a, s) => {
+      if (a.do !== 'cast' && !(a.do === 'interact' && a.option === 'Attack')) return {};
+      const learned = { ...s.stats, magic: { level: magic, now: magic, xp: 40 } };
+      return { stats: learned, npcs: [{ ...ogre, health: 0 }] };
+    });
+    const player = new Player(
+      bridge,
+      new AbortController().signal,
+      () => {},
+      () => world,
+    );
+    await player.state();
+    const ctx = { player, fled: new Map(), progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBeNull();
+    return actions.filter((a) => a.do !== 'tab' && a.do !== 'press');
+  };
+
+  it('casts from the tile of the guide', async () => {
+    expect(await fightWith(13, 3205)).toEqual([{ do: 'cast', spell: 'Fire strike', target: 'n1' }]);
+  });
+
+  it('is done by hand without the level for it', async () => {
+    const actions = await fightWith(12, 3201);
+    expect(actions).toEqual([{ do: 'interact', target: 'n1', option: 'Attack' }]);
   });
 });
 

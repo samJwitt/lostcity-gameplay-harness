@@ -5,6 +5,8 @@ const [NW, N, NE, E, SE, S, SW, W] = [1, 2, 4, 8, 16, 32, 64, 128];
 const SCENERY = 0x100;
 const GROUND = 0x200000;
 const FULL = SCENERY | GROUND;
+/** What stands on a tile on its side towards a neighbour, from the south west to the north east. */
+const SIDES = [SW, W, NW, S, 0, N, SE, E, NE] as const;
 
 /** The eight directions of a step. An exits byte has one bit for each, in this order. */
 export const STEPS = [
@@ -32,6 +34,19 @@ export class Collision {
   open(level: number, x: number, z: number): void {
     const square = squareOf(level, x, z);
     if (!this.squares.has(square)) this.squares.set(square, new Int32Array(TILES));
+  }
+
+  /** One byte for each tile of a square, with the straight walls and the scenery on it. */
+  packed(square: number): Uint8Array {
+    return Uint8Array.from(this.squares.get(square)!, (flags) =>
+      [N, E, S, W, SCENERY].reduce((bits, flag, i) => bits | (flags & flag ? 1 << i : 0), 0),
+    );
+  }
+
+  unpack(square: number, packed: Uint8Array): void {
+    const flagsOf = (bits: number) =>
+      [N, E, S, W, SCENERY].reduce((all, flag, i) => all | (bits & (1 << i) ? flag : 0), 0);
+    this.squares.set(square, Int32Array.from(packed, flagsOf));
   }
 
   /** Tiles outside the map cannot be entered. */
@@ -105,6 +120,17 @@ export class Collision {
 
   canStand(level: number, x: number, z: number): boolean {
     return (this.at(level, x, z) & FULL) === 0;
+  }
+
+  /** Whether a tile is taken up, or walled off from one of these neighbours. */
+  isShut(level: number, x: number, z: number, from: readonly (readonly [number, number])[]) {
+    const sides = from.reduce((all, [dx, dz]) => all | SIDES[(dx + 1) * 3 + dz + 1]!, FULL);
+    return (this.at(level, x, z) & sides) !== 0;
+  }
+
+  /** Whether a wall stands between a tile and its neighbour in this direction. */
+  hasWall(level: number, x: number, z: number, dx: number, dz: number): boolean {
+    return (this.at(level, x, z) & SIDES[(dx + 1) * 3 + dz + 1]!) !== 0;
   }
 
   /** One bit for each direction in which a tile can be left. */

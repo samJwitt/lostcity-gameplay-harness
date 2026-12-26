@@ -74,3 +74,7 @@ export function size({ type, angle }: Scenery): { width: number; length: number 
     length: turned ? type.width : type.length,
   };
 }
+
+/** Whether nobody can look or shoot past it. */
+export const isScreen = ({ blocks, config }: SceneryType): boolean =>
+  blocks && get(config, 'blockrange') !== 'no';

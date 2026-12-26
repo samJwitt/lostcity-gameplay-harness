@@ -34,11 +34,21 @@ import {
   xpForLevel,
 } from '@harness/core';
 import {
+  attackRange,
+  chase,
+  covers,
+  gap,
   get,
+  maxRange,
+  nearestOf,
   param,
   shopPrice,
+  sizeOf,
   STEPS,
+  stepTo,
+  touches,
   wander,
+  type Creature,
   type Aimed,
   type Collision,
   type Link,
@@ -173,8 +183,14 @@ interface Being extends Spot {
   poison: number;
   most: number;
   hp: number;
-  hunts: { range: number; always: boolean } | null;
+  hunts: Creature['hunts'];
   wander: number;
+  /** How many tiles wide it is. It stands on the one in the south west. */
+  size: number;
+  /** How far from its home it goes after somebody. */
+  follows: number;
+  /** It runs away from the character, and for so many ticks it did not get any farther. */
+  flees?: { stuck: number } | null;
   home: Spot;
   crew: Link[];
   angry: boolean;
@@ -229,6 +245,11 @@ const TELEPORT_TICKS = 3;
 const SIGHT = 15;
 /** Some heed what goes on farther away: Razmire counts what is done at the temple of Mort'ton. */
 const HEED = 32;
+/** Random events come along for this far, and nobody goes after somebody farther away. */
+const FOLLOWS = 14;
+/** Whoever runs away stops when it is so far off, or has not got on for so many ticks. */
+const ESCAPED = 25;
+const STUCK_TICKS = 5;
 /** From this far off, some can be spoken to. */
 const HAIL = 10;
 const SPELL_RANGE = 10;
@@ -259,6 +280,7 @@ const isSolid = ({ type, shape }: Thing) => {
 };
 /** Doors and gates, but no chests and trapdoors. */
 const isWall = ({ shape }: Thing) => shape <= 3 || shape === 9;
+const roomOf = (c: Creature) => ({ wander: wander(c), size: sizeOf(c), follows: maxRange(c) });
 const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 const ok: ActResult = { ok: true };
 const refuse = (
@@ -399,7 +421,7 @@ export class Game implements GameBridge {
       this.#being({
         ...{ x, z, level, type: c.key, kind: c.id, name: c.name, options: c.options },
         ...{ fights: c.level, hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-        ...{ poison: c.poison, wander: wander(c), blow: c.blow },
+        ...{ poison: c.poison, blow: c.blow, ...roomOf(c) },
         crew: land.crew({ x, z, level }),
       }),
     );
@@ -410,6 +432,7 @@ export class Game implements GameBridge {
     return {
       ...{ hit: Math.ceil((b.fights ?? 0) / 9) },
       ...{ key: ++this.#keys, fights: 0, most: b.hp, hunts: null, wander: 5, crew: [] },
+      ...{ size: 1, follows: FOLLOWS },
       ...{ angry: false, back: 0, nextHit: 0, calmUntil: 0 },
       ...{
         type: '',
@@ -619,7 +642,7 @@ export class Game implements GameBridge {
         const being = this.#being({
           ...{ x, z, level, type, kind: c.id, name: c.name, options: c.options, fights: c.level },
           ...{ hit: c.hit, hp: c.hitpoints, hunts: this.#o.danger ? c.hunts : null },
-          ...{ poison: c.poison, wander: wander(c), until: this.tick + ticks, blow: c.blow },
+          ...{ poison: c.poison, blow: c.blow, ...roomOf(c), until: this.tick + ticks },
         });
         this.#beings.push(being);
         return being;
@@ -737,7 +760,9 @@ export class Game implements GameBridge {
     if (!c) return;
     const { id: kind, name, options, level: fights } = c;
     const hunts = this.#o.danger ? c.hunts : null;
+    const { size, follows } = roomOf(c);
     Object.assign(being, { type, kind, name, options, fights, hit: c.hit, blow: c.blow, hunts });
+    Object.assign(being, { size, follows });
     if (!isOther) return;
     being.hp = Math.max(0, c.hitpoints - (being.most - being.hp));
     being.most = c.hitpoints;
@@ -886,10 +911,15 @@ export class Game implements GameBridge {
    * cannot be got at through a wall.
    */
   #besideBeing(b: Being): { at: Tile; steps: number } | null {
-    const around = STEPS.filter((s) => s.dx === 0 || s.dz === 0)
-      .map(({ dx, dz }) => ({ x: b.x + dx, z: b.z + dz, level: b.level }))
-      // Seen from where it is, which may be a place that nobody else can enter.
-      .filter((t) => this.#isOpenBetween(b, t));
+    const along = Array.from({ length: b.size }, (_, i) => i);
+    const around = along
+      .flatMap((i) => [
+        { x: b.x - 1, z: b.z + i },
+        { x: b.x + b.size, z: b.z + i },
+        { x: b.x + i, z: b.z - 1 },
+        { x: b.x + i, z: b.z + b.size },
+      ])
+      .filter((t) => touches(this.#walls, b.level, b, t));
     return this.#nearest(around) ?? (b.fights > 0 ? null : this.#beside(b));
   }
 
@@ -1087,7 +1117,9 @@ export class Game implements GameBridge {
     }
     // Nobody hits through a wall, but goes around it.
     const isBeside = (at: Tile) =>
-      far(at, being) <= 1 && (this.#job!.option !== 'Attack' || this.#isOpenBetween(being, at));
+      this.#job!.option === 'Attack'
+        ? touches(this.#walls, being.level, being, at)
+        : far(at, being) <= 1;
     if (isBeside(this.#path.at(-1) ?? this.me)) return;
     const to = this.#besideBeing(being);
     if (to && isBeside(to.at) && this.#walkTo(to.at)) return;
@@ -1159,7 +1191,11 @@ export class Game implements GameBridge {
         if (away <= SIGHT && isFree) this.#stroll(b);
         continue;
       }
-      if (b.angry && (far(b, b.home) > b.wander + 5 || away > 14)) {
+      if (b.flees) {
+        if (this.#flee(b)) Object.assign(b, { flees: null, angry: false });
+        continue;
+      }
+      if (b.angry && this.#isLost(b)) {
         b.angry = false;
         b.calmUntil = this.tick + 10;
         // Swarms do not follow for long, and do not come back.
@@ -1167,26 +1203,101 @@ export class Game implements GameBridge {
       }
       const wants =
         b.hunts && away <= b.hunts.range && this.tick > Math.max(b.calmUntil, this.#hitUntil);
-      if (wants && (b.hunts!.always || this.combatLevel <= b.fights * 2)) b.angry = true;
+      if (wants && !b.angry && (b.hunts!.always || this.combatLevel <= b.fights * 2)) {
+        b.angry = true;
+        b.mode = b.hunts!.afar ? 'applayer2' : 'opplayer2';
+      }
       if (!b.angry) {
         this.#stroll(b);
         continue;
       }
-      const { near, afar } = this.#ownWays(b);
-      const isAfar = afar && (b.mode === 'applayer2' || (!near && b.mode !== 'opplayer2'));
-      if (isAfar && away <= this.#reachOf(b) && this.#sees(b, this.me)) {
-        if (this.#isTaken(b)) b.angry = false;
-        else if (this.#fightsBy(afar, b)) return;
-      } else if (away > 1) this.#stepTo(b, this.me);
-      else if (this.#isTaken(b)) b.angry = false;
-      else if (near) {
-        if (this.#isOpenBetween(b, this.me) && this.#fightsBy(near, b)) return;
-      } else if (this.tick >= b.nextHit && this.#isOpenBetween(b, this.me)) {
-        b.nextHit = this.tick + (b.type === '' ? 5 : rate(this.#settingOf(b, 'attackrate')));
-        this.#hitUntil = this.tick + 8;
-        if (this.#hurt(b)) return;
+      // It strikes, or else takes a step and then strikes if it can.
+      if (!this.#isAt(b)) {
+        const next = covers(b, this.me) ? this.#aside(b) : this.#after(b);
+        if (next) Object.assign(b, next);
+        if (!this.#isAt(b)) continue;
       }
+      if (this.#isTaken(b)) b.angry = false;
+      else if (this.#assails(b)) return;
     }
+  }
+
+  /** The script that it fights with, which may be the usual one, and whether that is from afar. */
+  #wayOf(b: Being): { script: string | null; isAfar: boolean } {
+    const { near, afar } = this.#ownWays(b);
+    const isAfar = afar !== null && (b.mode === 'applayer2' || (!near && b.mode !== 'opplayer2'));
+    return { script: isAfar ? afar : near, isAfar };
+  }
+
+  /** Whether it can attack from where it is. */
+  #isAt(b: Being): boolean {
+    if (!this.#wayOf(b).isAfar) return touches(this.#walls, b.level, b, this.me);
+    const away = gap(b, this.me);
+    return away > 0 && away <= this.#reachOf(b) && this.#seesBeing(b);
+  }
+
+  /** It attacks if it is time. True if that was the end of the player. */
+  #assails(b: Being): boolean {
+    const { script } = this.#wayOf(b);
+    if (script) return this.#fightsBy(script, b);
+    if (this.tick < b.nextHit) return false;
+    b.nextHit = this.tick + (b.type === '' ? 5 : rate(this.#settingOf(b, 'attackrate')));
+    this.#hitUntil = this.tick + 8;
+    return this.#hurt(b);
+  }
+
+  /** Its next step after the character. */
+  #after = (b: Being) => chase(this.#walls, b.level, b, this.me);
+
+  /** Whoever stands on somebody steps to any side. */
+  #aside(b: Being) {
+    const way = Math.floor(this.#o.random() * 4);
+    const { dx, dz } = STEPS[way]!;
+    return stepTo(this.#walls, b.level, b, { x: b.x + dx, z: b.z + dz });
+  }
+
+  /** Whether the character has got too far from its home for it. */
+  #isLost(b: Being): boolean {
+    if (b.level !== this.me.level) return true;
+    if (b.type === '') return gap(b, this.me) > b.follows;
+    const [dx, dz] = [Math.abs(this.me.x - b.home.x), Math.abs(this.me.z - b.home.z)];
+    const most = b.follows + (this.#wayOf(b).isAfar ? this.#reachOf(b) : 1);
+    return Math.max(dx, dz) > most || (dx === most && dz === most);
+  }
+
+  /** Whoever is attacked fights back, or runs away if that is too far off for it. */
+  #provoke(b: Being): void {
+    if (b.fights === 0 || !this.#o.danger || b.flees) return;
+    if (!b.angry) {
+      // It takes half its time before it hits for the first time.
+      const next = this.tick + Math.floor(rate(this.#settingOf(b, 'attackrate')) / 2);
+      if (b.type !== '') b.nextHit = Math.max(b.nextHit, next);
+      const usual = this.scripted.find('ai_queue1', b.type, null);
+      const isShy = usual && this.#land.library.source(usual).includes('retaliate_ap');
+      b.mode = isShy ? 'applayer2' : 'opplayer2';
+    }
+    b.angry = true;
+    const retreat = Number(this.#settingOf(b, 'retreat') ?? -1);
+    if (b.hp <= retreat || this.#isLost(b)) b.flees = { stuck: 0 };
+  }
+
+  /** One step away from the character. True if it has done with that. */
+  #flee(b: Being): boolean {
+    if (far(b, this.me) > ESCAPED || b.level !== this.me.level) return true;
+    const isFar = (at: Tile) => far(at, b.home) > b.follows;
+    if (isFar(b) && isFar(this.me)) return true;
+    const [dx, dz] = [this.me.x >= b.x ? -1 : 1, this.me.z >= b.z ? -1 : 1];
+    const to = [[dx, dz] as const, [dx, 0] as const, [0, dz] as const]
+      .map(([sx, sz]) => ({ x: b.x + sx, z: b.z + sz }))
+      .find((t) => !isFar(t) && stepTo(this.#walls, b.level, b, t));
+    const next = to && stepTo(this.#walls, b.level, b, to);
+    if (next) Object.assign(b, next);
+    return !next && ++b.flees!.stuck >= STUCK_TICKS;
+  }
+
+  /** Whether nothing hides a creature from the character. The game looks from the player. */
+  #seesBeing(b: Being): boolean {
+    return this.#sees(this.me, { ...nearestOf(b, this.me), level: b.level });
   }
 
   /** Its own scripts for a fight, side by side and from afar. */
@@ -1198,8 +1309,8 @@ export class Game implements GameBridge {
 
   /** How far away it can fight. */
   #reachOf({ type }: Being): number {
-    const lines = this.#land.creatures.get(type)?.config.lines;
-    return Number(lines?.find(([key]) => key === 'attackrange')?.[1] ?? 7);
+    const creature = this.#land.creatures.get(type);
+    return creature ? attackRange(creature) : 1;
   }
 
   /** It attacks as its own script says. True if that was the end of the player. */
@@ -1220,22 +1331,11 @@ export class Game implements GameBridge {
     return Boolean(isOther && at! + 8 > this.tick && !this.#land.multi.has(zoneOf(b)));
   }
 
-  /** Whether nothing stands between two tiles that are next to each other. */
-  #isOpenBetween({ x, z, level }: Spot, to: Tile): boolean {
-    const way = STEPS.findIndex(({ dx, dz }) => x + dx === to.x && z + dz === to.z);
-    return way < 0 || ((this.#walls.exits(level, x, z) >> way) & 1) === 1;
-  }
-
   /** One step towards a place, which does not lead around anything. False if there is none. */
   #stepTo(b: Being, goal: Tile): boolean {
-    const [dx, dz] = [Math.sign(goal.x - b.x), Math.sign(goal.z - b.z)];
-    const to = [
-      { x: b.x + dx, z: b.z + dz },
-      { x: b.x + dx, z: b.z },
-      { x: b.x, z: b.z + dz },
-    ].find((t) => far(t, b) > 0 && this.#isOpenBetween(b, t));
-    if (to) Object.assign(b, to);
-    return to !== undefined;
+    const to = stepTo(this.#walls, b.level, b, goal, (next) => covers(next, this.me));
+    if (to) Object.assign(b, { x: to.x, z: to.z });
+    return to !== null;
   }
 
   /** When it is there again: those that belong on the map come back. */
@@ -1681,8 +1781,8 @@ export class Game implements GameBridge {
   /** Whether a job that is done from afar can be done from here, or else it takes another step. */
   #isInReach(job: Job): boolean {
     if (!('being' in job)) return false;
-    const [away, reach] = [far(job.being, this.me), this.#reach(job)];
-    return reach > 1 && away > 0 && away <= reach && this.#sees(this.me, job.being);
+    const [away, reach] = [gap(job.being, this.me), this.#reach(job)];
+    return reach > 1 && away > 0 && away <= reach && this.#seesBeing(job.being);
   }
 
   /** An arrow flies at a creature, and mostly lies under it afterwards. */
@@ -1726,7 +1826,7 @@ export class Game implements GameBridge {
     if (b.back > this.tick) this.#job = null;
     if (b.back > this.tick) return;
     const isFight = option === 'Attack' && item === undefined;
-    const isBeside = far(b, this.me) <= 1 && (!isFight || this.#isOpenBetween(b, this.me));
+    const isBeside = isFight ? touches(this.#walls, b.level, b, this.me) : far(b, this.me) <= 1;
     const isNear = isBeside || this.#isInReach(job) || this.#isWithinHail(b, option);
     if (!isNear) return;
     if (item !== undefined) {
@@ -1757,8 +1857,8 @@ export class Game implements GameBridge {
         this.#job = null;
         return;
       }
-      if (b.fights > 0) b.angry = this.#o.danger;
       if (this.tick < this.#nextBlow) return;
+      this.#provoke(b);
       if (spell) return this.#bewitch(b, spell);
       if (this.#bow) return this.#shoot(b);
       this.#nextBlow = this.tick + this.#rate;
@@ -1978,7 +2078,8 @@ export class Game implements GameBridge {
         steps: this.#stepsTo(b) ?? this.#besideBeing(b)?.steps ?? null,
         health: b.hp < b.most ? Math.max(0, b.hp / b.most) : null,
         animating: b.animation !== null,
-        target: b.angry ? 'me' : null,
+        target: b.angry && !b.flees ? 'me' : null,
+        ...(b.size > 1 && { size: b.size }),
       }));
   }
 

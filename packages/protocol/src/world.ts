@@ -144,6 +144,8 @@ export interface World {
    * or null if there are none.
    */
   drive(from: Spot, to: Spot, by: Spot): Spot[] | null;
+  /** Whether nothing stands in the way of looking and shooting, with all doors closed. */
+  sees(from: Spot, to: Spot): boolean;
   /** What it would take to get there, if anything is known that would do. */
   missing(from: Spot, to: Spot, who: Traveller): string | null;
   /** A place, shop, character or thing by name: the nearest if there are several. */
@@ -190,6 +192,8 @@ export interface World {
   readonly hits: Record<string, Record<number, number>>;
   /** What everybody who can be fought has and does, by name and level, wherever they are. */
   readonly foes: Record<string, Record<number, { hitpoints: number; hit: number }>>;
+  /** The spells for fighting: the level that each takes, and the runes for one cast. */
+  readonly spells: Record<string, { level: number; runes: Record<string, number> }>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /** All quests in the game's list. */

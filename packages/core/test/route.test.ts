@@ -48,6 +48,8 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
     drive: () => null,
     missing: () => null,
     reaches: () => true,
+    sees: () => true,
+    spells: {},
     find: (text) => (text.toLowerCase() === 'goal' ? place : null),
     places: () => [place],
     near: () => null,

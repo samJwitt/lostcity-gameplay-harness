@@ -9,6 +9,7 @@ import {
 } from '@harness/protocol';
 import {
   Collision,
+  isScreen,
   get,
   Library,
   param,
@@ -335,9 +336,7 @@ export class Land {
     }
     const middle = { x: x + SIZE / 2, z: z + SIZE / 2, level };
     for (const thing of this.near(middle, SIZE / 2)) {
-      const { config } = thing.type;
-      const isLow = get(config, 'blockrange') === 'no' || get(config, 'blockwalk') === 'no';
-      if (!isLow && !isOpen(thing)) screens.place(thing);
+      if (isScreen(thing.type) && !isOpen(thing)) screens.place(thing);
     }
     return screens;
   }

@@ -138,12 +138,23 @@ const doing = z
     on: z.string().optional(),
     /**
      * How to fight, with `kill`: with a bow, which is put away again afterwards, or with these
-     * spells, the next one as soon as one has hit. Without it, and when the runes are used up, with
+     * spells, the next one as soon as one has hit. With `cast`: with the first of these spells for
+     * which the level and the runes are there. Without it, and when the runes are used up, with
      * what is in the hand.
      */
     by: z
-      .union([z.strictObject({ bow: z.string(), arrows: z.string() }), z.array(z.string()).min(1)])
+      .union([
+        z.strictObject({ bow: z.string(), arrows: z.string() }),
+        z.array(z.string()).min(1),
+        z.strictObject({ cast: z.array(z.string()).min(1) }),
+      ])
       .optional(),
+    /**
+     * With `kill` and `by`: the tiles to fight from, where the enemy gets stuck behind something
+     * and cannot get at the character. The first is used for as long as it is safe.
+     * `packages/knowledge/safe-spots.ts` lists them.
+     */
+    from: z.union([spot.transform((s) => [s]), z.array(spot).min(1)]).optional(),
     /** What to pick up, with `kill`. */
     loot: z.array(z.string()).optional(),
     /** With `kill`: only those of this combat level, where others have the same name. */
@@ -213,6 +224,9 @@ const doing = z
      */
     until: z.array(z.string().min(4)).min(1).optional(),
   })
+  .refine((d) => !d.from || (d.kill !== undefined && d.by !== undefined), {
+    error: '`from` only goes with `kill` and `by`.',
+  })
   .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
     error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,
   });
@@ -265,6 +279,8 @@ const step = z
     any: z.literal(true).optional(),
     /** What has to be in the bag for it. The bank is asked for what is missing. */
     needs: amounts.optional(),
+    /** What helps with it. It is taken along if the bank has it, and done without if not. */
+    wants: amounts.optional(),
     /** One thing, or several that only make sense in one go, such as a riddle of levers. */
     do: z.union([doing.transform((d) => [d]), z.array(doing).min(1)]),
     /** Without it, the step is done once `when` no longer holds. */
@@ -287,6 +303,13 @@ export const guideSchema = z.strictObject({
     quest_points: z.int().default(0),
     /** A combat level at which its fights go well, from their strength, in what shops sell for it. */
     combat: z.int().min(3).max(126).default(3),
+    /** The same with the spells or arrows that its steps want, and the skills that these take. */
+    afar: z
+      .strictObject({
+        combat: z.int().min(3).max(126),
+        skills: z.partialRecord(z.enum(['magic', 'ranged']), z.int().min(1).max(99)),
+      })
+      .optional(),
     /** Hitpoints that each meal should heal, where one bag of food has to last for long. */
     food: z.int().min(3).max(20).optional(),
     /** The metal of weapon and body armour with which its fights go well. */

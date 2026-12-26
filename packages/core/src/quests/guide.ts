@@ -311,7 +311,14 @@ export function itemsToGet(
   at: number[],
   s: Snapshot,
   bank: Record<string, number> | null,
-): { item: string; count: number; how: string; inBank: number; isLater: boolean }[] {
+): {
+  item: string;
+  count: number;
+  how: string;
+  inBank: number;
+  isLater: boolean;
+  isOptional: boolean;
+}[] {
   const has = carried(s);
   const from = Math.min(...at);
   const isThere = ([item, n]: [string, number]) =>
@@ -323,19 +330,41 @@ export function itemsToGet(
       !when.lacks?.some((item) => has[item]) &&
       !(done?.has && Object.entries(done.has).every(isThere)),
   );
-  const needed = (item: string) => ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0), 0);
+  const needed = (item: string) =>
+    ahead.reduce((n, step) => n + (step.needs?.[item] ?? 0) + (step.wants?.[item] ?? 0), 0);
+  const isAsked = (step: GuideStep, item: string) =>
+    step.needs?.[item] !== undefined || step.wants?.[item] !== undefined;
   // What only comes after a place that nobody gets into with it stays in the bank until then, and
   // so does what would take the room of food.
   const bare = ahead.findIndex((step) => step.bag);
   const before = ahead.slice(0, bare + (ahead[bare]?.bag === 'none' ? 1 : 0));
-  const isLater = (item: string) => bare > 0 && !before.some((step) => step.needs?.[item]);
+  const isLater = (item: string) => bare > 0 && !before.some((step) => isAsked(step, item));
+  // Without what is only wanted, it can be done too.
+  const isOptional = (item: string) => !guide.steps.some((step) => step.needs?.[item]);
   return guide.items
     .map(({ item, count, how, later = false }) => ({
       ...{ item, how, count: Math.min(count, needed(item)) - countOf(has, item) },
       inBank: countOf(bank ?? {}, item),
       isLater: later || isLater(item),
+      isOptional: isOptional(item),
     }))
     .filter(({ count }) => count > 0);
+}
+
+/** From which level its fights go well, in words. */
+export function fightsFrom({ requires: { combat, afar } }: Guide): string {
+  if (!afar) return `from combat level ${combat}`;
+  const skills = Object.entries(afar.skills).map(([skill, level]) => `${skill} ${level}`);
+  return `from combat level ${combat} by hand, or from ${afar.combat} with ${skills.join(' and ')} and what these take`;
+}
+
+/** How many combat levels the character is short of what its fights take. */
+export function strain({ requires: { combat, afar } }: Guide, s: Snapshot): number {
+  const isAble =
+    afar &&
+    Object.entries(afar.skills).every(([skill, level]) => (s.stats[skill]?.level ?? 1) >= level);
+  const least = isAble ? Math.min(afar.combat, combat) : combat;
+  return Math.max(0, least - s.me.combatLevel);
 }
 
 /** What is known of a quest that the goal asks for, for the model. */
@@ -352,17 +381,22 @@ export function describeQuest(
   const at = memory.get(quest.key)?.at ?? 0;
   const unfit = belowAdvice(guide, s);
   const lacks = s.quests?.started.includes(name) ? [] : unmet(world, guide, s);
-  const items = itemsToGet(guide, [at], s, bank).map(({ item, count, how, inBank }) => {
-    const missing = count - inBank;
-    return missing > 0 ? `${missing} ${item} (${how})` : `${count} ${item} (in the bank)`;
-  });
+  const isOf = (optional: boolean) =>
+    itemsToGet(guide, [at], s, bank)
+      .filter(({ isOptional }) => isOptional === optional)
+      .map(({ item, count, how, inBank }) => {
+        const missing = count - inBank;
+        return missing > 0 ? `${missing} ${item} (${how})` : `${count} ${item} (in the bank)`;
+      });
+  const [items, extras] = [isOf(false), isOf(true)];
   return [
     `QUEST ${name}: quest_step does it by a guide, in about ${guide.minutes} minutes.`,
     lacks.length > 0 && `Before it can begin it takes ${lacks.join(' and ')}.`,
     items.length > 0 && `Still to bring: ${items.join('; ')}.`,
+    extras.length > 0 &&
+      `It can be done without these, which help in its fights: ${extras.join('; ')}.`,
     guide.risks !== 'none' && `Risks: ${guide.risks}.`,
-    guide.requires.combat > s.me.combatLevel &&
-      `Its fights go well from combat level ${guide.requires.combat}.`,
+    strain(guide, s) > 0 && `Its fights go well ${fightsFrom(guide)}.`,
     guide.requires.gear !== undefined &&
       `They go well with weapon and body armour of ${guide.requires.gear}, or better.`,
     guide.requires.food !== undefined &&

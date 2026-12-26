@@ -12,9 +12,12 @@ import { hasDoses } from '../core/src/quests/guide.ts';
 import { stagesFor } from '../core/src/quests/stage.ts';
 import {
   get,
+  judge,
+  maxRange,
   parseConfigs,
   type Atlas,
   type Content,
+  type Creature,
   type Library,
   type readWorld,
 } from './src/index.ts';
@@ -22,6 +25,9 @@ import { parseCoord } from './src/script.ts';
 
 /** Characters walk about, and big things have a middle of their own. */
 const NEARBY = 14;
+/** How far spells go, and arrows from any bow. */
+const SPELL_RANGE = 10;
+const BOW_RANGE = 7;
 /** Something is used from beside it. */
 const BESIDE = 3;
 /** Stands for a name or a number that a script fills in. */
@@ -276,6 +282,15 @@ export function checkGuides(
     for (const spell of [d.cast ?? [], Array.isArray(d.by) ? d.by : []].flat()) {
       if (!spells.has(plain(spell))) wrong.push(`there is no spell "${spell}"`);
     }
+    if (d.by && 'cast' in d.by) {
+      for (const spell of d.by.cast) {
+        if (!atlas.spells[spell]) wrong.push(`there is no spell "${spell}" for fighting`);
+      }
+    }
+    for (const spot of d.from ?? []) {
+      const why = exposed(d, spot);
+      if (why) wrong.push(`${spot.x},${spot.z},${spot.level} is no safe place: ${why}`);
+    }
     if (d.says && !isSaid(d.says)) wrong.push(`nobody ever says "${d.says}"`);
     if (d.unseen && !creatures.some((c) => plain(c.name) === plain(d.unseen!.by))) {
       wrong.push(`there is no "${d.unseen.by}" to hide from`);
@@ -361,7 +376,7 @@ export function checkGuides(
     const parts = guide.steps.flatMap(({ when, done }) => [...places(when), ...places(done ?? {})]);
     for (const step of guide.steps) {
       const { when, needs, done } = step;
-      const named = [when.has, needs, done?.has].flatMap((i) => Object.keys(i ?? {}));
+      const named = [when.has, needs, step.wants, done?.has].flatMap((i) => Object.keys(i ?? {}));
       for (const item of [
         ...named,
         ...(when.lacks ?? []),
@@ -404,11 +419,37 @@ export function checkGuides(
     }
     for (const { item } of guide.items) {
       if (!items.has(plain(item))) tell(`there is no item "${item}" to bring`);
-      if (!guide.steps.some((s) => s.needs?.[item])) tell(`no step needs ${item}`);
+      if (!guide.steps.some((s) => s.needs?.[item] ?? s.wants?.[item])) {
+        tell(`no step needs ${item}`);
+      }
     }
     stages(guide, quest, tell);
   }
   return { problems, alike };
+
+  /** Why a tile is no good for fighting from, or null. */
+  function exposed({ kill, by, at }: Doing, from: Spot): string | null {
+    if (atlas.route(from, from, expert)?.short !== 0) return 'nobody can stand there';
+    const isMeant = (c: Creature) => plain(c.name) === plain(kill!);
+    const living = spawns.filter((s) => isMeant(s.creature) && s.level === from.level);
+    // Scripts may put somebody somewhere else than the map does, and then the guide says where.
+    // Whoever comes like that goes for the character at once.
+    const called = at
+      ? creatures.filter(isMeant).map((creature) => ({ ...at, creature, about: 1 }))
+      : [];
+    const homes = [...living, ...called].filter((s) => far(s, from) <= maxRange(s.creature));
+    const isShooter = ({ creature: { key, category } }: { creature: Creature }) =>
+      [key, `_${category}`].some((k) => library.has(`ai_applayer2,${k}`));
+    if (homes.some(isShooter)) return `${kill} attacks from afar`;
+    const ground = { walls: world.open, screens: world.screens };
+    const reach = by && 'bow' in by ? BOW_RANGE : SPELL_RANGE;
+    const found = homes.flatMap(
+      ({ creature, about, ...home }: (typeof homes)[number] & { about?: number }) =>
+        judge(ground, from.level, from, creature, home, reach, about) ?? [],
+    );
+    if (found.some((spot) => spot.isOpen)) return `${kill} gets there`;
+    return found.some((spot) => spot.hits > 0) ? null : `${kill} cannot be hit from there`;
+  }
 
   /** Things that a character hands over in a talk, which the simulated run proves. */
   function given(guide: Guide, item: string): boolean {

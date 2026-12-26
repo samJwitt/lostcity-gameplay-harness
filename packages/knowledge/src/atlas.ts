@@ -17,10 +17,12 @@ import type {
   World,
 } from '@harness/protocol';
 import { SCHEMA } from './build.ts';
+import { Collision, squareOf } from './collision.ts';
 import type { Site } from './gathering.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
 import type { ShopType } from './shops.ts';
+import type { Aimed } from './spells.ts';
 
 interface SubjectRow {
   id: number;
@@ -93,6 +95,9 @@ export class Atlas implements World {
   readonly hunters: World['hunters'];
   readonly #db: DatabaseSync;
   readonly #router: Router;
+  readonly #screens = new Collision();
+  /** Those squares of it that nobody has looked at yet. */
+  readonly #packed: Map<number, Uint8Array>;
   readonly #links: Link[];
   readonly #arms: ReadonlySet<string>;
   readonly #places: PlaceRow[];
@@ -108,6 +113,7 @@ export class Atlas implements World {
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
   readonly hits: World['hits'] = {};
   readonly foes: World['foes'] = {};
+  readonly spells: World['spells'];
 
   constructor(file: string, guides: readonly Guide[] = []) {
     this.guides = guides;
@@ -115,9 +121,9 @@ export class Atlas implements World {
     const all = <T>(sql: string) => this.#db.prepare(sql).all() as T[];
     const json = <T>(table: string) =>
       all<{ json: string }>(`SELECT json FROM ${table}`).map((r) => JSON.parse(r.json) as T);
-    const squares = all<{ id: number; closed: Uint8Array; open: Uint8Array }>(
-      'SELECT * FROM square',
-    );
+    type Square = { id: number; closed: Uint8Array; open: Uint8Array; screens: Uint8Array };
+    const squares = all<Square>('SELECT * FROM square');
+    this.#packed = new Map(squares.map((s) => [s.id, s.screens]));
     this.#links = json<Link>('link');
     this.#shops = json<ShopType>('shop');
     this.resources = json<Resource>('resource');
@@ -137,6 +143,9 @@ export class Atlas implements World {
       };
     }
     for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
+    this.spells = Object.fromEntries(
+      json<Aimed>('spell').map(({ spell, level, runes }) => [spell, { level, runes }]),
+    );
     this.foods = Object.fromEntries(
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),
     );
@@ -181,6 +190,18 @@ export class Atlas implements World {
 
   drive(from: Spot, to: Spot, by: Spot): Spot[] | null {
     return this.#router.drive(from, to, by);
+  }
+
+  sees(from: Spot, to: Spot): boolean {
+    for (const x of [from.x, to.x]) {
+      for (const z of [from.z, to.z]) {
+        const id = squareOf(from.level, x, z);
+        const packed = this.#packed.get(id);
+        if (packed) this.#screens.unpack(id, packed);
+        this.#packed.delete(id);
+      }
+    }
+    return from.level === to.level && this.#screens.sees(from.level, from, to);
   }
 
   missing(from: Spot, to: Spot, who: Traveller): string | null {
