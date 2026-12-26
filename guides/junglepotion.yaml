@@ -12,6 +12,7 @@ items:
 steps:
   - id: start
     danger: true
+    meals: 10
     when: { stage: 0 }
     needs: { Coins: 60 }
     do:
@@ -24,6 +25,7 @@ steps:
   - id: snake
     note: Pick the herb from the Marshy jungle vine at 2761,3017,0, and identify it.
     danger: true
+    meals: 10
     when: { stage: [1, 2], lacks: [Snake weed] }
     do:
       - { interact: Marshy jungle vine, option: Search, at: '2761,3017,0' }
@@ -36,6 +38,7 @@ steps:
   - id: ardrigal
     note: Pick the herb from the Palm tree at 2874,3121,0, and identify it.
     danger: true
+    meals: 10
     when: { stage: [3, 4], lacks: [Ardrigal] }
     do:
       - { interact: Palm tree, option: Search, at: '2874,3121,0' }
@@ -48,6 +51,7 @@ steps:
   - id: sito
     note: Pick the herb from the Scorched earth at 2790,3048,0, and identify it.
     danger: true
+    meals: 10
     when: { stage: [5, 6], lacks: [Sito foil] }
     do:
       - { interact: Scorched earth, option: Search, at: '2790,3048,0' }
@@ -60,6 +64,7 @@ steps:
   - id: moss
     note: Pick the herb from the Rock at 2851,3035,0, and identify it.
     danger: true
+    meals: 10
     when: { stage: [7, 8], lacks: [Volencia moss] }
     do:
       - { interact: Rock, option: Search, at: '2851,3035,0' }
@@ -72,6 +77,7 @@ steps:
   - id: purse
     note: Pick the herb from the Fungus covered Cavern wall at 2850,9476,0, and identify it.
     danger: true
+    meals: 10
     when: { stage: [9, 10], lacks: [Rogues purse] }
     do:
       - { interact: Fungus covered Cavern wall, option: Search, at: '2850,9476,0' }
