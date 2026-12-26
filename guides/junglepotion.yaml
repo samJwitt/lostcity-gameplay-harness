@@ -3,8 +3,10 @@ name: Jungle Potion
 minutes: 30
 requires: { quests: [druid], skills: { herblore: 3 }, combat: 55 }
 risks: >-
-  the last herb grows in a cave of jogres of level 53, which attack; jungle spiders of level 44,
-  snakes that poison and tribesmen of level 32 live in the jungle
+  the last herb grows in a cave of jogres of level 53, which attack; in the jungle live jungle
+  spiders of level 44, snakes that poison, and tribesmen of level 32 whose hits poison: 11
+  hitpoints every 18 seconds at first, 330 in all, unless a dose of Antipoison ends it, which the
+  general store in Tai Bwo Wannai sells
 items:
   - { item: Coins, count: 120, how: 'the ship from Port Sarim to Karamja takes 30 each way' }
 steps:
