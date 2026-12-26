@@ -159,12 +159,14 @@ const isDone = (step: GuideStep, ...now: [number[], Snapshot, QuestMemory, World
   !holds(step.when, ...now) || (step.done !== undefined && holds(step.done, ...now));
 
 /** Farther from where a step was broken off than this, it is begun afresh. */
-export const STILL_THERE = 25;
+const STILL_THERE = 25;
+
+export const isStillThere = ({ me }: Snapshot, { from }: OpenStep): boolean =>
+  me.level === from.level && distance(me, from) <= STILL_THERE;
 
 /** The step that was broken off in the middle, if the character is still about there. */
 export function halfDone(guide: Guide, s: Snapshot, { open }: QuestMemory): GuideStep | null {
-  if (!open || open.part === 0) return null;
-  if (s.me.level !== open.from.level || distance(s.me, open.from) > STILL_THERE) return null;
+  if (!open || open.part === 0 || !isStillThere(s, open)) return null;
   return guide.steps.find((step) => step.id === open.step && open.part < step.do.length) ?? null;
 }
 

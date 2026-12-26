@@ -1,0 +1,154 @@
+id: prince
+name: Prince Ali Rescue
+free: true
+minutes: 25
+requires: { combat: 30 }
+risks: >-
+  Four jail guards of level 26, with hits up to 3, attack anyone below combat level 53 near the prison
+  in Draynor Village, where Lady Keli, Joe and the prince are
+items:
+  - item: Soft clay
+    count: 1
+    how: clay mined at mining level 1, with water used on it
+  - item: Bronze bar
+    count: 1
+    how: "8 coins at Shantay's shop south of Al Kharid, or 1 copper and 1 tin ore at smithing level 1"
+  - item: Ball of wool
+    count: 3
+    how: wool from sheep, spun on a spinning wheel at crafting level 1
+  - { item: Onion, count: 2, how: 'picked in the field north of Rimmington, 2950,3251' }
+  - { item: Coins, count: 5, how: 'for dye; the gate to Al Kharid also takes 10 each time' }
+  - { item: Ashes, count: 1, how: a fire leaves them behind when it burns out }
+  - item: Pot of flour
+    count: 1
+    how: "10 coins at Wydin's Food Store in Port Sarim"
+  - item: Bucket of water
+    count: 1
+    how: a bucket (2 coins at a general store) filled at a well, a fountain or a sink
+  - item: Redberries
+    count: 1
+    how: "3 coins at Wydin's Food Store in Port Sarim; some lie at 3271,3366 south of Varrock"
+  - { item: Pink skirt, count: 1, how: "2 coins at Thessalia's in Varrock" }
+  - { item: Beer, count: 3, how: '2 coins each at an inn, such as the Blue Moon Inn in Varrock' }
+  - { item: Rope, count: 1, how: '15 coins from Ned in Draynor Village' }
+skips: { 3: No script ever sets it }
+steps:
+  - id: start
+    when: { stage: 0 }
+    do:
+      talk: Hassan
+      at: 3302,3163,0
+      choose: [Can I help you? You must need some help here in the desert.]
+  - id: osman
+    when: { stage: 10 }
+    do:
+      talk: Osman
+      at: 3286,3180,0
+      choose:
+        - What is the second thing you need?
+        - Okay, I better go find some things.
+  - id: print
+    note: Flatter Lady Keli until she lets you touch her key, which leaves its print in the clay.
+    danger: true
+    when:
+      stage: 20
+      lacks: [Bronze key, Key print]
+      unheard: [Pick the key up from Leela.]
+    needs: { Soft clay: 1 }
+    do:
+      talk: Lady Keli
+      at: 3128,3244,0
+      choose:
+        - Heard of you? You are famous in RuneScape!
+        - What is your latest plan then?
+        - Can you be sure they will not try to get him out?
+        - Could I see the key please?
+        - Could I touch the key for a moment?
+    done: { has: { Key print: 1 } }
+  - id: wig
+    when: { stage: [20, 30, 40, 50], lacks: [Wig (blonde), Wig (grey)] }
+    needs: { Ball of wool: 3 }
+    do:
+      talk: Ned
+      at: 3100,3258,0
+      choose:
+        - Ned, could you make other things from wool?
+        - How about some sort of wig?
+        - I have that now. Please, make me a wig.
+    done: { has: { Wig (grey): 1 } }
+  - id: dye
+    when: { stage: [20, 30, 40, 50], lacks: [Wig (blonde), Yellow dye] }
+    needs: { Onion: 2, Coins: 5 }
+    do: { use: Onion, on: Aggie, at: '3086,3259,0' }
+    done: { has: { Yellow dye: 1 } }
+  - id: blonde
+    when: { stage: [20, 30, 40, 50], lacks: [Wig (blonde)] }
+    needs: { Wig (grey): 1, Yellow dye: 1 }
+    do: { use: Yellow dye, on: Wig (grey) }
+    done: { has: { Wig (blonde): 1 } }
+  - id: paste
+    when: { stage: [20, 30, 40, 50], lacks: [Paste] }
+    needs: { Ashes: 1, Pot of flour: 1, Bucket of water: 1, Redberries: 1 }
+    do:
+      talk: Aggie
+      at: 3086,3259,0
+      choose:
+        - Could you think of a way to make skin paste?
+        - Yes please. Mix me some skin paste.
+    done: { has: { Paste: 1 } }
+  - id: make_key
+    when: { stage: 20, lacks: [Bronze key], unheard: [Pick the key up from Leela.] }
+    needs: { Key print: 1, Bronze bar: 1 }
+    do:
+      talk: Osman
+      at: 3286,3180,0
+      choose: ['Thank you. I will try to find the other items.']
+    done: { heard: [Pick the key up from Leela.] }
+  - id: lost_key
+    note: The key is lost, and Leela has another one for 15 coins.
+    when:
+      stage: [20, 30, 40, 50]
+      lacks: [Bronze key]
+      heard: ["Leela gives you a copy of the key to the prince's door."]
+    needs: { Coins: 15 }
+    do: { talk: Leela, at: '3113,3263,0' }
+    done: { has: { Bronze key: 1 } }
+  - id: leela
+    note: Get the key from Leela, and show her the whole disguise.
+    when: { stage: 20 }
+    needs: { Wig (blonde): 1, Paste: 1, Pink skirt: 1 }
+    do: { talk: Leela, at: '3113,3263,0' }
+  - id: joe
+    note: Make the guard at the door drunk with three beers.
+    danger: true
+    when: { stage: 30 }
+    needs: { Beer: 3 }
+    do: { talk: Joe, at: '3123,3245,0', choose: ['I have some beer here, fancy one?'] }
+  - id: tie
+    note: Tie up Lady Keli, with all that the prince needs in the bag, as she is soon back.
+    danger: true
+    when: { stage: 40 }
+    needs: { Rope: 1, Bronze key: 1, Wig (blonde): 1, Paste: 1, Pink skirt: 1 }
+    do: { use: Rope, on: Lady Keli, at: '3128,3244,0' }
+  - id: tie_again
+    note: Lady Keli is back already, so tie her up again.
+    when:
+      stage: 50
+      heard: ["You'd better get rid of Lady Keli before trying to go through there."]
+      before: [tie_again]
+    needs: { Rope: 1 }
+    do: { use: Rope, on: Lady Keli, at: '3128,3244,0' }
+  - id: rescue
+    note: Unlock the prison door with the key, and give the disguise to the prince.
+    when: { stage: 50 }
+    needs: { Bronze key: 1, Wig (blonde): 1, Paste: 1, Pink skirt: 1 }
+    do:
+      - use: Bronze key
+        on: Prison Door
+        at: 3123,3243,0
+        exact: true
+        into: 3123,3242,0
+      - { talk: Prince Ali, at: '3123,3242,0' }
+  - id: reward
+    when: { stage: 100 }
+    do: { talk: Hassan, at: '3302,3163,0' }

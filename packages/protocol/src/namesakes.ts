@@ -33,6 +33,8 @@ const all: [id: number, key: string, name: string][] = [
   [2399, 'silverlight_key_1', 'Key (Traiborn)'],
   [2400, 'silverlight_key_2', 'Key (Captain Rovin)'],
   [2401, 'silverlight_key_3', 'Key (drain)'],
+  [2419, 'blondwig', 'Wig (blonde)'],
+  [2421, 'plainwig', 'Wig (grey)'],
   [2404, 'carnilleanchestkey', 'Key (Carnillean chest)'],
   [2411, 'witches_shedkey', 'Key (witch shed)'],
   [2832, 'trail_clue_medium_riddle001_key', 'Key (clue 1)'],

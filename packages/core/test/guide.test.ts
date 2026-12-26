@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { callItem, guideSchema, type QuestFacts, type World } from '@harness/protocol';
 import { findQuest, freshMemory, itemsToGet, listen, nextStep } from '../src/quests/guide.ts';
-import { perform } from '../src/quests/perform.ts';
+import { finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import type { Ctx } from '../src/skills/skill.ts';
@@ -307,6 +307,26 @@ describe('a step that was broken off', () => {
     expect(await perform(ctx as never, step!, memory)).toBeNull();
     const clicked = actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []));
     expect(clicked).toEqual(['Chop', 'Attack']);
+  });
+});
+
+describe('a talk that was broken off', () => {
+  it('goes on where it was, with the answers of its step', async () => {
+    const page = (text: string, ...choices: string[]) => ({
+      dialogue: { text: [text], choices, canContinue: choices.length === 0 },
+    });
+    const start = snapshot(page('That was perfect.'));
+    const { bridge, actions } = fakeBridge(start, (action, s) => {
+      if (action.do === 'choose') return { dialogue: null };
+      return s.dialogue ? page('Another one?', 'No.', 'Yes.') : {};
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const { x, z, level } = start.me;
+    const open = { step: 'start', part: 0, acted: 1, from: { x, z, level } };
+    const memory = { ...freshMemory(0), open };
+    await finishTalk({ player } as unknown as Ctx, guide, memory);
+    expect(actions.map((a) => a.do)).toEqual(['continue', 'choose']);
+    expect(memory.open.part).toBe(1);
   });
 });
 

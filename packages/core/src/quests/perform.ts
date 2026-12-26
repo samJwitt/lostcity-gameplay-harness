@@ -1,4 +1,4 @@
-import type { Doing, Entity, GuideStep, ItemSlot, Snapshot, Spot } from '@harness/protocol';
+import type { Doing, Entity, Guide, GuideStep, ItemSlot, Snapshot, Spot } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { wearOption } from '../skills/gear.ts';
 import { couldRun, count, turnRunOn, words, type Ctx, type SkillEnd } from '../skills/skill.ts';
@@ -8,7 +8,7 @@ import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
-import { holds, STILL_THERE, willDo, type OpenStep, type QuestMemory } from './guide.ts';
+import { holds, isStillThere, willDo, type OpenStep, type QuestMemory } from './guide.ts';
 
 /** How near to go before looking for something. */
 const NEAR = 5;
@@ -318,13 +318,9 @@ export async function perform(
   memory: QuestMemory,
 ): Promise<SkillEnd | Problem> {
   const { player } = ctx;
-  const { me } = player.now!;
   const before = memory.open;
   const isThere =
-    before?.step === step.id &&
-    before.part < step.do.length &&
-    me.level === before.from.level &&
-    distance(me, before.from) <= STILL_THERE;
+    before?.step === step.id && before.part < step.do.length && isStillThere(player.now!, before);
   const came = isThere ? cameAbout(player, step.do[before.part]!, before) : false;
   const start = isThere ? before.part + (came === true ? 1 : 0) : 0;
   let unsure = came === null;
@@ -380,6 +376,19 @@ async function talkOn(ctx: Ctx, choose: string[], wait: number): Promise<Problem
   } finally {
     ctx.ownDialogue = false;
   }
+}
+
+/**
+ * Go on with the talk of a step that was broken off in the middle of it. Begun afresh it may cost
+ * again what was given away before.
+ */
+export async function finishTalk(ctx: Ctx, guide: Guide, memory: QuestMemory): Promise<void> {
+  const { open } = memory;
+  const { dialogue } = await ctx.player.state();
+  const doing = guide.steps.find((step) => step.id === open?.step)?.do[open!.part];
+  if (!dialogue || !doing || open!.acted === null || !isStillThere(ctx.player.now!, open!)) return;
+  const failed = await talkOn(ctx, doing.choose ?? [], doing.wait ?? 0);
+  if (failed === null) memory.open = { ...open!, part: open!.part + 1, acted: null };
 }
 
 /** Press a button in the window that is open. */

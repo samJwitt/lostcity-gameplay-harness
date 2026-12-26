@@ -24,7 +24,7 @@ import {
   willDo,
   type QuestMemory,
 } from '../quests/guide.ts';
-import { perform } from '../quests/perform.ts';
+import { finishTalk, perform } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import type { Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
@@ -109,7 +109,12 @@ async function lookUp(
   const at = later.length > 0 ? later : stage.at;
   const isSame = before !== undefined && at.includes(before.at);
   const heard = stage.at.includes(0) ? undefined : before?.heard;
-  const memory = isSame ? before : { ...freshMemory(at[0]!), heard, laid: before?.laid };
+  // Some steps lead on through several stages, and may be broken off between them.
+  const step = guideFor(player.world!, quest)?.steps.find((g) => g.id === before?.open?.step);
+  const goesOn = [step?.when.stage ?? []].flat().some((n) => at.includes(n));
+  const memory = isSame
+    ? before
+    : { ...freshMemory(at[0]!), heard, laid: before?.laid, ...(goesOn && { open: before?.open }) };
   player.quests.set(quest.key, memory);
   return { stage: { ...stage, at }, memory };
 }
@@ -287,6 +292,8 @@ async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
     };
   }
   try {
+    const memory = quest && player.quests.get(quest.key);
+    if (guide && memory) await finishTalk(ctx, guide, memory);
     const end = await follow(ctx, args, (step) => void (at = step));
     return { ...end, step: at };
   } finally {
