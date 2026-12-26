@@ -88,6 +88,7 @@ steps:
     do: &mix
       - { use: Tarromin, on: Vial of water }
       - { use: Ashes, on: Unfinished potion (tarromin) }
+    done: { has: { Serum 207 (1): 1 } }
   - id: more_serum
     danger: true
     meals: 0
@@ -242,6 +243,7 @@ steps:
       Fire altar at 3506,3316,0 at once, and use the Olive oil on the flame. It takes 10% sanctity,
       which every repair adds to.
     danger: true
+    meals: 1
     tries: 12
     when: { stage: [50, 55, 60, 65, 70], lacks: [Sacred oil(2), Pyre logs] }
     needs: &for_fire { Hammer: 1, Tinderbox: 1, Olive oil(2): 1 }
@@ -270,12 +272,14 @@ steps:
           - To repair the temple you need to increase your material resource
       - { interact: Fire altar, option: Light, at: *temple, maybe: true, wait: 20 }
       - { use: Olive oil(2), on: Flaming Fire altar, at: *temple, maybe: true }
+    done: { has: { Sacred oil(2): 1 } }
   - id: logs
     danger: true
     meals: 0
     when: { stage: [65, 70], lacks: [Pyre logs] }
     needs: &for_logs { Logs: 1, Sacred oil(2): 1 }
     do: &oil_logs { use: Sacred oil(2), on: Logs }
+    done: { has: { Pyre logs: 1 } }
   - id: remains
     danger: true
     when: { stage: [70, 75], lacks: [Loar remains] }
@@ -329,6 +333,7 @@ steps:
   - id: new_fire
     note: Light the Fire altar of the temple again, as before, and use the Olive oil on the flame.
     danger: true
+    meals: 1
     tries: 12
     when: { stage: 75, lacks: [Sacred oil(2), Pyre logs] }
     needs: *for_fire

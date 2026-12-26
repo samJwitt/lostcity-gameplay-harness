@@ -1,3 +1,4 @@
+import { spotKey } from '@harness/protocol';
 import type { Collision } from './collision.ts';
 import { get, param, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
@@ -381,12 +382,29 @@ export function* hollows(content: Content, all: Scenery[], walls: Collision): Ge
       const boat = { ...free, ...(!isBack && fare), stages: { [quest]: isBack ? 25 : 20 } };
       for (const at of walls.around({ level, x, z, type, ...it }))
         yield { from: { level, ...at }, to, use, cost: 20, ...boat };
-    } else if (type.key === 'swamp_bridge1') {
-      for (const dz of [-1, 1])
-        yield {
-          ...{ from: { level, x, z: z + dz }, to: { level, x, z }, use, cost: 3 },
-          ...{ ...free, stages: { [quest]: 52 } },
-        };
+      continue;
+    }
+    const over = { ...free, stages: { [quest]: 52 } };
+    if (type.key === 'swamp_bridge1') {
+      for (const dz of [-1, 1]) {
+        const from = { level, x, z: z + dz };
+        const isBoard = all.some((o) => o.type.key === type.key && spotKey(o) === spotKey(from));
+        if (isBoard) yield { from, to: { level, x, z }, use, cost: 3, ...over };
+      }
+    } else if (type.key === 'harmless_dead_palm_mid') {
+      // The trees at both ends.
+      const isFar = it.angle === 1;
+      const end = { level, x, z: isFar ? z - 1 : z + 1 };
+      const foot = { level, x: isFar ? x + 1 : x, z: isFar ? z + 1 : z - 1 };
+      for (const at of walls.around({ level, x, z, type, ...it }))
+        yield { from: { level, ...at }, to: end, use, cost: 3, ...over };
+      yield {
+        from: end,
+        to: foot,
+        use: { ...use, option: type.options[1] ?? '' },
+        cost: 3,
+        ...over,
+      };
     }
   }
 }

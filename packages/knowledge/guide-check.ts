@@ -8,6 +8,7 @@ import {
   type Spot,
   type Traveller,
 } from '@harness/protocol';
+import { hasDoses } from '../core/src/quests/guide.ts';
 import { stagesFor } from '../core/src/quests/stage.ts';
 import {
   get,
@@ -27,7 +28,14 @@ const BESIDE = 3;
 const FILLED = 'filledin';
 const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
 
-const plain = (text: string) =>
+const plains = new Map<string, string>();
+/** The bare words of a text. The same names are asked for again and again. */
+function plain(text: string): string {
+  let bare = plains.get(text);
+  if (bare === undefined) plains.set(text, (bare = bareWords(text)));
+  return bare;
+}
+const bareWords = (text: string) =>
   text
     .toLowerCase()
     // Not what is less than something.
@@ -126,6 +134,12 @@ export function checkGuides(
   for (const { name } of namesakes.values()) items.add(plain(name.replace(/ \(.*$/, '')));
   const itemKeys = (name: string) =>
     [...objs.keys()].filter((k) => plain(itemName(k) ?? '') === plain(name));
+  /** What any shop has. A part before it may have opened the shop, which no keeper does alone. */
+  const stocked = new Set(
+    [...content.configs('inv').values()]
+      .flatMap(({ lines }) => lines.filter(([k]) => /^stock\d+$/.test(k)))
+      .map(([, v]) => plain(itemName(v.split(',')[0]!) ?? '')),
+  );
   const objIds = content.pack('obj');
   const ground = [
     ...world.ground.map((g) => ({ ...g, key: objIds.get(g.id) ?? '' })),
@@ -217,10 +231,14 @@ export function checkGuides(
     const isNear = (s: Spot) => !at || far(s, at) <= (exact ? 0 : NEARBY);
     const keys: string[] = [];
     if (at && isFirst) {
-      const shorts = [LUMBRIDGE, ...parts].flatMap((s) =>
-        [expert, laden].map((who) => atlas.route(s, at, who)?.short),
-      );
-      const short = Math.min(...shorts.map((n) => n ?? Infinity));
+      let short = Infinity;
+      for (const [who, s] of [expert, laden].flatMap((w) =>
+        [LUMBRIDGE, ...parts].map((p) => [w, p] as const),
+      )) {
+        short = Math.min(short, atlas.route(s, at, who)?.short ?? Infinity);
+        // One way is enough, and to look for others takes long.
+        if (short <= BESIDE) break;
+      }
       if (short === Infinity) wrong.push(`there is no way to ${at.x},${at.z},${at.level}`);
       else if (short > BESIDE) wrong.push(`the way ends ${short} tiles short`);
     }
@@ -239,9 +257,11 @@ export function checkGuides(
       wrong.push(`"${d.drive}" cannot be driven there`);
     }
     const isSold = () =>
-      atlas
-        .shops(at ?? LUMBRIDGE, expert)
-        .some((shop) => isNear(shop) && shop.sells.some((g) => plain(g.item) === plain(d.buy!)));
+      at
+        ? atlas
+            .shops(at, expert)
+            .some((s) => isNear(s) && s.sells.some((g) => plain(g.item) === plain(d.buy!)))
+        : stocked.has(plain(d.buy!));
     if (d.buy && !isSold()) wrong.push(`no shop there sells "${d.buy}"`);
     for (const { from, to } of (d.feel ?? []).flat()) {
       for (const s of [from, to]) {
@@ -351,7 +371,8 @@ export function checkGuides(
         if (!items.has(plain(item))) tell(`${step.id}: there is no item "${item}"`);
       }
       for (const item of Object.keys(needs ?? {})) {
-        if (!made.has(item) && !brought.has(item) && !given(guide, item)) {
+        const isMade = made.has(item) || [...made].some(hasDoses(item));
+        if (!isMade && !brought.has(item) && !given(guide, item)) {
           tell(`${step.id}: nothing says where ${item} comes from`);
         }
       }

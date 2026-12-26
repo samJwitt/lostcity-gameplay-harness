@@ -44,6 +44,10 @@ const problems: string[] = [];
 const content = openContent(files);
 const world = readWorld(content);
 const { data, closed, spawns } = world;
+/** What is only walked on by ways of its own, such as the boards of a bridge over water. */
+const boards = new Set(
+  data.links.filter((l) => spotKey(l.to) === spotKey(l.use)).map((l) => spotKey(l.to)),
+);
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
@@ -52,6 +56,7 @@ for (const { from, to, use } of data.links) {
       closed.canStand(end.level, end.x, end.z) ||
       // What hangs on a wall over a pit is used from inside it.
       (end === from && spotKey(end) === spotKey(use)) ||
+      (boards.has(spotKey(end)) && data.links.some((l) => spotKey(l.from) === spotKey(end))) ||
       (end === to && end.level === use.level && closed.exits(end.level, end.x, end.z) !== 0);
     if (!free) {
       problems.push(`${what}: nobody can stand at ${spotKey(end)}`);
