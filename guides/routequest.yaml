@@ -73,8 +73,9 @@ steps:
         - Give wooden planks to Cyreg.
   - id: pray
     note: Pray at the Altar in the temple, 3416,3488,0, for the sickle takes prayer points.
-    when: { stage: [5, 10, 15], heard: [You need some prayer points], before: [pray] }
+    when: { stage: [5, 10, 15], heard: &dry [You need some prayer points] }
     do: { interact: Altar, option: Pray-at, at: '3416,3488,0', wait: 3 }
+    forget: *dry
   # Six logs, branches and bushes are in reach of one spell there, on the way to the boat.
   - id: harvest
     danger: true
@@ -91,9 +92,9 @@ steps:
       - { interact: A golden pear bush, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
       - { interact: Budding branch, option: Take-cutting, at: '3414,3360,0', maybe: true, times: 3 }
       - { interact: Fungi on log, option: Pick, at: '3414,3360,0', maybe: true, times: 3 }
-      - { interact: Druid pouch (empty), option: Fill, maybe: true, wait: 2, times: 2 }
-      - { interact: Druid pouch (filled), option: Fill, maybe: true, wait: 2, times: 2 }
-    done: { has: { Druid pouch (filled): 8 } }
+      - { interact: Druid pouch (empty), option: Fill, maybe: true, wait: 2 }
+      - { interact: Druid pouch (filled), option: Fill, maybe: true, wait: 2 }
+    done: { has: { Druid pouch (filled): 7 } }
   - id: boatman
     when: { stage: [5, 10, 15] }
     needs: *shown
