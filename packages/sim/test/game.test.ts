@@ -379,6 +379,16 @@ param=rangebonus,7`;
       expect(game.look().ground.map((g) => g.name)).toContain('Shrimps');
     });
 
+    it('picks up no more than is wanted', async () => {
+      const { game, run } = fighter({ items: ['Bones'] });
+      const loot = ['Bones'];
+      const args = { ...fight, loot, until: { ...until, count: 1 } };
+      await run('fight', { ...args, most: { Bones: 1 } });
+      expect(game.has('Bones')).toBe(1);
+      await run('fight', { ...args, most: { Bones: 2 } });
+      expect(game.has('Bones')).toBe(2);
+    });
+
     it('leaves food where it is for the loot that nobody asked for', async () => {
       const { run } = fighter({ items: Array<string>(28).fill('Shrimps') });
       const report = await run('fight', { ...fight, until: { ...until, count: 1 } });

@@ -28,6 +28,8 @@ export interface FightArgs {
   food?: string | null;
   /** What to pick up. */
   loot?: string[] | null;
+  /** With so many of them in the bag, no more is picked up. */
+  most?: Record<string, number>;
   /** It has something to say before it dies, which ends the fight. */
   talks?: boolean;
   until: UntilArgs;
@@ -110,11 +112,12 @@ export async function freeSlot(player: Player): Promise<boolean> {
 async function loot(
   { player }: Ctx,
   at: { x: number; z: number },
-  wanted: FightArgs['loot'],
+  { loot: wanted, most = {} }: FightArgs,
 ): Promise<boolean> {
   const { world } = player;
+  const isEnough = (name: string) => count(player.now!, name) >= (most[name] ?? Infinity);
   const isWanted = (g: { name: string }) =>
-    wanted ? wanted.some((name) => named(name)(g)) : LOOT.test(g.name);
+    wanted ? wanted.some((name) => named(name)(g) && !isEnough(name)) : LOOT.test(g.name);
   const isMeal = (g: { name: string }) => world?.foods[g.name] !== undefined;
   let isNews = false;
   for (let i = 0; i < MOST_LOOT; i++) {
@@ -363,7 +366,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       fruitless = waited = trips = 0;
       await player.next();
       await player.next();
-      isLaden = await loot(ctx, last, args.loot);
+      isLaden = await loot(ctx, last, args);
     } else if (learned(player.now!) === before && ++fruitless >= FRUITLESS) {
       return { status: 'stuck', reason: `Attacking ${npc} has no effect. ${outcome.reason}` };
     }

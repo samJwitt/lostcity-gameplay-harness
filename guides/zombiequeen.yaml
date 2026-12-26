@@ -204,7 +204,8 @@ steps:
     do: { use: Chisel, on: Bone shard }
     done: { has: { Bone key: 1 } }
   - id: unlock
-    danger: 12
+    danger: true
+    meals: 12
     when: { stage: 9 }
     needs: { Bone key: 1, Bones: 3 }
     do:
@@ -215,7 +216,8 @@ steps:
     do: { wear: Beads of the dead }
     done: { wears: [Beads of the dead] }
   - id: enter
-    danger: 12
+    danger: true
+    meals: 12
     note: Go through the doors behind the Palm tree at 2916,3092,0.
     when: { stage: [10, 11], away: { at: '2911,9503,0', within: 32 } }
     needs: { Bones: 3 }
@@ -224,7 +226,8 @@ steps:
       - { interact: Carved doors, option: Open, at: '2917,3090,0', maybe: true }
       - { interact: Hillside entrance, option: Enter, at: '2917,3090,0', wait: 8 }
   - id: enter_again
-    danger: 12
+    danger: true
+    meals: 12
     note: Go through the doors behind the Palm tree at 2916,3092,0.
     when: { stage: 12, away: { at: '2911,9503,0', within: 32 } }
     do: *enter
@@ -317,7 +320,8 @@ steps:
     done: { has: { Rashiliya corpse: 1 } }
   # If the remains are lost, by dying with them, all three have to be beaten again.
   - id: enter_for_remains
-    danger: 12
+    danger: true
+    meals: 12
     note: Go through the doors behind the Palm tree at 2916,3092,0.
     when: { stage: 14, lacks: [Rashiliya corpse], away: { at: '2911,9503,0', within: 32 } }
     do: *enter

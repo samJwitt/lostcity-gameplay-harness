@@ -262,7 +262,7 @@ async function kill(
     try {
       const fought = await fight.run(ctx, {
         ...({ npc, area, style, food: null, until } as const),
-        ...{ loot: loot ?? null, talks: choose !== undefined },
+        ...{ loot: loot ?? null, most: wanted, talks: choose !== undefined },
       } as never);
       ctx.fighting = false;
       if (fought.status !== 'done') return fought;
