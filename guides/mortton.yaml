@@ -170,6 +170,7 @@ steps:
       on him first.
     danger: true
     meals: 0
+    room: 6
     when: { stage: [45, 47, 50] }
     needs: { Coins: 450, Serum 207 (1): 1 }
     do:
@@ -212,6 +213,7 @@ steps:
     note: Buy more material for the temple from Razmire at 3489,3296,0 with Trade-Builders-Store.
     danger: true
     meals: 0
+    room: 3
     when:
       stage: [55, 60, 65, 70, 75]
       lacks: [Limestone brick, Sacred oil(2), Pyre logs]

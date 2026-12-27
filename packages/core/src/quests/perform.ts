@@ -726,7 +726,11 @@ export async function perform(
   const isThere =
     before?.step === step.id && before.part < step.do.length && isStillThere(player.now!, before);
   const came = isThere ? cameAbout(player, step.do[before.part]!, before, memory) : false;
-  const start = isThere ? before.part + (came === true ? 1 : 0) : 0;
+  const next = isThere ? before.part + (came === true ? 1 : 0) : 0;
+  // The shop has closed since then, and this keeper may not be on the map.
+  const isShut = step.do[next]?.buy !== undefined && !openShop(player);
+  const isOpener = /^trade/i.test(step.do[next - 1]?.option ?? '');
+  const start = isShut && isOpener ? next - 1 : next;
   let unsure = came === null;
   let mayRestart = start > 0;
   let rounds = 0;

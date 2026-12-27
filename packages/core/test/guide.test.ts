@@ -1656,6 +1656,45 @@ describe('a shop that is on no map', () => {
   });
 });
 
+describe('a shop that was closed when the step was broken off', () => {
+  it('is opened again first', async () => {
+    const items = [item('b0', 'Plank', ['Value', 'Buy 1'])];
+    const window = { ...{ items, text: ['Builders'], buttons: [] }, design: false } as never;
+    const start = snapshot({
+      npcs: [npc('n1', 'Ceril', ['Trade'], { steps: 1 })],
+      inventory: [item('i0', 'Coins', [], 60)],
+    });
+    const { bridge, actions } = fakeBridge(start, (a) => {
+      if (a.do === 'close') return { window: null };
+      if (a.do === 'interact' && a.option === 'Trade') return { window };
+      return { inventory: [item('i1', 'Plank')] };
+    });
+    const far = {
+      name: 'Far',
+      x: 9,
+      z: 9,
+      level: 0,
+      keepers: ['Bob'],
+      option: 'Trade',
+      answers: [],
+    };
+    const sells = [{ item: 'Plank', price: 1, count: 3 }];
+    const world = { shops: () => [{ ...far, sells, general: false }], value: () => 5 };
+    const signal = new AbortController().signal;
+    const player = new Player(bridge, signal, undefined, () => world as unknown as World);
+    await player.state();
+    const doing = [{ interact: 'Ceril', option: 'Trade' }, { buy: 'Plank' }];
+    const steps = [{ id: 'plank', when: {}, do: doing, done: { has: { Plank: 1 } } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const open = { step: 'plank', part: 1, acted: null, from: start.me };
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    const memory = { ...freshMemory(1), open };
+    expect(await perform(ctx as never, step!, memory)).toBeNull();
+    const clicked = actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []));
+    expect(clicked).toEqual(['Trade', 'Buy 1']);
+  });
+});
+
 describe('the way', () => {
   it('leads through doors that open once a quest has begun', () => {
     const quests = { started: ['Nature Spirit', 'Shield'], done: ['Cake'], at: { Shield: 3 } };

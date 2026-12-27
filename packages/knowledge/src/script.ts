@@ -106,6 +106,10 @@ interface Script {
   parsed?: Token[];
 }
 
+/** What does harm besides the blow of a creature: spells, arrows, and numbers of a script's own. */
+const OTHER_HARM =
+  /~(npc_\w*spell\w*|npc_magic\w*|npc_range\w*|player_projectile|playerhit_n_(magic|ranged?)|damage_self)|queue\w*\(damage_player|randominc\(\d/;
+
 const MOST_STEPS = 400;
 /** How the scripts work out what fire takes, with and without the shield. */
 const FIRE =
@@ -202,6 +206,12 @@ export class Scripts {
   shoots(name: string, category: string | null): boolean {
     const all = [...this.#attacks(name, category)].join('\n');
     return /~npc_ranged_maxhit/.test(all) && !/~(npc_\w*spell\w*|playerhit_n_magic)/.test(all);
+  }
+
+  /** Whether it only gives blows as hard as its strength makes them, whatever else its script does. */
+  onlyHits(name: string, category: string | null): boolean {
+    const all = [...this.#attacks(name, category)].join('\n');
+    return /~npc_melee_maxhit\b/.test(all) && !OTHER_HARM.test(all);
   }
 
   /**

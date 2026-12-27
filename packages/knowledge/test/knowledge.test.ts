@@ -381,6 +381,21 @@ if (inv_total(worn, antidragonbreathshield) > 0) {
     expect(scripts.fire('rat', null)).toBeNull();
   });
 
+  it('tells plain blows in a script of its own from spells', () => {
+    const text = `[ai_opplayer2,_shade] ~shade_hit;
+[proc,shade_hit]
+def_int $most = ~npc_melee_maxhit;
+[ai_opplayer2,king]
+if (random(2) = 0) ~npc_meleeattack;
+else ~player_projectile(npc_coord, coord, uid);
+[proc,npc_meleeattack] def_int $most = ~npc_melee_maxhit;`;
+    const scripts = new Scripts({
+      files: (kind) => (kind === 'rs2' ? [{ file: 'x.rs2', text }] : []),
+    });
+    const all = [scripts.onlyHits('loar', 'shade'), scripts.onlyHits('king', null)];
+    expect([...all, scripts.onlyHits('cow', null)]).toEqual([true, false, false]);
+  });
+
   it('knows the strikes of those who never come near', () => {
     const text = `[ai_timer,spook]
 ~spook_crane;

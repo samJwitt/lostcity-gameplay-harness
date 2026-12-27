@@ -93,7 +93,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
     // Spells can only be guessed.
     const guess = scripts.shoots(key, category)
       ? hardest(config, 'ranged', 'rangebonus')
-      : scripts.fightsOwnWay(key, category)
+      : scripts.fightsOwnWay(key, category) && !scripts.onlyHits(key, category)
         ? 2 + Math.ceil(level / 3)
         : 0;
     all.set(id, {
