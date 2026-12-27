@@ -85,6 +85,16 @@ function shoppingList(guide: Guide, lacks: Record<string, number>): string {
     .join('; ');
 }
 
+/** What is missing for good, so that nobody tries for it again and again. */
+const lostForGood = ({ name, once }: Guide, lacks: Record<string, number>): string =>
+  Object.keys(lacks)
+    .filter((item) => once[item])
+    .map(
+      (item) =>
+        ` The game gives ${item} only once: ${once[item]}. If it is lost, there is no way to get another, and ${name} cannot be finished.`,
+    )
+    .join('');
+
 /** Where a step is done, as far as the guide says. */
 const placeOf = (step: GuideStep) => step.do.find(({ at }) => at !== undefined)?.at;
 
@@ -264,6 +274,7 @@ async function fetch(
   const also = Object.fromEntries(others.map(({ item, count, inBank }) => [item, count - inBank]));
   return blocked(
     `Next in the guide: ${describeStep(step)}. That takes ${list(needs)}. Still missing, and not in the bank: ${shoppingList(guide, still)}.` +
+      lostForGood(guide, still) +
       (others.length > 0 ? ` Later steps also take: ${shoppingList(guide, also)}.` : ''),
   );
 }

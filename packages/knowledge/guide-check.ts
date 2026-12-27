@@ -389,7 +389,7 @@ export function checkGuides(
       if (!atlas.quests.some((q) => q.key === key)) tell(`there is no quest "${key}" to require`);
     }
     const made = new Set(guide.steps.flatMap((s) => Object.keys(s.done?.has ?? {})));
-    const brought = new Set(guide.items.map((i) => i.item));
+    const brought = new Set([...guide.items.map((i) => i.item), ...Object.keys(guide.once)]);
     const ids = new Set(guide.steps.map((s) => s.id));
     if (ids.size < guide.steps.length) tell('two steps have the same id');
     const places = ({ reach = [], cut_off = [] }: Condition) => [...reach, ...cut_off];
@@ -440,6 +440,9 @@ export function checkGuides(
     const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));
     if (isWild && !/wilderness/i.test(guide.risks)) {
       tell('it leads into the Wilderness, which its risks do not say');
+    }
+    for (const item of Object.keys(guide.once)) {
+      if (!guide.steps.some((s) => s.needs?.[item])) tell(`no step needs ${item}`);
     }
     for (const { item } of guide.items) {
       if (!items.has(plain(item))) tell(`there is no item "${item}" to bring`);

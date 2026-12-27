@@ -10,9 +10,11 @@ risks: >-
   A Skeleton Hellhound, level 97 with 55 hitpoints, has to be killed below the swamp. Mort Myre is
   full of ghasts that nobody sees, and that spoil food or hit for 1 to 3. The boatman only lets
   those take his boat who show him a Druid pouch with at least 5 harvests in it, and each ghast that
-  comes near on the way uses up one. Who has lost the pouch of Nature Spirit cannot get another. A
-  wrong answer to the guard Curpile ends in a knock on the head, back in Mort'ton, and the boat
-  costs 10 coins each time
+  comes near on the way uses up one. The game gives a Druid pouch only once, in Nature Spirit.
+  Whoever dies with it, or drops it, and does not pick it up within two minutes, cannot get another.
+  Then this quest cannot be finished, unless the boatman has lent his boat already. A wrong answer
+  to the guard Curpile ends in a knock on the head, back in Mort'ton, and the boat costs 10 coins
+  each time
 items:
   - { item: Steel longsword, count: 1, how: 500 coins at the sword shop in Varrock }
   - { item: Steel sword, count: 2, how: 325 coins each at the sword shop in Varrock }
@@ -32,7 +34,9 @@ items:
       3441,9740,0, below 3440,3337,0
   - item: Druid pouch (empty)
     count: 1
-    how: from Nature Spirit; a filled one does as well
+    how: from Nature Spirit, only once; a filled one does as well
+once:
+  Druid pouch (empty): Nature Spirit gives it when he blesses the sickle. A filled one does as well
 steps:
   - id: start
     when: { stage: 0 }

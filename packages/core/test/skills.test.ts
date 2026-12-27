@@ -1273,6 +1273,36 @@ it('makes room for what the owner gets for a quest before it hands over', async 
   expect(one.now!.inventory.map((i) => i.name)).toEqual(Array(27).fill('Rope'));
 });
 
+it('says so when what the game gives only once is gone', async () => {
+  const name = 'Pete and the Pouch';
+  const world = {
+    ...{ foods: {}, value: () => 1, script: () => null },
+    ...{ nearestBank: () => ({}), route: () => null, stacks: () => false },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        once: { Pouch: 'Pete gives it' },
+        steps: [
+          { id: 'fill', when: {}, needs: { Pouch: 1, Egg: 1 }, do: { use: 'Egg', on: 'Pouch' } },
+        ],
+      }),
+    ],
+  } as unknown as World;
+  const reason = async (...bag: string[]) => {
+    const inventory = bag.map((n, i) => item(`i${i}`, n));
+    const start = snapshot({ quests: { started: [], done: [] }, inventory });
+    const t = fakeBridge(start, () => ({}));
+    const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    one.bank = {};
+    return (await runSkill(one, 'quest_step', { quest: name, food: null })).reason;
+  };
+  expect(await reason('Egg')).toContain(
+    'The game gives Pouch only once: Pete gives it. If it is lost, there is no way to get another, and Pete and the Pouch cannot be finished.',
+  );
+  expect(await reason('Pouch')).not.toContain('only once');
+});
+
 it('eats and starts to run before a step in which there is no time for it', async () => {
   const name = 'Pete and the Bolts';
   const world = {

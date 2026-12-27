@@ -348,8 +348,9 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     if (isDoomed) {
       isDoomed = false;
       game.die(0);
-      // What the guide asks for, food and arms are bought once more, and coins for the way.
-      for (const { item, count } of brought) game.bank.set(item, count);
+      // What the guide asks for, food and arms are bought once more, and coins for the way. What
+      // the game gives only once is gone.
+      for (const { item, count } of brought) if (!guide.once[item]) game.bank.set(item, count);
       const own = guide.items.find(({ item }) => item === 'Coins')?.count ?? 0;
       game.bank.set('Coins', own + coins);
       game.bank.set(food, FOOD);

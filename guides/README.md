@@ -8,6 +8,7 @@ One file for each quest, written from the game's own scripts at the pinned commi
 2. The journal is the only thing that says how far a quest is, and `when.stage` is what it says. Where several stages have the same page, tell them apart by `has`, `lacks`, `after`, `heard` or `near`. `written` and `unwritten` look at the page as it is now, `heard` at all that was ever said.
 3. Write the steps in the order of the quest. The first step whose `when` holds and whose `done` does not is the next one, so a guide has to find its way back in after a death, a full bag or a lost item.
 4. `items` lists what to bring and how anyone can come by it. Say it as facts, with prices, levels and places. The model chooses how to get them.
+   What the game gives nobody a second time is in `once`, with how it was come by. If a step needs it and it is gone, the model hears that the quest cannot be finished.
 5. `requires` has what the scripts ask for. `combat` is the level at which its fights go well.
 6. What takes a second player is an `owner` step: the harness neither trades nor chats.
 7. What differs from player to player, such as who the murderer is, is told apart with `heard`. A question that is a matter of taste, such as which skill a reward goes to, is left to the model with `decide`.

@@ -387,6 +387,8 @@ export const guideSchema = z.strictObject({
       }),
     )
     .default([]),
+  /** What the game gives nobody a second time, and how it was come by. Steps need it. */
+  once: z.record(z.string(), z.string()).default({}),
   /** Stages that nobody needs a step for, and why. */
   skips: z.record(z.string(), z.string()).default({}),
   steps: z.array(step).min(1),
