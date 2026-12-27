@@ -99,7 +99,9 @@ export function describeGear(world: World, s: Snapshot, bank: Holdings | null): 
   const own = Object.keys(has).filter((name) => has[name]! > 0);
   const goods = world
     .shops(s.me, traveller(s))
-    .flatMap((shop) => shop.sells.map((g) => ({ ...g, name: g.item, at: shop.name })))
+    .flatMap((shop) =>
+      shop.sells.map((g) => ({ ...g, name: g.item, at: shop.name, way: shop.way })),
+    )
     .filter((g) => g.count > 0 && g.price <= coins);
   const lines = advised.flatMap((place) => {
     const worn = s.worn.find((i) => rate(i.name)?.place === place);
@@ -119,7 +121,7 @@ export function describeGear(world: World, s: Snapshot, bank: Holdings | null): 
     const sold = best(goods);
     const ways = [
       owned && `${owned.name} from ${(bank?.[owned.name] ?? 0) > 0 ? 'the bank' : 'BAG'}`,
-      sold && `${sold.name} for ${sold.price} coins at ${sold.at}`,
+      sold && `${sold.name} for ${sold.price} coins at ${sold.at}, ${sold.way} steps away`,
     ].filter(Boolean);
     return ways.length > 0 ? [`${place} (now ${worn?.name ?? 'none'}): ${ways.join(', or ')}`] : [];
   });

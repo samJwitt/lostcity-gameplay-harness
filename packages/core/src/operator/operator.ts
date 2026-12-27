@@ -1064,6 +1064,8 @@ export class Operator {
     isOpen: boolean,
   ): Promise<void> {
     const objective = this.#objective;
+    // It may have ended by the time that the model has answered.
+    const running = this.#current;
     const question = () => {
       const { tool, args } = this.#current ?? {};
       const share = this.#share === null ? '' : `, ${Math.round(this.#share * 100)}% done`;
@@ -1079,6 +1081,7 @@ export class Operator {
       const told = await this.#tellOnly(call, player, signal);
       if (told) this.#o.store.endDecision(call.id, told.status, told.text);
       if (isOver()) return;
+      const again = told || !isOpen ? null : this.#boughtTwice(call, [running, ...ahead.jobs]);
       if (told) {
         this.#carry(told.text);
         // The owner has got an answer, and it is too early for the next job.
@@ -1090,6 +1093,9 @@ export class Operator {
         ahead.enough = true;
         this.#o.store.endDecision(call.id, 'not run', 'Nothing more is chosen ahead.');
         return;
+      } else if (again) {
+        this.#o.store.endDecision(call.id, 'refused', again);
+        this.#carry(again);
       } else {
         ahead.jobs.push(call);
         if (!ahead.canGrow) return;
@@ -1098,6 +1104,24 @@ export class Operator {
       if (asked >= MOST_ASKED_AHEAD) return;
       call = await this.#decide(player, signal, question());
     }
+  }
+
+  /** What to say, once, if a job that comes before it buys the same thing. */
+  #boughtTwice(call: Call, before: (Call | null)[]): string | null {
+    const bought = ({ tool, args }: Call) =>
+      tool === 'shop' ? (args['buy'] as { item: string; amount: number | null }[]) : [];
+    for (const job of before) {
+      if (!job) continue;
+      const same = bought(job).filter(({ item }) =>
+        bought(call).some((b) => b.item.toLowerCase() === item.toLowerCase()),
+      );
+      const names = same.map(({ item, amount }) => `${amount ?? 1} ${item}`).join(', ');
+      const key = `twice ${job.id} ${names}`;
+      if (same.length === 0 || this.#told.has(key)) continue;
+      this.#told.add(key);
+      return `NOT QUEUED: "${callText(job.tool, job.args)}" comes before it and buys ${names} already. Ask for the same again if more is needed.`;
+    }
+    return null;
   }
 
   /** What the model wants to know or to have noted, which needs nothing done in the game. */

@@ -76,6 +76,8 @@ export interface Goods {
 
 /** A shop, at the place of whoever opens it. */
 export interface Shop extends FoundPlace {
+  /** How many steps away it is. */
+  way: number;
   /** The names of the characters to trade with. */
   keepers: string[];
   /** What to choose to have them open it, and what to answer if they ask. */

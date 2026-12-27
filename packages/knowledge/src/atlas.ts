@@ -283,7 +283,18 @@ export class Atlas implements World {
           ? [
               {
                 c: best.c,
-                shop: { name, ...best.at, keepers, option, answers, sells, general, pays, delta },
+                shop: {
+                  name,
+                  ...best.at,
+                  way: best.c,
+                  keepers,
+                  option,
+                  answers,
+                  sells,
+                  general,
+                  pays,
+                  delta,
+                },
               },
             ]
           : [];

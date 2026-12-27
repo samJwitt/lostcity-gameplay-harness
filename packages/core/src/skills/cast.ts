@@ -2,10 +2,10 @@ import { isNoted, noted, unnoted } from '@harness/protocol';
 import type { Snapshot, Spell, World } from '@harness/protocol';
 import { isFood, named } from '../facts.ts';
 import { DISTURBED, type Player } from '../player.ts';
-import { bagOf, originOf, together, type Holdings } from '../recipes.ts';
+import { bagOf, together, type Holdings } from '../recipes.ts';
 import { findSpell, namesOf, runesToBring } from '../methods.ts';
 import { useBank } from './bank.ts';
-import { whereToBuy } from './shop.ts';
+import { whereFrom, whereToBuy } from './shop.ts';
 import { findSeen } from './simple.ts';
 import {
   blocked,
@@ -110,8 +110,7 @@ function shortOf(player: Player, spell: Spell, needs: { item: string; count: num
   const has = together(bagOf(player.now!), player.bank);
   const missing = needs.filter((n) => (has[n.item] ?? 0) < n.count);
   const where = missing.map(
-    ({ item }) =>
-      `${item}: ${(/ rune$/.test(item) ? null : originOf(player.world!, item)) ?? whereToBuy(player, item, 1)}`,
+    ({ item }) => `${item}: ${(/ rune$/.test(item) ? whereToBuy : whereFrom)(player, item, 1)}`,
   );
   const each = needs.map((n) => `${n.count} ${n.item}`).join(', ');
   return `Each ${spell.name} takes ${each}. Neither in the bag nor in the bank: ${missing.map((m) => m.item).join(', ')}. ${where.join(' ')}`;

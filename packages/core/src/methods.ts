@@ -321,20 +321,25 @@ const MOST_KILLERS = 2;
 /** So many steps make something half as easy to get. */
 const NEAR = 200;
 
-/** Where to get what is missing: from the cheapest shop, by work, or from whoever leaves it. */
-function sources(world: World, s: Snapshot): (item: string) => Source {
+/** Where to get what is missing: from the nearest and the cheapest shop, by work, or from a kill. */
+export function sources(world: World, s: Snapshot): (item: string) => Source {
   const shops = world.shops(s.me, traveller(s));
   const lairs = world.lairs(s.me, traveller(s)).sort((a, b) => a.way - b.way);
   const known = new Map<string, Source>();
   const look = (item: string): Source => {
-    const [offer] = shops
-      .flatMap((shop) =>
-        shop.sells
-          .filter((g) => g.count > 0 && serves(g.item, item))
-          .map((g) => ({ price: g.price, at: shop.name })),
-      )
-      .sort((a, b) => a.price - b.price);
-    if (offer) return { text: `${offer.price} coins at ${offer.at}`, ease: EASE.sold };
+    const offers = shops.flatMap((shop) =>
+      shop.sells
+        .filter((g) => g.count > 0 && serves(g.item, item))
+        .map((g) => ({ price: g.price, at: shop.name, way: shop.way })),
+    );
+    if (offers.length > 0) {
+      const [nearest] = offers;
+      const cheapest = offers.reduce((a, b) => (b.price < a.price ? b : a));
+      const texts = [...new Set([nearest!, cheapest])].map(
+        ({ price, at, way }) => `${price} coins at ${at}, ${way} steps away`,
+      );
+      return { text: texts.join(', or '), ease: EASE.sold };
+    }
     const r = findResource(item);
     if (r?.item === item) {
       const can = (s.stats[r.skill]?.level ?? 1) >= r.level;
@@ -600,14 +605,14 @@ export function armsFor(player: Player, skill: string): string {
     const own = held.filter((name) => fits(name) || / arrows?$/i.test(name));
     const goods = world!
       .shops(s.me, traveller(s))
-      .flatMap((shop) => shop.sells.map((g) => ({ ...g, at: shop.name })))
+      .flatMap((shop) => shop.sells.map((g) => ({ ...g, at: shop.name, way: shop.way })))
       .filter((g) => g.count > 0 && (fits(g.item) || /^(bronze|iron|steel) arrow$/i.test(g.item)))
       .sort((a, b) => a.price - b.price);
     const sold = [...new Map(goods.reverse().map((g) => [g.item, g])).values()].reverse();
     return `It takes a bow in the hand and arrows. There are ${own.join(', ') || 'none'}. Shops have ${
       sold
         .slice(0, 5)
-        .map((g) => `${g.item} for ${g.price} coins at ${g.at}`)
+        .map((g) => `${g.item} for ${g.price} coins at ${g.at}, ${g.way} steps away`)
         .join(', ') || 'none'
     }.`;
   }

@@ -238,7 +238,9 @@ param=rangebonus,7`;
     const dear = await run('shop', { shop: 'Hometown General Store', buy: statue, sell: [] });
     expect(dear.status).toBe('blocked');
     const other = await run('shop', { shop: 'Bert', buy: statue, sell: [] });
-    expect(other.reason).toContain('Statue is sold at: Hometown General Store (130 coins).');
+    expect(other.reason).toMatch(
+      /Statue is sold at: Hometown General Store \(130 coins, \d+ steps away\)\./,
+    );
     expect(game.has('Coins')).toBe(40);
   });
 
@@ -304,7 +306,9 @@ param=rangebonus,7`;
     const buy = [{ item: 'Bronze pickaxe', amount: 1 }];
     const wrong = await run('shop', { shop: 'general store', buy, sell });
     expect(wrong.status).toBe('blocked');
-    expect(wrong.reason).toContain("sold at: Bert's Picks (10 coins). There are 25 coins");
+    expect(wrong.reason).toMatch(
+      /sold at: Bert's Picks \(10 coins, \d+ steps away\)\. There are 25 coins/,
+    );
     expect(wrong.reason).toContain('ENOUGH');
     const right = await run('shop', { shop: "Bert's Picks", buy, sell: [] });
     expect(right).toMatchObject({ status: 'done', items: { 'Bronze pickaxe': 1 } });
@@ -356,7 +360,9 @@ param=rangebonus,7`;
       expect(Object.fromEntries(game.bank)).toEqual({ Coins: coins, 'Oak logs': 50 });
       return reason;
     };
-    expect(await text(25)).toMatch(/Bert's Picks \(Bronze pickaxe for 10 coins\).*ENOUGH/);
+    expect(await text(25)).toMatch(
+      /Bert's Picks \(Bronze pickaxe for 10 coins, \d+ steps away\).*ENOUGH/,
+    );
     expect(await text(4)).toContain('6 too few. Sell something first. Hometown General Store');
   });
 

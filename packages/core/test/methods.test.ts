@@ -15,6 +15,7 @@ import {
   xpForLevel,
 } from '../src/index.ts';
 import { resources } from '../src/facts.ts';
+import { waysToGet } from '../src/skills/shop.ts';
 import { jobFor } from '../src/skills/train.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
@@ -123,7 +124,7 @@ describe('the methods', () => {
     player.now = snapshot(stats({ mining: 1, prayer: 1 }));
     const mining = describeMethods(player, 'mining', 20, NO_RATES).join('\n');
     expect(mining).toMatch(/^METHODS for mining, level 1 now, up to 20:\n- Copper ore: level 1/);
-    expect(mining).toContain("NOT THERE YET: pickaxe (1 coins at Bob's Axes)");
+    expect(mining).toContain("NOT THERE YET: pickaxe (1 coins at Bob's Axes, 5 steps away)");
     expect(mining).toContain('- LATER Iron ore: level 15');
     expect(mining).not.toContain('Coal');
     player.bank = { 'Big bones': 7 };
@@ -251,5 +252,45 @@ describe('cast', () => {
     const able = play({ ...stats({ magic: 55 }), ...open }, () => ({})).player;
     const end = await runSkill(able, 'cast', { ...args, target: null });
     expect(end.reason).toContain('has to be cast on something');
+  });
+});
+
+describe('what is missing', () => {
+  const sells = (name: string, way: number, what: string, price: number) => ({
+    ...{ name, way, x: 3100, z: 3095, level: 0, keepers: [], general: false },
+    sells: [{ item: what, count: 5, price, every: 0 }],
+  });
+  const recipe = (product: string, materials: string[], stations: string[] | null) => ({
+    ...{ product, skill: 'cooking', level: 1, xp: 40, makes: 1, tools: [], leaves: [], stations },
+    ...{ materials: materials.map((name) => ({ item: name, count: 1 })), chance: null },
+    how: { use: [[materials[0]!, null]] },
+  });
+  const baker = {
+    ...world,
+    recipes: [
+      recipe('Bread', ['Bread dough'], ['range']),
+      recipe('Bread dough', ['Pot of flour', 'Jug of water'], null),
+      recipe('Bread dough', ['Pot of flour', 'Bucket of water'], null),
+      recipe('Bucket of water', ['Bucket'], ['water']),
+      recipe('Jug of water', ['Jug'], ['water']),
+    ],
+    shops: () => [sells('Food Store', 510, 'Pot of flour', 10), sells('Baker', 1021, 'Bread', 12)],
+  } as unknown as World;
+
+  it('is told with how far away it is, and what it takes to make it instead', async () => {
+    const t = fakeBridge(snapshot(), () => ({}));
+    const player = new Player(t.bridge, new AbortController().signal, undefined, () => baker);
+    await player.state();
+    player.bank = { Bucket: 9 };
+    expect(waysToGet(player, 'Bread')).toBe(
+      'Sold at Baker (12 coins, 1021 steps away). It can be made with make (cooking level 1, at a range), which takes Pot of flour (10 coins at Food Store, 510 steps away) and Bucket (in the bag or the bank)',
+    );
+    expect(waysToGet(player, 'Pot of flour')).toBe('Sold at Food Store (10 coins, 510 steps away)');
+    expect(waysToGet(player, 'Gold crown')).toBeNull();
+    const deal = { buy: [{ item: 'Bread', amount: 1 }], sell: [] };
+    const other = await runSkill(player, 'shop', { shop: 'Food Store', ...deal });
+    expect(other.reason).toContain(
+      'Bread is sold at: Baker (12 coins, 1021 steps away). It can be',
+    );
   });
 });

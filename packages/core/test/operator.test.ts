@@ -479,6 +479,25 @@ describe('Operator', () => {
     o.wellFormed();
   });
 
+  it('says once that a job ahead of it buys the same already, and then does as it is told', async () => {
+    const buy = (item: string): Reply => [
+      'shop',
+      { shop: 'Baker', buy: [{ item, amount: 1 }], sell: [] },
+    ];
+    const o = setup(gather('logs', { count: 10 }), buy('Bread'), buy('bread'), buy('bread'), wait);
+    o.operator.setGoal('gather things');
+    let next = '';
+    await o.playUntil(() => {
+      next = [next, o.operator.state.next ?? ''].sort((a, b) => b.length - a.length)[0]!;
+      return o.requests.length === 5;
+    });
+    expect(last(o.requests[3]!)).toContain(
+      'NOT QUEUED: "shop Baker buy 1 Bread" comes before it and buys 1 Bread already.',
+    );
+    expect(next).toBe('shop Baker buy 1 Bread, then shop Baker buy 1 bread');
+    expect(o.decisions()[2]).toMatchObject({ status: 'refused' });
+  });
+
   it('has up to three jobs chosen ahead, and does each only if it still applies', async () => {
     const chop = (onlyIf: string | null): Reply => [
       'interact',

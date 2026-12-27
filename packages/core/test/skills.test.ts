@@ -773,7 +773,7 @@ it('waits for what somebody leaves behind, which comes after the fall', async ()
 
 it('says once, before a fight, which better gear there is', async () => {
   const shop = {
-    ...{ name: 'Sword shop', x: 3204, z: 3398, level: 0, steps: 200, general: false },
+    ...{ name: 'Sword shop', x: 3204, z: 3398, level: 0, way: 200, general: false },
     sells: [
       { item: 'Iron longsword', price: 182, count: 3 },
       { item: 'Steel 2h sword', price: 100, count: 3 },
@@ -789,7 +789,7 @@ it('says once, before a fight, which better gear there is', async () => {
   });
   const bank = { 'Iron platebody': 1, 'Mithril platebody': 1 };
   expect(describeGear(world, s, bank)).toBe(
-    'GEAR weapon (now Bronze scimitar): Iron longsword for 182 coins at Sword shop · body (now none): Iron platebody from the bank',
+    'GEAR weapon (now Bronze scimitar): Iron longsword for 182 coins at Sword shop, 200 steps away · body (now none): Iron platebody from the bank',
   );
   expect(describeGear(world, { ...s, inventory: [] }, {})).toBeNull();
 });
@@ -1493,6 +1493,7 @@ it('says so when what the game gives only once is gone', async () => {
   const world = {
     ...{ foods: {}, value: () => 1, script: () => null },
     ...{ nearestBank: () => ({}), route: () => null, stacks: () => false },
+    ...{ shops: () => [], recipes: [] },
     quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
     guides: [
       guideSchema.parse({
@@ -1640,6 +1641,7 @@ it('brings what it had fetched back to the bank, if a step needs the room', asyn
   const world = {
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
     ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    shops: () => [],
     quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
     guides: [
       guideSchema.parse({

@@ -7,7 +7,6 @@ import {
   findRecipe,
   lackingTools,
   levelFor,
-  originOf,
   questsFirst,
   similar,
   stationsFor,
@@ -18,7 +17,7 @@ import {
 import { doorTowards } from '../tutorial.ts';
 import { locate } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { whereToBuy } from './shop.ts';
+import { whereFrom } from './shop.ts';
 import {
   blocked,
   count,
@@ -320,15 +319,13 @@ async function atAltar(ctx: Ctx, r: Recipe, work: Work): Promise<void> {
 /** What is needed and neither in the bag nor in the bank, and where it can be had. */
 function shortOf(ctx: Ctx, r: Recipe): string {
   const { player } = ctx;
-  const { world, bank } = player;
+  const { bank } = player;
   const s = player.now!;
   const has = together(bagOf(s), bank);
   const items = r.materials.filter((m) => (has[m.item] ?? 0) < Math.max(1, m.count));
   const missing = [...lackingTools(r, has), ...items.map((m) => m.item)];
   const each = r.materials.map((m) => `${m.count < 1 ? 'some' : m.count} ${m.item}`).join(' and ');
-  const where = missing.map(
-    (item) => `${item}: ${originOf(world!, item) ?? whereToBuy(player, item, levelFor(s, r))}.`,
-  );
+  const where = missing.map((item) => `${item}: ${whereFrom(player, item, levelFor(s, r))}.`);
   return `For each ${r.product} it takes ${each}${r.tools.length > 0 ? `, and ${r.tools.join(' and ')} to work with` : ''}. Not in the bag or the bank: ${missing.join(', ') || 'enough of it'}. ${where.join(' ')}`.trim();
 }
 
