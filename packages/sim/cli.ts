@@ -13,6 +13,7 @@
  *                                    With --without <item>, that is not in the bank. With
  *                                    --armed <step>, it puts its weapon and armour on as that step
  *                                    begins, as a model may do where guards look out for that.
+ *                                    With --part 2/4, only the second quarter of them.
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
@@ -80,6 +81,7 @@ const { values, positionals } = parseArgs({
     idle: { type: 'boolean', default: false },
     /** Print every decision of a soak. */
     broken: { type: 'boolean', default: false },
+    part: { type: 'string', default: '1/1' },
     die: { type: 'string' },
     armed: { type: 'string' },
     hand: { type: 'boolean', default: false },
@@ -340,6 +342,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   let arming = 'not yet' as 'not yet' | 'now' | 'done';
   let friend: ((game: Game) => void) | undefined;
   let answers = 0;
+  /** What had to be fetched a second time. */
+  let again = '';
   const goes = () => breaks + GOES + Math.min(answers, MOST_ANSWERS);
   for (let i = 0; i < goes() && !game.scripted.quests.done.includes(guide.name); i++) {
     const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
@@ -387,6 +391,15 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     if (arming === 'done' && /so drop what is not needed/.test(end.reason)) {
       for (const target of arms) await runSkill(player, 'interact', { target, option: 'Drop' });
     }
+    // What a break used up for nothing is gone in the real game too. The model hears what is missing,
+    // and gets it once more.
+    const [, missing] = end.reason.split('Still missing, and not in the bank: ');
+    const lost = brought.filter((i) => values.broken && missing?.includes(`${i.item} (`));
+    if (lost.length > 0 && !again) {
+      again = lost.map((i) => i.item).join(', ');
+      for (const { item, count } of lost) game.bank.set(item, count);
+      player.bank = null;
+    }
     // The model gives the answers that the guide leaves to it.
     const theirs = guide.steps.find((s) => s.id === end!.step)?.do.flatMap((d) => d.decide ?? []);
     const choices = player.now!.dialogue?.choices ?? [];
@@ -403,7 +416,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const isDone = game.scripted.quests.done.includes(guide.name);
   const { problems, unknown } = game.scripted;
   console.log(
-    `${isDone ? 'ok  ' : 'BAD '} ${guide.name}: ${Math.round((game.tick * 0.6) / 60)} min, ${game.deaths} deaths. ${isDone ? '' : `${end?.status}: ${end?.reason}`}`,
+    `${isDone ? 'ok  ' : 'BAD '} ${guide.name}: ${Math.round((game.tick * 0.6) / 60)} min, ${game.deaths} deaths. ${again && `${again} fetched again. `}${isDone ? '' : `${end?.status}: ${end?.reason}`}`,
   );
   if (values.story || !isDone) {
     for (const p of problems) console.log(`     script ${p}`);
@@ -413,7 +426,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
 }
 
 async function questGuides(keys: string[], seed: number): Promise<void> {
-  const all = guides.filter((g) => keys.length === 0 || keys.includes(g.id));
+  const [part = 1, parts = 1] = values.part.split('/').map(Number);
+  const all = guides
+    .filter((g) => keys.length === 0 || keys.includes(g.id))
+    .filter((_, i) => i % parts === part - 1);
   let bad = 0;
   for (const guide of all) if (!(await quest(guide, seed))) bad++;
   console.log(`${all.length - bad} of ${all.length} guides lead to the end, seed ${seed}.`);

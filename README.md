@@ -29,7 +29,8 @@ pnpm sim journeys                # random journeys in a simulated game; no serve
 pnpm sim events                  # every random event of the game, one after another
 pnpm sim soak 4 --from 8.9       # hours of unattended play, with things going wrong
 pnpm sim quests                  # every quest guide, played to the end
-pnpm sim quests --broken         # the same, broken off a dozen times on the way
+pnpm sim quests mm --seed 1      # one of them, by the name of its file in guides/
+pnpm sim quests --broken         # all, broken off a dozen times on the way
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm sim play --seconds 600      # the same, but it makes its own plans
 pnpm sim decide                  # the real model answers 50 situations, scored
@@ -48,9 +49,9 @@ Closing the window hides it and the game goes on. The icon in the menu bar shows
 
 In Run mode the character finishes Tutorial Island by a script, without the model. After that the model makes a plan of three to five goals by itself and works through it. In the Steer tab you can add your own goals, such as "get 15 Mining and 15 Woodcutting" or "do Cook's Assistant", change the order, or write to the model. Your goals come first; "Do it now" interrupts what it is doing. The Progress tab shows quests, levels, experience per hour and the time to the end. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
 
-**Waiting for you.** The app never trades. When a quest needs a trade, as Shield of Arrav does, the Now tab lists the step under "Waiting for you", a notification comes, and the model goes on with something else. Press Take over, do the step with a second account, and press Hand back: the app then looks whether it is done and goes on with the quest.
+**Waiting for you.** The app never trades. When a quest needs a friend, as Shield of Arrav and Hero's Quest do, the Now tab lists the step under "Waiting for you", a notification comes, and the model goes on with something else. Press Take over, do the step with a second account, and press Hand back: the app then looks whether it is done and goes on with the quest.
 
-**Quest guides** are the files in `guides/`. [Section 7.2 of the plan](PLAN.md#72-quest-guides) describes the format.
+**Quest guides** are the files in `guides/`, one for each of the 65 quests. [Section 7.2 of the plan](PLAN.md#72-quest-guides) describes the format.
 
 **The journey test.** `pnpm journeys` logs in, travels between 50 random places and then goes back to the goal. A goal set meanwhile is saved until then. It only picks places that can be reached for free, although it may pay the 10-coin toll to Al Kharid where that is shorter, and avoids very dangerous ways. Expect a few hours. Each result is printed in the terminal, and after a break the test goes on where it was.
 

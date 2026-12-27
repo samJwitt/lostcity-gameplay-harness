@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M5 | **Complete.** The owner decides when a milestone is complete, and has done so for all six. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M6 | **Built, for the owner to judge.** In the simulated game the real model finished ten or more free quests from an empty plan twice. 13 of 65 quests have guides, all free ones. The owner has not yet reviewed them or seen a run on the real server. See [M6](#m6-strategist-and-quests). |
+| M6 | **Built, for the owner to judge.** In the simulated game the real model finished ten or more free quests from an empty plan twice. All 65 quests have guides, which work in the simulated game. The owner has reviewed the first 13, and six of those worked on the real server. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -546,7 +546,17 @@ It does not notice a way that ends beside the place but behind a wall. `pnpm sim
 
 When a step fails twice, the skill ends and Qwen gets the guide and the script's excerpt, and works the step out with basic skills. When the quest has moved on after that, what worked is saved as a proposed fix, which the Progress tab shows for the owner to review.
 
-**Guides so far,** all of free quests: Cook's Assistant, Doric's Quest, Ernest the Chicken, Goblin Diplomacy, Imp Catcher, The Knight's Sword, The Restless Ghost, Romeo & Juliet, Rune Mysteries, Sheep Shearer, Shield of Arrav, Vampire Slayer and Witch's Potion. For Shield of Arrav the character joins the Phoenix Gang. **Free quests still without one:** Black Knight's Fortress, whose doors open only for somebody dressed as a guard, which the router does not know; Demon Slayer; Dragon Slayer; Pirate's Treasure; and Prince Ali Rescue. All members' quests are missing too.
+**All 65 quests have a guide.** In the simulated game each leads to the end on several seeds, also when it is broken off a dozen times. Six of the first 13 have been done on the real server (section 13).
+
+**Hard fights** have up to three ways, and what the character carries and can do settles which is taken:
+
+- **By hand**, from `requires.combat`.
+- **With a prayer or from a safe spot**, from the lower `requires.skilled`. Many creatures cannot get past a corner or a narrow bridge, and Protect from Melee, Missiles or Magic stops all damage of its kind here. 40 points last for about two minutes. Prayer potions, made at Herblore 38, make that longer. They are an aid and never required.
+- **In both ways** at once, such as for the Jungle Demon of Monkey Madness: it is too wide for the bridges out of its hall, and Protect from Magic stops its spells.
+
+Levels are the combat level that the game shows. The simulated character has the same level in attack, strength, defence and hitpoints; a real one with uneven skills may do better or worse.
+
+**What a guide cannot promise:** other players, who take things or fight what is needed; steps that go by the tick, such as the storeroom of Eadgar's Ruse, when the connection is slow; and what the simulated game makes easier (section 14).
 
 ### 7.3 Training methods
 
@@ -761,11 +771,12 @@ The harness never waits for a person. Asking for help always comes with switchin
 
 The harness has no trading code at all. It ignores every trade and duel request, and no tool or skill can start one.
 
-Two quests cannot be finished alone, and two more depend on them:
+Two quests cannot be finished alone, two more depend on them, and one can come to need somebody:
 
 - *Shield of Arrav:* each gang gives a different half of the shield, and the curator needs both.
 - *Hero's Quest:* needs a member of the other gang to get the candlestick, and requires Shield of Arrav first.
 - *Legends' Quest* and *Throne of Miscellania* both require Hero's Quest.
+- *Tai Bwo Wannai Trio:* only if the one Karambwan that its guide gets burns. Another one takes fishing 65, or another player.
 
 **How it works**
 
@@ -774,7 +785,7 @@ Two quests cannot be finished alone, and two more depend on them:
 3. The owner presses Take over, does the step with a second account, and presses Hand back.
 4. The harness checks the result. If the step is done, it continues the quest; if not, it says what is missing.
 
-Until the owner acts, the other 64 quests and all skills go ahead. The planner says of Shield of Arrav what waits behind it, so that the strategist can put it early.
+Until the owner acts, the other quests that do not depend on it and all skills go ahead. The planner says of Shield of Arrav what waits behind it, so that the strategist can put it early.
 
 ## 13. Milestones
 
@@ -827,7 +838,9 @@ Dependency graph, planner, guide drafting and checking, `quest_step`, Progress a
 | 10 | 11 | about 6 hours | 14.7 hours | 2 |
 | 11 | 12 | about 8 hours | 13.6 hours | 1 |
 
-Hours are game time. The second run finished every quest that has a guide, except for Shield of Arrav, which came as far as the part that waits for the owner in both. The first did not finish The Knight's Sword. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8. Nothing of M6 has been tried on the owner's server.
+Hours are game time. The second run finished every quest that has a guide, except for Shield of Arrav, which came as far as the part that waits for the owner in both. The first did not finish The Knight's Sword. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8.
+
+**On the owner's server** (December 26, 2026), with the first 13 guides: the five quests that the owner named, Cook's Assistant, Doric's Quest, Romeo & Juliet, Rune Mysteries and Sheep Shearer, were all done in 71 minutes. Later that day the model chose Vampire Slayer by itself, trained for it and finished it. No other guide has been tried there.
 
 What those runs taught:
 
@@ -848,18 +861,19 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Three limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Its limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
-- Of the spells it has only the teleports. Quests, conversations and what else belongs to them run from the game's own scripts, but nobody has compared the result with a real server.
+- Quests, conversations, fights with scripts of their own and spells run from the game's own scripts, but nobody has compared the result with a real server.
+- It makes some things easier: there are no other players, arrows and spells hit at once, creatures do not stand in each other's way, those who patrol walk through walls, scenery that scripts add does not block, and prayers for attack, strength and defence do nothing. What is kept at a death does not go by value.
 
 It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one: a recording (so far one, from Tutorial Island), a test in the simulated game, or, if the model chose badly, a situation in the decision set.
 - **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after.
-- **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part of Shield of Arrav is taken as done. With `--broken` it breaks each off a dozen times on the way. All three run in CI.
+- **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part is taken as done. With `--broken` it breaks each off a dozen times on the way. `--hand` plays the hard fights without prayers and safe spots, `--die <step>` lets the character die there, and `--part 1/5` plays a fifth of them. All but `--hand` and `--die` run in CI, which plays the parts side by side.
 - **Start check:** `node apps/desktop/start-check.ts <folder>` starts a build by itself, without a server or an account, and waits for its window and its knowledge pack. It runs in CI after the build. Always run it after a change to the build or to a dependency of the app: M6 first came to `main` with an app that built well and did not start.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.
 
