@@ -2,6 +2,7 @@ import { distance, isTool } from '../facts.ts';
 import { describeFood, findFood } from '../food.ts';
 import {
   inWilderness,
+  spotKey,
   type Guide,
   type GuideStep,
   type ItemSlot,
@@ -329,6 +330,14 @@ function canComeBack({ world, now }: Player): boolean {
   return !!bank && world!.reaches(bank, now!.me, who);
 }
 
+/** Whether the way to the bank and back takes no ship or toll, whose fare a quest may need. */
+function isFreeWay({ world, now }: Player): boolean {
+  const who = traveller(now!);
+  const poor = { ...who, items: { ...who.items, Coins: 0 } };
+  const [bank, free] = [who, poor].map((w) => world?.nearestBank(now!.me, w));
+  return !!bank && !!free && spotKey(bank) === spotKey(free) && world!.reaches(free, now!.me, poor);
+}
+
 function isAtBank({ world, now }: Player): boolean {
   const bank = world?.nearestBank(now!.me, traveller(now!));
   return !!bank && bank.level === now!.me.level && distance(now!.me, bank) <= AT_BANK;
@@ -444,9 +453,10 @@ async function tidyUp(
   const isBankHere = player.now!.scenery.some(
     ({ name, steps }) => /^bank booth$/i.test(name) && steps !== null && steps <= AT_BANK,
   );
-  if (!(isBankHere && left >= A_LOT) && !(isTight && canComeBack(player))) return null;
+  if (!(isBankHere && left >= A_LOT) && !(isTight && isFreeWay(player))) return null;
   const end = await useBank(ctx, isLeft, [], placeOf(step));
-  return end.status === 'done' ? null : end;
+  // Without a way to the bank, such as for want of a fare, the step has to do with less room.
+  return ['done', 'blocked'].includes(end.status) ? null : end;
 }
 
 /** Leave all in the bank but food, what the step takes, and what this quest has given. */

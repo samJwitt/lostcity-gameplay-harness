@@ -8,6 +8,7 @@ import {
   type Scenery,
   type Snapshot,
   type Spot,
+  type Traveller,
   type Workplace,
   type World,
 } from '@harness/protocol';
@@ -1642,11 +1643,20 @@ it('brings what it had fetched back to the bank, if a step needs the room', asyn
 
 it('puts what is of no use for the quest into the bank if the bag is too full for a step', async () => {
   const name = 'Pete and the Sheep';
+  let isOverseas = false;
   const world = {
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
-    nearestBank: () => ({ name: 'Bank', x: 3100, z: 3100, level: 0 }),
-    ...{ route: () => null, stacks: () => false, around: () => null, reaches: () => true },
+    // Overseas, only who can pay the fare gets to it.
+    nearestBank: (_: Spot, { items }: Traveller) =>
+      isOverseas && !items['Coins'] ? null : { name: 'Bank', x: 3100, z: 3100, level: 0 },
+    ...{
+      route: () => ({ steps: [{ x: 3100, z: 3101, level: 0 }], cost: 40, short: 0 }),
+      stacks: () => false,
+      around: () => null,
+      reaches: () => true,
+    },
     find: () => null,
+    missing: () => null,
     isArms: () => false,
     quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
     guides: [
@@ -1671,17 +1681,21 @@ it('puts what is of no use for the quest into the bank if the bag is too full fo
     ...{ component: 2, design: false, text: [], buttons: [] },
     items: all.map((n, i) => item(`s${i}`, n, ['Deposit 1', 'Deposit All'])),
   });
-  const booth = thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 });
-  const play = async (held: string[]) => {
+  const booth = thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 40 });
+  const play = async (held: string[], isOpen = true) => {
     const t = fakeBridge(
       snapshot({
         quests: { started: [], done: [] },
         // The bank is some way off.
         me: { ...snapshot().me, x: 3100, z: 3140 },
-        ...{ inventory: bag(held), scenery: [{ ...booth, x: 3100, z: 3100 }] },
+        ...{ inventory: bag(held), scenery: isOpen ? [{ ...booth, x: 3100, z: 3100 }] : [] },
       }),
       (a, s) => {
         if (a.do === 'close') return { window: null, side: null };
+        if (a.do === 'walk') {
+          const scenery = s.scenery.map((l) => ({ ...l, steps: 1 }));
+          return { me: { ...s.me, x: a.x, z: a.z }, scenery };
+        }
         if (a.do !== 'interact') return {};
         if (a.target === 'l1') return { window, side: side(s.inventory.map((i) => i.name)) };
         if (a.option !== 'Deposit All') return {};
@@ -1692,12 +1706,19 @@ it('puts what is of no use for the quest into the bank if the bag is too full fo
     );
     const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
     one.bank = {};
-    await runSkill(one, 'quest_step', { quest: name, food: null });
+    const { reason } = await runSkill(one, 'quest_step', { quest: name, food: null });
+    if (!isOpen) return reason;
     return t.game.now.inventory.map((i) => i.name);
   };
   expect(await play(names)).toEqual(['Shears']);
   // Here it all fits, so there is no need to go to the bank.
   expect(await play(['Shears', 'Bronze axe'])).toEqual(['Shears', 'Bronze axe']);
+  // Without a way to the bank, it goes on with the step all the same.
+  expect(await play(names, false)).toMatch(/Sheep/);
+  // The coins for a ship may be all that there is for the quest.
+  isOverseas = true;
+  const rich = [...names, 'Coins'];
+  expect(await play(rich)).toEqual(rich);
 });
 
 it('leaves weapons and armour in the bank, but not the clothes that the step takes', async () => {
