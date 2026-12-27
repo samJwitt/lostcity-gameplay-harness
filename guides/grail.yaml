@@ -4,15 +4,13 @@ id: grail
 name: Holy Grail
 requires:
   quests: [arthur]
-  combat: 92
-  skilled: { combat: 74, skills: { prayer: 43 } }
-  food: 12
+  combat: 43
 minutes: 75
 risks: >-
   The Black Knight Titan (level 120, 142 hitpoints) stands in the way to the Grail castle, and only
-  a last blow with Excalibur beats him; with any other weapon he is whole again. He fights with
-  blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3 seconds. With that
-  he goes down from combat level 51 with 6 doses of Prayer potion, and from 74 without. Nobody gets
+  a last blow with Excalibur beats him; with any other weapon he is whole again. He never leaves his
+  tile, so he is flinched: the character strikes, steps back out of reach before he does, and comes
+  again a few seconds later. That takes no food and no prayer, but 10 to 30 minutes. Nobody gets
   to Entrana with weapons or armour. Goblins (level 2 to 13) are around the sacks in Goblin Village
 items:
   - item: Coins
@@ -20,13 +18,6 @@ items:
     how: >-
       500 for a new Excalibur from the Lady of the Lake, if it is lost, and 30 for each of four ships
       to Karamja and back
-  - item: Prayer potion(3)
-    count: 2
-    how: >-
-      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
-      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
-      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
-      points and a quarter of the level
 skips:
   '6': the scripts never set it
 steps:
@@ -117,11 +108,6 @@ steps:
     note: Leave the room with the whistles
     when: { near: { at: '3107,3359,2', within: 3 }, cut_off: ['3106,3362,2'] }
     do: *whistle_out
-  - id: retreat
-    note: Blow a whistle to get back to Karamja, because the food is running out before the Titan does
-    when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 }, meals: 4 }
-    do: &blow { interact: Magic whistle, option: Blow }
-    done: { away: *realm }
   # On its own, so that a fight that was broken off does not go before getting out.
   - id: wield
     when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 } }
@@ -132,8 +118,7 @@ steps:
     note: Beat the Black Knight Titan with Excalibur; a whistle blown in the realm leads back to Karamja
     when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 } }
     danger: true
-    wants: { Prayer potion(3): 2 }
-    do: { kill: Black Knight Titan, pray: Protect from Melee, at: '2791,4722,0' }
+    do: { kill: Black Knight Titan, at: '2791,4722,0', flinch: '2793,4722,0' }
     done: { away: { at: '2806,4718,0', within: 14 } }
   - id: fisherman
     note: Ask the fisherman how to get into the castle, and take the bell that lies before it then
@@ -173,13 +158,12 @@ steps:
     note: Blow the whistle where the six stone heads look
     when: { stage: [4, 7] }
     needs: { Magic whistle: 2, Excalibur: 1 }
-    meals: 10
     do: &cross
       - { go: true, at: '2742,3236,0', within: 1 }
       - { interact: Magic whistle, option: Blow }
   - id: leave
     when: { stage: 8, near: *realm }
-    do: *blow
+    do: &blow { interact: Magic whistle, option: Blow }
     done: { away: *realm }
   - id: percival
     note: Open the sacks in Goblin Village, and give the whistle to Sir Percival who is in them

@@ -46,6 +46,7 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
       return steps && { steps, cost: steps.length, short: 0 };
     },
     drive: () => null,
+    snags: () => [],
     missing: () => null,
     reaches: () => true,
     sees: () => true,

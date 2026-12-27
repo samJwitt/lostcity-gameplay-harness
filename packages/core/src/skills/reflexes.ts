@@ -142,7 +142,15 @@ export function reflexes(ctx: Ctx): Guard {
         return;
       }
     }
-    if (enemy && !ctx.loses && !ctx.cornered && mustFlee(s, enemy, food !== undefined)) {
+    // Between two blows it is safe, however few hitpoints are left.
+    const isKeptOff = isPrey && ctx.flinches && s.tick - hurtAt >= LEFT_ALONE_TICKS;
+    if (
+      enemy &&
+      !isKeptOff &&
+      !ctx.loses &&
+      !ctx.cornered &&
+      mustFlee(s, enemy, food !== undefined)
+    ) {
       const { name, level, x, z } = enemy;
       ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
       if (!(await flee(player, ctx.goal))) {
@@ -164,7 +172,7 @@ export function reflexes(ctx: Ctx): Guard {
       if (ctx.fighting && !ctx.comesBack) {
         const food = player.world && describeFood(player.world, player.now!, player.bank);
         // All that there is to know for doing better next time.
-        const why = `${describeFoe(player.world, enemy)}${food ? ` ${food}.` : ''}`;
+        const why = `${describeFoe(player.world, enemy)}${couldFlinch(enemy)}${food ? ` ${food}.` : ''}`;
         throw new Interrupted(`Ran away from ${from}, ${left}.${why}`);
       }
       if (!isHarmless && ++flights >= MOST_FLIGHTS) {
@@ -252,6 +260,13 @@ export function reflexes(ctx: Ctx): Guard {
       throw new Stuck('Nothing has changed for 20 seconds.');
     }
   };
+
+  /** Whether whoever was too strong could be kept off, which the model may not think of. */
+  function couldFlinch({ name, x, z, size }: NpcSeen): string {
+    const { level } = player.now!.me;
+    if (ctx.flinches || !player.world?.snags({ x, z, level, size }).length) return '';
+    return ` There is a place for flinching near it: if it only hits side by side, and no other attacks too, fight with flinch true can beat ${name} there without food, for few or no hits, but takes three to five times as long.`;
+  }
 
   function tellNoWay({ name, level }: NpcSeen, { x, z }: Tile): void {
     ctx.trapped.add(

@@ -89,6 +89,7 @@ function game({ room, now, foe = {}, meals = 0, prayer = 1, kind = 'Melee', door
   );
   const world = {
     ...{ foods: { Trout: 10 }, value: () => 1, recipes: [], hits: {}, foes: {}, prayers },
+    snags: () => [],
     ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
     ...{ lairs: () => [], isArms: () => false, spells: {} },
   } as unknown as World;

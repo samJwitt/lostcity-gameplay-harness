@@ -21,6 +21,7 @@ const world = (steps = 50): World => ({
     short: 0,
   }),
   drive: () => null,
+  snags: () => [],
   missing: () => null,
   reaches: () => true,
   sees: () => true,

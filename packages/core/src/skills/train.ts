@@ -42,7 +42,10 @@ export function jobFor(
       spell: spell && isSpell(spell) ? isSpell(spell)! : null,
       ...(skill === 'hitpoints' && { trains: skill }),
     };
-    return { tool: 'fight', args: { npc: foe, area, style, food, loot: null, until, ...more } };
+    return {
+      tool: 'fight',
+      args: { npc: foe, area, style, food, loot: null, flinch: false, until, ...more },
+    };
   }
   const m = findMethod(world, skill, spell && !isSpell(spell) ? spell : method);
   if (!m) {

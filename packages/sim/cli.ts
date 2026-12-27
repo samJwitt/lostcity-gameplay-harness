@@ -443,6 +443,8 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   if (values.story || !isDone) {
     for (const p of problems) console.log(`     script ${p}`);
     if (unknown.size > 0) console.log(`     commands taken for nothing: ${[...unknown].join(' ')}`);
+    const hurt = Object.entries(game.damage).map(([who, n]) => `${who} ${n}`);
+    if (hurt.length > 0) console.log(`     hitpoints lost to: ${hurt.join(', ')}`);
   }
   return isDone;
 }

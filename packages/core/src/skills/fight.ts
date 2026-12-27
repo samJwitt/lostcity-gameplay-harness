@@ -8,6 +8,7 @@ import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
+import { flinch } from './flinch.ts';
 import { describeGear, isFromAfar } from './gear.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
@@ -16,6 +17,7 @@ import {
   done,
   INVENTORY_SIZE,
   isFull,
+  strikeBack,
   warnOnce,
   words,
   type Ctx,
@@ -54,6 +56,11 @@ export interface FightArgs {
   from?: Spot[] | null;
   /** Where to wait for whoever is gone for a while. */
   refuge?: Spot | null;
+  /**
+   * By hand: strike and step back out of reach each time, before the other one strikes. A guide says
+   * where to stand between the blows; else such places are looked for.
+   */
+  flinch?: Spot[] | boolean | null;
   /** The prayers to have on: the next one as soon as somebody hurts it in spite of the first. */
   pray?: string[] | null;
   /**
@@ -393,6 +400,18 @@ function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace
   return `No ${npc} lives within ${AREA + 8} tiles of ${place.name}.${where}`;
 }
 
+/** Why somebody cannot be flinched where they are, and who of the same name could be. */
+function noSnag({ world, now, mayEnterWilderness }: Player, foe: NpcSeen): string {
+  const { name, x, z, size } = foe;
+  const other = lairsOf(world!, now!, name, mayEnterWilderness).find(
+    (lair) => world!.snags({ x: lair.x, z: lair.z, level: lair.level, size }).length > 0,
+  );
+  const where = other
+    ? ` There is such a place where others live, at ${other.x},${other.z},${other.level}.`
+    : ` No other ${name} is known to live near such a place.`;
+  return `${name} cannot be flinched at ${x},${z}: nothing there would hold it back one step short of the character.${where}`;
+}
+
 /** However a fight ends, the prayers that were for it end too. */
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
@@ -405,6 +424,7 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     player.guard = null;
     try {
       if (args.pray || ctx.trapped.size > 0) await stopPraying(player);
+      if (args.flinch) await strikeBack(player, true);
     } catch {
       // Whoever may not play any more cannot do that either, and is told so by what ended it.
     }
@@ -425,7 +445,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     asked && doubts(player.world, start.s, npc, asked),
   );
   if (doubt) return doubt;
-  const unfed = warnOnce(player, `fight without food`, hungry(player, npc, args.food));
+  const unfed = args.flinch
+    ? null
+    : warnOnce(player, `fight without food`, hungry(player, npc, args.food));
   if (unfed) return unfed;
   const gear =
     player.world && !args.forGuide && isByHand(style) && !isHarmless(player.world, npc)
@@ -548,6 +570,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     wasThere &&
     !isWithin(s, REACH) &&
     s.npcs.some((n) => isPrey(n) && n.target === 'me');
+  const postsFor = ({ x, z, size }: NpcSeen): Spot[] =>
+    Array.isArray(args.flinch)
+      ? args.flinch
+      : (player.world?.snags({ x, z, level: player.now!.me.level, size }) ?? []);
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
@@ -640,10 +666,15 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // Whoever stands there waits for somebody to shoot at, but not for ever.
     const isPatient = at !== undefined && !isHeld(s) && s.tick < stood!.at + LURE_TICKS;
     const isAimable = (n: NpcSeen) => !isPatient || isInSight(player, n, range);
-    const [prey] = s.npcs
+    const inReach = s.npcs
       .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
       .filter((n) => (at && isInSight(player, n, range)) || (n.steps !== null && isAimable(n)))
       .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
+    const prey = args.flinch
+      ? inReach.find((n) => !isPrey(n) || postsFor(n).length > 0)
+      : inReach[0];
+    // The one that could be may come back, as it did before.
+    if (!prey && inReach[0] && kills === 0) return blocked(noSnag(player, inReach[0]));
     // Points are too few to wait with.
     if (!prey && waited === IDLE_TICKS && prayers.length > 0) await stopPraying(player);
     if (!prey && at) {
@@ -663,7 +694,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         await player.do(door.act);
         continue;
       }
-      const most = args.forGuide && args.loot ? HUNT_TICKS : WAIT_TICKS;
+      const most = args.flinch || (args.forGuide && args.loot) ? HUNT_TICKS : WAIT_TICKS;
       if (waited++ >= most) return blocked(`No ${npc} can be reached here.`);
       // It may have gone into a house, and a door has closed behind it.
       if (shut && waited % DOOR_TICKS === 0) {
@@ -715,6 +746,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       continue;
     }
     let last: NpcSeen = prey;
+    const isFlinched = isSought && !!args.flinch;
     const before = learned(s);
     // The blow that killed it may have come at the end of the round before.
     const since = round?.id === prey.id ? round.before : before;
@@ -733,36 +765,55 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // To draw it near, the character may have to go after it first.
     const isLured = at !== undefined && !isInSight(player, prey, range);
     if (isLured) stood = null;
-    const outcome = await player.do(
-      spell
-        ? { do: 'cast', spell, target: prey.id }
-        : { do: 'interact', target: prey.id, option: 'Attack' },
-      (now) => {
-        if (isDead(now)) return 'It is dead.';
-        if (args.isOver?.()) return 'It is over.';
-        if (isFaded(now)) return 'It cannot be attacked for now.';
-        if (isSpent(now)) return 'No food is left.';
-        if (isDry()) return 'The prayer points run out.';
-        const left = now.stats['hitpoints']?.now ?? 0;
-        const isHurtNow = left < hitpoints;
-        hitpoints = left;
-        if (isHurtNow) isHurt = true;
-        if (isHurtNow && ward && (wards.length > 1 || isWalled) && isPraying(player, ward)) {
-          if (isWalled) prayers = prayers.filter((name) => name !== ward);
-          else prayer++;
-          return 'That prayer does not help.';
-        }
-        const isTooNear = isShotAt && isWithin(now, REACH);
-        if (at && isSought && !isPost(at, now) && !isHeld(now) && (!isLured || isTooNear)) {
-          return 'That led away from the place.';
-        }
-        if (!spell) return null;
-        takeTurn(now);
-        if (casts && !turn.cast.includes(casts)) return 'Another spell is needed now.';
-        if (learned(now) > before) castAt = Math.min(castAt, now.tick);
-        return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
-      },
-    );
+    ctx.flinches = isFlinched;
+    const flinched = isFlinched
+      ? await flinch(ctx, prey, {
+          posts: postsFor,
+          isOver: (now) =>
+            Boolean(args.isOver?.() || (args.talks && now.dialogue)) ||
+            (ctx.comesBack && eaten() && health(now) < HURT) ||
+            tally(args.until, args.trains ?? style, start, { s: now, at: Date.now(), count: kills })
+              .over !== null,
+          tell: ({ health: left }) =>
+            ctx.progress(
+              share,
+              `Flinching ${npc}: ${kills} kills, ${Math.round((left ?? 1) * 100)}% of its health left`,
+            ),
+        })
+      : null;
+    if (flinched?.failed) return flinched.failed;
+    const outcome = flinched
+      ? { reason: '', events: flinched.events }
+      : await player.do(
+          spell
+            ? { do: 'cast', spell, target: prey.id }
+            : { do: 'interact', target: prey.id, option: 'Attack' },
+          (now) => {
+            if (isDead(now)) return 'It is dead.';
+            if (args.isOver?.()) return 'It is over.';
+            if (isFaded(now)) return 'It cannot be attacked for now.';
+            if (isSpent(now)) return 'No food is left.';
+            if (isDry()) return 'The prayer points run out.';
+            const left = now.stats['hitpoints']?.now ?? 0;
+            const isHurtNow = left < hitpoints;
+            hitpoints = left;
+            if (isHurtNow) isHurt = true;
+            if (isHurtNow && ward && (wards.length > 1 || isWalled) && isPraying(player, ward)) {
+              if (isWalled) prayers = prayers.filter((name) => name !== ward);
+              else prayer++;
+              return 'That prayer does not help.';
+            }
+            const isTooNear = isShotAt && isWithin(now, REACH);
+            if (at && isSought && !isPost(at, now) && !isHeld(now) && (!isLured || isTooNear)) {
+              return 'That led away from the place.';
+            }
+            if (!spell) return null;
+            takeTurn(now);
+            if (casts && !turn.cast.includes(casts)) return 'Another spell is needed now.';
+            if (learned(now) > before) castAt = Math.min(castAt, now.tick);
+            return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
+          },
+        );
     if (casts && !turn.cast.includes(casts) && !isDead(player.now!)) continue;
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset || isFaded(player.now!)) continue;
@@ -778,6 +829,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (!casts && hurt(player.now!) > hurt(s)) spells = [...rest, spell];
     }
     // Some have something to say about their death, which ends the action too.
+    ctx.flinches = false;
     if (isDead(player.now!) && learned(player.now!) > since) {
       kills++;
       opened.clear();
@@ -846,7 +898,11 @@ export const fight: Skill<FightArgs> = {
       return `There is no ${npc} in view, and it is not known where one lives.`;
     }
     if (seen && !seen.options.includes('Attack')) return `${npc} cannot be attacked.`;
-    if (seen && seen.level > s.me.combatLevel * 2 + 5 && !food && !s.inventory.some(isFood)) {
+    if (args.flinch && !isByHand(style)) {
+      return `Only blows flinch: that goes with style attack, strength or defence, not with ${style}.`;
+    }
+    const isFar = seen && seen.level > s.me.combatLevel * 2 + 5;
+    if (isFar && !args.flinch && !food && !s.inventory.some(isFood)) {
       return `${npc} is level ${seen.level}, far above ${s.me.combatLevel}, and there is no food.`;
     }
     return null;

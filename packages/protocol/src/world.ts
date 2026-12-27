@@ -152,6 +152,11 @@ export interface World {
   drive(from: Spot, to: Spot, by: Spot): Spot[] | null;
   /** Whether nothing stands in the way of looking and shooting, with all doors closed. */
   sees(from: Spot, to: Spot): boolean;
+  /**
+   * Where to stand near a creature so that it gets stuck behind something on its way there, out of
+   * reach but within one dash of a blow. The best come first.
+   */
+  snags(creature: Spot & { size?: number | undefined }): Spot[];
   /** What it would take to get there, if anything is known that would do. */
   missing(from: Spot, to: Spot, who: Traveller): string | null;
   /** A place, shop, character or thing by name: the nearest if there are several. */

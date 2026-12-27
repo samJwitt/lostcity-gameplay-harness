@@ -72,6 +72,8 @@ const TRIES = 4;
 /** Things on the ground come back within about a minute. */
 const RETURN_TICKS = 150;
 const HUNT_MINUTES = 30;
+/** Few blows land on whoever is worth it, and there is a pause between them. */
+const FLINCH_MINUTES = 60;
 /** Sheep get away, and others are quicker. */
 const VAIN = 14;
 const MOST_TIMES = 60;
@@ -374,6 +376,8 @@ async function take(ctx: Ctx, item: string, doing: Doing, acted: () => void): Pr
       waited++;
       continue;
     }
+    // With a full bag of food, nothing else could ever be picked up.
+    if (before === 0 || !player.world?.stacks(item)) await freeSlot(player);
     acted();
     await player.do({ do: 'interact', target: found.id, option: 'Take' });
     if (count(player.now!, item) > before) return null;
@@ -411,6 +415,7 @@ async function kill(
     at: home,
     by,
     from,
+    flinch,
     pray,
     refuge,
     level,
@@ -430,7 +435,8 @@ async function kill(
     Object.keys(wanted).length > 0
       ? Object.entries(wanted).every(([item, n]) => count(player.now!, item) >= n)
       : looted() > before;
-  const end = Date.now() + HUNT_MINUTES * 60_000;
+  const minutes = flinch ? FLINCH_MINUTES : HUNT_MINUTES;
+  const end = Date.now() + minutes * 60_000;
   // What trains the least comes first.
   const styles = ['attack', 'strength', 'defence'] as const;
   const xp = (skill: string) => player.now!.stats[skill]?.xp ?? 0;
@@ -444,7 +450,7 @@ async function kill(
   const posts = canFightFrom(player, { by, from }) ? from! : null;
   const at = posts?.[0] ?? home;
   const area = at ? `${at.x},${at.z},${at.level}` : null;
-  const until = { count: loot ? 1 : times, level: null, minutes: HUNT_MINUTES };
+  const until = { count: loot ? 1 : times, level: null, minutes };
   const { ownDialogue } = ctx;
   let isAnswered = false;
   let isOver: boolean;
@@ -460,7 +466,7 @@ async function kill(
           talks: choose !== undefined,
           isOver: isTold,
           ...{ spells, cast, turns, from: posts },
-          ...{ pray: pray ?? null, refuge: refuge ?? null },
+          ...{ flinch: flinch ?? null, pray: pray ?? null, refuge: refuge ?? null },
           forGuide: true,
         },
       } as never);

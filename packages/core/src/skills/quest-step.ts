@@ -722,7 +722,9 @@ async function follow(
       else await retreat(ctx, (ctx.refuge = step.rested));
       if (couldRun(player.now!, 1)) await turnRunOn(player);
     }
-    const isHopeless = isFight && memory.lost === step.id && !hasMeal(player);
+    // Whoever is flinched does no harm, with or without food.
+    const isHeld = step.do.some((d) => d.flinch);
+    const isHopeless = isFight && !isHeld && memory.lost === step.id && !hasMeal(player);
     const warned = isHopeless
       ? warnOnce(player, `${quest.key} ${step.id}`, again(ctx, guide))
       : null;

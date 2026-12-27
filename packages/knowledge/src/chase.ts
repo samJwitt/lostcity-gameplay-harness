@@ -10,6 +10,9 @@ export interface Tile {
   z: number;
 }
 
+/** What has to be known of the ground for that. */
+export type Walls = Pick<Collision, 'exits' | 'hasWall' | 'isShut'>;
+
 /** A creature covers a square of tiles, and stands on the one in the south west of it. */
 export interface Body extends Tile {
   size: number;
@@ -30,7 +33,7 @@ export function gap(body: Body, from: Tile): number {
 }
 
 /** Whether a creature can take this step. */
-export function canStep(walls: Collision, level: number, b: Body, dx: number, dz: number): boolean {
+export function canStep(walls: Walls, level: number, b: Body, dx: number, dz: number): boolean {
   const { x, z, size } = b;
   if (size === 1) {
     const way = STEPS.findIndex((s) => s.dx === dx && s.dz === dz);
@@ -64,7 +67,7 @@ export function canStep(walls: Collision, level: number, b: Body, dx: number, dz
 
 /** The step that it takes towards a place, or null if something is in the way. */
 export function stepTo(
-  walls: Collision,
+  walls: Walls,
   level: number,
   b: Body,
   goal: Tile,
@@ -93,7 +96,7 @@ export function stepTo(
 export const covers = (b: Body, at: Tile): boolean => gap(b, at) === 0;
 
 /** Whether a creature and somebody next to it can hit each other: not slantwise, nor over a wall. */
-export function touches(walls: Collision, level: number, b: Body, at: Tile): boolean {
+export function touches(walls: Walls, level: number, b: Body, at: Tile): boolean {
   const near = nearestOf(b, at);
   const [dx, dz] = [near.x - at.x, near.z - at.z];
   return Math.abs(dx) + Math.abs(dz) === 1 && !walls.hasWall(level, at.x, at.z, dx, dz);
@@ -134,7 +137,7 @@ function sideOf(b: Body, to: Tile): Tile {
 }
 
 /** Where a creature sets out for that is after somebody. */
-export function chaseGoal(walls: Collision, level: number, b: Body, to: Tile): Tile {
+export function chaseGoal(walls: Walls, level: number, b: Body, to: Tile): Tile {
   let at: Body = { ...b, ...sideOf(b, to) };
   if (covers(at, to)) return at;
   const isSlantwise =
@@ -151,7 +154,7 @@ export function chaseGoal(walls: Collision, level: number, b: Body, to: Tile): T
 }
 
 /** The next step of a creature that is after somebody, or null if it does not get any nearer. */
-export function chase(walls: Collision, level: number, b: Body, to: Tile): Body | null {
+export function chase(walls: Walls, level: number, b: Body, to: Tile): Body | null {
   const goal = chaseGoal(walls, level, b, to);
   if (goal.x === b.x && goal.z === b.z) return null;
   return stepTo(walls, level, b, goal, (next) => covers(next, to));

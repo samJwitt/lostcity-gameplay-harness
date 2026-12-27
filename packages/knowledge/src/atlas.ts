@@ -25,6 +25,7 @@ import { Collision, squareOf } from './collision.ts';
 import type { Site } from './gathering.ts';
 import type { Door, Link } from './links.ts';
 import { Router, type Hunter } from './router.ts';
+import { snags, wallsOf } from './snags.ts';
 import type { ShopType } from './shops.ts';
 import type { Prayer } from './prayers.ts';
 import type { Aimed } from './spells.ts';
@@ -218,6 +219,17 @@ export class Atlas implements World {
 
   drive(from: Spot, to: Spot, by: Spot): Spot[] | null {
     return this.#router.drive(from, to, by);
+  }
+
+  snags({ x, z, level, size = 1 }: Spot & { size?: number | undefined }): Spot[] {
+    const [closed, open] = (['closed', 'open'] as const).map((doors) =>
+      wallsOf((l, tx, tz) => this.#router.exits({ x: tx, z: tz, level: l }, doors)),
+    );
+    return snags({ closed: closed!, open: open! }, level, { x, z, size }).map((at) => ({
+      x: at.x,
+      z: at.z,
+      level,
+    }));
   }
 
   sees(from: Spot, to: Spot): boolean {

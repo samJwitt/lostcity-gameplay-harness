@@ -1930,6 +1930,27 @@ describe('something that was picked up when a step was broken off', () => {
   });
 });
 
+describe('something to pick up', () => {
+  it('gets the place of a meal if the bag is full', async () => {
+    const steps = [{ id: 'bell', when: {}, do: { take: 'Bell' } }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    const inventory = Array.from({ length: 28 }, (_, i) => item(`i${i}`, 'Trout', ['Eat']));
+    const bell = { id: 'g0', name: 'Bell', count: 1, x: 3200, z: 3200, steps: 0 };
+    const start = snapshot({ inventory, ground: [{ ...bell, options: ['Take'] }] as never });
+    const { bridge, actions } = fakeBridge(start, (action, s) => {
+      if (action.do !== 'interact') return {};
+      if (action.option === 'Drop') return { inventory: s.inventory.slice(1) };
+      const isRoom = s.inventory.length < 28;
+      return isRoom ? { inventory: [...s.inventory, item('i99', 'Bell')], ground: [] } : {};
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
+    expect(actions.map((a) => 'option' in a && a.option)).toEqual(['Drop', 'Take']);
+  });
+});
+
 describe('a talk that was broken off', () => {
   it('goes on where it was, with the answers of its step', async () => {
     const page = (text: string, ...choices: string[]) => ({

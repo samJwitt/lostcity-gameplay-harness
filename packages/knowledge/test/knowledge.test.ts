@@ -21,6 +21,7 @@ import { creatures, type Creature } from '../src/creatures.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
 import { judge } from '../src/safe-spots.ts';
+import { snags, wallsOf } from '../src/snags.ts';
 import type { Scenery } from '../src/scenery.ts';
 import { Scripts } from '../src/script.ts';
 import { files } from './world.ts';
@@ -902,6 +903,29 @@ describe('walls', () => {
     expect(touches(land(), 0, { x: 4, z: 5, size: 1 }, at)).toBe(true);
     expect(touches(land(wall(5, 5, 0)), 0, { x: 4, z: 5, size: 1 }, at)).toBe(false);
     expect(touches(land(), 0, { x: 3, z: 4, size: 2 }, at)).toBe(true);
+  });
+
+  it('make places from which a creature can be flinched', () => {
+    const fence = land(wall(32, 31, 0, 1), wall(33, 31, 0, 1));
+    const near = (walls: Collision, size = 1) => {
+      const own = wallsOf((level, x, z) => walls.exits(level, x, z));
+      return snags({ closed: own, open: own }, 0, { x: 32, z: 29, size });
+    };
+    expect(near(land())).toEqual([]);
+    for (const size of [1, 2]) {
+      const all = near(fence, size);
+      expect(all.length).toBeGreaterThan(0);
+      for (const at of all) {
+        let body: Body = { x: 32, z: 29, size };
+        for (let next: Body | null = body; next; next = chase(fence, 0, body, at)) body = next;
+        expect(touches(fence, 0, body, at)).toBe(false);
+      }
+    }
+    // Whoever may come through an open door is not held off by it.
+    const [closed, open] = [fence, land()].map((walls) =>
+      wallsOf((level, x, z) => walls.exits(level, x, z)),
+    );
+    expect(snags({ closed: closed!, open: open! }, 0, { x: 32, z: 29, size: 1 })).toEqual([]);
   });
 
   it('make a tile safe that a creature is stuck in front of, if they can be looked over', () => {

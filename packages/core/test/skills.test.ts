@@ -1572,6 +1572,7 @@ it('says why a fight of a quest was lost, and once more before it would lose it 
   const world = {
     ...{ foods: { Trout: 7 }, value: () => 1, recipes: [], hits: {}, script: () => null },
     ...{ nearestBank: () => null, foes: { Titan: { 60: { hitpoints: 100, hit: 9 } } } },
+    snags: () => [{ x: 1, z: 1, level: 0 }],
     ...{ route: () => null, stacks: () => false, around: () => null },
     quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
     guides: [
@@ -1595,7 +1596,7 @@ it('says why a fight of a quest was lost, and once more before it would lose it 
   one.bank = { Trout: 3 };
   const go = async () => (await runSkill(one, 'quest_step', { quest: name, food: null })).reason;
   expect(await go()).toMatch(
-    /^Ran away from Titan, .*Titan has 100 hitpoints, of which about 50 were left, and hits up to 9\. FOOD in the bag: none · in the bank: Trout×3/,
+    /^Ran away from Titan, .*Titan has 100 hitpoints, of which about 50 were left, and hits up to 9\. There is a place for flinching near it: .*\. FOOD in the bag: none · in the bank: Trout×3/,
   );
   expect(await go()).toMatch(
     /^Kill Titan: NOT STARTED YET: .* nothing to eat .* from combat level 70 \(now \d+\), with meals that heal 12 or more/,

@@ -298,6 +298,12 @@ export class Router {
     };
   }
 
+  /** One bit for each way off a tile, with all doors closed or all of them open. */
+  exits(at: Spot, doors: 'closed' | 'open'): number {
+    const node = this.#node(at);
+    return node < 0 ? 0 : (doors === 'open' ? this.#open : this.#closed)[node]!;
+  }
+
   /**
    * The way for an animal that goes one step away from whoever is beside it: the tile behind it
    * has to be free as well. Nobody opens a door for it.

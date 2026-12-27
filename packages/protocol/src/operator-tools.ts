@@ -149,6 +149,11 @@ export const operatorTools = [
         .describe(
           'Names of items to pick up; null = coins, runes, arrows and gems. In a full bag food is eaten or dropped for it',
         ),
+      flinch: z
+        .boolean()
+        .describe(
+          'true = strike and step back out of reach each time, where the creature gets stuck behind something. It hardly ever hits then, so no food is needed, but a kill takes three to five times as long. Only by hand, and against one at a time',
+        ),
       until,
     },
   ),

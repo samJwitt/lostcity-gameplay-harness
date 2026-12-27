@@ -274,6 +274,8 @@ const HAIL = 10;
 const SPELL_RANGE = 10;
 const SPELL_TICKS = 5;
 const REGAIN_TICKS = 100;
+/** A blow puts off that of somebody whose own is overdue by this. */
+const CALM_TICKS = 8;
 /** How long a movement lasts that a script shows. They differ, but this is usual. */
 const ANIMATION_TICKS = 3;
 /** For how many times 30 ticks each of them keeps poison away. */
@@ -1075,11 +1077,12 @@ export class Game implements GameBridge {
     this.bag = this.bag.filter((b) => b.count > 0);
     if (!this.scripted.isBusy) this.#emptied.clear();
     this.#busy = false;
+    // Characters have their turn before players, so whoever comes near is not hit at once.
+    this.#fight();
     if (this.#job && this.#isInReach(this.#job)) this.#path = [];
     this.#walk();
     this.#swingDoors();
     if (this.#standsAgain.delete(this.tick)) this.#build();
-    this.#fight();
     if (this.#o.mishaps) this.#mishap();
     this.#events();
     this.#ail();
@@ -1397,6 +1400,9 @@ export class Game implements GameBridge {
       const usual = this.scripted.find('ai_queue1', b.type, null);
       const isShy = usual && this.#land.library.source(usual).includes('retaliate_ap');
       b.mode = isShy ? 'applayer2' : 'opplayer2';
+    } else if (b.type !== '' && b.nextHit + CALM_TICKS <= this.tick) {
+      // Whoever has not come to a blow for long is put off by one like the first time.
+      b.nextHit = this.tick + Math.floor(rate(this.#settingOf(b, 'attackrate')) / 2);
     }
     b.angry = true;
     (b.own ??= new Map()).set('npc_aggressive_player', 'player');

@@ -32,6 +32,8 @@ export interface Ctx {
   prey: string | null;
   /** The game wants this fight to be lost, and nobody dies of it. */
   loses: boolean;
+  /** The fight keeps out of the reach of the prey, so nobody runs from it as long as that works. */
+  flinches: boolean;
   /** It stays or goes on whatever attacks, because running away leads nowhere. */
   steadfast: boolean;
   /** Where nothing hurts, to eat in peace, if there is no time for it where the character is. */

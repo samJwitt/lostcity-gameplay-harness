@@ -173,6 +173,12 @@ const doing = z
      * Without the level or any points, the fight goes on without it.
      */
     pray: z.union([z.string().transform((s) => [s]), z.array(z.string()).min(1)]).optional(),
+    /**
+     * With `kill`, by hand: strike and step back out of reach before the enemy strikes, over and
+     * over, so that it never does. The tiles to step back to, one dash from it: for whoever never
+     * leaves its tile, two tiles away; for all others, where it gets stuck behind something.
+     */
+    flinch: z.union([spot.transform((s) => [s]), z.array(spot).min(1)]).optional(),
     /** With `kill`: the tile to wait on while whoever is fought there is gone or cannot be hit. */
     refuge: spot.optional(),
     /** What to pick up, with `kill`. */
@@ -272,6 +278,9 @@ const doing = z
     error: '`from` only goes with `kill` and `by`.',
   })
   .refine((d) => !d.refuge || d.kill !== undefined, { error: '`refuge` only goes with `kill`.' })
+  .refine((d) => !d.flinch || (d.kill !== undefined && !d.by), {
+    error: '`flinch` only goes with `kill`, and without `by`.',
+  })
   .refine((d) => !d.pray || d.kill !== undefined, { error: '`pray` only goes with `kill`.' })
   .refine((d) => Object.keys(actions).filter((k) => k in d).length === 1, {
     error: `Exactly one of ${Object.keys(actions).join(', ')} is needed.`,

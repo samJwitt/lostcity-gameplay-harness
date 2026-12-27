@@ -567,13 +567,75 @@ param=rangebonus,7`;
           a.do === 'interact' && a.option === 'Drink'
             ? (left.push(0), { ok: true as const })
             : act(a);
-        game.hp = 25;
+        game.hp = 15;
         const since = game.tick;
         const report = await run('fight', { ...fight, ...way, until: { ...until, count: 1 } });
         expect(report.status).toBe('done');
         expect(left.length).toBe(3);
         expect(game.has('Shrimps')).toBeLessThan(12);
         expect(game.tick - since).toBeLessThan(600);
+      });
+    });
+
+    describe('by flinching', () => {
+      /** As much of a fight as whoever does it cannot win by standing there. */
+      const weak = (from: { x: number; z: number }, read: typeof files.read, world: Atlas) => {
+        let n = 77;
+        const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+        const game = new Game(new Land({ ...files, read }), {
+          ...{ start: at(from.x, from.z), danger: true, openDoors: 0, random },
+          items: [],
+        });
+        for (const skill of ['attack', 'strength', 'hitpoints']) game.gain(skill, 20_000);
+        game.hp = game.level('hitpoints');
+        const player = new Player(game, new AbortController().signal, undefined, () => world);
+        const flinch = (more: object) =>
+          runSkill(player, 'fight', { ...fight, until: { ...until, count: 1 }, ...more });
+        return { game, flinch };
+      };
+
+      it('beats whoever never leaves its tile, and is not hit once', async () => {
+        const read = (folder: string, file: string) => {
+          const text = files.read(folder, file);
+          return file === 'all.npc'
+            ? text.replace('name=Ogre', 'name=Ogre\nmoverestrict=nomove\nmaxrange=0')
+            : text;
+        };
+        const { game, flinch } = weak({ x: 3227, z: 3228 }, read, atlas);
+        // One blow could be the end, and there is nothing to eat.
+        game.hp = 5;
+        const ogre = (await game.snapshot()).npcs.find((n) => n.name === 'Ogre')!;
+        const report = await flinch({ flinch: [at(ogre.x + 2, ogre.z)], forGuide: true });
+        expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+        expect(game.damage).toEqual({});
+      });
+
+      it('finds where somebody gets stuck who comes after the character', async () => {
+        const fence = '0 24 31: 11 0 1\n0 25 31: 11 0 1';
+        const read = (folder: string, file: string) => {
+          const text = files.read(folder, file);
+          return file === 'm50_50.jm2'
+            ? text.replace('==== LOC ====', `==== LOC ====\n${fence}`)
+            : text;
+        };
+        const file = path.join(dir, 'fence.sqlite');
+        buildKnowledge({ ...files, read }, file, 'fence');
+        const world = new Atlas(file);
+        const { game, flinch } = weak({ x: 3227, z: 3228 }, read, world);
+        const report = await flinch({ flinch: true });
+        world.close();
+        expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+        expect(Object.values(game.damage).reduce((sum, n) => sum + n, 0)).toBeLessThan(15);
+      });
+
+      it('says so where nothing holds anybody back, and that it takes a blow', async () => {
+        const { flinch } = weak({ x: 3227, z: 3228 }, files.read, atlas);
+        const report = await flinch({ flinch: true });
+        expect(report.status).toBe('blocked');
+        expect(report.reason).toMatch(/^Ogre cannot be flinched at .*No other Ogre is known/);
+        expect((await flinch({ flinch: true, style: 'magic', forGuide: true })).reason).toMatch(
+          /^Only blows flinch/,
+        );
       });
     });
 
@@ -845,7 +907,7 @@ param=rangebonus,7`;
 
   it('follows whoever walks on after having been clicked', async () => {
     for (const n of [0.3, 0.7]) {
-      let i = 0;
+      let i = 2;
       // The ogre sets out for a corner of its field all the time.
       const { game } = play({
         start: at(3225, 3218),
@@ -856,7 +918,7 @@ param=rangebonus,7`;
       for (let tick = 0; tick < 80; tick++) await game.snapshot();
       const { me, npcs } = await game.snapshot();
       const now = npcs.find((q) => q.id === ogre.id)!;
-      expect([now.x, now.z]).not.toEqual([ogre.x, ogre.z]);
+      expect([now.x, now.z]).not.toEqual([3225, 3230]);
       expect(Math.max(Math.abs(now.x - me.x), Math.abs(now.z - me.z))).toBe(1);
     }
   });
