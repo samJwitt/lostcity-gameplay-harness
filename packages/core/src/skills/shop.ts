@@ -11,6 +11,7 @@ import { distance, isFood, isTool, named, serves } from '../facts.ts';
 import { carried, type Player } from '../player.ts';
 import { affordable, costOf, proceeds } from '../prices.ts';
 import { together } from '../recipes.ts';
+import { describeSpared } from '../staves.ts';
 import { waysTo } from '../trace.ts';
 import { doorTowards } from '../tutorial.ts';
 import { traveller } from '../whereabouts.ts';
@@ -512,6 +513,7 @@ export const shop: Skill<Deal & { shop: string }> = {
           /make can cook/.test(describeFood(world!, now!, bank))) &&
         `There is food already or something to cook. ${describeFood(world!, now!, bank)}.`,
       has.length > 0 && `There is ${has.join(', ')} already, in the bag or the bank.`,
+      ...buy.map(({ item }) => describeSpared(player, nameOf(player, item))),
       scant && `This would leave ${left} coins, and a ship costs ${FARE}.`,
       // Things are sold to pay for something only if that is needed.
       ...(enough ? [] : doubtsAbout(player, found, sell)),

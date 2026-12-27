@@ -1,4 +1,4 @@
-import type { Button, Entity, ItemSlot, Snapshot } from '@harness/protocol';
+import type { Button, Entity, ItemSlot, Snapshot, World } from '@harness/protocol';
 import { named } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
 import { WEAR_TICKS, wearBest, wearOption } from './gear.ts';
@@ -174,15 +174,30 @@ async function takeOff(ctx: Ctx, name: string): Promise<SkillEnd | null> {
   return isOn(player.now!) ? blocked(result.reason) : null;
 }
 
+/** Things that were asked for together, though only one of them can be worn at a time. */
+function rivals(s: Snapshot, items: string[], world: World | null): string[] {
+  const bySlot = new Map<number, Set<string>>();
+  for (const item of items) {
+    const name = (findItem(s, item) ?? s.worn.find(named(item)))?.name;
+    const slot = name === undefined ? undefined : world?.wearables?.[name]?.slot;
+    if (slot !== undefined) bySlot.set(slot, (bySlot.get(slot) ?? new Set()).add(name!));
+  }
+  return [...([...bySlot.values()].find((names) => names.size > 1) ?? [])];
+}
+
 export const equip: Skill<{ items: string[]; take_off?: string[] | null }> = {
-  check: (s, { items, take_off: off }) => {
+  check: (s, { items, take_off: off }, world) => {
     if (items.length === 0 && !off?.length) return 'Name what to put on or to take off.';
     const bare = (off ?? []).filter((i) => !s.worn.some(named(i)));
     if (bare.length > 0) return `Not worn: ${bare.join(', ')}.`;
     const missing = items.filter(
       (i) => !/\bbest\b/i.test(i) && !findItem(s, i) && !s.worn.some(named(i)),
     );
-    return missing.length > 0 ? `Not in the bag: ${missing.join(', ')}.` : null;
+    if (missing.length > 0) return `Not in the bag: ${missing.join(', ')}.`;
+    const all = rivals(s, items, world);
+    return all.length > 0
+      ? `Only one of these can be worn at a time, so name one: ${all.join(', ')}.`
+      : null;
   },
   async run(ctx, { items, take_off: off }) {
     const isBest = items.some((i) => /\bbest\b/i.test(i));

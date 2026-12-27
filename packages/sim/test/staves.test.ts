@@ -99,13 +99,43 @@ describe('fighting with a staff in the hand', () => {
     expect(game.has('Earth rune')).toBe(left);
   });
 
-  it('says once that there is a staff in the bag', async () => {
-    const { run } = await mage(null, { 'Air rune': 200 }, ['Breeze staff']);
+  it('takes a staff out of the bag into the hand, and brings none of its runes', async () => {
+    const { game, run, cast } = await mage(null, {}, ['Breeze staff']);
+    game.bank.set('Air rune', 500);
+    const report = await run('fight', { ...fight, spell: 'Air Dart' });
+    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(game.worn).toContain('Breeze staff');
+    expect(cast).toEqual([]);
+    expect(game.bank.get('Air rune')).toBe(500);
+  });
+
+  it('says which weapon the staff took the place of', async () => {
+    const { game, run } = await mage('Odd club', {});
+    game.give('Breeze staff');
+    const { reason } = await run('fight', { ...fight, spell: 'Air Dart' });
+    expect(reason).toContain('Breeze staff is in the hand now in place of Odd club');
+  });
+
+  it('fetches a staff from the bank in place of its runes', async () => {
+    const { game, run, cast } = await mage(null, {});
+    game.bank.set('Breeze staff', 1);
+    game.bank.set('Air rune', 500);
+    const report = await run('fight', { ...fight, spell: 'Air Dart' });
+    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(game.worn).toContain('Breeze staff');
+    expect(cast).toEqual([]);
+    expect(game.bank.get('Air rune')).toBe(500);
+  });
+
+  it('leaves the staff alone if something else was put on in its place', async () => {
+    const { game, run } = await mage('Breeze staff', { 'Air rune': 200 }, ['Odd club']);
+    await run('equip', { items: ['Odd club'] });
     const air = { ...fight, spell: 'Air Dart' };
     const first = await run('fight', air);
     expect(first.reason).toMatch(/^NOT STARTED YET: .*Breeze staff from BAG with equip/);
     const { reason, xp } = await run('fight', air);
     expect(reason).not.toContain('NOT STARTED');
     expect(xp['magic']).toBeGreaterThan(0);
+    expect(game.worn).toContain('Odd club');
   });
 });

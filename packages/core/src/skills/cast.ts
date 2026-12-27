@@ -6,7 +6,7 @@ import { bagOf, together, type Holdings } from '../recipes.ts';
 import { findFood } from '../food.ts';
 import { barsOf, findFoe, findSpell, namesOf } from '../methods.ts';
 import { runesToBring } from '../spells.ts';
-import { describeStaff, stavesFor } from '../staves.ts';
+import { describeStaff, describeSwap, holdStaff, stavesFor } from '../staves.ts';
 import { useBank } from './bank.ts';
 import { isStarved, Quarry } from './curse.ts';
 import { waysTo } from '../trace.ts';
@@ -156,10 +156,20 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
     }
     meal = findFood(world, player.bank, args.food);
   }
+  // For a single spell nobody changes weapons, unless it cannot be cast without the staff.
+  const lacks = timesWith(
+    bagOf(player.now!),
+    Object.entries(runesToBring(world, player.now!, spell.runes)).map(([item, n]) => ({
+      ...{ item, count: n },
+    })),
+  );
+  const before = player.now!;
+  if (!isOnce || lacks < 1) await holdStaff(player, spell.runes);
+  const swap = describeSwap(before, player.now!);
   const result = () => {
     const paid = count(player.now!, 'Coins') - coins;
     const gave = spell.use === 'alchemy' && paid > 0 ? `, for ${paid} coins` : '';
-    return `Cast ${spell.name} ${casts} ${casts === 1 ? 'time' : 'times'}${gave}.`;
+    return `Cast ${spell.name} ${casts} ${casts === 1 ? 'time' : 'times'}${gave}.${swap}`;
   };
   /** Slots with the item, or notes for it, which alchemy takes too. */
   const slot = (s: Snapshot) =>

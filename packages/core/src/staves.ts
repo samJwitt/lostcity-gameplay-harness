@@ -1,15 +1,9 @@
 import type { Guard, Snapshot, World } from '@harness/protocol';
 import { WEAPON, wornAt } from './arms.ts';
+import { carried, type Player } from './player.ts';
 import { bagOf, together, type Holdings } from './recipes.ts';
-import { mayWear } from './skills/gear.ts';
-import {
-  describeRunes,
-  holdsStaff,
-  runesToBring,
-  spellOn,
-  standsFor,
-  type SpellBlows,
-} from './spells.ts';
+import { mayWear, wearOption, WEAR_TICKS } from './skills/gear.ts';
+import { describeRunes, holdsStaff, spellOn, standsFor, type SpellBlows } from './spells.ts';
 import { traveller } from './whereabouts.ts';
 
 export interface Staff {
@@ -69,12 +63,79 @@ const listed = (names: string[]) => names.map((name) => `${name}s`).join(' and '
 export const describeStaff = ({ text, runes }: Staff): string =>
   `${text}: stands for all ${listed(runes)}`;
 
+/** How many runes of each cast something stands for. */
+const savedBy = (world: World, name: string, runes: Record<string, number>): number =>
+  Object.entries(runes).reduce((n, [rune, k]) => n + (standsFor(world, name, rune) ? k : 0), 0);
+
+const savedNow = (world: World, s: Snapshot, runes: Record<string, number>): number =>
+  Math.max(0, ...s.worn.map((w) => savedBy(world, w.name, runes)));
+
+/**
+ * The staff among these things that saves the most runes, if it saves more than what is held. Not
+ * one that the model has put something else on for.
+ */
+export function staffAmong(
+  { world, now, passed }: Player,
+  names: string[],
+  runes: Record<string, number>,
+): string | null {
+  if (!world?.wearables) return null;
+  let best: string | null = null;
+  let most = savedNow(world, now!, runes);
+  for (const name of names) {
+    if (!world.wearables[name]?.isStaff || passed.has(name) || !mayWear(world, now!, name)) {
+      continue;
+    }
+    const saved = savedBy(world, name, runes);
+    if (saved > most) [best, most] = [name, saved];
+  }
+  return best;
+}
+
+/** Said before a rune is bought that a staff of the character's own gives anyway, or null. */
+export function describeSpared({ world, now, bank }: Player, rune: string): string | null {
+  if (!world?.wearables) return null;
+  const own = Object.keys(together(carried(now!), bank));
+  const staff = own.find((name) => standsFor(world, name, rune) && mayWear(world, now!, name));
+  return staff
+    ? `${staff} is there already, and while it is held it stands for all ${rune}s, so no spell takes any of them.`
+    : null;
+}
+
+/** Take a staff out of the bag into the hand, if it saves runes. In the bag it is of no use. */
+export async function holdStaff(player: Player, runes: Record<string, number>): Promise<void> {
+  const { inventory, tick } = player.now!;
+  const slots = inventory.filter(wearOption);
+  const name = staffAmong(
+    player,
+    slots.map((i) => i.name),
+    runes,
+  );
+  const slot = slots.find((i) => i.name === name);
+  if (!slot) return;
+  await player.do({ do: 'interact', target: slot.id, option: wearOption(slot)! }, (now) =>
+    now.worn.some((i) => i.name === name)
+      ? 'Held.'
+      : now.tick >= tick + WEAR_TICKS
+        ? 'It is not held.'
+        : null,
+  );
+}
+
+/** Said at the end if a staff took the place of a weapon, which a fight by hand would miss. */
+export function describeSwap(before: Snapshot, after: Snapshot): string {
+  const [was, is] = [before, after].map((s) => wornAt(s, WEAPON)?.name);
+  return was && is && was !== is
+    ? ` ${is} is in the hand now in place of ${was}, for its runes. Put ${was} on again with equip before a fight by hand.`
+    : '';
+}
+
 /** Armour that puts spells off by less than this in all is not worth a word. */
 const PUTS_OFF = -10;
 
 /**
  * What would make fights with a spell go better, for the model to weigh: a staff, and less metal.
- * Null if all is well as it is.
+ * Null if all is well as it is. `coming` is a staff that is fetched without a word.
  */
 export function betterForSpells(
   world: World,
@@ -82,17 +143,18 @@ export function betterForSpells(
   bank: Holdings | null,
   name: string,
   guard: Guard | null,
+  coming: string | null = null,
 ): string | null {
   const spell = world.spells[name]!;
   const isHeld = holdsStaff(world, s);
-  const toBring = runesToBring(world, s, spell.runes);
-  const saved = (runes: string[]) => runes.reduce((n, rune) => n + spell.runes[rune]!, 0);
-  const given = saved(Object.keys(spell.runes).filter((rune) => toBring[rune] === undefined));
+  const saved = (staff: string) => savedBy(world, staff, spell.runes);
+  const given = savedNow(world, s, spell.runes);
+  const least = Math.max(given, coming ? saved(coming) : 0);
   // What the spell itself wants in the hand leaves no choice.
   const staves =
     spell.held === undefined
       ? stavesFor(world, s, bank, Object.keys(spell.runes)).filter(
-          (staff) => staff.isAtHand && saved(staff.runes) > given,
+          (staff) => staff.isAtHand && saved(staff.name) > least,
         )
       : [];
   const now = wornAt(s, WEAPON)?.name ?? 'nothing';

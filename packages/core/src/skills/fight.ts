@@ -16,8 +16,8 @@ import { health } from '../threats.ts';
 import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
-import { canCastNow, describeRunes, runesToBring } from '../spells.ts';
-import { betterForSpells } from '../staves.ts';
+import { canCastNow, describeRunes, gives, runesToBring, standsFor } from '../spells.ts';
+import { betterForSpells, describeSwap, holdStaff, staffAmong } from '../staves.ts';
 import { castByItself, stopCasting } from './autocast.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
@@ -163,6 +163,18 @@ function isInSight({ world, now }: Player, n: NpcSeen, range: number): boolean {
 /** The runes for a spell that have to be in the bag, by all that a staff does not give. */
 const runesFor = ({ world, now }: Player, spell: string): string[] =>
   Object.keys(runesToBring(world, now!, world?.spells[spell]?.runes ?? {}));
+
+/** A staff in the bank that saves runes for a spell, unless the spell wants something else held. */
+function staffInBank(player: Player, spell: string, names: string[]): string | null {
+  const known = player.world?.spells[spell];
+  return known && known.held === undefined ? staffAmong(player, names, known.runes) : null;
+}
+
+/** Hold the staff out of the bag that saves runes for a spell, if there is one. */
+async function takeStaff(player: Player, spell: string): Promise<void> {
+  const known = player.world?.spells[spell];
+  if (known && known.held === undefined) await holdStaff(player, known.runes);
+}
 
 /** The name of a spell for fighting, as the game writes it. */
 const spellCalled = (world: World | null, text: string | null | undefined) =>
@@ -348,14 +360,14 @@ export async function recover(player: Player, enough = RECOVERED): Promise<boole
 }
 
 /**
- * Leave the loot in the bank, get food out of it, and eat until the character is well enough to
- * go on.
+ * Leave the loot in the bank, get food out of it, and what the spell takes: a staff that is there,
+ * and the runes that it does not give. Eat until the character is well enough to go on.
  */
 async function resupply(
   ctx: Ctx,
   food: string | null,
   style: FightArgs['style'],
-  runes: string[] = [],
+  spell: string | null = null,
 ): Promise<SkillEnd> {
   const { player } = ctx;
   const { fighting } = ctx;
@@ -364,7 +376,7 @@ async function resupply(
   try {
     const needed = (name: string) =>
       isTool(name) ||
-      (style === 'magic' && / rune$/i.test(name)) ||
+      (style === 'magic' && / rune$/i.test(name) && !gives(player.world, player.now!, name)) ||
       (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
     for (let round = 0; round < 2; round++) {
       ctx.progress(null, food ? `Fetching ${food}` : 'Banking the loot');
@@ -372,15 +384,21 @@ async function resupply(
         ctx,
         (i) => !isFood(i) && !needed(i.name),
         (holds) => {
-          const more = runes.filter((rune) => holds.includes(rune));
+          const staff = spell && staffInBank(player, spell, holds);
+          const runes = spell ? runesFor(player, spell) : [];
+          const more = runes.filter(
+            (rune) => holds.includes(rune) && !(staff && standsFor(player.world, staff, rune)),
+          );
+          if (staff) more.unshift(staff);
           const room = INVENTORY_SIZE - player.now!.inventory.length - more.length;
           return [
-            ...more.map((item) => ({ item, amount: null })),
+            ...more.map((item) => ({ item, amount: item === staff ? 1 : null })),
             ...(food && room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : []),
           ];
         },
       );
       if (visit.status !== 'done') return visit;
+      if (spell) await takeStaff(player, spell);
       // The places that this made free are filled again.
       if (!(await recover(player))) break;
     }
@@ -442,8 +460,10 @@ function noSnag({ world, now, mayEnterWilderness }: Player, foe: NpcSeen): strin
 /** However a fight ends, the prayers that were for it end too. */
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
+  const before = await player.state();
   try {
     const end = await fightOn(ctx, args);
+    if (args.spell && !args.forGuide) end.reason += describeSwap(before, player.now!);
     if (!isDrained(player, args.pray ?? [])) return end;
     return { ...end, reason: `${end.reason} The prayer points have run out.` };
   } finally {
@@ -496,22 +516,30 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   if (unarmed) return unarmed;
   /** The one spell to cast all the time. */
   const bolt = args.spell ? spellCalled(player.world, args.spell)! : null;
+  if (bolt && !args.forGuide) await takeStaff(player, bolt);
+  const isNearBank = () =>
+    distance(bankNear(player.world, player.now!), player.now!.me) <= BANK_NEAR;
+  const inBank = () => bolt && staffInBank(player, bolt, Object.keys(player.bank ?? {}));
+  /** A staff that is fetched, because the way to the bank is short or has to be gone anyway. */
+  const coming =
+    bolt && !args.forGuide && (isNearBank() || !canCast(player, bolt)) ? inBank() : null;
   const better =
     bolt && player.world && !args.forGuide
-      ? betterForSpells(player.world, start.s, player.bank, bolt, guard)
+      ? betterForSpells(player.world, player.now!, player.bank, bolt, guard, coming)
       : null;
   const unready = warnOnce(player, `fight with ${bolt} as it is`, better);
   if (unready) return unready;
-  const runes = bolt ? runesFor(player, bolt) : [];
+  const runes = () => (bolt ? runesFor(player, bolt) : []);
   const noRunes = () => {
     const has = together(bagOf(player.now!), player.bank);
-    const short = runes.filter((r) => (has[r] ?? 0) < player.world!.spells[bolt!]!.runes[r]!);
+    const short = runes().filter((r) => (has[r] ?? 0) < player.world!.spells[bolt!]!.runes[r]!);
     const where = short.map((r) => whereToBuy(player, r, 1)).join(' ');
     return `There are not enough runes for ${bolt}: each cast takes ${describeRunes(player.world!.spells[bolt!]!.runes)}. ${where}`;
   };
-  const bankHasRunes = () => player.bank === null || runes.some((r) => (player.bank![r] ?? 0) > 0);
-  if (bolt && !canCast(player, bolt)) {
-    const fetched = bankHasRunes() ? await resupply(ctx, null, style, runes) : null;
+  const bankHelps = () =>
+    player.bank === null || inBank() || runes().some((r) => (player.bank![r] ?? 0) > 0);
+  if (bolt && (coming || !canCast(player, bolt))) {
+    const fetched = bankHelps() ? await resupply(ctx, null, style, bolt) : null;
     if (fetched && fetched.status !== 'done') return fetched;
     if (!canCast(player, bolt)) return blocked(noRunes());
   }
@@ -532,10 +560,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const eaten = () => food !== null && mealsIn(player.now!) === 0;
   // A meal left over from cooking is not what was asked for.
   const s = player.now!;
-  const isNear = distance(bankNear(player.world, s), s.me) <= BANK_NEAR;
-  const isShort = mealsIn(s) < (isNear ? HALF_LOAD : FEW_MEALS);
+  const isShort = mealsIn(s) < (isNearBank() ? HALF_LOAD : FEW_MEALS);
   if (food && isShort && (player.bank?.[food] ?? 0) > 0) {
-    const fed = await resupply(ctx, food, style);
+    const fed = await resupply(ctx, food, style, bolt);
     if (fed.status !== 'done') return fed;
   }
 
@@ -621,12 +648,14 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
-    const visit = await resupply(ctx, food, style, runes);
+    const visit = await resupply(ctx, food, style, bolt);
     if (visit.status !== 'done') return visit;
     keepsAll = isFull(player.now!) && mealsIn(player.now!) === 0;
     const back = await travelTo(ctx, base, 5);
     if (back.status !== 'done') return back;
     ctx.fighting = true;
+    // Another staff in the hand has to be told anew.
+    isAuto = bolt !== null && (await castByItself(player, bolt));
     return null;
   };
 
@@ -667,11 +696,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       continue;
     }
     if (bolt && !canCast(player, bolt)) {
-      if (!bankHasRunes()) return done(`${kills} kills. ${noRunes()}`);
+      if (!bankHelps()) return done(`${kills} kills. ${noRunes()}`);
       const failed = await visitBank();
       if (failed) return failed;
       if (!canCast(player, bolt)) return done(`${kills} kills. ${noRunes()}`);
-      isAuto = await castByItself(player, bolt);
       continue;
     }
     const free = (n: NpcSeen) =>
