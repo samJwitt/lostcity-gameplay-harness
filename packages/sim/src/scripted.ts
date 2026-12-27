@@ -10,6 +10,8 @@ export interface Actor extends Spot {
   most: number;
   /** Its own variables. */
   own?: Map<string, Value>;
+  /** Where it was put into the world. */
+  home: Spot;
   /** Its script for passing time runs every so many ticks. */
   timer?: number;
   /** What a script has told it to do, such as `none` for standing still. */
@@ -654,7 +656,9 @@ export class Scripted implements Host {
   get(variable: string): Value {
     if (/^(npc_aggressive_player|npc_attacking_uid)$/.test(variable)) {
       const { npc } = this.#about;
-      const fights = npc && (this.#world.isAngry(npc) || npc.hp < npc.most);
+      // The first is whoever has attacked it, and the second is whom it attacks.
+      const isAfter = npc && variable === 'npc_attacking_uid' && this.#world.isAngry(npc);
+      const fights = isAfter || (npc && npc.hp < npc.most);
       return npc?.own?.get(variable) ?? (fights ? 'player' : null);
     }
     if (variable === 'qp') {
@@ -663,8 +667,13 @@ export class Scripted implements Host {
     }
     if (variable.startsWith('.'))
       return this.#other.npc?.own?.get(variable.slice(1)) ?? this.#start(variable.slice(1));
-    if (variable.startsWith('npc_'))
-      return this.#about.npc?.own?.get(variable) ?? this.#start(variable);
+    if (variable.startsWith('npc_')) {
+      const { npc } = this.#about;
+      const own = npc?.own?.get(variable);
+      if (own !== undefined) return own;
+      // The script of its birth notes that place.
+      return variable === 'npc_start_coord' && npc ? { ...npc.home } : this.#start(variable);
+    }
     // As equip.rs2 has it.
     if (variable === 'prayer_drain_resistance') return 60 + 2 * this.#world.bonus('prayerbonus');
     return this.variables.get(variable) ?? this.#start(variable);
@@ -830,12 +839,6 @@ export class Scripted implements Host {
     this.#drive({ script, run, about: { npc }, other: { npc: foe } }, () => {});
   }
 
-  /** Whether its script for being hit counts how much, so that not every hit is the end of it. */
-  #takesHits({ type }: Actor): boolean {
-    const script = this.find('ai_queue4', type, this.#land.creatures.get(type)?.category);
-    return script !== null && this.#land.library.source(script).includes('last_int');
-  }
-
   *#pause(ticks: number, free = false): Running {
     yield { kind: 'ticks', ticks, free };
     return [];
@@ -920,6 +923,7 @@ export class Scripted implements Host {
       case 'map_clock':
         return world.tick();
       case 'map_members':
+      case 'playercount':
         return 1;
       case 'busy':
         return this.wait !== null || this.window !== null;
@@ -1277,16 +1281,14 @@ export class Scripted implements Host {
         if (npc) world.change(npc, key, Number(b), name === 'npc_changetype');
         return null;
       case 'npc_queue':
-        if (npc && Number(a) === 4 && !this.#takesHits(npc)) npc.hp = 0;
-        else if (npc && Number(a) === 1) world.attack(npc);
+        if (npc && Number(a) === 1) world.attack(npc);
         else if (npc) {
-          const script = this.find(
-            `ai_queue${Number(a)}`,
-            npc.type,
-            this.#land.creatures.get(npc.type)?.category,
-          );
+          const { category } = this.#land.creatures.get(npc.type) ?? {};
+          const script = this.find(`ai_queue${Number(a)}`, npc.type, category);
           if (script)
             this.#later.push({ script, npc, last: Number(b), at: world.tick() + Number(c) });
+          // Four is its end, whether or not a script takes the body away.
+          else if (Number(a) === 4) npc.hp = 0;
         }
         return null;
       case 'npc_setmode':

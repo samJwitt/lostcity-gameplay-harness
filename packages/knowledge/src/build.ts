@@ -34,7 +34,7 @@ import { readAimed } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 18;
+export const SCHEMA = 19;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -343,7 +343,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const hunter of data.hunters) put('hunter', JSON.stringify(hunter));
   for (const shop of shops) put('shop', JSON.stringify(shop));
 
-  const places = findPlaces(content, scenery, closed, router, able(data.links));
+  const places = findPlaces(content, scenery, spawns, closed, router, able(data.links));
   for (const p of places)
     put('place', p.name, p.x, p.z, p.level, p.bank ? 1 : 0, p.town ? 1 : 0, p.outside ? 1 : 0);
 
@@ -512,6 +512,7 @@ function isShutIn(label: Spot, reached: Spot, walls: Collision, router: Router):
 function findPlaces(
   content: Content,
   scenery: Scenery[],
+  spawns: (Spot & { creature: Creature })[],
   walls: Collision,
   router: Router,
   who: Traveller,
@@ -539,10 +540,11 @@ function findPlaces(
     places.push({ ...at, name: label.name, bank: false, town: label.size === 1, outside });
   }
   const banks: Spot[] = [];
+  const isKnown = (it: Spot) => banks.some((b) => b.level === it.level && far(b, it) < ONE_BANK);
   for (const it of scenery) {
     if (!/^(bank (booth|chest)|shantay chest)$/i.test(it.type.name ?? '')) continue;
     if (!it.type.options.some((o) => o && /^(use|bank|open)/i.test(o))) continue;
-    if (banks.some((b) => b.level === it.level && far(b, it) < ONE_BANK)) continue;
+    if (isKnown(it)) continue;
     const at = [...walls.around(it)]
       .map((t) => ({ ...t, level: it.level }))
       .find((t) => router.isReached(t));
@@ -550,6 +552,11 @@ function findPlaces(
     const [owner] = /^shantay/i.exec(it.type.name!) ?? [];
     if (at && owner) places.push({ ...at, name: `${owner} bank`, ...OF_A_BANK });
     else if (at) banks.push(at);
+  }
+  // In some places there are only tellers, who stand about like anybody.
+  for (const it of spawns.filter(({ creature }) => creature.options.includes('Bank'))) {
+    const at = !isKnown(it) && router.nearReached(it, 1);
+    if (at) banks.push(at);
   }
   const near = banks.map((b) => {
     const [label] = labels

@@ -68,9 +68,23 @@ function opening(config: Config, key: string, scripts: Scripts): Creature['opens
   return null;
 }
 
+/** The most that each spell takes, by the name of its number. */
+function mostOf(content: Content): Map<string, number> {
+  const all = new Map<string, number>();
+  for (const { lines } of content.configs('dbrow').values()) {
+    const data = Object.fromEntries(
+      lines.flatMap(([k, v]) => (k === 'data' ? [v.split(',') as [string, string]] : [])),
+    );
+    if (data['spell']?.startsWith('^'))
+      all.set(data['spell'].slice(1), Number(data['maxhit'] ?? 0));
+  }
+  return all;
+}
+
 export function creatures(content: Content, scripts: Scripts): Map<number, Creature> {
   const modes = content.configs('hunt');
   const configs = content.configs('npc');
+  const spells = mostOf(content);
   const all = new Map<number, Creature>();
   for (const [id, key] of content.pack('npc')) {
     const config = configs.get(key);
@@ -90,11 +104,11 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
     const category = get(config, 'category') ?? null;
     const blow = hardest(config, 'strength', 'strengthbonus');
     const fire = scripts.fire(key, category);
-    // Spells can only be guessed.
+    // What its scripts do not say plainly can only be guessed.
     const guess = scripts.shoots(key, category)
       ? hardest(config, 'ranged', 'rangebonus')
       : scripts.fightsOwnWay(key, category) && !scripts.onlyHits(key, category)
-        ? 2 + Math.ceil(level / 3)
+        ? (scripts.tricks(key, category, spells) ?? 2 + Math.ceil(level / 3))
         : 0;
     all.set(id, {
       id,

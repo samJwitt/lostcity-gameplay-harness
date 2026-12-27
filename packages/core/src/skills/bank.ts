@@ -22,14 +22,14 @@ import {
 import { travelTo } from './travel.ts';
 
 const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.test(t)) ?? false;
-/** Where the bank can be opened. In some places it is a chest. */
+/** Where the bank can be opened. In some places it is a chest, or only a teller. */
 const booth = (s: Snapshot) =>
   s.scenery.find(
     (l) =>
       /^(bank (booth|chest)|shantay chest)$/i.test(l.name) &&
       l.steps !== null &&
       l.options.length > 0,
-  );
+  ) ?? s.npcs.find((n) => n.steps !== null && n.options.includes('Bank'));
 
 async function open(ctx: Ctx, to?: Spot): Promise<SkillEnd | null> {
   const { player } = ctx;
@@ -43,7 +43,7 @@ async function open(ctx: Ctx, to?: Spot): Promise<SkillEnd | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const target = booth(s);
     if (!target) return blocked('There is no bank booth in reach here.');
-    const quick = target.options.find((o) => /^use-quickly$/i.test(o));
+    const quick = target.options.find((o) => /^(use-quickly|bank)$/i.test(o));
     await player.do({ do: 'interact', target: target.id, option: quick ?? target.options[0]! });
     // The slow way goes through the bank teller.
     for (let i = 0; i < 6 && player.now!.dialogue && !isOpen(player.now!); i++) {

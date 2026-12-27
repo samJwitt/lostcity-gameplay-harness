@@ -132,15 +132,25 @@ const carts: Crew[] = [
   },
 ];
 
-/** Elkoy leads friends of the gnomes through their maze. */
-const guides: Crew[] = (['elkoy', 'elkoy_village'] as const).map((key) => ({
-  keys: [key],
-  answers: [YES],
-  to: key === 'elkoy' ? '^elkoy_maze_coord' : '^elkoy_entrance_coord',
-  coins: 0,
-  cost: 30,
-  quest: 'tree',
-}));
+/** Elkoy leads friends of the gnomes through their maze, Mosol Rei into Shilo Village. */
+const guides: Crew[] = [
+  ...(['elkoy', 'elkoy_village'] as const).map((key) => ({
+    keys: [key],
+    answers: [YES],
+    to: key === 'elkoy' ? '^elkoy_maze_coord' : '^elkoy_entrance_coord',
+    coins: 0,
+    cost: 30,
+    quest: 'tree',
+  })),
+  {
+    keys: ['mosol_rei'],
+    answers: ["Yes, I'll give it a go!"],
+    to: parseCoord('0_44_46_50_8'),
+    coins: 0,
+    cost: 10,
+    quest: 'zombiequeen',
+  },
+];
 
 const talk = 'Where can I go?';
 const grown: [key: string, quest: string, ways: Record<string, string>][] = [

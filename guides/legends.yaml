@@ -1,0 +1,1057 @@
+# From quests/quest_legends and, for the bowl of gold, skill_smithing/scripts/smithing.
+id: legends
+name: Legends Quest
+requires:
+  quests: [hero, crest, zombiequeen, upass, waterfall]
+  quest_points: 107
+  skills:
+    magic: 56
+    mining: 52
+    agility: 50
+    crafting: 50
+    smithing: 50
+    strength: 50
+    thieving: 50
+    woodcutting: 50
+    herblore: 45
+    prayer: 42
+  combat: 100
+  gear: Rune
+  food: 20
+  skilled: { combat: 85, skills: { prayer: 43 } }
+minutes: 120
+risks: >-
+  The demon Nezikchened, level 187 with 150 hitpoints, has to be beaten three times. He hits up to 18
+  from close by, and as hard with spells from farther away. When he comes he takes prayer points:
+  nine tenths of them the first time, 18 the second and three quarters the third.
+  In the caves of Viyeldi stand San Tojalon, Irvig Senay and Ranalph Devere, levels 106, 100 and 92.
+  Jungle savages of level 90 roam the Kharazi Jungle, and Death wings of level 83 its caves. Nobody
+  gets into or out of the jungle without an axe, a Machete and the Radimus notes, and each climb and
+  crawl on the way can hurt. Whoever dies loses the Rune axe and the notes: Radimus has others for 30
+  coins, but the jungle has to be mapped again
+items:
+  - { item: Coins, count: 600, how: 'for ships, 30 to 45 each time' }
+  - item: Rune axe
+    count: 1
+    how: 'made at smithing 86, dropped by the King Black Dragon, or found in hard clue scrolls. No lesser axe fells the Yommi tree'
+  - { item: Papyrus, count: 9, how: '11 coins in the general store of Shilo Village' }
+  - { item: Charcoal, count: 6, how: '51 coins in the general store of Shilo Village' }
+  - {
+      item: Lockpick,
+      count: 1,
+      how: 'stolen from the pockets of Rogues at thieving 32',
+      later: true,
+    }
+  - { item: Bronze pickaxe, count: 1, how: any pickaxe will do, later: true }
+  - { item: Soul rune, count: 1, how: 'sold in the Magic Guild', later: true }
+  - { item: Mind rune, count: 1, how: 'sold in every rune shop', later: true }
+  - { item: Earth rune, count: 1, how: 'sold in every rune shop', later: true }
+  - {
+      item: Law rune,
+      count: 2,
+      how: 'sold in some rune shops, dropped by many monsters',
+      later: true,
+    }
+  - { item: Opal, count: 1, how: 'cut from an Uncut opal at crafting 1', later: true }
+  - { item: Jade, count: 1, how: 'cut from an Uncut jade at crafting 13', later: true }
+  - { item: Red topaz, count: 1, how: 'cut from an Uncut red topaz at crafting 16', later: true }
+  - { item: Sapphire, count: 1, how: 'cut from an Uncut sapphire at crafting 20', later: true }
+  - { item: Emerald, count: 1, how: 'cut from an Uncut emerald at crafting 27', later: true }
+  - { item: Ruby, count: 1, how: 'cut from an Uncut ruby at crafting 34', later: true }
+  - { item: Diamond, count: 1, how: 'cut from an Uncut diamond at crafting 43', later: true }
+  - item: Gold bar
+    count: 12
+    how: 'smelted from Gold ore at smithing 40. A bowl takes 2, and 1 or 2 are lost each time that it fails, which is 2 times out of 5 at smithing 50'
+    later: true
+  - { item: Hammer, count: 1, how: 1 coin in several general stores, later: true }
+  - { item: Vial of water, count: 1, how: 2 coins in several shops, later: true }
+  - { item: Rope, count: 1, how: 18 coins in the general store of Shilo Village, later: true }
+  - item: Unpowered orb
+    count: 3
+    how: 'blown from Molten glass at crafting 46. Each way through the magic gate breaks one, and a trip out for food needs one more'
+    later: true
+  - { item: Water rune, count: 90, how: 'sold in every rune shop', later: true }
+  - {
+      item: Cosmic rune,
+      count: 9,
+      how: 'sold in some rune shops, dropped by some monsters',
+      later: true,
+    }
+  - item: Prayer potion(3)
+    count: 6
+    how: 'made at herblore 38 from a Ranarr weed and Snape grass. The quest can be done without them. The blessing of the bowl fails 3 times out of 5 and takes 5 prayer points each time, and it asks for 42. A dose gives them back on the spot, and the way to the altar of Ardougne takes half an hour there and back'
+    later: true
+steps:
+  - id: gate
+    when: { stage: 0, cut_off: [&yard '2728,3352,0'] }
+    do:
+      interact: Gate
+      option: Open
+      at: '2728,3349,0'
+      exact: true
+      into: *yard
+      choose:
+        - Can I speak to someone in charge?
+        - Can I go on the quest?
+        - Yes, I'd like to talk to Grand Vizier Erkle.
+  - id: start
+    when: { stage: 0 }
+    room: 1
+    do:
+      talk: Radimus Erkle
+      at: &radimus '2724,3368,0'
+      choose: ["Yes actually, what's involved?", 'Yes, it sounds great!']
+  - id: machete
+    when: { stage: 1, lacks: [Machete], near: { at: *radimus, within: 12 } }
+    room: 1
+    do:
+      - { interact: Cupboard, option: Open, at: '2724,3370,0', maybe: true }
+      - { interact: Open Cupboard, option: Search, at: '2724,3370,0' }
+    done: { has: { Machete: 1 } }
+  - id: leave_guild
+    when: { stage: 1, reach: [*yard], cut_off: ['2728,3346,0'] }
+    do: { interact: Gate, option: Open, at: '2728,3349,0', exact: true, into: '2728,3346,0' }
+
+  # The jungle is closed in by bushes. Each one that is cut leads two tiles on.
+  - id: in_to_map
+    when: { stage: 1, cut_off: [&jungle '2796,2934,0'] }
+    needs: { Rune axe: 1, Machete: 1, Radimus notes: 1, Papyrus: 9, Charcoal: 6, Coins: 60 }
+    danger: true
+    do: &cut_in
+      - {
+          interact: Jungle Bush,
+          option: Chop-down,
+          at: '2795,2942,0',
+          exact: true,
+          into: '2795,2941,0',
+        }
+      - { interact: Jungle Bush, option: Chop-down, at: '2795,2940,0', exact: true, into: *jungle }
+  - id: map_west
+    note: It takes several tries, and some of them spoil the paper or the charcoal
+    when: { stage: 1, unheard: [Western Kharazi Jungle- *** Completed] }
+    needs: { Radimus notes: 1, Papyrus: 1, Charcoal: 1 }
+    danger: true
+    tries: 12
+    do:
+      - { go: true, at: &camp '2796,2932,0', within: 2 }
+      - { interact: Radimus notes, option: Complete }
+  - id: map_middle
+    when: { stage: 1, unheard: [Middle Kharazi Jungle- *** Completed] }
+    needs: { Radimus notes: 1, Papyrus: 1, Charcoal: 1 }
+    danger: true
+    tries: 12
+    do:
+      - { go: true, at: '2820,2932,0', within: 2 }
+      - { interact: Radimus notes, option: Complete }
+  - id: map_east
+    when: { stage: 1 }
+    needs: { Radimus notes: 1, Papyrus: 1, Charcoal: 1 }
+    danger: true
+    tries: 12
+    do:
+      - { go: true, at: '2883,2925,0', within: 1 }
+      - { interact: Radimus notes, option: Complete }
+  - id: out_with_map
+    when: { stage: 2, reach: [*jungle] }
+    danger: true
+    do: &cut_out
+      - {
+          interact: Jungle Bush,
+          option: Chop-down,
+          at: '2795,2939,0',
+          exact: true,
+          into: '2795,2940,0',
+        }
+      - {
+          interact: Jungle Bush,
+          option: Chop-down,
+          at: '2795,2941,0',
+          exact: true,
+          into: '2795,2943,0',
+        }
+      # Nobody can cut the bush that he stands in, once it has grown again.
+      - { go: true, at: '2795,2945,0', within: 1 }
+  - id: bullroarer
+    when: { stage: 2 }
+    needs: { Radimus notes (complete): 1 }
+    room: 1
+    do:
+      use: Radimus notes (complete)
+      on: Jungle Forester
+      at: '2795,2944,0'
+      choose: ['Yes, go ahead make a copy!']
+
+  # Gujuo comes to whoever swings the Bull roarer in the jungle, five times out of six.
+  - id: in_to_gujuo
+    when: { stage: [3, 4], cut_off: [*jungle] }
+    needs: &kit
+      Rune axe: 1
+      Machete: 1
+      Radimus notes (complete): 1
+      Bull roarer: 1
+      Lockpick: 1
+      Bronze pickaxe: 1
+      Soul rune: 1
+      Mind rune: 1
+      Earth rune: 1
+      Law rune: 2
+      Opal: 1
+      Jade: 1
+      Red topaz: 1
+      Sapphire: 1
+      Emerald: 1
+      Ruby: 1
+      Diamond: 1
+    danger: far
+    do: *cut_in
+  - id: gujuo
+    note: He walks up by himself and begins to talk
+    when: { stage: [3, 4] }
+    needs: { Bull roarer: 1 }
+    danger: true
+    any: true
+    do:
+      - { go: true, at: *camp, within: 2 }
+      # He goes no farther than five tiles from where he appears, and may stop before he is here.
+      - talk: Gujuo
+        at: *camp
+        maybe: true
+        choose: &said_gujuo
+          - I was hoping to attract the attention of a native.
+          - I want to develop friendly relations with your people.
+          - Can you get your people together?
+          - What can we do instead then?
+          - How do we make the totem pole?
+          - I will release Ungadulu...
+          - Ok thanks for your help.
+      - interact: Bull roarer
+        option: Swing
+        wait: 12
+        choose: *said_gujuo
+    done: { heard: ["That's where you'll find Ungadulu"] }
+  - id: in_to_cave
+    when:
+      {
+        stage: [5, 6, 7],
+        cut_off: [*jungle],
+        away: &shaman_caves { at: '2785,9315,0', within: 40 },
+      }
+    needs: *kit
+    danger: far
+    do: *cut_in
+  - id: cave
+    when: { stage: 5 }
+    danger: true
+    tries: 8
+    do:
+      interact: Mossy rock
+      option: Search
+      at: '2780,2935,0'
+      into: &hall '2773,9340,0'
+      choose: ["Yes, I'll crawl through, I'm very athletic."]
+  - id: ungadulu
+    note: The shaman answers from behind his flames
+    when: { stage: [6, 7], unheard: ['I am Ungadulu, trapped here many years now'] }
+    danger: true
+    do:
+      interact: Fire Wall
+      option: Investigate
+      at: '2788,9331,0'
+      choose: ['Who are you?', 'How can I extinguish the flames?', Where do I get pure water from?]
+
+  # The Book of binding: past two gates, three boulders and a wall with a riddle, seven gems on
+  # seven rocks bring it.
+  - id: deeper_to_book
+    note: The lock, the boulders and the second gate each take some tries
+    when:
+      { stage: 7, lacks: [Book of binding], cut_off: [&pit '2783,9303,0', &gem_room '2766,9308,0'] }
+    needs: { Lockpick: 1, Bronze pickaxe: 1, Law rune: 2 }
+    danger: endure
+    tries: 12
+    do: &deeper
+      - {
+          interact: Ancient Gate,
+          option: Search,
+          at: '2810,9332,0',
+          exact: true,
+          into: '2810,9330,0',
+        }
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9327,0',
+          exact: true,
+          into: '2809,9325,0',
+          choose: &stay ["No thanks, I think there's something else I can do."],
+        }
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9323,0',
+          exact: true,
+          into: '2809,9321,0',
+          choose: *stay,
+        }
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9319,0',
+          exact: true,
+          into: '2809,9317,0',
+          choose: *stay,
+        }
+      - interact: Ancient Gate
+        option: Open
+        at: '2810,9314,0'
+        exact: true
+        into: '2810,9312,0'
+        choose: &force
+          - Yes, I'm very strong, I'll force them open.
+          - No thanks, I think there's something else I can try.
+      - { interact: Jagged wall, option: Jump-over, at: '2790,9296,0', exact: true, into: *pit }
+  - id: soul
+    when: { stage: 7, lacks: [Book of binding], unheard: ['You slide the Soul Rune'] }
+    do: { use: Soul rune, on: Marked wall, at: &riddle '2779,9305,0', exact: true }
+  - id: mind
+    when: { stage: 7, lacks: [Book of binding], unheard: ['You slide the Mind Rune'] }
+    do: { use: Mind rune, on: Marked wall, at: *riddle, exact: true }
+  - id: earth
+    when: { stage: 7, lacks: [Book of binding], unheard: ['You slide the Earth Rune'] }
+    do: { use: Earth rune, on: Marked wall, at: *riddle, exact: true }
+  - id: law
+    when:
+      stage: 7
+      lacks: [Book of binding]
+      unheard: ['You slide the Law Rune into the fourth depression']
+    do: { use: Law rune, on: Marked wall, at: *riddle, exact: true }
+  - id: law_again
+    when:
+      stage: 7
+      lacks: [Book of binding]
+      unheard: ['You slide the Law Rune into the fifth depression']
+    do:
+      use: Law rune
+      on: Marked wall
+      at: *riddle
+      exact: true
+      choose: ["Yes, I'll go through!"]
+  - id: through_wall
+    when: { stage: 7, lacks: [Book of binding], cut_off: [*gem_room] }
+    do: &wall { interact: Marked wall, option: Use, at: *riddle, exact: true, into: *gem_room }
+  - id: opal
+    when: { stage: 7, lacks: [Book of binding], unheard: [The opal glows and starts spinning] }
+    danger: true
+    do: { use: Opal, on: Carved rock, at: '2764,9309,0', exact: true }
+  - id: jade
+    when: { stage: 7, lacks: [Book of binding], unheard: [The jade glows and starts spinning] }
+    danger: true
+    do: { use: Jade, on: Carved rock, at: '2771,9303,0', exact: true }
+  - id: red_topaz
+    when: { stage: 7, lacks: [Book of binding], unheard: [topaz glows and starts spinning] }
+    danger: true
+    do: { use: Red topaz, on: Carved rock, at: '2772,9295,0', exact: true }
+  - id: sapphire
+    when: { stage: 7, lacks: [Book of binding], unheard: [The sapphire glows and starts spinning] }
+    danger: true
+    do: { use: Sapphire, on: Carved rock, at: '2781,9291,0', exact: true }
+  - id: diamond
+    when: { stage: 7, lacks: [Book of binding], unheard: [The diamond glows and starts spinning] }
+    danger: true
+    do: { use: Diamond, on: Carved rock, at: '2774,9287,0', exact: true }
+  - id: ruby
+    when: { stage: 7, lacks: [Book of binding], unheard: [The ruby glows and starts spinning] }
+    danger: true
+    do: { use: Ruby, on: Carved rock, at: '2767,9289,0', exact: true }
+  - id: emerald
+    when: { stage: 7, lacks: [Book of binding], unheard: [The emerald glows and starts spinning] }
+    danger: true
+    do: { use: Emerald, on: Carved rock, at: '2757,9297,0', exact: true }
+  - id: book
+    note: If it has lain there for too long, searching a rock brings it again
+    when: { stage: 7, lacks: [Book of binding] }
+    danger: true
+    room: 1
+    do:
+      - { interact: Carved rock, option: Search, at: '2757,9297,0', exact: true, wait: 20 }
+      - { take: Book of binding, at: '2765,9297,0' }
+    done: { has: { Book of binding: 1 } }
+  - id: up
+    note: The same way back
+    when: { stage: [7, 25, 30], cut_off: [*pit], reach: [&south_of_wall '2774,9300,0'] }
+    danger: endure
+    do: &back_wall
+      interact: Marked wall
+      option: Use
+      at: '2776,9303,0'
+      exact: true
+      into: *pit
+  - id: up_with_dagger
+    when: { stage: 20, has: { Black dagger: 1 }, cut_off: [*pit], reach: [*south_of_wall] }
+    danger: endure
+    do: *back_wall
+  - id: back
+    note: The same way back
+    when:
+      {
+        stage: [7, 25, 30],
+        cut_off: [*hall, &octagram '2792,9329,0', *jungle],
+        near: *shaman_caves,
+      }
+    needs: { Bronze pickaxe: 1 }
+    danger: endure
+    tries: 12
+    do: &back
+      - {
+          interact: Jagged wall,
+          option: Jump-over,
+          at: '2789,9295,0',
+          exact: true,
+          into: '2791,9295,0',
+        }
+      - interact: Ancient Gate
+        option: Open
+        at: '2810,9314,0'
+        exact: true
+        into: '2809,9317,0'
+        choose: *force
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9319,0',
+          exact: true,
+          into: '2809,9321,0',
+          choose: *stay,
+        }
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9323,0',
+          exact: true,
+          into: '2809,9325,0',
+          choose: *stay,
+        }
+      - {
+          interact: Boulder,
+          option: Smash-to-bits,
+          at: '2809,9327,0',
+          exact: true,
+          into: '2810,9330,0',
+          choose: *stay,
+        }
+      - {
+          interact: Ancient Gate,
+          option: Open,
+          at: '2810,9332,0',
+          exact: true,
+          into: '2810,9334,0',
+        }
+  - id: back_with_dagger
+    note: The same way back
+    when: { stage: 20, has: { Black dagger: 1 }, cut_off: [*hall, *octagram], near: *shaman_caves }
+    needs: { Bronze pickaxe: 1 }
+    danger: endure
+    tries: 12
+    do: *back
+  - id: gujuo_water
+    when: { stage: 7 }
+    needs: { Bull roarer: 1 }
+    danger: true
+    any: true
+    do:
+      - { go: true, at: *camp, within: 2 }
+      - talk: Gujuo
+        at: *camp
+        maybe: true
+        choose:
+          &said_gujuo_water [
+            I need some pure water to douse some magic flames.,
+            'Ok, thanks... Goodbye.',
+          ]
+      - interact: Bull roarer
+        option: Swing
+        wait: 12
+        choose: *said_gujuo_water
+
+    # The vessel of the metal of the sun. Nobody can make it before Gujuo has spoken of it.
+    done: { heard: [it can only be contained in a blessed vessel] }
+  - id: out_for_bowl
+    when: { stage: 8, unheard: [&forged You forge a beautiful bowl], reach: [*jungle] }
+    danger: true
+    do: *cut_out
+  - id: bowl
+    when: { stage: 8, unheard: [*forged], has: { Gold bar: 2 } }
+    needs: { Hammer: 1 }
+    tries: 5
+    do: { use: Gold bar, on: Anvil, at: &anvil '2790,3101,0', choose: ['Yes'] }
+    done: { has: { Gold bowl: 1 } }
+  - id: gold
+    note: Some may be lost, so there is more than it takes
+    when: { stage: 8, unheard: [*forged] }
+    needs: { Gold bar: 6, Hammer: 1 }
+    do: { use: Gold bar, on: Anvil, at: *anvil, choose: ['Yes'] }
+  # Whoever had to run from the demon needs more food for another try.
+  - id: out_of_flames
+    when: { stage: [10, 11], meals_below: 3, near: { at: *octagram, within: 6 }, cut_off: [*hall] }
+    danger: endure
+    do:
+      {
+        interact: Fire Wall,
+        option: Touch,
+        at: &flames '2788,9331,0',
+        exact: true,
+        into: '2786,9331,0',
+      }
+  - id: out_of_first
+    when: { stage: [10, 11], meals_below: 3, reach: [*jungle] }
+    danger: endure
+    do: *cut_out
+  # Each failure at the blessing takes 5 prayer points, and it asks for 42. A dose of a potion gives
+  # enough of them back, and the altar is across the sea.
+  - id: drink_to_bless
+    when:
+      stage: 8
+      heard: [&tired You need a Prayer level of at least 42]
+      lacks: [Blessed gold bowl]
+      has: { Prayer potion(3): 1 }
+      reach: [*jungle]
+    danger: true
+    do: { interact: Prayer potion(3), option: Drink }
+    forget: [*tired]
+  - id: out_to_pray
+    when:
+      stage: 8
+      heard: [*tired]
+      lacks: [Blessed gold bowl]
+      reach: [*jungle]
+    danger: true
+    do: *cut_out
+  - id: pray
+    when: { stage: 8, heard: [*tired], cut_off: [*jungle], lacks: [Blessed gold bowl] }
+    needs: { Coins: 60 }
+    do: { interact: Altar, option: Pray-at, at: '2617,3309,0', wait: 3 }
+    forget: [*tired]
+  - id: in_to_bless
+    when: { stage: [8, 10, 11], cut_off: [*jungle, *hall, *octagram] }
+    needs:
+      Rune axe: 1
+      Machete: 1
+      Radimus notes (complete): 1
+      Bull roarer: 1
+      Book of binding: 1
+    wants: { Prayer potion(3): 2 }
+    danger: far
+    do: *cut_in
+  - id: bless
+    note: It takes some prayer points each time that it fails
+    when:
+      stage: 8
+      unheard: [*tired]
+      lacks: [Blessed gold bowl, 'Golden bowl (blessed, pure water)']
+    needs: { Bull roarer: 1, Gold bowl: 1 }
+    danger: true
+    any: true
+    do:
+      - { go: true, at: *camp, within: 2 }
+      - talk: Gujuo
+        at: *camp
+        maybe: true
+        choose:
+          &said_bless [
+            "Yes, I'd like you to bless my gold bowl.",
+            "Yes, I'd like to bless my gold bowl.",
+            'Ok, thanks... Goodbye.',
+            Ok thanks for your help.,
+          ]
+      - interact: Bull roarer
+        option: Swing
+        wait: 12
+        choose: *said_bless
+    done: { has: { Blessed gold bowl: 1 } }
+  - id: leave_flames
+    when:
+      {
+        stage: [13, 14, 15, 20],
+        near: { at: *octagram, within: 6 },
+        cut_off: [*hall],
+        lacks: [Black dagger],
+      }
+    do: { interact: Fire Wall, option: Touch, at: *flames, exact: true, into: '2786,9331,0' }
+  # Cutting the way out of the jungle dries up the bowl.
+  - id: reed
+    when: { stage: [8, 10, 11, 13], lacks: [Hollow reed, 'Golden bowl (blessed, pure water)'] }
+    needs: { Machete: 1 }
+    danger: true
+    room: 1
+    do: { use: Machete, on: Tall Reeds, at: '2836,2916,0' }
+    done: { has: { Hollow reed: 1 } }
+  - id: fill
+    when: { stage: [8, 10, 11], lacks: ['Golden bowl (blessed, pure water)'] }
+    needs: { Hollow reed: 1, Blessed gold bowl: 1 }
+    danger: true
+    do: { use: Hollow reed, on: Water Pool, at: &pool '2837,2915,0' }
+  - id: douse
+    when: { stage: [10, 11], cut_off: [*octagram] }
+    needs: { 'Golden bowl (blessed, pure water)': 1, Book of binding: 1 }
+    danger: far
+    do:
+      use: 'Golden bowl (blessed, pure water)'
+      on: Fire Wall
+      at: *flames
+      exact: true
+      into: *octagram
+  - id: first_fight
+    note: The book draws the demon Nezikchened out of the shaman
+    when: { stage: [10, 11] }
+    needs: { Book of binding: 1 }
+    danger: endure
+    do:
+      - { use: Book of binding, on: Ungadulu, at: &shaman '2792,9327,0' }
+      - { kill: Nezikchened, pray: Protect from Melee, at: *shaman }
+
+  - id: seeds
+    when: { stage: 12, lacks: [Yommi tree seeds] }
+    room: 1
+    do:
+      talk: Ungadulu
+      at: *shaman
+      choose: [I need to collect some Yommi tree seeds for Gujuo., 'Ok, thanks...']
+    done: { has: { Yommi tree seeds: 1 } }
+  - id: germinate
+    when: { stage: 12 }
+    needs: { Yommi tree seeds: 1, 'Golden bowl (blessed, pure water)': 1 }
+    do: { use: Yommi tree seeds, on: 'Golden bowl (blessed, pure water)' }
+  - id: dry
+    note: The pool gives no more water, only a black sludge
+    when: { stage: 13 }
+    needs: { Hollow reed: 1 }
+    danger: true
+    do: { use: Hollow reed, on: Water Pool, at: *pool }
+  - id: gujuo_source
+    when: { stage: 14, unwritten: [bravery potion] }
+    needs: { Bull roarer: 1 }
+    danger: true
+    any: true
+    do:
+      - { go: true, at: *camp, within: 2 }
+      - talk: Gujuo
+        at: *camp
+        maybe: true
+        choose: &said_gujuo_source
+          - The water pool has dried up and I need more water.
+          - Where is the source of the spring of pure water?
+          - If I went, could you help me?
+          - Ok thanks for your help.
+      - interact: Bull roarer
+        option: Swing
+        wait: 12
+        choose: *said_gujuo_source
+    done: { heard: [you will walk with the bravery of the Kharazi lion] }
+
+  # Nobody dares to go down to the caves of Viyeldi without a potion.
+  - id: out_for_herbs
+    when: { stage: [14, 15], unheard: [&brave You bravely swig down], reach: [*jungle] }
+    danger: true
+    do: *cut_out
+  - id: snake
+    note: It grows in the Marshy jungle vine, not identified yet
+    when:
+      { stage: [14, 15], unheard: [*brave], lacks: [Snake weed, Snakeweed mixture, Bravery potion] }
+    danger: true
+    room: 1
+    tries: 8
+    do:
+      - { interact: Marshy jungle vine, option: Search, at: '2761,3017,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Snake weed: 1 } }
+  - id: ardrigal
+    note: It grows at the Palm tree, not identified yet
+    when: { stage: [14, 15], unheard: [*brave], lacks: [Ardrigal, Bravery potion] }
+    danger: true
+    room: 1
+    tries: 8
+    do:
+      - { interact: Palm tree, option: Search, at: '2874,3121,0' }
+      - { interact: Unidentified herb, option: Identify }
+    done: { has: { Ardrigal: 1 } }
+  - id: mix
+    when: { stage: [14, 15], unheard: [*brave], has: { Snake weed: 1 } }
+    needs: { Vial of water: 1 }
+    do: { use: Snake weed, on: Vial of water }
+    done: { has: { Snakeweed mixture: 1 } }
+  - id: brew
+    when: { stage: [14, 15], unheard: [*brave], has: { Snakeweed mixture: 1 } }
+    needs: { Ardrigal: 1 }
+    do: { use: Ardrigal, on: Snakeweed mixture }
+    done: { has: { Bravery potion: 1 } }
+  - id: drink
+    when: { stage: [14, 15], unheard: [*brave] }
+    needs: { Bravery potion: 1 }
+    do:
+      interact: Bravery potion
+      option: Drink
+      choose: ["Yes, I'll bravely drink the bravery potion."]
+
+  - id: in_to_source
+    when:
+      { stage: 15, cut_off: [*jungle, *hall, *octagram, *pit, *south_of_wall], away: *shaman_caves }
+    needs:
+      Rune axe: 1
+      Machete: 1
+      Radimus notes (complete): 1
+      Bull roarer: 1
+      Lockpick: 1
+      Bronze pickaxe: 1
+      Rope: 1
+      Unpowered orb: 2
+      Water rune: 60
+      Cosmic rune: 6
+      Blessed gold bowl: 1
+      Yommi tree seeds (germinated): 1
+    danger: far
+    room: 1
+    do: *cut_in
+  - id: in_to_source_again
+    when:
+      {
+        stage: [16, 17, 18, 19, 20, 22],
+        cut_off: [*jungle, *hall, *octagram, *pit, *south_of_wall],
+        away: *shaman_caves,
+      }
+    needs: &way_down
+      Rune axe: 1
+      Machete: 1
+      Radimus notes (complete): 1
+      Lockpick: 1
+      Bronze pickaxe: 1
+      Unpowered orb: 1
+      Water rune: 30
+      Cosmic rune: 3
+    wants: { Prayer potion(3): 2 }
+    danger: far
+    room: 1
+    do: *cut_in
+  - id: dagger
+    note: Ungadulu knows what the spirit is, and gives a spell against it
+    when: { stage: 20, has: { Black dagger: 1 }, cut_off: [*octagram] }
+    danger: endure
+    do: { interact: Fire Wall, option: Touch, at: *flames, exact: true, into: *octagram }
+  - id: holy_force
+    when: { stage: 20, has: { Black dagger: 1 } }
+    room: 1
+    do: { use: Black dagger, on: Ungadulu, at: *shaman }
+    done: { has: { Holy force: 1 } }
+  # The heroes and the way have cost most of the food, and nothing is to be had down there.
+  - id: up_from_heroes
+    when:
+      stage: 16
+      lacks: [Lump of crystal]
+      unheard: [&heart As the crystal touches your hands]
+      meals_below: 3
+      cut_off: [*pit]
+      reach: [*south_of_wall]
+    danger: endure
+    do: *back_wall
+  - id: back_from_heroes
+    note: The same way back
+    when:
+      stage: 16
+      lacks: [Lump of crystal]
+      unheard: [*heart]
+      meals_below: 3
+      cut_off: [*hall, *octagram]
+      near: *shaman_caves
+    needs: { Bronze pickaxe: 1 }
+    danger: endure
+    tries: 12
+    do: *back
+  - id: out_from_heroes
+    when: { stage: 16, unheard: [*heart], meals_below: 8, near: *shaman_caves, reach: [*jungle] }
+    danger: endure
+    do: *cut_out
+  - id: out_from_heroes_for_orb
+    note: The gate has cost the orb and its runes
+    when:
+      stage: 16
+      unheard: [*heart]
+      lacks: [Unpowered orb]
+      near: *shaman_caves
+      reach: [*jungle]
+    danger: endure
+    do: *cut_out
+  - id: up_for_food
+    when:
+      stage: 20
+      has: { Holy force: 1 }
+      meals_below: 2
+      cut_off: [*pit]
+      reach: [*south_of_wall]
+    danger: endure
+    do: *back_wall
+  - id: back_for_food
+    note: The same way back
+    when:
+      stage: 20
+      has: { Holy force: 1 }
+      meals_below: 2
+      cut_off: [*hall, *octagram]
+      near: *shaman_caves
+    needs: { Bronze pickaxe: 1 }
+    danger: endure
+    tries: 12
+    do: *back
+  - id: out_for_food
+    when:
+      { stage: 20, has: { Holy force: 1 }, meals_below: 9, near: *shaman_caves, reach: [*jungle] }
+    danger: endure
+    do: *cut_out
+  - id: out_for_orb
+    when:
+      stage: 20
+      has: { Holy force: 1 }
+      lacks: [Unpowered orb]
+      near: *shaman_caves
+      reach: [*jungle]
+    danger: endure
+    do: *cut_out
+  - id: deeper
+    note: The lock, the boulders and the second gate each take some tries
+    when:
+      stage: &below [15, 16, 17, 18, 19, 20, 22]
+      cut_off: [*pit, *south_of_wall]
+    needs: { Lockpick: 1, Bronze pickaxe: 1, Unpowered orb: 1, Water rune: 30, Cosmic rune: 3 }
+    danger: endure
+    tries: 12
+    do: *deeper
+  - id: riddle_wall
+    when: { stage: *below, cut_off: [*south_of_wall] }
+    danger: endure
+    do: *wall
+  - id: magic_gate
+    note: It asks for a spell that charges an orb, and breaks the orb
+    when: { stage: *below, cut_off: [&winch '2758,9328,0'] }
+    needs: { Unpowered orb: 1, Water rune: 30, Cosmic rune: 3 }
+    danger: endure
+    do:
+      cast: Charge Water Orb
+      on: Ancient Gate
+      at: '2762,9313,0'
+      exact: true
+      into: *winch
+  - id: rope
+    when:
+      {
+        stage: [15, 16],
+        unheard: [You throw a rope around the winch],
+        cut_off: [&hero_hall '2394,4712,0'],
+      }
+    needs: { Rope: 1 }
+    do: { use: Rope, on: Winch, at: '2759,9329,0' }
+  - id: down
+    when: { stage: *below, cut_off: [*hero_hall] }
+    danger: endure
+    tries: 5
+    do:
+      # The rope is out of sight again after 18 seconds.
+      - { interact: Winch, option: Search, at: '2759,9329,0', maybe: true }
+      - interact: Winch
+        option: Climb-down
+        at: '2759,9329,0'
+        into: '2378,4713,0'
+        choose: ["Yes, I'll shimmy down the rope into possible doom."]
+
+  # Three heroes who died here each guard a piece of a crystal heart.
+  - id: chunk
+    when: { stage: 16, lacks: [Chunk of crystal], unheard: [*heart] }
+    room: 1
+    do: { kill: San Tojalon, pray: Protect from Melee, at: '2394,4714,0' }
+    done: { has: { Chunk of crystal: 1 } }
+  - id: hunk
+    when: { stage: 16, lacks: [Hunk of crystal], unheard: [*heart] }
+    room: 1
+    do: { kill: Irvig Senay, pray: Protect from Melee, at: '2406,4712,0' }
+    done: { has: { Hunk of crystal: 1 } }
+  - id: lump
+    when: { stage: 16, lacks: [Lump of crystal], unheard: [*heart] }
+    room: 1
+    do: { kill: Ranalph Devere, pray: Protect from Melee, at: '2417,4699,0' }
+    done: { has: { Lump of crystal: 1 } }
+  - id: smelt
+    when: { stage: 16 }
+    needs: { Chunk of crystal: 1, Hunk of crystal: 1, Lump of crystal: 1 }
+    danger: true
+    do:
+      - { use: Chunk of crystal, on: Furnace, at: &furnace '2426,4726,0' }
+      - { use: Hunk of crystal, on: Furnace, at: *furnace }
+      - { use: Lump of crystal, on: Furnace, at: *furnace }
+  - id: glow
+    when: { stage: 17, lacks: [Heart crystal (glowing)] }
+    needs: { Heart crystal: 1 }
+    danger: true
+    do: { use: Heart crystal, on: Mossy rock, at: '2410,4715,0' }
+    done: { has: { Heart crystal (glowing): 1 } }
+  - id: recess
+    when: { stage: 17 }
+    needs: { Heart crystal (glowing): 1 }
+    danger: true
+    do: { use: Heart crystal (glowing), on: Recess, at: '2422,4691,0' }
+  - id: spirit
+    note: He asks for the death of Viyeldi, and gives a dagger for it
+    when: { stage: [18, 19] }
+    room: 1
+    danger: true
+    do:
+      - { go: true, at: &beside '2394,4678,0' }
+      - interact: Boulder
+        option: Push
+        at: &boulder '2392,4678,0'
+        choose:
+          - Er... me?
+          - Yes, I need it for my quest.
+          - What can I do about that?
+          - I'll do what I must to get the water.
+          - Ok, I'll do it.
+  - id: second_fight
+    note: The spell of Ungadulu shows that the spirit is Nezikchened
+    when: { stage: 20 }
+    needs: { Holy force: 1 }
+    danger: endure
+    do:
+      - { go: true, at: *beside }
+      - { interact: Boulder, option: Push, at: *boulder, choose: [I don't have the dagger.] }
+      - { interact: Holy force, option: Cast Spell }
+      - { kill: Nezikchened, pray: Protect from Melee, at: *beside }
+  - id: source
+    note: The boulder rolls back after 18 seconds
+    when: { stage: 22 }
+    needs: { Blessed gold bowl: 1 }
+    danger: true
+    do:
+      - { go: true, at: *beside }
+      - { interact: Boulder, option: Push, at: *boulder }
+      - { use: Blessed gold bowl, on: Sacred water, at: *boulder }
+
+  # Each state of the Yommi tree lasts for half a minute. Herblore decides about the seeds, and at
+  # level 45 half of them are lost. Since the demon has been driven off, the pool has water again.
+  - id: in_to_plant
+    when: { stage: &totem [25, 30, 32, 35, 40], cut_off: [*jungle], away: *shaman_caves }
+    needs: { Rune axe: 1, Machete: 1, Radimus notes (complete): 1, Bull roarer: 1 }
+    wants: { Prayer potion(3): 2 }
+    danger: far
+    do: *cut_in
+  - id: cave_for_seeds
+    when: &no_seeds
+      stage: 25
+      lacks: [Yommi tree seeds, Yommi tree seeds (germinated), Yommi totem]
+      cut_off: [*octagram]
+    danger: true
+    tries: 5
+    do: { interact: Fire Wall, option: Touch, at: *flames, exact: true, into: *octagram }
+  - id: more_seeds
+    when: { stage: 25, lacks: [Yommi tree seeds, Yommi tree seeds (germinated), Yommi totem] }
+    room: 1
+    do:
+      talk: Ungadulu
+      at: *shaman
+      choose: [I need more Yommi tree seeds., 'Ok, thanks...']
+    done: { has: { Yommi tree seeds: 1 } }
+  - id: leave_with_seeds
+    when: { stage: 25, near: { at: *octagram, within: 6 }, cut_off: [*hall] }
+    do: { interact: Fire Wall, option: Touch, at: *flames, exact: true, into: '2786,9331,0' }
+  - id: reed_again
+    when:
+      stage: 25
+      lacks: [Hollow reed, 'Golden bowl (blessed, pure water)', Yommi totem]
+    needs: { Machete: 1 }
+    danger: true
+    room: 1
+    do: { use: Machete, on: Tall Reeds, at: '2836,2916,0' }
+    done: { has: { Hollow reed: 1 } }
+  - id: fill_again
+    when: { stage: 25, lacks: ['Golden bowl (blessed, pure water)', Yommi totem] }
+    needs: { Hollow reed: 1, Blessed gold bowl: 1 }
+    danger: true
+    do: { use: Hollow reed, on: Water Pool, at: *pool }
+    done: { has: { 'Golden bowl (blessed, pure water)': 1 } }
+  - id: germinate_again
+    when: { stage: 25, has: { Yommi tree seeds: 1 } }
+    needs: { 'Golden bowl (blessed, pure water)': 1 }
+    do: { use: Yommi tree seeds, on: 'Golden bowl (blessed, pure water)' }
+    done: { has: { Yommi tree seeds (germinated): 1 } }
+  - id: plant
+    note: The seed becomes a sapling, a tree, a trunk and at last a totem pole
+    when: { stage: 25 }
+    needs:
+      Yommi tree seeds (germinated): 1
+      'Golden bowl (blessed, pure water)': 1
+      Rune axe: 1
+    danger: endure
+    room: 1
+    do:
+      - use: Yommi tree seeds (germinated)
+        on: Fertile Soil
+        at: &soil '2778,2916,0'
+        says: this Yommi tree needs to be watered
+        wait: 6
+      - use: 'Golden bowl (blessed, pure water)'
+        on: Yommi tree sapling
+        at: *soil
+        says: tall enough now
+      - { use: Rune axe, on: Adult Yommi tree, at: *soil, says: You chop the Yommi tree down }
+      - { use: Rune axe, on: Felled Yommi tree, at: *soil, says: trim the branches }
+      - { use: Rune axe, on: Trimmed Yommi, at: *soil, says: carve a wonderful totem pole }
+      - { interact: Totem pole, option: Lift, at: *soil, says: you manage to lift it }
+  - id: out_before_third
+    when: { stage: 30, meals_below: 8, reach: [*jungle] }
+    danger: endure
+    do: *cut_out
+  - id: out_of_third
+    when: { stage: 32, meals_below: 3, reach: [*jungle] }
+    danger: endure
+    do: *cut_out
+  - id: third_fight
+    when: { stage: [30, 32] }
+    needs: { Yommi totem: 1 }
+    danger: endure
+    do:
+      - { use: Yommi totem, on: Totem Pole, at: &pole '2793,2908,0' }
+      - { kill: Nezikchened, pray: Protect from Melee, at: *pole }
+  - id: replace
+    note: Gujuo comes and brings the thanks of his people
+    when: { stage: [35, 40], has: { Yommi totem: 1 } }
+    needs: { Yommi totem: 1 }
+    danger: true
+    room: 1
+    do: { use: Yommi totem, on: Totem Pole, at: *pole, wait: 15 }
+  - id: thanks
+    when: { stage: [35, 40] }
+    needs: { Bull roarer: 1 }
+    danger: true
+    room: 1
+    any: true
+    do:
+      - { go: true, at: *camp, within: 2 }
+      - { talk: Gujuo, at: *camp, maybe: true }
+      - { interact: Bull roarer, option: Swing, wait: 12 }
+    done: { heard: [consider yourself a friend of my people] }
+  - id: out_with_totem
+    when: { stage: 45, reach: [*jungle] }
+    danger: true
+    do: *cut_out
+  - id: gate_with_totem
+    when: { stage: [45, 50, 55, 60, 65, 70], cut_off: [*yard] }
+    needs: { Gilded totem: 1, Radimus notes (complete): 1 }
+    do: { interact: Gate, option: Open, at: '2728,3349,0', exact: true, into: *yard }
+  - id: hand_in
+    when: { stage: 45 }
+    needs: { Gilded totem: 1, Radimus notes (complete): 1 }
+    do: { talk: Radimus Erkle, at: *radimus }
+  - id: training
+    note: >-
+      He gives 76500 experience four times, each time in attack, defence, strength, hitpoints,
+      prayer, magic, woodcutting, crafting, smithing, herblore, agility or thieving, as he is told.
+      Here he is told attack. For another skill he has to be talked to without the guide
+    when: { stage: [50, 55, 60, 65, 70] }
+    do:
+      talk: Radimus Erkle
+      at: '2724,3378,0'
+      choose: ["Yes, I'll train now.", '* Attack *']

@@ -1,4 +1,4 @@
-import { isTool } from '../facts.ts';
+import { distance, isTool } from '../facts.ts';
 import { describeFood, findFood } from '../food.ts';
 import {
   inWilderness,
@@ -21,6 +21,7 @@ import {
   holds,
   itemsToGet,
   lacking,
+  leftOf,
   listen,
   lowOnPoints,
   nextStep,
@@ -66,6 +67,8 @@ const SPARE = 4;
 const FEW_MEALS = 5;
 /** With less of its hitpoints than this, the character does not go among enemies without food. */
 const HURT = 0.6;
+/** No farther from a bank than this, food costs no way. */
+const AT_BANK = 10;
 
 const list = (items: Record<string, number>) =>
   Object.entries(items)
@@ -313,6 +316,11 @@ function canComeBack({ world, now }: Player): boolean {
   return !!bank && world!.reaches(bank, now!.me, who);
 }
 
+function isAtBank({ world, now }: Player): boolean {
+  const bank = world?.nearestBank(now!.me, traveller(now!));
+  return !!bank && bank.level === now!.me.level && distance(now!.me, bank) <= AT_BANK;
+}
+
 export interface QuestArgs {
   quest: string;
   /** What to eat in its fights, from the bank. */
@@ -326,8 +334,9 @@ async function takeFood(
   guide: Guide,
   at: number[],
   step: GuideStep,
-  { laid = [] }: QuestMemory,
+  memory: QuestMemory,
 ): Promise<SkillEnd | null> {
+  const { laid = [] } = memory;
   const { player } = ctx;
   const most = typeof step.light === 'number' ? step.light : null;
   const isBare = most !== null;
@@ -352,8 +361,15 @@ async function takeFood(
   // Even what is soon over is not for someone who is hurt and has nothing left to eat.
   const isWeak = () => health(player.now!) < HURT && canComeBack(player);
   const few = step.meals === 0 ? (isWeak() ? 1 : 0) : (step.meals ?? FEW_MEALS);
-  const isEnough = isBare || (meals >= few && !isFar) || (meals > 0 && room() <= 0);
-  if (!isHeavy && isEnough) return null;
+  // What is only in the way makes room for more, where nobody comes back from for it.
+  const isFull = room() <= 0 && !(isFar && player.now!.inventory.some(isExtra));
+  // Nor does anyone turn back halfway into one who still has something.
+  const isOnTheWay = isFar && halfDone(guide, player.now!, memory) === step;
+  const isEnough = isBare || (meals >= few && !isFar) || (meals > 0 && (isFull || isOnTheWay));
+  // Nobody sets out for so far a place with wounds, next to a bank full of food.
+  if (!isHeavy && isEnough && !(isFar && isAtBank(player) && (await recover(player, 1)))) {
+    return null;
+  }
   const none = () =>
     isFar && count() === 0
       ? blocked(
@@ -382,7 +398,6 @@ async function takeFood(
   ctx.hurry ||= step.danger !== undefined;
   try {
     let end = await visit();
-    // Nobody sets out for so far a place with wounds, when there is a bank full of food.
     while (end.status === 'done' && (await recover(player, isFar ? 1 : undefined))) {
       end = await visit();
     }
@@ -561,14 +576,15 @@ async function follow(
     if (!found) return blocked(`The journal does not say how far ${quest.name} is.${told()}`);
     const { stage, memory } = found;
     // Food that an earlier step asked for is only food now.
-    player.kept = new Set(keepFor(guide, stage.at));
+    const left = leftOf(guide, memory);
+    player.kept = new Set(keepFor(left, stage.at));
     if (stage.isDone) {
       next(null);
       // The game shows what was won.
       await closeWindow(player);
       const { laid } = memory;
-      const left = laid?.length ? ` These are in the bank since then: ${laid.join(', ')}.` : '';
-      return done(`${quest.name} is complete.${told()}${left}`);
+      const inBank = laid?.length ? ` These are in the bank since then: ${laid.join(', ')}.` : '';
+      return done(`${quest.name} is complete.${told()}${inBank}`);
     }
     if (stage.at.includes(0)) {
       const missing = unmet(world, guide, player.now!);
@@ -625,7 +641,7 @@ async function follow(
     }
     const refused = isHalfDone
       ? null
-      : await fetch(ctx, guide, step, needsOf(step, player.now!), step.wants ?? {}, stage.at, food);
+      : await fetch(ctx, left, step, needsOf(step, player.now!), step.wants ?? {}, stage.at, food);
     if (refused) return { ...refused, reason: `${refused.reason}${told()}` };
     if (step.arms && !isHalfDone) {
       const failed = await (step.arms === 'none' ? layDown : takeUp)(ctx, memory, step);
@@ -637,7 +653,7 @@ async function follow(
     }
     const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
     if (step.light || step.danger || step.meals || isFight) {
-      const failed = await takeFood(ctx, food, guide, stage.at, step, memory);
+      const failed = await takeFood(ctx, food, left, stage.at, step, memory);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
       memory.fed = !!food && player.now!.inventory.some(player.isMeal);
     }

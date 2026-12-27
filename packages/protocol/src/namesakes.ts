@@ -38,6 +38,13 @@ const all: [id: number, key: string, name: string][] = [
   [594, 'torch_lit', 'Torch (lit)'],
   [596, 'torch_unlit', 'Torch (unlit)'],
   [598, 'unlitarrow', 'Bronze fire arrows (unlit)'],
+  [715, 'thkaramjamapcomp', 'Radimus notes (complete)'],
+  [723, 'goldbowl_water', 'Golden bowl (plain water)'],
+  [724, 'goldbowl_pure', 'Golden bowl (pure water)'],
+  [725, 'goldbowlbless_water', 'Golden bowl (blessed, plain water)'],
+  [726, 'goldbowlbless_pure', 'Golden bowl (blessed, pure water)'],
+  [736, 'yommiseeds_germ', 'Yommi tree seeds (germinated)'],
+  [745, 'heartcrystal_glow', 'Heart crystal (glowing)'],
   [758, 'phoenixkey1', 'Key (Phoenix hideout)'],
   [759, 'phoenixkey2', 'Key (weapon store)'],
   // The scripts have the names of these two the wrong way round.

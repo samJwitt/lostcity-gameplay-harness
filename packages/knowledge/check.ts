@@ -111,7 +111,8 @@ for (const [name, has, lacks] of gated) {
 }
 /** How far from the Grand Tree the other ends of the trees and gliders are, in ticks. */
 const all = { ...beginner, quests: ['The Grand Tree', 'Tree Gnome Village', 'Shilo Village'] };
-for (const what of ['Spirit tree', 'Gnome pilot', 'Hajedy', 'Vigroy', 'Monk of Entrana']) {
+const crews = ['Spirit tree', 'Gnome pilot', 'Hajedy', 'Vigroy', 'Monk of Entrana', 'Mosol Rei'];
+for (const what of crews) {
   if (!data.links.some((l) => l.use.name === what)) problems.push(`Nothing leads on by ${what}`);
 }
 for (const at of [

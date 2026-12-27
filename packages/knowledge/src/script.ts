@@ -114,6 +114,13 @@ const MOST_STEPS = 400;
 /** How the scripts work out what fire takes, with and without the shield. */
 const FIRE =
   /\$maxhit = (\d+);\s*if \(inv_total\(worn, antidragonbreathshield\) > 0\) \{[^}]*?\$maxhit = (?:(\d+)|sub\(\$maxhit, (\d+)\));/;
+/** The usual ways to strike, for as much as its strength allows. */
+const STRIKES = /~npc_(default_attack|meleeattack)\b/g;
+const SPELL = /~npc_cast_spell\(\^(\w+), *\d+\)/g;
+const USUAL = new RegExp(`${STRIKES.source}|${SPELL.source}`, 'g');
+/** What may hurt the player, or lead to something that does. */
+const HURTS =
+  /~\w*(hit|damage|spell|cast|attack|ranged|magic|breath)\w*|\bqueue\(|npc_queue|projanim/;
 const SHAPES: Record<number, string> = {
   0: 'wall_straight',
   1: 'wall_diagonalcorner',
@@ -219,24 +226,54 @@ export class Scripts {
    * for those that do not.
    */
   strikes(name: string, category: string | null): number | null {
-    const all = [...this.#attacks(name, category, ['ai_timer'])].join('\n');
+    const all = [...this.#attacks(name, category, { when: ['ai_timer'] })].join('\n');
     const most = /\$damage = randominc\(/.test(all)
       ? [...all.matchAll(/randominc\((\d+)\)|\$max = (\d+)/g)].map(([, a, b]) => Number(a ?? b))
       : [];
     return most.length > 0 ? Math.max(...most) : null;
   }
 
-  /** All that a creature may run to attack. */
+  /**
+   * What the spells and tricks of a creature take at most, if all of them are plain to see in its
+   * scripts: none for one that only strikes. Null if its scripts hurt in some way not known here.
+   */
+  tricks(name: string, category: string | null, spells: Map<string, number>): number | null {
+    const all: (number | undefined)[] = [];
+    for (const body of this.#attacks(name, category, { without: USUAL })) {
+      // Whatever is known is cut out, so that nothing that hurts may be left. Its own scripts are
+      // looked at in turn.
+      const rest = body
+        .replace(STRIKES, '')
+        .replace(new RegExp(`[~@]${name}\\w*`, 'g'), '')
+        .replace(SPELL, (_, spell: string) => {
+          all.push(spells.get(spell));
+          return '';
+        })
+        .replace(/queue\(damage_player, *\d+, *random\((\d+)\)\)/g, (_, n: string) => {
+          all.push(Number(n) - 1);
+          return '';
+        });
+      if (HURTS.test(rest)) return null;
+    }
+    return all.includes(undefined) ? null : Math.max(0, ...(all as number[]));
+  }
+
+  /** All that a creature may run to attack, but for what is left out. */
   *#attacks(
     name: string,
     category: string | null,
-    when = ['ai_opplayer2', 'ai_applayer2'],
+    {
+      when = ['ai_opplayer2', 'ai_applayer2'],
+      without,
+    }: { when?: string[]; without?: RegExp } = {},
   ): Generator<string> {
     const seen = new Set(when.flatMap((on) => [`${on},${name}`, `${on},_${category}`]));
     // What is added in the loop is looked at as well.
     for (const script of seen) {
       const body = this.text(script);
-      for (const [, sign, next] of body.matchAll(/([~@])(\w+)/g)) {
+      for (const [, sign, next] of (without ? body.replace(without, '') : body).matchAll(
+        /([~@])(\w+)/g,
+      )) {
         seen.add(`${sign === '~' ? 'proc' : 'label'},${next}`);
       }
       yield body;

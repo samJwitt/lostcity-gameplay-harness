@@ -99,6 +99,14 @@ export function listen(guide: Guide, s: Snapshot, memory: QuestMemory): void {
   if (news.length > 0) memory.heard = [...new Set([...(memory.heard ?? []), ...news])];
 }
 
+/** The guide without the steps that will not come any more, since what ends them was heard. */
+export function leftOf(guide: Guide, { heard = [] }: QuestMemory): Guide {
+  const mayComeBack = new Set(guide.steps.flatMap((s) => s.forget ?? []));
+  const isOver = ({ when }: GuideStep) =>
+    when.unheard?.some((text) => heard.includes(text) && !mayComeBack.has(text));
+  return { ...guide, steps: guide.steps.filter((s) => !isOver(s)) };
+}
+
 /** Take back what was heard, if a step has made it untrue. */
 export function forget({ forget: texts }: GuideStep, s: Snapshot, memory: QuestMemory): void {
   if (!texts) return;
@@ -264,7 +272,9 @@ export function halfDone(guide: Guide, s: Snapshot, memory: QuestMemory): GuideS
   const { open } = memory;
   if (!open || open.part === 0 || !isStillThere(s, open)) return null;
   const step = guide.steps.find(({ id, do: { length } }) => id === open.step && open.part < length);
-  return step && !(step.when.hungry === false && isHungry(s, memory)) ? step : null;
+  // Nobody goes on with a fight that was too hard, once there is nothing left to eat.
+  const isTooMuch = step?.when.hungry === false || memory.lost === step?.id;
+  return step && !(isTooMuch && isHungry(s, memory)) ? step : null;
 }
 
 /**

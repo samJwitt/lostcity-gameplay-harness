@@ -420,6 +420,40 @@ npc_say("Squeak!");`;
     expect(['spook', 'rat'].map((name) => scripts.strikes(name, null))).toEqual([15, null]);
   });
 
+  it('knows what a creature that fights in a way of its own takes, if its scripts say it', () => {
+    const text = `[ai_opplayer2,demon]
+if (~demon_dagger = true) {
+  return;
+}
+~npc_meleeattack;
+
+[proc,demon_dagger]()(boolean)
+queue(damage_player, 0, random(16));
+return(true);
+
+[ai_applayer2,demon]
+~npc_cast_spell(^demon_fire, 5);
+
+[proc,npc_cast_spell](int $spell, int $rate)
+~playerhit_n_magic(12);
+
+[ai_opplayer2,knight]
+npc_say("Ha!");
+~npc_default_attack;
+
+[ai_opplayer2,ghost]
+~drain_all;
+~damage_self(20);`;
+    const scripts = new Scripts({
+      files: (kind) => (kind === 'rs2' ? [{ file: 'x.rs2', text }] : []),
+    });
+    const most = (name: string, fire: number) =>
+      scripts.tricks(name, null, new Map([['demon_fire', fire]]));
+    expect([most('demon', 18), most('demon', 9)]).toEqual([18, 15]);
+    expect([most('knight', 18), most('ghost', 18)]).toEqual([0, null]);
+    expect(scripts.tricks('demon', null, new Map())).toBeNull();
+  });
+
   it('gives ladders, trapdoors and ships as links', () => {
     const { data } = readWorld(openContent(files));
     const kinds = new Set(data.links.map((l) => `${l.use.name} ${l.use.option}`));

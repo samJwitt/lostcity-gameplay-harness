@@ -402,6 +402,40 @@ describe('a script about scenery', () => {
     expect(healed).toEqual([22]);
   });
 
+  it('sees to the end of a creature that it has told to die', () => {
+    const start = now;
+    const buried: string[] = [];
+    const ogre = () => ({ type: 'ogre', hp: 5 }) as Actor;
+    const tell = (text: string, npc: Actor) => {
+      const game = scripted(text, { remove: (b: Actor) => buried.push(b.type), actors: () => [] });
+      game.start('opnpc1,ogre', { npc });
+      now += 1;
+      game.live([]);
+      return npc.hp;
+    };
+    const order = '[opnpc1,ogre]\nnpc_queue(4, 0, 0);';
+    // Without a script of its own, it is only dead.
+    expect([tell(order, ogre()), buried]).toEqual([0, []]);
+    expect([tell(`${order}\n[ai_queue4,ogre]\nnpc_del;`, ogre()), buried]).toEqual([5, ['ogre']]);
+    now = start;
+  });
+
+  it('tells whoever has attacked a creature from whom it goes after', () => {
+    const text = `
+      [ai_opplayer2,ogre]
+      %foe = %npc_aggressive_player;
+      %prey = %npc_attacking_uid;
+      %home = %npc_start_coord;`;
+    const game = scripted(text, { isAngry: () => true });
+    const home = { x: 1, z: 2, level: 0 };
+    const npc = { type: 'ogre', hp: 5, most: 5, home, x: 3, z: 2, level: 0 } as Actor;
+    game.atOnce('ai_opplayer2,ogre', { npc });
+    expect(['foe', 'prey', 'home'].map((v) => game.get(v))).toEqual([0, 'player', home]);
+    npc.own = new Map([['npc_aggressive_player', 'player']]);
+    game.atOnce('ai_opplayer2,ogre', { npc });
+    expect(game.get('foe')).toBe('player');
+  });
+
   it('puts somebody only where one could walk straight to', () => {
     const me = { x: 10, z: 10, level: 0 };
     const more = {

@@ -12,6 +12,7 @@ import {
 import { distance } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
+import { lastMessage, regain } from './regain.ts';
 import { blocked, closeWindow, done, warnOnce, type Ctx, type SkillEnd } from './skill.ts';
 import { isHeldUp, stride } from './stride.ts';
 
@@ -167,8 +168,9 @@ async function follow(
           ? ahead - at === 1 && beside
           : ahead - at === 1 || (thing !== undefined && thing.steps !== null);
       if (ready && (thing || by.moves)) {
+        const since = lastMessage(player.now!);
         const problem = await use(ctx, by, thing, steps[ahead - 1]!, step);
-        if (problem === null) continue;
+        if (problem === null || (await regain(ctx, since))) continue;
         trouble.last = problem;
         // Whoever fell may be close by and still have no way back to it.
         if (by.risky && !steps.some((o) => sameSpot(o, player.now!.me))) return false;

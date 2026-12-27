@@ -140,7 +140,9 @@ export function checkGuides(
   // What is in brackets may be left out, if any of them will do.
   for (const { name } of namesakes.values()) items.add(plain(name.replace(/ \(.*$/, '')));
   const itemKeys = (name: string) =>
-    [...objs.keys()].filter((k) => plain(itemName(k) ?? '') === plain(name));
+    [...objs.keys()].filter((k) =>
+      [itemName(k), namesakes.get(k)?.name].some((n) => plain(n ?? '') === plain(name)),
+    );
   /** What any shop has. A part before it may have opened the shop, which no keeper does alone. */
   const stocked = new Set(
     [...content.configs('inv').values()]
@@ -233,6 +235,8 @@ export function checkGuides(
     isDriven: boolean,
     parts: Spot[],
     laden: Traveller,
+    /** Those who are talked to in the same step, as one part may call up who talks in another. */
+    company: string[],
   ): string[] {
     const wrong: string[] = [];
     const { at, exact, option } = d;
@@ -277,7 +281,10 @@ export function checkGuides(
           wrong.push(`nobody can stand at ${s.x},${s.z}`);
       }
     }
-    if (d.into && atlas.route(d.into, d.into, expert)?.short !== 0) {
+    // Whoever cuts a bush may stand where it was, until it has grown again.
+    const isCleared = (spot: Spot) =>
+      fixed.some((s) => far(s, spot) === 0 && plain(s.type.name ?? '') === plain(d.interact ?? ''));
+    if (d.into && atlas.route(d.into, d.into, expert)?.short !== 0 && !isCleared(d.into)) {
       wrong.push(`nobody can stand at ${d.into.x},${d.into.z},${d.into.level}`);
     }
     if (d.press !== undefined && !buttons.has(d.press)) wrong.push(`no window has "${d.press}"`);
@@ -361,7 +368,7 @@ export function checkGuides(
       if (isItem) keys.push(...itemKeys(about));
     }
     if (d.choose) {
-      const said = talk(keys);
+      const said = talk([...keys, ...company]);
       for (const choice of d.choose) {
         if (!said.includes(plain(choice))) wrong.push(`nobody offers "${choice}"`);
       }
@@ -421,11 +428,12 @@ export function checkGuides(
       for (const id of [when, done].flatMap((c) => [...(c?.after ?? []), ...(c?.before ?? [])])) {
         if (!ids.has(id)) tell(`${step.id}: there is no step "${id}"`);
       }
+      const company = step.do.flatMap((d) => (d.talk ? keysOf(d.talk) : []));
       step.do.forEach((d, i) => {
         const isFirst = i === 0 && !step.when.near;
         // Whoever has been driven somewhere is there now.
         const isDriven = step.do.slice(0, i).some((p) => p.drive !== undefined && p.drive === d.on);
-        doing(d, isFirst, isDriven, parts, laden).forEach((w) => tell(`${step.id}: ${w}`));
+        doing(d, isFirst, isDriven, parts, laden, company).forEach((w) => tell(`${step.id}: ${w}`));
       });
     }
     const isWild = guide.steps.some((s) => s.do.some(({ at }) => at && inWilderness(at)));
@@ -469,15 +477,22 @@ export function checkGuides(
     return found.some((spot) => spot.hits > 0) ? null : `${kill} cannot be hit from there`;
   }
 
-  /** Things that a character hands over in a talk, which the simulated run proves. */
+  /** The keys of all that has a name, whether it lives, stands there or is carried. */
+  function keysOf(name: string): string[] {
+    const isIt = (it: { name?: string | null | undefined }) => plain(it.name ?? '') === plain(name);
+    return [...creatures.filter(isIt), ...types.filter(isIt)]
+      .map(({ key }) => key)
+      .concat(itemKeys(name));
+  }
+
+  /** Things that are handed over in a talk, or come of what is used. The simulated run proves it. */
   function given(guide: Guide, item: string): boolean {
     const keys = itemKeys(item);
     return guide.steps
       .flatMap((s) => s.do)
-      .filter((d) => d.talk)
-      .some((d) => {
-        const people = creatures.filter((c) => plain(c.name) === plain(d.talk!)).map((c) => c.key);
-        const said = talk(people);
+      .map((d) => [d.talk, d.use, d.on, d.interact].flatMap((name) => (name ? keysOf(name) : [])))
+      .some((about) => {
+        const said = talk(about);
         return keys.some((k) => said.includes(plain(`inv_add(inv, ${k}`)));
       });
   }

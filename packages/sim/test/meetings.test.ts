@@ -4,7 +4,7 @@ import type { Land } from '../src/land.ts';
 import { Scripted, type Actor, type World } from '../src/scripted.ts';
 
 const being = (type: string, more: Partial<Actor> = {}): Actor => ({
-  ...{ type, hp: 10, most: 10, x: 1, z: 1, level: 0 },
+  ...{ type, hp: 10, most: 10, x: 1, z: 1, level: 0, home: { x: 1, z: 1, level: 0 } },
   ...more,
 });
 

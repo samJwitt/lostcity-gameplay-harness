@@ -29,6 +29,7 @@ import {
 import { canCast, fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { fillUp } from '../skills/prayer.ts';
+import { lastMessage, regain } from '../skills/regain.ts';
 import { openShop, trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -75,6 +76,8 @@ const FALL_TICKS = 6;
 const WATCH_TICKS = 200;
 /** A way past guards takes no longer than this, with all the waiting on it. */
 const SLIP_TICKS = 80;
+/** So near to a thing, which may be two tiles wide, is as good as at it. */
+const BESIDE = 2;
 /** So many tiles in one tick. */
 const RUN = 2;
 const TALK = 'Talk-to';
@@ -281,7 +284,12 @@ async function act(
     const isShutOff = !doing.cast && 'steps' in found && found.steps === null;
     const door = isShutOff ? doorTowards(s, found) : null;
     if (door) {
-      await player.do(door.act);
+      // One that did not open may be locked, and the map may know how to get past it.
+      const { x, z } = found as Entity;
+      const to = { name, x, z, level: s.me.level };
+      const way = i > 0 && player.world?.route(s.me, to, traveller(s));
+      if (way && way.short <= BESIDE) await travelTo(ctx, to, BESIDE);
+      else await player.do(door.act);
       if (target(player.now!, name, doing, used)?.steps === null) await player.next();
       problem = `There is no way to ${name}.`;
       shutOff = found.id;
@@ -625,7 +633,6 @@ async function buy(
 
 /** Through all the places where something may be. */
 const MOST_ROUNDS = 20;
-const lastMessage = (s: Snapshot) => s.messages.at(-1)?.seq ?? 0;
 
 /** Whether there is a way from here to a tile, as the map has it. */
 function isOpenTo({ world }: Player, now: Snapshot, spot: Spot): boolean {
@@ -827,11 +834,24 @@ export async function perform(
       part = -1;
       continue;
     }
+    // Ways that lead one after the other may have shut behind the character.
+    const ahead = part === 0 ? comeTo(player, step) : 0;
+    if (ahead > 0) {
+      part = ahead - 1;
+      continue;
+    }
     memory.open = undefined;
     return problem;
   }
   memory.open = undefined;
   return null;
+}
+
+/** The first of the ways in a row that a character has yet to take who is in the middle of them. */
+function comeTo(player: Player, { do: parts }: GuideStep): number {
+  const row = parts.findIndex(({ into }) => !into);
+  const ways = parts.slice(0, row < 0 ? parts.length - 1 : row);
+  return 1 + ways.findLastIndex(({ into }) => isOpenTo(player, player.now!, into!));
 }
 
 /** A blow ends any talk, so whoever hits the character is beaten before a longer one. */
@@ -1138,6 +1158,10 @@ async function one(
         came,
         until,
       );
+      if (failed && (await regain(ctx, since))) {
+        i--;
+        continue;
+      }
       if (failed && (gets.length === 0 || ++vain >= VAIN)) return failed;
       // The same talk follows at once, so its end need not be waited for.
       const isAgain = talk !== undefined && doing.times !== undefined && i < times - 1;
@@ -1145,6 +1169,7 @@ async function one(
       ctx.ownDialogue = true;
       if (stopped) return stopped;
       if (isSaid()) return null;
+      if (await regain(ctx, since)) i--;
       if (gets.length > 0 && !doing.times) {
         const isRoomy = ([item]: [string, number]) =>
           player.world?.stacks(item) && count(player.now!, item) > 0;

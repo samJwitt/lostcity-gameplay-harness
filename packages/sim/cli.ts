@@ -260,6 +260,15 @@ const mealThatHeals = (least: number): string =>
     (name) => (land.foods[name] ?? 0) >= least,
   )!;
 
+/** Of several lists of levels, the highest of each skill. */
+const highest = (...lists: Record<string, number>[]) => {
+  const levels: Record<string, number> = {};
+  for (const [skill, level] of lists.flatMap((list) => Object.entries(list))) {
+    levels[skill] = Math.max(levels[skill] ?? 1, level);
+  }
+  return levels;
+};
+
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
   const { skills, advised, food: heals, gear } = guide.requires;
@@ -290,7 +299,7 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
     // Some quests are another one for women.
     isWoman: seed % 2 === 0,
-    levels: { ...fights, ...skills, ...advised, ...skilled?.skills },
+    levels: highest(fights, advised, skilled?.skills ?? {}, skills),
     bank: { ...Object.fromEntries(brought.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it. More of it spoils spells.

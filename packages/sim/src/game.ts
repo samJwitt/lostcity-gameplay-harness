@@ -204,6 +204,8 @@ interface Being extends Spot {
   mode?: string | undefined;
   /** The other character that its mode is about. */
   foe?: Actor | undefined;
+  /** Its own variables, which it loses when it dies. */
+  own?: NonNullable<Actor['own']>;
   /** Where a script has sent it. */
   goal?: Tile | null;
   /** The places that it walks to one after the other, how long it stays at each, and the next. */
@@ -1364,6 +1366,7 @@ export class Game implements GameBridge {
       b.mode = isShy ? 'applayer2' : 'opplayer2';
     }
     b.angry = true;
+    (b.own ??= new Map()).set('npc_aggressive_player', 'player');
     const retreat = Number(this.#settingOf(b, 'retreat') ?? -1);
     if (b.hp <= retreat || this.#isLost(b)) b.flees = { stuck: 0 };
   }
@@ -1445,6 +1448,8 @@ export class Game implements GameBridge {
 
   /** Whether somebody else is at the character, where only one may be. */
   #isTaken(b: Being): boolean {
+    // Whoever only comes to talk does not wait for the end of a fight.
+    if (b.fights === 0) return false;
     const { being, at } = this.#hitBy ?? {};
     const isOther = being && being !== b && being.back <= this.tick;
     return Boolean(isOther && at! + 8 > this.tick && !this.#land.multi.has(zoneOf(b)));
@@ -2027,6 +2032,12 @@ export class Game implements GameBridge {
     if (/^(Trade|Buy)$/.test(option)) {
       this.#job = null;
       this.#visitShop(b);
+      return;
+    }
+    if (option === 'Bank') {
+      this.#job = null;
+      this.#window = 'bank';
+      this.#asNotes = false;
       return;
     }
     const links = b.crew.filter((l) => this.#mayUse(l));

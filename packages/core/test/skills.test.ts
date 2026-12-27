@@ -173,10 +173,12 @@ describe('gather', () => {
   });
 
   /** Puts a bank booth in view, with a bank behind it that works. */
-  function withBank(t: ReturnType<typeof fakeBridge>, holds: string[] = [], isChest = false) {
-    const booth = isChest
-      ? thing('l50', 'Bank chest', ['Use'], { steps: 2 })
-      : thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
+  function withBank(t: ReturnType<typeof fakeBridge>, holds: string[] = [], how = '') {
+    const teller = npc('n50', 'Banker', ['Talk-to', 'Bank'], { steps: 2 });
+    const booth =
+      how === ', in a chest'
+        ? thing('l50', 'Bank chest', ['Use'], { steps: 2 })
+        : thing('l50', 'Bank booth', ['Use', 'Use-quickly'], { steps: 2 });
     let inside = holds;
     const show = (s: Snapshot): Snapshot => {
       const named = (id: string, name: string, option: string) => item(id, name, [option]);
@@ -192,7 +194,7 @@ describe('gather', () => {
       const find = (all: ItemSlot[] = []) => all.find((i) => 'target' in a && i.id === a.target);
       const [bagged, banked] = [find(s.side?.items), find(s.window?.items)];
       if (a.do === 'close') t.game.now = { ...s, window: null, side: null };
-      else if (a.do === 'interact' && /^Use/.test(a.option)) t.game.now = show(s);
+      else if (a.do === 'interact' && /^(Use|Bank)/.test(a.option)) t.game.now = show(s);
       else if (bagged) {
         inside = [...inside, bagged.name];
         const inventory = s.inventory.filter((i) => i.name !== bagged.name);
@@ -205,28 +207,30 @@ describe('gather', () => {
     };
     t.bridge.snapshot = async () => {
       const s = (await seen())!;
-      return { ...s, scenery: [...s.scenery, booth] };
+      return how === ', by a teller'
+        ? { ...s, npcs: [...s.npcs, teller] }
+        : { ...s, scenery: [...s.scenery, booth] };
     };
     return () => inside;
   }
 
-  it.each([
-    ['', false],
-    [', in a chest', true],
-  ])('banks all but its tool and food, the last load too%s', async (_, isChest) => {
-    const bread = item('i7', 'Bread', ['Eat', 'Drop']);
-    const t = mine({ inventory: [pick, item('i6', 'Bronze axe'), bread] });
-    const inside = withBank(t, [], isChest);
-    const until = { ...never, count: 14 };
-    const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
-    const p = player(t);
-    const report = await runSkill(p, 'gather', args);
-    expect(report).toMatchObject({ status: 'done' });
-    expect(report.reason).toMatch(/^Got 14.*Deposited 2 kinds/);
-    expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze pickaxe', 'Bread']);
-    expect(inside()).toEqual(['Bronze axe', 'Copper ore']);
-    expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Copper ore']);
-  });
+  it.each(['', ', in a chest', ', by a teller'])(
+    'banks all but its tool and food, the last load too%s',
+    async (how) => {
+      const bread = item('i7', 'Bread', ['Eat', 'Drop']);
+      const t = mine({ inventory: [pick, item('i6', 'Bronze axe'), bread] });
+      const inside = withBank(t, [], how);
+      const until = { ...never, count: 14 };
+      const args = { ...copper, area: 'Varrock east mine', when_full: 'bank', until };
+      const p = player(t);
+      const report = await runSkill(p, 'gather', args);
+      expect(report).toMatchObject({ status: 'done' });
+      expect(report.reason).toMatch(/^Got 14.*Deposited 2 kinds/);
+      expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Bronze pickaxe', 'Bread']);
+      expect(inside()).toEqual(['Bronze axe', 'Copper ore']);
+      expect(Object.keys(p.bank!)).toEqual(['Bronze axe', 'Copper ore']);
+    },
+  );
 
   it('does not walk to the bank for a few items', async () => {
     const t = mine({ me: { ...snapshot().me, x: 3285, z: 3365 } });
