@@ -1,7 +1,7 @@
 id: priestperil
 name: Priest in Peril
 minutes: 35
-requires: { combat: 50 }
+requires: { combat: 57 }
 risks: >-
   The temple guardian and one of the Monks of Zamorak, both of level 30, have to be killed. The
   monk's spells hit for up to 8. The other monks, of level 17 to 30, do not attack first

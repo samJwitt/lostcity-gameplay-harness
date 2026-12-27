@@ -1,7 +1,7 @@
 id: arthur
 name: Merlin's Crystal
 minutes: 45
-requires: { combat: 45 }
+requires: { combat: 51 }
 risks: >-
   Sir Mordred is level 39, and eight renegade knights of level 37 are in his fortress. The altar
   with the magic words is at level 12 of the wilderness, where other players can attack. White

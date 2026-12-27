@@ -1,7 +1,7 @@
 id: waterfall
 name: Waterfall Quest
 minutes: 45
-requires: { combat: 45 }
+requires: { combat: 51 }
 risks: >-
   nothing has to be fought, but much attacks on the way. Hobgoblins (level 28) are in the cave of
   Golrie; moss giants (level 42) and skeletons in the tomb, where nobody gets in with weapons,

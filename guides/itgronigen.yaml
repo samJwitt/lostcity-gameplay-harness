@@ -1,7 +1,7 @@
 # From quests/quest_itgronigen and skill_crafting (glass).
 id: itgronigen
 name: Observatory Quest
-requires: { combat: 35 }
+requires: { combat: 40 }
 minutes: 20
 risks: >-
   A Goblin guard (level 42, 43 hitpoints) attacks whoever goes through the Keep gate in the cavern

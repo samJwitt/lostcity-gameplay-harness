@@ -3,7 +3,7 @@
 id: crest
 name: Family Crest
 minutes: 70
-requires: { skills: { mining: 40, smithing: 40, crafting: 40, magic: 59 }, combat: 75, food: 14 }
+requires: { skills: { mining: 40, smithing: 40, crafting: 40, magic: 59 }, combat: 86, food: 14 }
 risks: >-
   The perfect gold lies in a cave with two hellhounds, level 122, which hit for up to 11 and
   attack whoever comes in, and there are ogres, level 53, at the levers. Chronozon, level 170,

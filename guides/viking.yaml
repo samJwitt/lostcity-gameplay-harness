@@ -2,7 +2,7 @@ id: viking
 name: The Fremennik Trials
 requires:
   skills: { woodcutting: 40, crafting: 40, fletching: 25 }
-  combat: 75
+  combat: 86
   food: 12
 minutes: 70
 risks: >-

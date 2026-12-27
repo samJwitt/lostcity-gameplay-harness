@@ -78,3 +78,9 @@ export function blow(who: Fighter, config: Config, how: 'melee' | 'range' | 'mag
     most: Math.floor((strength + 320) / 640),
   };
 }
+
+/** The combat level of somebody who is better with a sword than with a bow or spells. */
+export function combatLevel(level: (skill: string) => number): number {
+  const [a, s, d, h] = ['attack', 'strength', 'defence', 'hitpoints'].map(level);
+  return Math.floor((d! + h! + Math.floor(level('prayer') / 2)) / 4 + (a! + s!) * 0.325);
+}

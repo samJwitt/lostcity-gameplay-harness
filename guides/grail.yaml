@@ -4,15 +4,15 @@ id: grail
 name: Holy Grail
 requires:
   quests: [arthur]
-  combat: 80
-  skilled: { combat: 60, skills: { prayer: 43 } }
+  combat: 92
+  skilled: { combat: 74, skills: { prayer: 43 } }
   food: 12
 minutes: 75
 risks: >-
   The Black Knight Titan (level 120, 142 hitpoints) stands in the way to the Grail castle, and only
   a last blow with Excalibur beats him; with any other weapon he is whole again. He fights with
   blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3 seconds. With that
-  he goes down from combat level 40 with 6 doses of Prayer potion, and from 60 without. Nobody gets
+  he goes down from combat level 51 with 6 doses of Prayer potion, and from 74 without. Nobody gets
   to Entrana with weapons or armour. Goblins (level 2 to 13) are around the sacks in Goblin Village
 items:
   - item: Coins

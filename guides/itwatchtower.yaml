@@ -3,7 +3,7 @@ id: itwatchtower
 name: Watch Tower
 requires:
   skills: { magic: 14, herblore: 14, thieving: 15, agility: 25, mining: 40 }
-  combat: 75
+  combat: 86
   food: 12
 minutes: 60
 risks: >-

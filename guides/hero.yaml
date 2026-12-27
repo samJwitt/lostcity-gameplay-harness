@@ -7,15 +7,15 @@ requires:
   quests: [zanaris, dragon, arthur, blackarmgang]
   quest_points: 55
   skills: { fishing: 53, cooking: 53, herblore: 25, mining: 50 }
-  combat: 90
-  skilled: { combat: 80, skills: { prayer: 43 } }
+  combat: 103
+  skilled: { combat: 97, skills: { prayer: 43 } }
   food: 12
 minutes: 90
 risks: >-
   It cannot be done alone: a friend in the Black Arm Gang has to help, and this guide is for a
   member of the Phoenix Gang. The Ice Queen (level 111, 104 hitpoints) hits up to 10, and six ice
   warriors (level 57) stand around her. She fights with blows only, which Protect from Melee (Prayer
-  43) keeps off, for a point every 3 seconds. With that it goes well from combat level 80. Below,
+  43) keeps off, for a point every 3 seconds. With that it goes well from combat level 97. Below,
   not the queen but the Ice giants (level 53) and Ice spiders (level 61) on the way to her are the
   danger, so Prayer potions change little. The lava eels are in the dungeon of Taverley behind blue
   dragons (level 111), whose breath takes up to 30 hitpoints, and up to 10 from whoever wears the

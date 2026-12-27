@@ -2,7 +2,7 @@ id: fortress
 name: Black Knight's Fortress
 free: true
 minutes: 20
-requires: { quest_points: 12, combat: 40 }
+requires: { quest_points: 12, combat: 46 }
 risks: >-
   Black Knights of level 33 attack in the fortress, several at a time in the hall behind the guards
 items:

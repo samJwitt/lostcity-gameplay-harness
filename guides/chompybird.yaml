@@ -3,7 +3,7 @@ name: Big Chompy Bird Hunting
 minutes: 50
 requires:
   skills: { fletching: 5, crafting: 5, cooking: 30, ranged: 30 }
-  combat: 55
+  combat: 63
   gear: Steel
 risks: >-
   Wolves (level 64, 69 hitpoints, hit up to 6) attack around 2606,2961, where the toads are. Ogres

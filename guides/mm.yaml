@@ -4,7 +4,7 @@ minutes: 100
 requires:
   quests: [tree, grandtree]
   combat: 126
-  skilled: { combat: 90, skills: { ranged: 75, prayer: 50 } }
+  skilled: { combat: 109, skills: { ranged: 75, prayer: 50 } }
   food: 20
   gear: Rune
   skills: { magic: 25 }
@@ -19,9 +19,9 @@ risks: >-
   and it is too wide for the bridges out of the hall. With Prayer 50 the points last for about
   270 ticks, and the battle takes 200 to 350 with Ranged 75, a yew shortbow and rune arrows. Two
   potions of prayer last for the rest of it. A sword takes the character beside the demon, where its
-  blows go on: with the same prayer and potions that was won in about every second try at level 90.
+  blows go on: with the same prayer and potions that was won in about every second try at combat level 109.
   Without any prayer a whole bag of food lasts for about 230 ticks, and in tries that was too short
-  even at level 99. Whoever loses keeps what stage the quest is at, and gets
+  even with 99 in every skill of a fight. Whoever loses keeps what stage the quest is at, and gets
   another sigil on the atoll
 items:
   - { item: Gold bar, count: 1, how: 'smelted from gold ore, with Smithing 40' }

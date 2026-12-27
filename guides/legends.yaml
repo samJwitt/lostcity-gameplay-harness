@@ -15,10 +15,10 @@ requires:
     woodcutting: 50
     herblore: 45
     prayer: 42
-  combat: 100
+  combat: 120
   gear: Rune
   food: 20
-  skilled: { combat: 85, skills: { prayer: 43 } }
+  skilled: { combat: 103, skills: { prayer: 43 } }
 minutes: 120
 risks: >-
   The demon Nezikchened, level 187 with 150 hitpoints, has to be beaten three times. He hits up to 18

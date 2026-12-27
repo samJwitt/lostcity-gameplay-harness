@@ -47,7 +47,16 @@ import { askEach, summarise, type Decision } from '@harness/model/bench';
 import { operatorToolSchemas } from '@harness/protocol';
 import type { FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
-import { Game, Land, mishaps, soak, STARTER, type GameOptions, type Mishap } from './src/index.ts';
+import {
+  combatLevel,
+  Game,
+  Land,
+  mishaps,
+  soak,
+  STARTER,
+  type GameOptions,
+  type Mishap,
+} from './src/index.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -271,6 +280,14 @@ const highest = (...lists: Record<string, number>[]) => {
   return levels;
 };
 
+/** The level in all four skills of a fight that makes a combat level, with this one in prayer. */
+const skillsFor = (combat: number, prayer = 1): number => {
+  for (let level = 1; level < 99; level++) {
+    if (combatLevel((skill) => (skill === 'prayer' ? prayer : level)) >= combat) return level;
+  }
+  return 99;
+};
+
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
   const { skills, advised, food: heals, gear } = guide.requires;
@@ -295,13 +312,15 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const brought = guide.items
     .filter(({ item }) => skilled || isNeeded(item))
     .filter(({ item }) => !values.without.includes(item));
-  const fit = values.combat ? combat : Math.max(FIT, combat);
+  const others = highest(advised, skilled?.skills ?? {}, skills);
+  const trained = skillsFor(combat, others['prayer']);
+  const fit = values.combat ? trained : Math.max(FIT, trained);
   const fights = { attack: fit, strength: fit, defence: fit, hitpoints: fit };
   const { game, player } = open({
     ...{ start: LUMBRIDGE, random: numbers(seed), quests: names },
     // Some quests are another one for women.
     isWoman: seed % 2 === 0,
-    levels: highest(fights, advised, skilled?.skills ?? {}, skills),
+    levels: highest(fights, others),
     bank: { ...Object.fromEntries(brought.map((i) => [i.item, i.count])), [food]: FOOD },
   });
   // Everyone wears something, and some places let nobody in with it. More of it spoils spells.

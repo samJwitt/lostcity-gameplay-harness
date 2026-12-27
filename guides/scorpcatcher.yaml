@@ -4,7 +4,7 @@ id: scorpcatcher
 name: Scorpion Catcher
 requires:
   skills: { prayer: 31 }
-  combat: 70
+  combat: 84
 minutes: 100
 risks: >-
   One scorpion is deep in the dungeon of Taverley, behind a gate for which a prisoner there has the

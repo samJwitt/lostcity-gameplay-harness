@@ -9,8 +9,8 @@ requires:
   # Fire strike, the last of the spells that it takes, needs Magic 13, and Fire bolt 35.
   skills: { agility: 35, magic: 13 }
   advised: { magic: 35 }
-  combat: 85
-  skilled: { combat: 50, skills: { prayer: 40 } }
+  combat: 97
+  skilled: { combat: 62, skills: { prayer: 40 } }
   food: 12
 risks: >-
   Two creatures of level 100 with 120 hitpoints come straight after one another in the cave under the

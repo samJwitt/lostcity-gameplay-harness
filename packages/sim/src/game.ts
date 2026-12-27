@@ -56,7 +56,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { blow, chanceOfBeast, guard, rate, STYLES, usual } from './blows.ts';
+import { blow, chanceOfBeast, combatLevel, guard, rate, STYLES, usual } from './blows.ts';
 import type { Fighter, Style } from './blows.ts';
 import { Scripted, WORN_SLOTS, zoneOf, type About, type Actor } from './scripted.ts';
 
@@ -496,9 +496,7 @@ export class Game implements GameBridge {
   readonly #swayed = new Map<string, number>();
 
   get combatLevel(): number {
-    const [a, s, d, h] = ['attack', 'strength', 'defence', 'hitpoints'].map((n) => this.level(n));
-    const prayer = Math.floor(this.level('prayer') / 2);
-    return Math.floor((d! + h! + prayer) / 4 + (a! + s!) * 0.325);
+    return combatLevel((skill) => this.level(skill));
   }
 
   gain(skill: string, xp: number): void {

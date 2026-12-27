@@ -4,7 +4,7 @@ minutes: 75
 requires:
   quests: [junglepotion]
   skills: { cooking: 30, agility: 15, fishing: 5 }
-  combat: 55
+  combat: 63
 risks: >-
   the Jogres, of which one has to be killed, are of level 53. The Karambwan that Tiadeche gives
   away has to be cooked, and with cooking level 30 it burns every second time. He gives only one;

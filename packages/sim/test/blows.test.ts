@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blow, chanceOfBeast, chanceToHit, type Fighter } from '../src/blows.ts';
+import { blow, chanceOfBeast, chanceToHit, combatLevel, type Fighter } from '../src/blows.ts';
 
 const fighter = (level: number, bonuses: Record<string, number> = {}): Fighter => ({
   level: () => level,
@@ -56,4 +56,10 @@ describe('a blow', () => {
     const careful = { ...archer, trains: 'ranged' };
     expect(blow(careful, warrior, 'range').chance).toBeCloseTo(0.33, 2);
   });
+});
+
+it('makes the combat level out of the skills, as the game does', () => {
+  expect(combatLevel((skill) => (skill === 'hitpoints' ? 10 : 1))).toBe(3);
+  expect(combatLevel((skill) => (skill === 'prayer' ? 1 : 80))).toBe(92);
+  expect(combatLevel(() => 99)).toBe(126);
 });

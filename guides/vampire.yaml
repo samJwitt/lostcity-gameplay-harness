@@ -2,7 +2,7 @@ id: vampire
 name: Vampire Slayer
 free: true
 minutes: 15
-requires: { combat: 30 }
+requires: { combat: 34 }
 risks: >-
   Count Draynor is level 34, attacks when his coffin is opened, and gets well again unless the
   stake and the hammer are in the bag. Bring food

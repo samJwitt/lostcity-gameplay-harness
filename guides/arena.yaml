@@ -1,7 +1,7 @@
 id: arena
 name: Fight Arena
 minutes: 30
-requires: { combat: 85, food: 14, skilled: { combat: 40, skills: { magic: 13 } } }
+requires: { combat: 97, food: 14, skilled: { combat: 46, skills: { magic: 13 } } }
 risks: >-
   three fights, one after the other: a Khazard Ogre (level 63, 60 hitpoints), a Khazard Scorpion
   (level 44, 40 hitpoints) and Bouncer (level 137, 116 hitpoints, hits up to 13), whose arena

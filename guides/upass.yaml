@@ -10,9 +10,9 @@ requires:
   {
     quests: [biohazard],
     skills: { ranged: 25 },
-    combat: 85,
+    combat: 97,
     food: 14,
-    skilled: { combat: 75, skills: { magic: 13, prayer: 43 } },
+    skilled: { combat: 91, skills: { magic: 13, prayer: 43 } },
     advised: { agility: 50 },
   }
 risks: >-
@@ -20,7 +20,7 @@ risks: >-
   of them fight with blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3
   seconds. There are tiles near each demon and near Kalrag where they cannot get at anybody, and
   Fire strike (Magic 13), which hits up to 8, kills the four in 125 to 150 casts. With both it goes
-  well from combat level 75, and with 6 doses of Prayer potion from 70. There are many traps and
+  well from combat level 91, and with 6 doses of Prayer potion from 85. There are many traps and
   climbs: most falls cost 3 to 5 hitpoints, some a quarter of what is left, and each wrong tile of
   the grid 15. How often they fail goes by Agility. The rope swing works two times in five at
   Agility 1 and nearly always at 50. The ledge works once in 25 tries at Agility 1, one time in four

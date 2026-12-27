@@ -1,7 +1,7 @@
 id: ball
 name: Witch's House
 minutes: 25
-requires: { combat: 45 }
+requires: { combat: 51 }
 risks: >-
   the shapeshifter in the shed fights four times without a pause, at levels 19, 30, 42 and 53,
   with 144 hitpoints in all. The witch in the garden harms nobody, but she takes the ball and the

@@ -4,7 +4,7 @@ name: The Tourist Trap
 minutes: 35
 requires:
   skills: { fletching: 10, smithing: 20 }
-  combat: 45
+  combat: 51
   gear: Steel
   advised: { thieving: 30 }
 risks: >-

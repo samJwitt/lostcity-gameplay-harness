@@ -4,8 +4,8 @@ id: zanaris
 name: Lost City
 requires:
   skills: { crafting: 31, woodcutting: 36 }
-  combat: 80
-  skilled: { combat: 40, skills: { magic: 13 } }
+  combat: 92
+  skilled: { combat: 46, skills: { magic: 13 } }
   food: 12
 minutes: 25
 risks: >-

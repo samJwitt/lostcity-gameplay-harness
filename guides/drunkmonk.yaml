@@ -1,7 +1,7 @@
 id: drunkmonk
 name: Monk's Friend
 minutes: 20
-requires: { combat: 25 }
+requires: { combat: 28 }
 risks: >-
   the blanket lies in a cave of thieves, of level 14 and 26
 items:

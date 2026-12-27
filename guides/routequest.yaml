@@ -4,7 +4,7 @@ minutes: 45
 requires:
   quests: [druidspirit]
   skills: { agility: 25 }
-  combat: 75
+  combat: 88
   advised: { prayer: 16 }
 risks: >-
   A Skeleton Hellhound, level 97 with 55 hitpoints, has to be killed below the swamp. Mort Myre is

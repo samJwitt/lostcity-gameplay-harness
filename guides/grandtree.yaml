@@ -1,7 +1,7 @@
 id: grandtree
 name: The Grand Tree
 minutes: 60
-requires: { skills: { agility: 25 }, combat: 90, food: 12, gear: Adamant }
+requires: { skills: { agility: 25 }, combat: 103, food: 12, gear: Adamant }
 risks: >-
   Glough sets a Black Demon (level 172, 157 hitpoints) on whoever goes down his trapdoor. It does not
   leave the cave under the tree. Glough has the stronghold closed to humans for a while. Femi, at its

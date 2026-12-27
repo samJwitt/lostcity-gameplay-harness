@@ -1,7 +1,7 @@
 id: troll
 name: Troll Stronghold
 minutes: 40
-requires: { quests: [death], skills: { agility: 15 }, combat: 90, gear: Adamant, food: 14 }
+requires: { quests: [death], skills: { agility: 15 }, combat: 103, gear: Adamant, food: 14 }
 risks: >-
   Dad, the Troll Champion (level 101, 120 hitpoints, hits up to 27), has to be beaten, and one Troll
   General (level 113, 140 hitpoints, hits up to 38) and the sleeping guard Twig (level 71, 90

@@ -1,7 +1,7 @@
 id: fishingcompo
 name: Fishing Contest
 minutes: 20
-requires: { skills: { fishing: 10 }, combat: 25 }
+requires: { skills: { fishing: 10 }, combat: 28 }
 risks: >-
   white wolves (levels 25 and 38) attack on White Wolf Mountain, which is the short way between
   Taverley and the contest in Hemenster

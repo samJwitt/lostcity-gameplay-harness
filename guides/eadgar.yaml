@@ -5,7 +5,7 @@ requires:
   {
     quests: [druid, death, troll],
     skills: { herblore: 31, agility: 15 },
-    combat: 90,
+    combat: 103,
     gear: Adamant,
     food: 12,
   }

@@ -5,15 +5,15 @@ requires:
   {
     quests: [junglepotion],
     skills: { agility: 32, crafting: 20 },
-    combat: 90,
+    combat: 103,
     food: 12,
-    skilled: { combat: 70, skills: { prayer: 43 } },
+    skilled: { combat: 85, skills: { prayer: 43 } },
   }
 risks: >-
   Undead Ones of level 61 to 73 attack by Mosol Rei and in all three caves; Nazastarool, who has to
   be beaten three times in a row, is of level 91, 68 and 93, and fights with blows only, which
   Protect from Melee (Prayer 43) keeps off, for a point every 3 seconds: with 6 doses of Prayer
-  potion from combat level 60, and without from 70; rocks and waterfalls hurt when they are not
+  potion from combat level 74, and without from 85; rocks and waterfalls hurt when they are not
   climbed well. Who dies loses the key, the necklace and the remains, and has to get them once more:
   a new necklace takes another Bronze wire. In the jungle live tribesmen of level 32 whose hits
   poison: 11 hitpoints every 18 seconds at first, 330 in all, unless a dose of Antipoison ends it,

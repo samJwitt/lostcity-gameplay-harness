@@ -2,7 +2,7 @@ id: prince
 name: Prince Ali Rescue
 free: true
 minutes: 25
-requires: { combat: 30 }
+requires: { combat: 34 }
 risks: >-
   Four jail guards of level 26, with hits up to 3, attack anyone below combat level 53 near the prison
   in Draynor Village, where Lady Keli, Joe and the prince are

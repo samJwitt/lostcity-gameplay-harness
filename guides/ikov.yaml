@@ -5,8 +5,8 @@ name: Temple of Ikov
 minutes: 60
 requires:
   skills: { thieving: 42, ranged: 40 }
-  combat: 80
-  skilled: { combat: 60, skills: { prayer: 37 } }
+  combat: 92
+  skilled: { combat: 73, skills: { prayer: 37 } }
   food: 14
 risks: >-
   The Fire Warrior of Lesarkus, level 84 with 59 hitpoints, casts from afar for up to 8 and is

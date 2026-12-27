@@ -3,7 +3,7 @@ name: Nature Spirit
 minutes: 45
 requires:
   quests: [priest, priestperil]
-  combat: 40
+  combat: 48
   advised: { prayer: 16, agility: 20 }
 risks: >-
   Mort Myre is full of ghasts that nobody sees. They turn a piece of food into rotten food, or hit

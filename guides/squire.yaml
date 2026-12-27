@@ -2,7 +2,7 @@ id: squire
 name: The Knight's Sword
 free: true
 minutes: 35
-requires: { skills: { mining: 10 }, combat: 40 }
+requires: { skills: { mining: 10 }, combat: 46 }
 risks: >-
   the blurite ore lies in a cave of ice warriors (level 57) and ice giants (level 53), which attack.
   Bring food, and leave as soon as there is ore
