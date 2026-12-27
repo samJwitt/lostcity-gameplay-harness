@@ -38,7 +38,7 @@ import { carried, type Player } from '../player.ts';
 import { health } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { waysToGet } from './shop.ts';
+import { waysToGet } from '../trace.ts';
 import { freeSlot, isHarmless, makeRoom, recover, retreat } from './fight.ts';
 import { unarmed, wearOption } from './gear.ts';
 import {
@@ -276,9 +276,8 @@ async function fetch(
   if (Object.keys(still).length === 0) return null;
   const others = later().filter((i) => i.count > i.inBank && !i.isOptional);
   const also = Object.fromEntries(others.map(({ item, count, inBank }) => [item, count - inBank]));
-  const facts = Object.keys(still)
-    .map((item) => ({ item, ways: waysToGet(player, item) }))
-    .map(({ item, ways }) => (ways ? ` ${item}: ${ways}.` : ''))
+  const facts = Object.entries(waysToGet(player, still, placeOf(step) ?? null))
+    .map(([item, ways]) => ` WAYS to get ${item} and bring it there, the quickest first: ${ways}.`)
     .join('');
   return blocked(
     `Next in the guide: ${describeStep(step)}. That takes ${list(needs)}. Still missing, and not in the bank: ${shoppingList(guide, still)}.${facts}` +

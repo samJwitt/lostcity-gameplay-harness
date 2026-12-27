@@ -92,7 +92,9 @@ export const operatorTools = [
     target: z.string().describe('ID from NEAR, or another inventory item'),
   }),
   job('gather', 'Mine, chop or fish repeatedly until a condition is met.', {
-    resource: z.string().describe('For example iron_ore, oak_logs, raw_shrimps'),
+    resource: z
+      .string()
+      .describe('For example iron_ore, oak_logs, raw_shrimps. Also Grain, Flax, Wool or Egg'),
     area: z
       .string()
       .nullable()
@@ -238,6 +240,19 @@ export const operatorTools = [
   tool('lookup', 'Search game knowledge: items, NPCs, shops, places, requirements, quests.', {
     query: z.string(),
   }),
+  tool(
+    'ways',
+    'Trace back from a goal: every way to get an item, reach a level or complete a quest, with all that has to be done first, and the time and coins of each.',
+    {
+      goal: z.string().describe('Such as "Bread", "50 Law rune", "magic 60" or "Holy Grail"'),
+      to: z
+        .string()
+        .nullable()
+        .describe(
+          'Where an item is needed, as numbers or a name, so that the way there counts; or null',
+        ),
+    },
+  ),
   tool('look', 'Ask a question about a screenshot. Only when the text state does not explain it.', {
     question: z.string(),
   }),

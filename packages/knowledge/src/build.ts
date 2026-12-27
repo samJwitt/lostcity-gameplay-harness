@@ -5,6 +5,7 @@ import { Collision, TILES, STEPS } from './collision.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shownAs } from './facts.ts';
+import { readFinds } from './finds.ts';
 import { readArms } from './arms.ts';
 import { findSites, findSources, readResources, type Source } from './gathering.ts';
 import { readExcerpts } from './excerpts.ts';
@@ -36,7 +37,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 23;
+export const SCHEMA = 24;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -69,6 +70,7 @@ const TABLES = `
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
+  CREATE TABLE find (json TEXT NOT NULL) STRICT;
   CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
   CREATE INDEX spawn_subject ON spawn (subject);
   CREATE VIRTUAL TABLE search USING fts5 (name, words, text, tokenize = 'porter unicode61');
@@ -394,6 +396,10 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const homes = foes
     .filter((s) => router.nearReached(s, 2) !== null)
     .map(({ creature, x, z, level }) => ({ item: foeKey(creature), x, z, level }));
+
+  for (const find of readFinds(content, { scenery, spawns, ground, types: made.types }, router)) {
+    put('find', JSON.stringify(find));
+  }
 
   // From here on, the ways from each bank are measured.
   const banks = places.filter((p) => p.bank);

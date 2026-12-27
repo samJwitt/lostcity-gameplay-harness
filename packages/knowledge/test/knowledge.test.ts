@@ -687,6 +687,36 @@ describe('places', () => {
     expect(rock!.way).toBeGreaterThan(30);
   });
 
+  it('say what can be had without a skill, and what it takes', () => {
+    const find = (item: string) => atlas.finds.find((f) => f.item === item);
+    expect(find('Pretty gem')).toMatchObject({ how: 'lies there', spots: [at(5, 5)] });
+    const grain = find('Grain');
+    expect(grain).toMatchObject({ how: 'picked', every: 20, takes: [] });
+    expect(grain!.each).toEqual([{ interact: 'Wheat', option: 'Pick', at: null }]);
+    expect(grain!.spots.reduce((n, s) => n + s.count, 0)).toBe(2);
+    expect(find('Bucket of milk')).toMatchObject({
+      ...{ how: 'from an animal', takes: ['Bucket'], each: [{ use: 'Bucket', on: 'Cow' }] },
+    });
+    expect(find('Pot of flour')).toMatchObject({
+      ...{ how: 'milled', takes: ['Grain', 'Pot'] },
+      each: [
+        { use: 'Grain', on: 'Hopper', at: at(6, 38) },
+        { interact: 'Hopper controls', option: 'Operate', at: at(6, 36) },
+      ],
+      after: [{ use: 'Pot', on: 'Flour bin', at: at(8, 36) }],
+    });
+  });
+
+  it('are put in order by the way there, and things have their names', () => {
+    const spots = [at(50, 5), at(8, 5), { x: 1, z: 1, level: 0 }];
+    const near = atlas.nearest(at(5, 5), spots, who);
+    expect(near.map(({ x }) => x)).toEqual([3208, 3250]);
+    expect(near[0]!.way).toBeLessThan(near[1]!.way);
+    expect(atlas.called('oak log')).toBe('Oak logs');
+    expect(atlas.called('SHRIMPS')).toBe('Shrimps');
+    expect(atlas.called('dragon')).toBeNull();
+  });
+
   it('say what can be made, and where', () => {
     const shrimps = atlas.recipes.find((r) => r.product === 'Shrimps');
     expect(shrimps).toMatchObject({

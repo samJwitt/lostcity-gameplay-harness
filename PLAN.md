@@ -444,11 +444,13 @@ Shared behaviour, written once in the runner:
 
 `make` works with every recipe in the pack (`packages/knowledge/src/recipes.ts`): cooking, smelting, smithing, crafting, fletching, herblore, runecraft and fires. It takes the materials and tools out of the bank, goes to the best range, furnace, anvil or altar, and carries on until the amount or the level is reached or the materials are used up. If a material is missing but could itself be made of what there is, that is made first: pots from clay, over water and soft clay. The state lists what there is material for (`CAN MAKE`).
 
+`gather` also gets what takes no skill, and `make` mills flour: what lies about, what is picked, such as Grain and Flax, and what an animal gives, such as milk and wool (`Find`, section 7.4). It is done with the same means as a step of a quest.
+
 `fight` finds the creature by itself: the pack knows where each kind lives (`World.lairs`), with its hitpoints and hardest hit. The model is told whom it could train on (`FIGHT`), and what there is to eat (`FOOD`) while the goal needs fighting or the character is hurt. If it names a food, that is fetched from the bank before the fight and whenever it is eaten up; without one, the skill ends when the character has to run away. If there is food in the bank and none was named, it says so once. It picks up what the model lists, or else coins, runes, arrows and gems. Whoever is killed lies there for some ticks before anything drops, so it waits for that. `GEAR` in the state names better weapons and armour that the character could wear, from the bank or from a shop that it has the coins for, and `fight` says so once.
 
 `shop` knows the shops whose keeper has a "Trade" or "Buy" option, and from a reviewed list those that open in a conversation (`packages/knowledge/src/shops.ts`). It leaves out those that open after a quest until it is done. The two stores of Razmire in Mort'ton are missing. It says what things cost and whether there are coins enough. When a shop does not sell what is wanted, it says where else that is sold before anyone walks there. Asked to sell and buy in one go, it sells nothing if there are coins enough, and says so. It warns once before a purchase leaves less than a ship costs. When told to sell all of something, it stops once the price has fallen to half; with an amount, it goes on.
 
-`quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it and how it is come by. With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). What the quest has no use for goes into the bank first, if a step would find no room, or if it is a lot and a bank is close by. A step that only the owner can do ends the skill with `waits` (section 12).
+`quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it, how it is come by, and the quickest ways to get it and bring it there (section 7.4). With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). What the quest has no use for goes into the bank first, if a step would find no room, or if it is a lot and a bank is close by. A step that only the owner can do ends the skill with `waits` (section 12).
 
 ### Reflexes
 
@@ -566,6 +568,20 @@ A table of ways to train each skill: level, requirements, inputs, outputs, place
 - **Rates.** A guess for each kind of work (ticks for one time, how often it fails, how long a stun lasts) stands until a method has been done for some minutes. Then the measured rate replaces it, and the other methods of that skill are scaled by the same factor, because a server may give more XP than the original. The estimates for goals, the ways in the plan and the Progress tab use these rates.
 - **Order.** The list begins with what can be begun at once or got easily, by XP per hour. That only decides what is shown first. What to do is the model's choice.
 
+### 7.4 Ways to a goal
+
+Most goals can be come by in several ways, and each way takes other things first. The `ways` tool traces a goal back to what there is and puts the ways side by side, each as calls in the order in which they are done, with its time and coins. `packages/core/src/ways.ts` does this for items and `trace.ts` for levels and quests, out of the same tables as the methods, so nothing is written by hand for any one goal.
+
+- **An item**, such as "Bread" or "50 Law rune": buy, make, gather, steal, kill for it, or take it out of the bank. What a way takes is traced in the same way, down to picking the wheat, and the other ways to get each part are named below it. With a place, the way there counts, so a shop on the way wins over one that is a little nearer.
+- **A level**, such as "magic 60": the methods, fights and quests that lead there. For what a method uses up, the ways to get that are traced too: for alchemy the runes, a staff in place of them, and what to cast it on.
+- **A quest**: all quests that come before it, in an order that works, with the levels, and the ways to what each still needs.
+
+What is not open yet is listed apart, with what it needs and how long that takes. Missing coins count as the time it takes to earn them. The order is by time and only decides what is shown first: the model chooses.
+
+The three quickest ways are also told without being asked for where a job ends because something is missing (`quest_step`, `make`, `cast`, `shop`). In a recorded situation the model had gone from the Wilderness to Ardougne for bread, 13 minutes away, where making it took 5. With the shops and the recipe named in a sentence, it still went to Ardougne six times out of eight. With whole ways and their times side by side, it set out to make it nine times out of eleven, and once to Ardougne. Asked for magic 60, it called `ways` first in nine of eleven.
+
+What can be had without a skill (`World.finds`, read by `packages/knowledge/src/finds.ts`) comes from the map and the scripts: what lies on the ground, plants that are picked, cows, sheep and mills.
+
 ## 8. The model
 
 ### 8.1 Why it was slow
@@ -663,6 +679,7 @@ Its tools are the skills in section 6, plus the following:
 | Tool | Use |
 | --- | --- |
 | `lookup` | Search the knowledge pack |
+| `ways` | Trace back from a goal: every way to get an item, reach a level or complete a quest, with what comes first (section 7.4) |
 | `look` | Ask a question about a screenshot |
 | `remember` | Save a fact or lesson |
 | `finish_objective` | Claim completion; code verifies the levels and the amounts to gather, counted since the goal was given |

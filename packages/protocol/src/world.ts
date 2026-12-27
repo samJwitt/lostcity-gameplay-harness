@@ -1,3 +1,4 @@
+import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
 import type { Recipe, Station, StationKind } from './recipes.ts';
@@ -161,6 +162,10 @@ export interface World {
   near(at: Spot): FoundPlace | null;
   /** The bank that is reached soonest, or that is the least way round for whoever goes on `to`. */
   nearestBank(from: Spot, who: Traveller, to?: Spot, shut?: ReadonlySet<string>): FoundPlace | null;
+  /** Those of some spots that can be got to, the nearest first. */
+  nearest<T extends Spot>(from: Spot, spots: readonly T[], who: Traveller): (T & { way: number })[];
+  /** The name of an item as the game writes it, or null if there is none. */
+  called(item: string): string | null;
   /** All shops that can be got to, the nearest first. */
   shops(from: Spot, who: Traveller): Shop[];
   /**
@@ -212,6 +217,8 @@ export interface World {
   readonly courses: Course[];
   /** The experience for burying bones, by item. */
   readonly bones: Record<string, number>;
+  /** What can be had without a skill: it lies about, grows, or an animal or a mill gives it. */
+  readonly finds: Find[];
   /** The prayers: the level that each takes, and the variable that says whether it is on. */
   readonly prayers: Record<string, { level: number; variable: number }>;
   /** A short answer to a question about the game. */

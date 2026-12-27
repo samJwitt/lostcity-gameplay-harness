@@ -162,6 +162,21 @@ for (const r of atlas.resources) {
     problems.push(`No place for ${r.item} is near a bank`);
   }
 }
+/** What is had without a skill, by the item and in how many places it is at least. */
+const finds: [string, string, number][] = [
+  ['Grain', 'picked', 5],
+  ['Flax', 'picked', 2],
+  ['Bucket of milk', 'from an animal', 5],
+  ['Wool', 'from an animal', 5],
+  ['Pot of flour', 'milled', 2],
+  ['Bread', 'lies there', 1],
+];
+for (const [item, how, least] of finds) {
+  const spots = atlas.finds.filter((f) => f.item === item && f.how === how).flatMap((f) => f.spots);
+  if (atlas.nearest(lumbridge, spots, beginner).length < least) {
+    problems.push(`${item} is not ${how} in as many places as it was`);
+  }
+}
 /** The hand-written names have to be where they say. */
 const mines = places.filter((p) => p.name.endsWith(' mine'));
 for (const p of mines) {

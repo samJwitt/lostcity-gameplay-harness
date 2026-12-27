@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
   Course,
+  Find,
   FoundPlace,
   Guide,
   Lair,
@@ -43,6 +44,11 @@ const asFound = ({ name, x, z, level, outside }: PlaceRow): FoundPlace => ({
   level,
   ...(outside === 1 && { outside: true as const }),
 });
+
+/** How many steps away something is. */
+interface Way {
+  way: number;
+}
 
 /** Answers are read by a small model, so they stay short. */
 const MOST_ANSWERS = 3;
@@ -123,6 +129,7 @@ export class Atlas implements World {
   readonly thefts: Theft[];
   readonly courses: Course[];
   readonly bones: Record<string, number>;
+  readonly finds: Find[];
   readonly #marks: Site[];
 
   constructor(file: string, guides: readonly Guide[] = []) {
@@ -162,6 +169,7 @@ export class Atlas implements World {
     this.magic = json<Spell>('magic');
     this.thefts = json<Theft>('theft');
     this.courses = json<Course>('course');
+    this.finds = json<Find>('find');
     this.#marks = json<Site>('mark');
     this.bones = Object.fromEntries(
       all<{ name: string; xp: number }>('SELECT * FROM bone').map((b) => [b.name, b.xp]),
@@ -267,6 +275,24 @@ export class Atlas implements World {
       text.push(`no weapons or armour, so ${[...lay].join(', ')} would have to stay in the bank`);
     }
     return text.length > 0 ? text.join(' and ') : null;
+  }
+
+  nearest<T extends Spot>(from: Spot, spots: readonly T[], who: Traveller): (T & Way)[] {
+    const cost = this.#router.measure(from, who);
+    return spots
+      .flatMap((at) => {
+        const way = cost(at, 2);
+        return way === null ? [] : [{ ...at, way }];
+      })
+      .sort((a, b) => a.way - b.way);
+  }
+
+  called(item: string): string | null {
+    const find = (name: string) =>
+      this.#db.prepare('SELECT name FROM item WHERE name = ? COLLATE NOCASE').get(name) as
+        { name: string } | undefined;
+    const text = item.trim();
+    return (find(text) ?? find(text.replace(/s$/i, '')) ?? find(`${text}s`))?.name ?? null;
   }
 
   shops(from: Spot, who: Traveller): Shop[] {

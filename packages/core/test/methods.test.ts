@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Course, ItemSlot, Snapshot, Spell, Theft, World } from '@harness/protocol';
+import type { Course, ItemSlot, Snapshot, Spell, Spot, Theft, World } from '@harness/protocol';
 import {
   describeMethods,
   findCourse,
@@ -15,7 +15,7 @@ import {
   xpForLevel,
 } from '../src/index.ts';
 import { resources } from '../src/facts.ts';
-import { waysToGet } from '../src/skills/shop.ts';
+import { waysToGet } from '../src/trace.ts';
 import { jobFor } from '../src/skills/train.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
@@ -60,6 +60,8 @@ const world = {
     stations: () => [],
     near: () => null,
   },
+  finds: [],
+  nearest: (_: Spot, spots: Spot[]) => spots.map((s) => ({ ...s, way: 5 })),
   marks: () => [
     { ...{ item: 'Man', x: 3102, z: 3095, level: 0, count: 3, way: 2 }, bank: null, attackers: [] },
   ],
@@ -277,20 +279,17 @@ describe('what is missing', () => {
     shops: () => [sells('Food Store', 510, 'Pot of flour', 10), sells('Baker', 1021, 'Bread', 12)],
   } as unknown as World;
 
-  it('is told with how far away it is, and what it takes to make it instead', async () => {
+  it('is told as whole ways side by side, with what each takes', async () => {
     const t = fakeBridge(snapshot(), () => ({}));
     const player = new Player(t.bridge, new AbortController().signal, undefined, () => baker);
     await player.state();
     player.bank = { Bucket: 9 };
-    expect(waysToGet(player, 'Bread')).toBe(
-      'Sold at Baker (12 coins, 1021 steps away). It can be made with make (cooking level 1, at a range), which takes Pot of flour (10 coins at Food Store, 510 steps away) and Bucket (in the bag or the bank)',
-    );
-    expect(waysToGet(player, 'Pot of flour')).toBe('Sold at Food Store (10 coins, 510 steps away)');
-    expect(waysToGet(player, 'Gold crown')).toBeNull();
+    expect(waysToGet(player, { Bread: 1, 'Gold crown': 1 })).toEqual({
+      Bread: expect.stringMatching(/^\(1\) BUY, about 9 min, 12 coins, SHORT OF 12 coins/),
+    });
     const deal = { buy: [{ item: 'Bread', amount: 1 }], sell: [] };
     const other = await runSkill(player, 'shop', { shop: 'Food Store', ...deal });
-    expect(other.reason).toContain(
-      'Bread is sold at: Baker (12 coins, 1021 steps away). It can be',
-    );
+    expect(other.reason).toContain('Bread is sold at: Baker (12 coins, 1021 steps away).');
+    expect(other.reason).toContain('WAYS to get Bread, the quickest first: (1) BUY');
   });
 });

@@ -7,10 +7,9 @@ import {
   type Shop,
   type Snapshot,
 } from '@harness/protocol';
-import { distance, findResource, isFood, isTool, named, serves } from '../facts.ts';
-import { sources } from '../methods.ts';
+import { distance, isFood, isTool, named, serves } from '../facts.ts';
 import type { Player } from '../player.ts';
-import { bagOf, lackingTools, levelFor, originOf, together, type Holdings } from '../recipes.ts';
+import { waysTo } from '../trace.ts';
 import { doorTowards } from '../tutorial.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
@@ -370,81 +369,6 @@ export function whereToBuy(player: Player, need: string, level: number): string 
   return `One can be bought with shop, nearest first: ${named.map((o) => o.text).join('; ')}. ${purse(player, cheapest)}`;
 }
 
-/** What there is of the things that one of an item is made of, and what is still to be got. */
-interface Parts {
-  has: string[];
-  lacks: string[];
-}
-/** A pie takes a shell, which takes dough, which takes water, which takes a bucket. */
-const MOST_DEEP = 5;
-
-/** What it takes to make an item now, down to what nobody makes, or null if that cannot be done. */
-function partsOf(player: Player, item: string, all: Holdings, above: string[] = []) {
-  const { world, now } = player;
-  const within = [...above, item];
-  const ways = world!.recipes
-    .filter((r) => r.product === item && !r.how.own && levelFor(now!, r) >= r.level)
-    .filter((r) => !r.materials.some((m) => within.includes(m.item)))
-    .map((recipe) => {
-      const parts: Parts = { has: [], lacks: lackingTools(recipe, all) };
-      for (const { item: name } of recipe.materials) {
-        if (name === COINS) continue;
-        if ((all[name] ?? 0) > 0) {
-          parts.has.push(name);
-          continue;
-        }
-        const isRoot = above.length >= MOST_DEEP || findResource(name)?.item === name;
-        const made: Parts | null = isRoot ? null : partsOf(player, name, all, within);
-        parts.has.push(...(made?.has ?? []));
-        parts.lacks.push(...(made?.lacks ?? [name]));
-      }
-      return { recipe, ...parts };
-    });
-  return ways.sort((a, b) => a.lacks.length - b.lacks.length)[0] ?? null;
-}
-
-/** That something can be made as well, and where to get what that takes. */
-function waysToMake(player: Player, item: string): string | null {
-  const parts = partsOf(player, item, together(bagOf(player.now!), player.bank));
-  if (!parts) return null;
-  const { recipe, has, lacks } = parts;
-  const from = sources(player.world!, player.now!);
-  const what = [
-    ...[...new Set(lacks)].map((name) => `${name} (${from(name).text})`),
-    ...[...new Set(has)].map((name) => `${name} (in the bag or the bank)`),
-  ];
-  const how = [
-    recipe.skill && `${recipe.skill} level ${recipe.level}`,
-    recipe.stations && `at a ${recipe.stations.join(' or ')}`,
-  ].filter(Boolean);
-  return `It can be made with make${how.length > 0 ? ` (${how.join(', ')})` : ''}, which takes ${what.join(' and ')}`;
-}
-
-/** The nearest shops that sell an item, and what it takes to make it, or null if neither is known. */
-export function waysToGet(player: Player, item: string): string | null {
-  if (!player.world) return null;
-  const sold = shopsFor(player).flatMap((p) => {
-    const g = priceAt(p, item);
-    return g?.count ? [`${p.name} (${g.price} coins, ${p.way} steps away)`] : [];
-  });
-  const ways = [
-    sold.length > 0 && `Sold at ${sold.slice(0, MOST_NAMED).join(', ')}`,
-    waysToMake(player, item),
-  ].filter(Boolean);
-  return ways.length > 0 ? ways.join('. ') : null;
-}
-
-/** Where a material comes from: another call, with what that still takes, or else a shop. */
-export function whereFrom(player: Player, item: string, level: number): string {
-  const origin = originOf(player.world!, item);
-  if (!origin) return whereToBuy(player, item, level);
-  const lacks = partsOf(player, item, together(bagOf(player.now!), player.bank))?.lacks ?? [];
-  if (lacks.length === 0) return origin;
-  const from = sources(player.world!, player.now!);
-  const still = [...new Set(lacks)].map((name) => `${name} (${from(name).text})`);
-  return `${origin}. Still to get for that: ${still.join(' and ')}`;
-}
-
 export const shop: Skill<Deal & { shop: string }> = {
   windows: true,
   check: (_, { buy, sell }, world) =>
@@ -476,17 +400,16 @@ export const shop: Skill<Deal & { shop: string }> = {
             const few = (amount ?? 1) > g.count ? `, ${stockOf(g)}` : '';
             return `${p.name} (${g.price} coins, ${p.way} steps away${few})`;
           });
-        const made = waysToMake(player, item);
-        return `${item} is sold at: ${list.join(', ') || 'no shop that can be got to'}.${made ? ` ${made}.` : ''}`;
+        return `${item} is sold at: ${list.join(', ') || 'no shop that can be got to'}.`;
       });
       const costs = buy.map(({ item, amount }) => {
         const prices = sellers(item).map((p) => priceAt(p, item)!.price);
         return Math.min(...prices) * (amount ?? 1);
       });
       const cost = costs.reduce((a, b) => a + b, 0);
-      return [...places, buy.length > 0 && Number.isFinite(cost) && purse(player, cost)]
-        .filter(Boolean)
-        .join(' ');
+      const ways = buy.map(({ item, amount }) => waysTo(player, item, amount ?? 1));
+      const coins = buy.length > 0 && Number.isFinite(cost) && purse(player, cost);
+      return [...places, coins, ...ways].filter(Boolean).join(' ');
     };
     if (!found) return blocked(`No way to a shop "${text}" is known. ${where()}`.trim());
     // A general store may have what others have sold to it, but that is only luck.

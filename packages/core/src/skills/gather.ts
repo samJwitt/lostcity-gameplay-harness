@@ -28,6 +28,7 @@ import {
 } from '../workplaces.ts';
 import { drop, useBank } from './bank.ts';
 import { bestTool } from './gear.ts';
+import { findsFor, isMeant, pick } from './pick.ts';
 import { whereToBuy } from './shop.ts';
 import {
   blocked,
@@ -221,6 +222,9 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const no = gather.check!(start.s, args, player.world);
   if (no) return blocked(no);
   const r = findResource(args.resource);
+  if (!r || isMeant(player.world, args.resource, args.area)) {
+    if (findsFor(player.world, args.resource).length > 0) return pick(ctx, args.resource, args);
+  }
   if (!r) return blocked('What can be gathered is not known, because there is no knowledge pack.');
   const work = whereToWork(player, r, args);
   if (!work) return blocked(shutOff(player, r) ?? `No place is known for ${r.item}. Name an area.`);
@@ -380,11 +384,13 @@ export const gather: Skill<GatherArgs> = {
   check(s, { resource, area }, world) {
     // It may still be on its way, and is waited for.
     if (!world && resources.length === 0) return null;
+    if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     const r = findResource(resource);
+    const isFound = findsFor(world, resource).length > 0;
+    if (isFound && (!r || isMeant(world, resource, area))) return null;
     if (!r) return `Unknown resource "${resource}".`;
     const level = s.stats[r.skill]?.level ?? 1;
     if (level < r.level) return `${r.item} needs level ${r.level} ${r.skill}; it is ${level} now.`;
-    if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     return null;
   },
   run,

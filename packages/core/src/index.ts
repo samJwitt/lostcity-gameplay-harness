@@ -16,6 +16,8 @@ export * from './journeys.ts';
 export * from './live-check.ts';
 export * from './login-problem.ts';
 export * from './methods.ts';
+export * from './trace.ts';
+export * from './ways.ts';
 export * from './new-account.ts';
 export * from './notices.ts';
 export { closing, SYSTEM_PROMPT } from './operator/describe.ts';

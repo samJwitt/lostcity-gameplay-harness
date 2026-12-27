@@ -259,6 +259,7 @@ How the tools work:
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
 - lookup answers from the game's own data: where something is, who sells or drops it, how it is made, what a skill, spell or quest needs. It takes a name of one to three words.
+- ways traces back from a goal to every way that leads to it, with what each takes first, how long it takes and what it costs: for an item, such as "Bread" or "50 Law rune", for a level, such as "magic 60", or for a quest. What it names can be called as it stands.
 - look answers a question about a picture of the screen, such as a window or puzzle that the state does not explain. It is slow, and sees nothing of hitpoints, items or places that the state does not say already.
 - remember saves something for later days.
 - request_replan has the plan thought over if OBJECTIVE cannot be reached now, whatever you do.

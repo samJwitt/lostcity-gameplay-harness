@@ -1,4 +1,4 @@
-import type { Action, Entity, ItemSlot, Recipe, Snapshot, Spot } from '@harness/protocol';
+import type { Action, Entity, ItemSlot, Recipe, Snapshot, Spot, World } from '@harness/protocol';
 import { distance, isFood } from '../facts.ts';
 import {
   bagOf,
@@ -17,7 +17,8 @@ import {
 import { doorTowards } from '../tutorial.ts';
 import { locate } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { whereFrom } from './shop.ts';
+import { findsFor, pick } from './pick.ts';
+import { waysTo } from '../trace.ts';
 import {
   blocked,
   count,
@@ -325,7 +326,7 @@ function shortOf(ctx: Ctx, r: Recipe): string {
   const items = r.materials.filter((m) => (has[m.item] ?? 0) < Math.max(1, m.count));
   const missing = [...lackingTools(r, has), ...items.map((m) => m.item)];
   const each = r.materials.map((m) => `${m.count < 1 ? 'some' : m.count} ${m.item}`).join(' and ');
-  const where = missing.map((item) => `${item}: ${whereFrom(player, item, levelFor(s, r))}.`);
+  const where = missing.map((item) => waysTo(player, item));
   return `For each ${r.product} it takes ${each}${r.tools.length > 0 ? `, and ${r.tools.join(' and ')} to work with` : ''}. Not in the bag or the bank: ${missing.join(', ') || 'enough of it'}. ${where.join(' ')}`.trim();
 }
 
@@ -404,6 +405,10 @@ async function workOnMaterials(ctx: Ctx, r: Recipe, wanted: number): Promise<Ski
 async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const world = player.world!;
+  if (isMilled(world, args.product)) {
+    const until = { count: args.amount, level: null, minutes: null };
+    return pick(ctx, args.product, { area: args.area, when_full: 'bank', until });
+  }
   let r = findRecipe(world, player.now!, player.bank, args.product)!;
   const isFire = r.skill === 'firemaking';
   const area = args.area ? locate(world, player.now!, args.area) : null;
@@ -546,9 +551,14 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
   }
 }
 
+/** Flour comes out of a mill, which is no work of a skill. */
+const isMilled = (world: World, product: string) =>
+  findsFor(world, product).some((f) => f.how === 'milled');
+
 export const make: Skill<MakeArgs> = {
   check(s, { product, area }, world) {
     if (!world) return NO_PACK;
+    if (isMilled(world, product)) return null;
     const r = findRecipe(world, s, null, product);
     if (!r) {
       const others = similar(world, product);

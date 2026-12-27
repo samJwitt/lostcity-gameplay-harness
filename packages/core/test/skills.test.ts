@@ -1488,9 +1488,16 @@ it('hears what is said after a quest step was broken off', async () => {
   expect(one.quests.get('pete')?.heard).toEqual(['off it goes']);
 });
 
+/** A world in which nothing can be had anywhere. */
+const nowhere = {
+  ...{ stations: () => [], workplaces: () => [], marks: () => [], lairs: () => [] },
+  ...{ finds: [], nearest: () => [], leftBy: () => null },
+};
+
 it('says so when what the game gives only once is gone', async () => {
   const name = 'Pete and the Pouch';
   const world = {
+    ...nowhere,
     ...{ foods: {}, value: () => 1, script: () => null },
     ...{ nearestBank: () => ({}), route: () => null, stacks: () => false },
     ...{ shops: () => [], recipes: [] },
@@ -1639,6 +1646,7 @@ it('says once that the weapon and armour are missing with which a quest goes wel
 it('brings what it had fetched back to the bank, if a step needs the room', async () => {
   const name = 'Pete and the Crates';
   const world = {
+    ...nowhere,
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
     ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
     shops: () => [],

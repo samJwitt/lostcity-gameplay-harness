@@ -19,7 +19,8 @@ import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
-import { traveller } from '../whereabouts.ts';
+import { traceGoal } from '../trace.ts';
+import { locate, traveller } from '../whereabouts.ts';
 import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
 import { callText, type Objective, type Question, type Store, type StoryKind } from '../store.ts';
 import { Ahead, marksNear, type Call } from './ahead.ts';
@@ -86,6 +87,7 @@ export const offered = [
   ...Object.keys(skills),
   'reclaim',
   'lookup',
+  'ways',
   'look',
   'remember',
   'finish_objective',
@@ -126,7 +128,7 @@ const MOST_HEEDED = 5;
 const MOST_REMINDERS = 2;
 const ANSWER_ONLY = 'Only answer the owner now.';
 /** What it may do before it answers, such as to look something up for that. */
-const BEFORE_ANSWER = new Set(['lookup', 'look', 'remember', 'request_replan']);
+const BEFORE_ANSWER = new Set(['lookup', 'ways', 'look', 'remember', 'request_replan']);
 /** If a lamp could not be used, that is tried again after so long. */
 const LAMP_APART_MS = 10 * MINUTE;
 /** The same random event seen again after so long is another one. */
@@ -1133,6 +1135,8 @@ export class Operator {
     switch (tool) {
       case 'lookup':
         return this.#lookup(player, String(args['query']));
+      case 'ways':
+        return this.#ways(player, String(args['goal']), args['to'] as string | null);
       case 'look':
         return this.#see(player, String(args['question']), signal);
       case 'remember':
@@ -1375,6 +1379,20 @@ export class Operator {
     ]
       .filter(Boolean)
       .join(' ');
+  }
+
+  /** All ways to a goal, traced back to what there is. */
+  #ways(player: Player, goal: string, to: string | null): { status: string; text: string } {
+    const { world } = player;
+    if (!world) {
+      return { status: 'refused', text: 'NOT KNOWN. The knowledge pack is not ready yet.' };
+    }
+    if (++this.#lookups > MOST_LOOKUPS) {
+      return { status: 'refused', text: 'ENOUGH LOOKED UP. Now do something with it.' };
+    }
+    const rates = measuredRates(this.#o.store, world, this.#now() - RATES_MS);
+    const place = to ? locate(world, player.now!, to) : null;
+    return { status: 'done', text: traceGoal(player, goal, place, rates) };
   }
 
   #lookup(player: Player, query: string): { status: string; text: string } {

@@ -779,6 +779,7 @@ export function callText(tool: string, args: object): string {
   });
   const main = [
     'shop',
+    'goal',
     'place',
     'quest',
     'npc',

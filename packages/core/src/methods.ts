@@ -116,6 +116,14 @@ function making(r: Recipe): TrainingMethod {
   };
 }
 
+export const chanceToSteal = ({ odds }: Theft, level: number): number =>
+  odds ? oddsAt(odds, level) : 1;
+/** Ticks for one try, with what being caught costs. */
+export const ticksToSteal = (t: Theft, level: number): number => {
+  const { ticks, penalty } = stealing(t);
+  return ticks + (1 - chanceToSteal(t, level)) * penalty;
+};
+
 function stealing(t: Theft): TrainingMethod {
   const { odds, stun, guards } = t;
   // Who minds has to look away first.
@@ -530,6 +538,28 @@ export const openMethods = (world: World, s: Snapshot, skill: string): string[] 
 const MOST_NOW = 5;
 const MOST_LATER = 3;
 
+/** What can be begun at once, or soon, comes before what is hard to get the things for. */
+export function bySuiting(
+  player: Player,
+  all: TrainingMethod[],
+  rates: Rates,
+  from = sources(player.world!, player.now!),
+): TrainingMethod[] {
+  const s = player.now!;
+  const suits = (m: TrainingMethod) => {
+    const level = s.stats[m.skill]?.level ?? 1;
+    return (
+      (isShut(s, m) ? EASE.hard : 1) *
+      rateOf(player.world!, m, level, level, rates).rate *
+      Math.min(1, ...stock(player, m).lacks.map((item) => from(item).ease))
+    );
+  };
+  return all
+    .map((m) => ({ m, worth: suits(m) }))
+    .sort((a, b) => b.worth - a.worth)
+    .map(({ m }) => m);
+}
+
 /** The methods for a skill up to a level: those that are open now, and those that come next. */
 export function describeMethods(
   player: Player,
@@ -545,17 +575,14 @@ export function describeMethods(
   if (!world || level >= HIGHEST) return [];
   const all = methodsFor(world, skill).filter((m) => m.level < goal && !m.isWild);
   const facts = (m: TrainingMethod) => describeMethod(player, m, rates, from);
-  /** What can be begun at once, or soon, comes before what is hard to get the things for. */
-  const suits = (m: TrainingMethod) =>
-    (isShut(now!, m) ? EASE.hard : 1) *
-    rateOf(world, m, level, level, rates).rate *
-    Math.min(1, ...stock(player, m).lacks.map((item) => from(item).ease));
-  const ready = all
-    .filter((m) => m.level <= level)
-    .map((m) => ({ m, worth: suits(m) }))
-    .sort((a, b) => b.worth - a.worth)
+  const ready = bySuiting(
+    player,
+    all.filter((m) => m.level <= level),
+    rates,
+    from,
+  )
     .slice(0, most.now)
-    .map(({ m }) => facts(m));
+    .map(facts);
   const best = Math.max(0, ...ready.map((f) => f.method.xp));
   const later = all
     .filter((m) => m.level > level && m.xp > best)
@@ -581,7 +608,7 @@ export function describeMethods(
   ];
 }
 
-const rateFight = (skill: string, level: number, rates: Rates) =>
+export const rateFight = (skill: string, level: number, rates: Rates) =>
   rates.skills[skill] ?? fightRate(level);
 
 const BOWS: [RegExp, number][] = [

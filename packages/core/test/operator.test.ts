@@ -410,6 +410,31 @@ describe('Operator', () => {
     expect(bank).toBe(`BANK ${names.map((name) => `${name}×2`).join(', ')}`);
   });
 
+  it('traces the ways to a goal back, as part of what may be asked in a row', async () => {
+    const ask: Reply = ['ways', { goal: '2 bread', to: null }];
+    const o = setup(ask, ask, ask, ask, ask, wait);
+    const none = () => [];
+    o.world.current = {
+      ...{ recipes: [], foods: {}, hits: {}, lairs: none, quests: [], guides: [], finds: [] },
+      ...{ stations: none, workplaces: none, marks: none, nearest: none, resources: [] },
+      ...{ nearestBank: () => null, near: () => null, leftBy: () => null, value: () => 12 },
+      called: (name: string) => (name === 'bread' ? 'Bread' : null),
+      shops: () => [
+        {
+          ...{ name: 'Baker', x: 3210, z: 3400, level: 0, way: 100, keepers: [], general: false },
+          sells: [{ item: 'Bread', price: 12, count: 10 }],
+        },
+      ],
+    } as unknown as World;
+    o.operator.setGoal('get rich');
+    await o.playUntil(() => o.requests.length === 6);
+    expect(last(o.requests[1]!)).toMatch(
+      /^WAYS to get 2 Bread, .*\n1\. BUY, .*24 coins.*: shop Baker: buy 2 Bread \(24 coins\)/,
+    );
+    expect(last(o.requests[5]!)).toMatch(/^ENOUGH LOOKED UP/);
+    o.wellFormed();
+  });
+
   it('answers questions about the world, but not for ever', async () => {
     const ask: Reply = ['lookup', { query: 'iron ore' }];
     const o = setup(ask, ask, ask, ask, ask, wait);
