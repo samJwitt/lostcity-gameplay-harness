@@ -462,7 +462,8 @@ export function checkGuides(
     const called = at
       ? creatures.filter(isMeant).map((creature) => ({ ...at, creature, about: 1 }))
       : [];
-    const homes = [...living, ...called].filter((s) => far(s, from) <= maxRange(s.creature));
+    // One tile past its range it still strikes back. At the corner it does not, as `judge` knows.
+    const homes = [...living, ...called].filter((s) => far(s, from) <= maxRange(s.creature) + 1);
     const isShooter = ({ creature: { key, category } }: { creature: Creature }) =>
       [key, `_${category}`].some((k) => library.has(`ai_applayer2,${k}`));
     // A prayer against that makes the place as good as for the others.
