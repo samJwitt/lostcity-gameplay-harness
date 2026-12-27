@@ -1,12 +1,20 @@
 id: troll_love
 name: Troll Romance
 minutes: 60
-requires: { quests: [troll], skills: { agility: 28 }, combat: 100, gear: Adamant, food: 14 }
+requires:
+  quests: [troll]
+  skills: { agility: 28 }
+  combat: 115
+  skilled: { combat: 90, skills: { prayer: 43 } }
+  gear: Rune
+  food: 20
 risks: >-
-  Arrg (level 113, 140 hitpoints, hits up to 38, also with rocks from afar) has to be beaten. The way
-  to the flowers leads through a cave of about twenty Ice Trolls (level 120 to 124) and past ice
-  wolves (level 96 and 132). They and the trolls of the stronghold (level 69 to 113) attack whoever
-  comes near, whatever the level. Climbing hurts whoever slips
+  Arrg (level 113, 140 hitpoints) has to be beaten in an arena without a place out of his reach. Each
+  time he either strikes, for up to 38, or throws a rock, for up to 8. Protect from Melee (Prayer 43)
+  stops the blows. The way back from there leads past Thrower Trolls. The way to the flowers leads
+  through a cave of about twenty Ice Trolls (level 120 to 124) and past ice wolves (level 96 and
+  132). They and the trolls of the stronghold (level 69 to 113) attack whoever comes near, whatever
+  the level. Climbing hurts whoever slips
 items:
   - { item: Coins, count: 12, how: 'the price of the climbing boots at Tenzing, 2820,3556' }
   - {
@@ -175,7 +183,7 @@ steps:
     do:
       - *shoes
       - { talk: Arrg, at: '2828,10095,1', choose: [I am here to kill you!] }
-      - { kill: Arrg }
+      - { kill: Arrg, pray: Protect from Melee }
   - id: finish
     when: { stage: 40 }
     danger: true
