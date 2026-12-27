@@ -88,6 +88,30 @@ describe('a step of a guide', () => {
     expect(await reflex(false)).toEqual([expect.stringContaining('Ran away from Guard'), true]);
   });
 
+  it('turns on whoever keeps breaking off its talks, and not on somebody further away', async () => {
+    const shade = (id: string, steps: number) =>
+      npc(id, 'Shade', ['Attack'], { level: 40, target: 'me', steps });
+    const npcs = [shade('n1', 15), shade('n2', 1)];
+    const start = snapshot({
+      ...{ npcs, stats: { hitpoints: { level: 70, now: 60, xp: 0 } } },
+      me: { ...snapshot().me, combatLevel: 70 },
+    });
+    const { bridge, actions } = fakeBridge(start, () => ({ npcs: [npcs[0]!] }));
+    const { player, ctx } = await begin(bridge, { go: true, wait: 5 });
+    const rest = { met: new Map(), fled: new Map(), heard: [] };
+    Object.assign(ctx, { ...rest, hurry: true, ownDialogue: true, windows: true });
+    const reflex = reflexes(ctx);
+    const dialogue = { text: ['What are these?'], choices: [], canContinue: true };
+    const talk = async () => {
+      await reflex({ ...player.now!, dialogue }, []);
+      await reflex(player.now!, []);
+    };
+    await talk();
+    expect(actions).toEqual([]);
+    await talk();
+    expect(actions).toEqual([{ do: 'interact', target: 'n2', option: 'Attack' }]);
+  });
+
   it('goes back to where nothing hurts for its meals, or to wait if there are none', async () => {
     const world = { foods: { Trout: 7 } } as unknown as World;
     const hurt = (now: number) => ({ hitpoints: { level: 60, now, xp: 0 } });

@@ -42,6 +42,8 @@ const CORNER = 8;
 const ONWARD_TICKS = 15;
 /** Whoever has not been hurt for so long can be left alone. */
 const LEFT_ALONE_TICKS = 8;
+/** After so many talks that ended next to an attacker, that one has to go first. */
+const MOST_BROKEN = 2;
 
 /** Whether there are too few hitpoints left, by the share of them or by who attacks. */
 function isLow(s: Snapshot, share: number): boolean {
@@ -64,6 +66,9 @@ export function reflexes(ctx: Ctx): Guard {
   let ranAt = -Infinity;
   let hurtAt = -Infinity;
   const vainly = new Map<string, number>();
+  /** Talks that ended with an attacker beside, since the last fight. A blow breaks them off. */
+  let broken = 0;
+  let wasTalking = false;
   let flights = 0;
   /** Those who go after the character, but do not get at it, such as from a ledge. */
   const harmless = new Set<string>();
@@ -198,19 +203,25 @@ export function reflexes(ctx: Ctx): Guard {
     }
 
     // On the move it is better to go on. Standing still, it would only go on biting.
-    const biter = s.npcs.find(
-      (n) =>
-        n.target === 'me' &&
-        n.level > 0 &&
-        !isStrong(s, n) &&
-        n.health !== 0 &&
-        n.steps !== null &&
-        n.options.includes('Attack') &&
-        (vainly.get(n.id) ?? 0) < FIGHT_BACK_TRIES,
-    );
+    const [biter] = s.npcs
+      .filter((n) => n.target === 'me' && n.level > 0 && n.health !== 0 && !isStrong(s, n))
+      .filter((n) => n.steps !== null && n.options.includes('Attack'))
+      .filter((n) => (vainly.get(n.id) ?? 0) < FIGHT_BACK_TRIES)
+      .sort((a, b) => a.steps! - b.steps!);
+    if (biter && biter.steps! <= 1 && wasTalking && !s.dialogue) broken++;
+    wasTalking = s.dialogue !== null;
+    const isBroken = broken >= MOST_BROKEN && !s.window;
     // A talk or a deed is over before a fight would be.
-    const isPassed = biter && ctx.hurry && (ctx.ownDialogue || isPassable(s, biter));
-    if (biter && !isPassed && !ctx.fighting && !ctx.windows && !s.me.moving && !s.dialogue) {
+    const isPassed = biter && ctx.hurry && !isBroken && (ctx.ownDialogue || isPassable(s, biter));
+    if (
+      biter &&
+      !isPassed &&
+      !ctx.fighting &&
+      (!ctx.windows || isBroken) &&
+      !s.me.moving &&
+      !s.dialogue
+    ) {
+      broken = 0;
       await fightBack(biter.id);
       player.disturbed = true;
     }
