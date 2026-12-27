@@ -20,6 +20,7 @@ import {
   type Skill,
   type SkillEnd,
 } from './skill.ts';
+import { protections } from './stand.ts';
 import { travelTo } from './travel.ts';
 import { tally, type UntilArgs } from './until.ts';
 
@@ -343,17 +344,16 @@ function doubts(world: World | null, s: Snapshot, npc: string, place: FoundPlace
 
 /** However a fight ends, the prayers that were for it end too. */
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
-  if (!args.pray) return fightOn(ctx, args);
   const { player } = ctx;
   try {
     const end = await fightOn(ctx, args);
-    if (!isDrained(player, args.pray)) return end;
+    if (!isDrained(player, args.pray ?? [])) return end;
     return { ...end, reason: `${end.reason} The prayer points have run out.` };
   } finally {
     const { guard } = player;
     player.guard = null;
     try {
-      await stopPraying(player);
+      if (args.pray || ctx.trapped.size > 0) await stopPraying(player);
     } catch {
       // Whoever may not play any more cannot do that either, and is told so by what ended it.
     }
@@ -413,7 +413,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const isFed = mealsIn(player.now!) > 0;
   const isFromAfar = style === 'ranged' || style === 'magic';
   const isSpent = (s: Snapshot) =>
-    isFromAfar && !!args.forGuide && isFed && mealsIn(s) === 0 && health(s) < HURT;
+    !ctx.cornered && isFromAfar && !!args.forGuide && isFed && mealsIn(s) === 0 && health(s) < HURT;
   const learned = (s: Snapshot) => Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
   let kills = 0;
   let waited = 0;
@@ -443,8 +443,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       if (said && said.seq > turn.seq) turn = { cast, seq: said.seq };
     }
   };
-  const prayers = args.pray ?? [];
+  let prayers = args.pray ?? [];
   let prayer = 0;
+  /** There was no way out, so the prayers that may help are tried, each of them once. */
+  let isWalled = false;
   /** Doses that gave no points. */
   let vain = 0;
   const posts = args.from ?? [];
@@ -485,7 +487,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     if (over) return done(`${over} ${kills} kills.`);
     ctx.progress(share, `Fighting ${npc}: ${kills} kills`);
     ctx.comesBack = food !== null && (player.bank?.[food] ?? 0) > 0;
-    if (eaten() && (health(s) < HURT || flights() > fled)) {
+    if (!ctx.cornered && eaten() && (health(s) < HURT || flights() > fled)) {
       fled = flights();
       if (!ctx.comesBack) {
         return {
@@ -594,7 +596,11 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       ammo = s.worn.find(isAmmo)?.name ?? ammo;
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
-    const isWarded = !at || isHurt || isShotAt;
+    if (ctx.cornered && !args.pray && !isWalled) {
+      isWalled = true;
+      prayers = protections(s);
+    }
+    const isWarded = !at || isHurt || isShotAt || isWalled;
     const isDry = () => isWarded && vain < MOST_VAIN && couldDrink(player, prayers);
     if (isDry()) {
       if (!(await drink(player))) vain++;
@@ -648,8 +654,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         const isHurtNow = left < hitpoints;
         hitpoints = left;
         if (isHurtNow) isHurt = true;
-        if (isHurtNow && ward && wards.length > 1 && isPraying(player, ward)) {
-          prayer++;
+        if (isHurtNow && ward && (wards.length > 1 || isWalled) && isPraying(player, ward)) {
+          if (isWalled) prayers = prayers.filter((name) => name !== ward);
+          else prayer++;
           return 'That prayer does not help.';
         }
         const isTooNear = isShotAt && isWithin(now, REACH);

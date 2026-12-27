@@ -16,6 +16,9 @@ const EAT_TICKS = 3;
 /** Below this and without food, runes are well spent. */
 const TELEPORT_BELOW = 0.4;
 const TELEPORT_TRIES = 2;
+/** Whoever is attacked and is still this near to where it began to run after so long is shut in. */
+const CORNER_TICKS = 12;
+const CORNER_TILES = 6;
 
 /** How much room a straight run to a tile leaves to those who might attack. */
 function room(s: Snapshot, to: Tile): number {
@@ -45,9 +48,14 @@ function ways(s: Snapshot, goal: Tile | null): Tile[] {
     .map(({ to }) => to);
 }
 
-/** Get away from everyone who attacks or might, eating on the way. Not into someone else. */
-export async function flee(player: Player, goal: Tile | null): Promise<void> {
-  const start = player.now!.tick;
+/**
+ * Get away from everyone who attacks or might, eating on the way. Not into someone else. False if
+ * there is no way out: the character runs to and fro, and is hurt all the while.
+ */
+export async function flee(player: Player, goal: Tile | null): Promise<boolean> {
+  const { tick: start, me: from } = player.now!;
+  let farthest = 0;
+  let isHurt = false;
   let ateAt = -Infinity;
   let failed = 0;
   let casts = 0;
@@ -59,7 +67,7 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
       ...threats(s).filter((n) => distance(n, s.me) <= 3),
       ...s.npcs.filter(isAttacker),
     ];
-    if (near.length === 0) return;
+    if (near.length === 0) return true;
     const food = s.inventory.find(player.isMeal);
     if (food && health(s) < 0.5 && s.tick - ateAt >= EAT_TICKS) {
       ateAt = s.tick;
@@ -67,14 +75,21 @@ export async function flee(player: Player, goal: Tile | null): Promise<void> {
     }
     const attacked = near.some((n) => n.target === 'me');
     if (!food && attacked && health(s) < TELEPORT_BELOW && casts++ < TELEPORT_TRIES) {
-      if (await teleportAway(player)) return;
+      if (await teleportAway(player)) return true;
     }
     const all = ways(s, goal);
+    const isShutIn =
+      farthest < CORNER_TILES && (s.tick - start >= CORNER_TICKS || failed >= all.length);
+    if (attacked && isHurt && isShutIn) return false;
     const to = all[failed % all.length]!;
     await player.do({ do: 'walk', ...to, near: true, avoid: toAvoid(threats(s)) }, (now) =>
       now.tick - s.tick >= LOOK_TICKS ? 'Look again.' : null,
     );
     const { me } = player.now!;
     failed = me.x === s.me.x && me.z === s.me.z ? failed + 1 : 0;
+    farthest = Math.max(farthest, distance(from, me));
+    isHurt ||= health(player.now!) < health(s);
   }
+  // Round and round in a wider place is no way out either.
+  return farthest >= TILES || !isHurt || !player.now!.npcs.some(isAttacker);
 }

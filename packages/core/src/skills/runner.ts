@@ -85,8 +85,10 @@ export async function runSkill(
   const at = Date.now();
   const start = await player.state();
   const met: Ctx['met'] = new Map();
+  const trapped: Ctx['trapped'] = new Set();
   const report = (end: SkillEnd): SkillReport => ({
     ...end,
+    reason: [end.reason, ...trapped].filter(Boolean).join(' '),
     ...(met.size > 0 && { met: [...met.values()] }),
     ms: Date.now() - at,
     xp: changes(xpOf(start), xpOf(player.now!)),
@@ -106,6 +108,8 @@ export async function runSkill(
       loses: false,
       steadfast: false,
       comesBack: false,
+      cornered: null,
+      trapped,
       hurry: false,
       goal: null,
       met,

@@ -15,6 +15,7 @@ import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
 import { randomEvents } from './random-events.ts';
 import type { Guard } from '../player.ts';
+import { stand } from './stand.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
 const EAT_BELOW = 0.5;
@@ -34,6 +35,8 @@ const CLOSE_EVERY_TICKS = 10;
 const RUN_EVERY_TICKS = 20;
 /** An attacker that this many tries have not hurt is left alone. */
 const FIGHT_BACK_TRIES = 3;
+/** Whoever has got this far from where there was no way out may try to run again. */
+const CORNER = 8;
 
 /** Whether there are too few hitpoints left, by the share of them or by who attacks. */
 function isLow(s: Snapshot, share: number): boolean {
@@ -114,10 +117,28 @@ export function reflexes(ctx: Ctx): Guard {
       const { name, level, x, z } = enemy;
       ctx.met.set(name, { name, level, x, z, hits: (ctx.met.get(name)?.hits ?? 0) + 1 });
     }
-    if (enemy && !ctx.loses && mustFlee(s, enemy, food !== undefined)) {
+    if (ctx.cornered && (!enemy || distance(ctx.cornered, s.me) > CORNER)) ctx.cornered = null;
+    // A fight knows best how to go on with whom it was sent to fight.
+    if (enemy && ctx.cornered && !(ctx.fighting && ctx.prey && named(ctx.prey)(enemy))) {
+      if (!(await stand(player))) {
+        const { name, level } = enemy;
+        throw new Interrupted(`${name}, level ${level}, attacks and cannot be hurt from here.`);
+      }
+      player.disturbed = true;
+      return;
+    }
+    if (enemy && !ctx.loses && !ctx.cornered && mustFlee(s, enemy, food !== undefined)) {
       const { name, level, x, z } = enemy;
       ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
-      await flee(player, ctx.goal);
+      if (!(await flee(player, ctx.goal))) {
+        const { me } = player.now!;
+        ctx.trapped.add(
+          `THERE WAS NO WAY OUT from ${name}, level ${level}, at ${me.x},${me.z}: every way was shut or led back to there.`,
+        );
+        ctx.cornered = { x: me.x, z: me.z };
+        player.disturbed = true;
+        return;
+      }
       const hp = player.now!.stats['hitpoints']?.now ?? 0;
       // Whoever is right behind the character has only missed.
       const isAfar = player.now!.npcs.some(
