@@ -13,7 +13,7 @@ import {
 } from '@harness/protocol';
 import { findResource, isGathered, recipes, resources } from '../facts.ts';
 import { carried, NotPlaying, type Death, type Player } from '../player.ts';
-import { eventNow } from '../random-events.ts';
+import { eventNow, findLamp } from '../random-events.ts';
 import { findRecipe, howToMake } from '../recipes.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
@@ -104,6 +104,16 @@ const OVER_BUDGET = 3;
 const LEAST_BUDGET_MINUTES = 60;
 /** The plan is not thought over again sooner than this, however often the model asks. */
 const REPLAN_APART_MS = 10 * MINUTE;
+/** What the owner said is kept in mind for this long, as far as these last messages go. */
+const HEED_MS = 24 * 60 * MINUTE;
+const MOST_HEEDED = 5;
+/** So often the model is sent back to answer the owner before anything else. */
+const MOST_REMINDERS = 2;
+const ANSWER_ONLY = 'Only answer the owner now.';
+/** What it may do before it answers, such as to look something up for that. */
+const BEFORE_ANSWER = new Set(['lookup', 'look', 'remember', 'request_replan']);
+/** If a lamp could not be used, that is tried again after so long. */
+const LAMP_APART_MS = 10 * MINUTE;
 /** The same random event seen again after so long is another one. */
 const SAME_EVENT_TICKS = 500;
 const CHECK_MODEL_MS = MINUTE;
@@ -129,6 +139,8 @@ export interface OperatorOptions {
   notify?: (kind: StoryKind, text: string) => void;
   /** Let the model make plans and choose goals of its own. */
   plans?: boolean;
+  /** Whether the knowledge pack is being built, which is worth waiting for. */
+  isLearning?: () => boolean;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -170,6 +182,13 @@ export class Operator {
   /** How far the running skill has come, and since when. */
   #furthest = 0;
   #advancedAt = -Infinity;
+  /** The part of it that this is about, such as one of several ways. */
+  #leg = '';
+  /** What the owner has said since the model last answered. */
+  #owed: string[] = [];
+  /** The plan has to be thought over because of that. */
+  #isSwayed = false;
+  #lampAt = -Infinity;
   /** To be told to the model with whatever it is told next. */
   #advice: string | null = null;
   /** The objective that rests, while something safe is trained. */
@@ -440,6 +459,7 @@ export class Operator {
       // The welcome window, or whatever the owner left open.
       await closeWindow(player);
       if (this.#talk) this.#carry('You were away for a while.');
+      await this.#learn(player);
       const before = this.#memory.resume();
       if (before && objective) {
         const why = 'Going on with what was stopped.';
@@ -498,6 +518,11 @@ export class Operator {
             'done',
             quests.length > 0 ? `Complete: ${quests.join(', ')}.` : 'All levels are reached.',
           );
+          continue;
+        }
+
+        if (findLamp(s) && this.#now() - this.#lampAt >= LAMP_APART_MS) {
+          await this.#useLamp(player, objective);
           continue;
         }
 
@@ -592,23 +617,31 @@ export class Operator {
         const running = objective;
         this.#current = call;
         this.#furthest = 0;
+        this.#leg = '';
         this.#lookups = 0;
         this.#thinkAgain(player, signal);
         const report = await runSkill(player, call.tool, call.args, {
           progress: (share, doing) => {
             this.#doing = doing;
             this.#share = share;
+            // After a way to the bank, the way from there begins at nothing again.
+            const leg = doing.replace(/\d+/g, '');
+            if (leg !== this.#leg) [this.#leg, this.#furthest] = [leg, 0];
             if (share !== null && share > this.#furthest) {
               this.#furthest = share;
               this.#advancedAt = this.#now();
             }
             this.#parts = this.#measure(player.now!);
+            if (this.#isSwayed && !ahead.asking) this.#thinkAgain(player, signal);
             const isTime = share !== null && share >= DECIDE_AHEAD_AT && share < 1;
-            if (!(isTime || this.#o.store.hasMessages) || !ahead.hasRoom) return;
             if (this.#objective !== running || this.#modelAwaySince !== null) return;
-            if (call.tool === 'wait' || this.#completes(call, player)) return;
+            const isLast = call.tool === 'wait' || this.#completes(call, player);
+            const isOpen = isTime && ahead.hasRoom && !isLast;
+            // The owner gets an answer in the middle of any job, also if nothing is to follow it.
+            const isAsked = this.#o.store.hasMessages && !ahead.asking;
+            if (!isOpen && !isAsked) return;
             // A failure here only means that the next skill is chosen later.
-            ahead.asking = this.#planAhead(ahead, player, signal)
+            ahead.asking = this.#planAhead(ahead, player, signal, isOpen)
               .catch(() => {})
               .then(() => void (ahead.asking = null));
           },
@@ -785,6 +818,7 @@ export class Operator {
   /** Think the plan over while the next job runs, if there is reason to. */
   #thinkAgain(player: Player, signal: AbortSignal): void {
     const strategist = this.#strategist;
+    this.#isSwayed = false;
     if (!strategist?.due || this.#thinking || !player.world) return;
     if (this.#modelAwaySince !== null) return;
     this.#thinking = this.#think(player, strategist, signal)
@@ -899,9 +933,31 @@ export class Operator {
   #hear(): void {
     for (const text of this.#o.store.takeMessages()) {
       this.#carry(
-        `THE OWNER SAYS "${text}". Answer with tell_owner if it asks for an answer, and act on it.`,
+        `THE OWNER SAYS "${text}". Answer with tell_owner now, in a sentence or two: what you make of it, and what you will do. Then act on it.`,
       );
+      this.#owed.push(text);
+      this.#isSwayed = true;
+      this.#strategist?.ask(`The owner says: "${text}"`);
     }
+  }
+
+  /** What the owner said earlier, for a conversation that knows nothing of it. */
+  #heeded(): string[] {
+    const since = this.#now() - HEED_MS;
+    const all = this.#o.store.messages().filter((m) => m.at >= since);
+    return all
+      .flatMap((m, i) => {
+        if (m.from !== 'owner' || this.#carried.some((c) => c.text.includes(m.text))) return [];
+        const next = all[i + 1];
+        const answer = this.#owed.includes(m.text)
+          ? ' It has no answer yet, so call tell_owner first.'
+          : next?.from === 'qwen'
+            ? ` You answered: "${next.text}"`
+            : '';
+        const ago = duration(this.#now() - m.at);
+        return [`THE OWNER SAID ${ago} ago: "${m.text}"${answer}`];
+      })
+      .slice(-MOST_HEEDED);
   }
 
   #tell(text: string): void {
@@ -917,13 +973,19 @@ export class Operator {
    * Let the model choose what comes after what runs now, and after a short job another one, and
    * so on. What only asks for knowledge is answered at once.
    */
-  async #planAhead(ahead: Ahead, player: Player, signal: AbortSignal): Promise<void> {
+  async #planAhead(
+    ahead: Ahead,
+    player: Player,
+    signal: AbortSignal,
+    isOpen: boolean,
+  ): Promise<void> {
     const objective = this.#objective;
     const question = () => {
       const { tool, args } = this.#current ?? {};
       const share = this.#share === null ? '' : `, ${Math.round(this.#share * 100)}% done`;
       const now = tool ? `RUNNING ${callText(tool, args!)}${share}. It ends by itself.` : '';
       const then = ahead.text ? ` After it: ${ahead.text}.` : '';
+      if (!isOpen) return `${now}${then} ${ANSWER_ONLY}`;
       return `${now}${then} Once ${ahead.text ? 'all that has' : 'it has'} ended as asked, what do you do next?`;
     };
     let call = await this.#decide(player, signal, question(), true);
@@ -936,7 +998,10 @@ export class Operator {
       if (told) {
         this.#carry(told.text);
         // The owner has got an answer, and it is too early for the next job.
-        if (call.tool === 'tell_owner' && (this.#share ?? 0) < DECIDE_AHEAD_AT) return;
+        if (!isOpen && ['tell_owner', 'ask_owner'].includes(call.tool)) return;
+      } else if (!isOpen) {
+        this.#o.store.endDecision(call.id, 'not run', 'Only an answer was asked for.');
+        return;
       } else if (call.tool === 'wait' && ahead.jobs.length > 0) {
         ahead.enough = true;
         this.#o.store.endDecision(call.id, 'not run', 'Nothing more is chosen ahead.');
@@ -966,8 +1031,10 @@ export class Operator {
         this.#memory.learn(String(args['fact']), String(args['about']));
         return { status: 'done', text: 'NOTED. What do you do next?' };
       case 'ask_owner':
+        this.#owed = [];
         return this.#askOwner(String(args['question']));
       case 'tell_owner':
+        this.#owed = [];
         this.#o.store.addMessage('qwen', String(args['text']));
         return { status: 'done', text: 'SAID. What do you do next?' };
       case 'request_replan':
@@ -1260,6 +1327,32 @@ export class Operator {
     return report;
   }
 
+  /** What a genie has given. The owner does not mind for which skill, as long as it is used. */
+  async #useLamp(player: Player, objective: Objective): Promise<void> {
+    this.#lampAt = this.#now();
+    const { stats } = player.now!;
+    const levelOf = (skill: string) => stats[skill]?.level ?? 1;
+    const asked = missing(player.now!, this.#goal).map((l) => l.skill);
+    const open = Object.keys(stats).filter((skill) => levelOf(skill) < 99);
+    // It gives more, the higher the level is.
+    const [skill] = (asked.length > 0 ? asked : open).sort((a, b) => levelOf(b) - levelOf(a));
+    if (!skill) return;
+    const why = `The lamp of a genie is worth 10 xp for each level, here in ${skill}.`;
+    const report = await this.#runByCode(player, objective, 'use_lamp', { skill }, why);
+    if (report.status !== 'done') return;
+    this.#lampAt = -Infinity;
+    this.#carry(`A lamp of a genie was used: ${describeReport(report)}`);
+  }
+
+  /** Without the knowledge pack, the model knows neither the way to anything nor the quests. */
+  async #learn(player: Player): Promise<void> {
+    const isWaiting = () => !player.world && (this.#o.isLearning?.() ?? false);
+    if (!isWaiting()) return;
+    this.#problem = 'Waiting for the knowledge pack, which takes some minutes to be built.';
+    await this.#idle(player, () => !isWaiting());
+    this.#problem = null;
+  }
+
   /** Something that code decides, noted like the model's own decisions. */
   #byCode(objective: Objective, tool: string, args: Record<string, unknown>, why: string): Call {
     const all = { ...args, why };
@@ -1387,11 +1480,14 @@ export class Operator {
     else if (ahead) this.#tell(withState ? `${ahead}\n${this.#describe(player)}` : ahead);
     const talk = this.#talk;
     // An open question of the game comes first, and it is still there if the model was away.
-    const line = closing(ahead !== null);
+    const line = ahead?.endsWith(ANSWER_ONLY)
+      ? 'NOW call tell_owner. The next job is chosen later.'
+      : closing(ahead !== null);
     const { dialogue } = player.now!;
     const open = (dialogue?.choices ?? windowChoices(player.now!)).length;
     const isAsked = !ahead && open > 0;
     if (!isAsked && !talk.news.endsWith(line)) talk.tell(line);
+    let reminders = 0;
 
     for (let attempt = 1; ; attempt++) {
       let reply;
@@ -1440,6 +1536,18 @@ export class Operator {
 
       const input = talk.news;
       talk.replied(reply, made);
+      const isAnswer = ['tell_owner', 'ask_owner'].includes(parsed.name);
+      if (this.#owed.length > 0 && !isAnswer && !BEFORE_ANSWER.has(parsed.name)) {
+        if (reminders++ < MOST_REMINDERS) {
+          attempt--;
+          const said = this.#owed.map((text) => `"${text}"`).join(' and ');
+          talk.tell(
+            `NOT DONE YET. The owner has said ${said} and waits for an answer. Call tell_owner first. Ask for this again after that, if it is still right.`,
+          );
+          continue;
+        }
+        this.#owed = [];
+      }
       const id = this.#o.store.addDecision({
         objectiveId: objective.id,
         tool: parsed.name,
@@ -1474,6 +1582,7 @@ export class Operator {
           .filter((q) => q.answer !== null)
           .slice(-MOST_QUESTIONS)
           .map(answered),
+        ...this.#heeded(),
         ...this.#carried.filter((c) => !c.isRun && !c.text.startsWith(ANSWERED)).map((c) => c.text),
         this.#advice,
         ahead,

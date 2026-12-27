@@ -1875,7 +1875,9 @@ export class Game implements GameBridge {
       const uses = (r: Recipe) => r.how.use.some(([a, b]) => a === job.item && b === null);
       const made = this.#land.recipes.filter((r) => at && r.stations?.includes(at) && uses(r));
       const products = new Set(made.map((r) => r.product)).size;
-      const isAsked = products > 1 && /^(anvil|furnace)$/.test(at ?? '');
+      const isAsked =
+        products > 1 &&
+        (/^(anvil|furnace)$/.test(at ?? '') || made.every(({ how }) => how.buttons ?? how.choice));
       if (products !== 1 && !isAsked && this.#scripts(script, about, products > 1)) return;
       if (at === undefined && this.#scripts(script, about, true)) return;
       this.#offer(job.item, null, at ?? '');

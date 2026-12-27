@@ -31,8 +31,12 @@ export class Knowledge {
     };
   }
 
+  /** It is being built, and will be there in some minutes. */
+  isComing = false;
+
   start(): void {
     if (this.#open()) return;
+    this.isComing = true;
     const worker = new Worker(new URL('./knowledge-worker.js', import.meta.url), {
       workerData: { file: this.#file, commit: COMMIT },
     });
@@ -40,6 +44,7 @@ export class Knowledge {
     worker.on('message', (text: string) => (this.#doing = text));
     worker.on('error', (error) => (problem = error instanceof Error ? error.message : 'unknown'));
     worker.on('exit', () => {
+      this.isComing = false;
       if (this.#open()) return;
       this.#doing = `Could not be built, trying again in 10 minutes: ${problem}`;
       console.error(`Knowledge: ${problem}`);

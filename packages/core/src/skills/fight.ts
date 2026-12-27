@@ -7,6 +7,7 @@ import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
+import { describeGear } from './gear.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
@@ -70,6 +71,8 @@ const IDLE_TICKS = 5;
 /** So long whoever is in view gets to come out before the character goes in. */
 const DOOR_TICKS = 10;
 const FRUITLESS = 8;
+/** Whoever is killed falls, and only leaves something behind once it is gone. That takes so long. */
+const FALL_TICKS = 12;
 /** Whatever a drink does not help with, it is not tried more often. */
 const MOST_VAIN = 3;
 /** Turns for one heap of loot, those that make room for it too. */
@@ -386,6 +389,8 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   }
 }
 
+const isByHand = (style: string) => ['attack', 'strength', 'defence'].includes(style);
+
 async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const { npc, style } = args;
@@ -399,6 +404,17 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   if (doubt) return doubt;
   const unfed = warnOnce(player, `fight without food`, hungry(player, npc, args.food));
   if (unfed) return unfed;
+  const gear =
+    player.world && !args.forGuide && isByHand(style) && !isHarmless(player.world, npc)
+      ? describeGear(player.world, start.s, player.bank)
+      : null;
+  const unarmed = warnOnce(
+    player,
+    'fight in poor gear',
+    gear &&
+      `Fights go better, and with fewer hits taken, in better gear that can be had now. ${gear}.`,
+  );
+  if (unarmed) return unarmed;
 
   /** The name in the bank of the food that was asked for. */
   let food: string | null = null;
@@ -716,16 +732,37 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       kills++;
       opened.clear();
       fruitless = waited = trips = 0;
-      await player.next();
-      await player.next();
+      last = await whenGone(player, last);
       // To pick something up would close what it says at its end.
       if (args.talks && player.now!.dialogue) return done(TALKS);
       isLaden = await loot(ctx, last, args);
     } else if (learned(player.now!) === before && ++fruitless >= FRUITLESS) {
       return { status: 'stuck', reason: `Attacking ${npc} has no effect. ${outcome.reason}` };
+    } else if (isAway(player.now!, last) && !at && !args.refuge && distance(last, base) <= AREA) {
+      // The way to it leads round something, and out of sight of it.
+      await travelTo(ctx, { name: npc, x: last.x, z: last.z, level: s.me.level }, 3);
+      ctx.fighting = true;
     }
   }
 }
+
+/** Wait until somebody who was killed is gone. Returns where that was. */
+async function whenGone(player: Player, dead: NpcSeen): Promise<NpcSeen> {
+  const lying = () => player.now!.npcs.find((n) => n.id === dead.id && n.health === 0);
+  let last = lying() ?? dead;
+  await player.next();
+  for (let tick = 0; tick < FALL_TICKS && lying(); tick++) {
+    last = lying()!;
+    if (player.now!.dialogue) break;
+    await player.next();
+  }
+  await player.next();
+  return last;
+}
+
+/** Whether somebody who is alive is out of sight. */
+const isAway = ({ npcs }: Snapshot, { id, health }: NpcSeen) =>
+  health !== 0 && !npcs.some((n) => n.id === id);
 
 const knownAs = (world: World, npc: string) =>
   Object.keys(world.hits).find((name) => named(npc)({ name })) ?? '';

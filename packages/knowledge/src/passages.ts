@@ -537,6 +537,49 @@ export function* altarPortals(content: Content, all: Scenery[], walls: Collision
   }
 }
 
+const AUBURY = '^essence_mine_to_aubury';
+
+/**
+ * Into the mine of the rune essence, which Aubury sends everyone to who has done Rune Mysteries,
+ * and out through its portals. These lead back to whoever sent the character there; he is the only
+ * one whom this knows, as he is next to a bank. Nobody knows beforehand where in the mine one ends
+ * up, so the way is planned again from there.
+ */
+export function* essenceMine(
+  content: Content,
+  spawns: (Coord & { creature: Creature })[],
+  all: Scenery[],
+  walls: Collision,
+): Generator<Link> {
+  const quest = questNames(content).get('runemysteries');
+  const texts = content.files('constant').map(({ text }) => text);
+  const home = texts
+    .map((t) => new RegExp(`\\${AUBURY}\\s*=\\s*([\\d_]+)`).exec(t)?.[1])
+    .find(Boolean);
+  const middle = [...content.configs('enum').values()]
+    .find((e) => e.name === 'essence_mine_teleports')
+    ?.lines.find(([k]) => k === 'val')?.[1]
+    .split(',')[1];
+  if (!quest || !home || !middle) return;
+  const rest = { answers: [], levels: {}, items: {} };
+  const [to] = around(parseCoord(middle), walls);
+  const [back] = around(parseCoord(home), walls);
+  for (const { creature, ...at } of spawns) {
+    if (creature.key !== 'aubury' || !to) continue;
+    const use = { ...at, name: creature.name, option: 'Teleport', npc: true };
+    for (const from of around(at, walls)) {
+      yield { from, to, use, cost: 12, ...rest, quests: [quest], astray: true };
+    }
+  }
+  for (const it of all) {
+    if (it.type.key !== 'blankrunestone_exit_portal' || !back) continue;
+    const { level, x, z, type } = it;
+    const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+    for (const at of walls.around(it))
+      yield { from: { level, ...at }, to: back, use, cost: 8, ...rest };
+  }
+}
+
 /** The gate between Lumbridge and Al Kharid. */
 export function* tollGate(): Generator<Link> {
   for (const z of [3227, 3228]) {

@@ -30,6 +30,7 @@ const guide = (id: string, name: string, change: object = {}) =>
 
 const world = {
   ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], workplaces: () => [], near: () => null },
+  shops: () => [],
   ...{ nearestBank: () => null, route: () => null, value: () => 1, script: () => null },
   quests: [
     quest('cook', "Cook's Assistant", { xp: { cooking: 300 } }),
@@ -245,6 +246,20 @@ describe('the strategist', () => {
       ['owner', 'How is it going?'],
       ['qwen', 'Very well.'],
     ]);
+  });
+
+  it('thinks the plan over with what the owner says, and changes the steps', async () => {
+    const o = setup(
+      [plan('R', 'C1', 'C2'), plan('R', 'C2', 'C1')],
+      [wait, ['tell_owner', { text: 'I will.' }], wait, wait, wait],
+    );
+    o.operator.setGoal('get 20 fishing');
+    await o.playUntil(() => o.asked.plans.length > 0);
+    o.operator.tell('Do not wait for quest points.');
+    await o.playUntil(() => o.asked.plans.length > 1 && !!o.operator.state.steps.length);
+    expect(last(o.asked.plans[1]!)).toMatch(
+      /THE OWNER SAID \d+s ago: "Do not wait for quest points\."/,
+    );
   });
 
   it('leaves to the owner what only the owner can do, and takes it up again', async () => {

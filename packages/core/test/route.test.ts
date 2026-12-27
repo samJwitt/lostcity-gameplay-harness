@@ -193,6 +193,31 @@ describe('travel with a known world', () => {
     expect(t.game.now).toMatchObject({ dialogue: null, me: { level: 1 } });
   });
 
+  it('plans again from wherever somebody has sent it to', async () => {
+    const wizard = passage({
+      ...{ ...at(3203), name: 'Wizard', option: 'Teleport', npc: true, moves: true },
+      astray: true,
+    });
+    const { world, asked } = atlas(at(2910), (from) =>
+      from.x < 3000
+        ? line(from.x, 2910)
+        : [...line(from.x, 3202), { ...at(2900), by: wizard }, ...line(2900, 2910)],
+    );
+    const t = fakeBridge(
+      snapshot({
+        ...me(snapshot(), at(3200)),
+        npcs: [npc('n1', 'Wizard', ['Teleport'], { ...at(3203), level: 0 })],
+      }),
+      (a, s) => {
+        if (a.do === 'walk') return walk(a, s);
+        return a.do === 'interact' ? { ...me(s, at(2880)), npcs: [] } : {};
+      },
+    );
+    expect(await go(t, world)).toMatchObject({ status: 'done' });
+    expect(interactions(t)).toEqual(['Teleport n1']);
+    expect(asked.map((s) => s.x)).toEqual([3200, 2880]);
+  });
+
   it('teleports only when told to, and says what it would have saved', async () => {
     const magic = { magic: { level: 30, now: 30, xp: 14000 } };
     const runes = [

@@ -13,7 +13,7 @@ import { bagOf, together } from '../recipes.ts';
 import { DISTURBED, type Player } from '../player.ts';
 import { isBroken } from '../random-events.ts';
 import { describeThreats, isSafe, isWeak } from '../threats.ts';
-import { bankNear, locate } from '../whereabouts.ts';
+import { bankNear, locate, traveller } from '../whereabouts.ts';
 import {
   AREA,
   callSpot,
@@ -178,6 +178,16 @@ function drivenOff({ player, fled }: Ctx, r: Resource, base: Base): SkillEnd {
   };
 }
 
+/** What it takes to get to the only places where something is, if those are shut off by a quest. */
+function shutOff({ world, now }: Player, { item }: Resource): string | null {
+  if (!world) return null;
+  const who = traveller(now!);
+  const all = { ...who, quests: world.quests.map((q) => q.name) };
+  const place = world.workplaces(now!.me, all).find((w) => w.item === item);
+  const what = place && world.missing(now!.me, place, who);
+  return what ? `There is no way to ${item} yet: that takes ${what}.` : null;
+}
+
 async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const { player } = ctx;
   for (let i = 0; !player.world && resources.length === 0 && i < PACK_TICKS; i++) {
@@ -193,7 +203,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   const r = findResource(args.resource);
   if (!r) return blocked('What can be gathered is not known, because there is no knowledge pack.');
   const work = whereToWork(player, r, args);
-  if (!work) return blocked(`No place is known for ${r.item}. Name an area.`);
+  if (!work) return blocked(shutOff(player, r) ?? `No place is known for ${r.item}. Name an area.`);
   const how = isWeak(start.s) ? ' while weak' : '';
   // The same place may be asked for again by another name.
   const { x, z } = work.site ?? work.base;

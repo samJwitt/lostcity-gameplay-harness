@@ -38,6 +38,8 @@ const MOST_PAGES = 40;
 /** A ship takes its time. */
 const SAIL_TICKS = 40;
 const MOVE_TICKS = 6;
+/** Nobody walks so far while a spell takes them away. */
+const ASTRAY = 100;
 
 const sameSpot = (a: Spot, b: Spot) => a.x === b.x && a.z === b.z && a.level === b.level;
 const plain = (text: string) => text.toLowerCase().trim();
@@ -261,7 +263,11 @@ async function use(
   const isFar = side.level !== to.level || distance(side, to) > 3;
   const across = ({ me }: Snapshot) =>
     me.level === to.level &&
-    (isFar ? distance(me, to) <= 3 : distance(me, to) < distance(me, side) || sameSpot(me, to));
+    (by.astray && distance(me, side) > ASTRAY
+      ? true
+      : isFar
+        ? distance(me, to) <= 3
+        : distance(me, to) < distance(me, side) || sameSpot(me, to));
   const opened = (s: Snapshot) =>
     (!by.moves || plain(option) !== plain(by.option)) &&
     !s.scenery.some((l) => l.id === thing.id && l.options.includes(option));

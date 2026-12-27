@@ -29,6 +29,45 @@ export const levelFor = (s: Snapshot, r: Recipe) =>
 export const timesWith = (r: Recipe, has: Holdings) =>
   Math.min(...r.materials.map((m) => Math.floor((has[m.item] ?? 0) / m.count + 1e-9)));
 
+/** Materials of materials, and so on: pots take soft clay, which takes a bucket of water. */
+const MOST_DEEP = 3;
+
+/** How often something can be made if what is short of its materials is made first. */
+export function timesFrom(
+  world: World,
+  s: Snapshot,
+  r: Recipe,
+  has: Holdings,
+  deep = MOST_DEEP,
+): number {
+  const some = (item: string) => {
+    const own = has[item] ?? 0;
+    const q = deep > 0 && own === 0 ? workUp(world, s, r, item, has, deep) : null;
+    return q ? q.times * q.recipe.makes : own;
+  };
+  return Math.min(...r.materials.map((m) => Math.floor(some(m.item) / m.count + 1e-9)));
+}
+
+/** The way to make a material that there is none of out of what there is, or null. */
+export function workUp(
+  world: World,
+  s: Snapshot,
+  { product }: Recipe,
+  item: string,
+  has: Holdings,
+  deep = MOST_DEEP,
+): { recipe: Recipe; times: number } | null {
+  const [best] = world.recipes
+    .filter((q) => q.product === item && !q.how.own && levelFor(s, q) >= q.level)
+    // Nothing is made of itself, nor of what it is to become.
+    .filter((q) => !q.materials.some((m) => m.item === product || m.item === item))
+    .filter((q) => lackingTools(q, has).length === 0)
+    .map((recipe) => ({ recipe, times: timesFrom(world, s, recipe, has, deep - 1) }))
+    .filter(({ times }) => times > 0)
+    .sort((a, b) => b.times - a.times);
+  return best ?? null;
+}
+
 export const lackingTools = (r: Recipe, has: Holdings) => r.tools.filter((t) => !has[t]);
 
 const plain = (text: string) =>
@@ -184,7 +223,14 @@ export function originOf(world: World, item: string): string | null {
     const by = world.leftBy(item);
     return by && `dropped by ${by}`;
   }
-  const text = `make gives ${item}, from ${list(made)}`;
+  // What that takes may have to be made as well, which make does by itself.
+  const roots = made.materials.flatMap((m) => {
+    const q = world.recipes.find((p) => p.product === m.item && !p.how.own);
+    const isRound = q?.materials.some((p) => p.item === item || p.item === m.item);
+    return q && !isRound ? [`${m.item} from ${list(q)}`] : [];
+  });
+  const more = roots.length > 0 ? ` (make also gives ${roots.join(', and ')})` : '';
+  const text = `make gives ${item}, from ${list(made)}${more}`;
   if (!made.share) return text;
   // Another call for a herb would only lead to the same.
   const from = made.materials[0]!.item;
@@ -204,7 +250,7 @@ export function describeMake(world: World, s: Snapshot, bank: Holdings | null): 
   const has = together(bagOf(s), bank);
   const possible = world.recipes
     .filter((r) => r.skill !== null && r.xp > 0 && !r.how.own && levelFor(s, r) >= r.level)
-    .map((r) => ({ r, times: timesWith(r, has) }))
+    .map((r) => ({ r, times: timesFrom(world, s, r, has) }))
     .filter(({ r, times }) => times >= FEW && lackingTools(r, has).length === 0);
   const best = new Map<string, { r: Recipe; times: number }>();
   for (const p of possible) {

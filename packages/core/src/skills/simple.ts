@@ -75,7 +75,7 @@ export const talk: Skill<{ npc: string }> = {
 };
 
 /** Pick something in a window, and confirm it if the window asks for that. */
-async function pick(ctx: Ctx, button: Button): Promise<SkillEnd> {
+export async function pick(ctx: Ctx, button: Button): Promise<SkillEnd> {
   const { player } = ctx;
   const heard: string[] = [];
   const press = ({ component }: Button) =>

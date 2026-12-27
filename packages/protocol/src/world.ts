@@ -28,6 +28,8 @@ export interface Passage extends Spot {
   press?: number;
   /** What to know before going there. */
   note?: string;
+  /** It leads to one of many places far away, and nobody knows beforehand to which. */
+  astray?: true;
 }
 
 export interface RouteStep extends Spot {

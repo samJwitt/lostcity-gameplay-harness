@@ -13,6 +13,7 @@ import {
   stationsFor,
   timesWith,
   together,
+  workUp,
 } from '../recipes.ts';
 import { doorTowards } from '../tutorial.ts';
 import { locate } from '../whereabouts.ts';
@@ -382,6 +383,27 @@ function fetch(ctx: Ctx, r: Recipe, wanted: number): Promise<SkillEnd> {
   );
 }
 
+/**
+ * Make what is short of the materials, if there is what that takes. Returns null if there is not,
+ * so that nothing was done.
+ */
+async function workOnMaterials(ctx: Ctx, r: Recipe, wanted: number): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const has = together(bagOf(player.now!), player.bank);
+  if (lackingTools(r, has).length > 0) return null;
+  const short = r.materials.filter((m) => (has[m.item] ?? 0) < m.count);
+  const ways = short.map((m) => ({ m, way: workUp(player.world!, player.now!, r, m.item, has) }));
+  if (ways.some(({ way }) => !way)) return null;
+  const { m } = ways[0]!;
+  const amount = Number.isFinite(wanted)
+    ? Math.max(1, Math.ceil(wanted * m.count) - (has[m.item] ?? 0))
+    : null;
+  const end = await run(ctx, { product: m.item, amount, level: null, area: null });
+  const made = together(bagOf(player.now!), player.bank)[m.item] ?? 0;
+  // Fewer than were wanted will do to go on with.
+  return made > (has[m.item] ?? 0) ? done(end.reason) : end;
+}
+
 async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const world = player.world!;
@@ -469,6 +491,12 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
       const has = together(bagOf(player.now!), player.bank);
       const more = timesWith(r, has) > 0 && lackingTools(r, has).length === 0;
       if (!more) {
+        const { within } = ctx;
+        const prepared = await workOnMaterials(ctx, r, wanted());
+        ctx.within = within;
+        forget();
+        if (prepared?.status === 'done') continue;
+        if (prepared) return prepared;
         const text = `${made > 0 ? `${result()} ` : ''}${shortOf(ctx, r)}`;
         return made > 0 && args.amount === null ? done(text) : blocked(text);
       }
@@ -522,7 +550,7 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
 }
 
 export const make: Skill<MakeArgs> = {
-  check(s, { product, level: until, area }, world) {
+  check(s, { product, area }, world) {
     if (!world) return NO_PACK;
     const r = findRecipe(world, s, null, product);
     if (!r) {
@@ -534,7 +562,6 @@ export const make: Skill<MakeArgs> = {
       const first = r.skill && questsFirst(world, s, r.skill);
       return `${r.product} needs level ${r.level} ${r.skill}; it is ${level} now. ${describeRecipe(world, s, r)}.${first ? ` ${first}.` : ''}`;
     }
-    if (until !== null && r.skill === null) return `${r.product} trains no skill.`;
     if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     return null;
   },

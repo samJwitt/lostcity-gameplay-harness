@@ -209,9 +209,9 @@ describe('Operator', () => {
     expect(last(o.requests[0]!)).toContain('SCREEN no dialogue, no window');
   });
 
-  it('says what a lamp is for, and what can be picked in a window', async () => {
-    const o = setup(['interact', { target: 'Lamp', option: 'Rub' }], wait);
-    o.t.game.now = { ...o.t.game.now, inventory: [item('i0', 'Lamp', ['Rub', 'Drop'])] };
+  it('says what can be picked in a window', async () => {
+    const o = setup(['interact', { target: 'Orb', option: 'Rub' }], wait);
+    o.t.game.now = { ...o.t.game.now, inventory: [item('i0', 'Orb', ['Rub', 'Drop'])] };
     const button = (component: number, text: string) => ({
       ...{ component, text, kind: 'press' as const, sets: null },
     });
@@ -226,8 +226,93 @@ describe('Operator', () => {
     };
     o.operator.setGoal('get rich');
     await o.playUntil(() => o.requests.length === 2);
-    expect(last(o.requests[0]!)).toMatch(/LAMP .*one skill of your choice/);
     expect(last(o.requests[1]!)).toContain('window "Choose" 1. Advance Attack 2. Advance Magic\n');
+  });
+
+  it('uses a lamp by itself, for what the objective asks for', async () => {
+    const o = setup(wait);
+    const lamp = item('i9', 'Lamp', ['Rub', 'Drop']);
+    o.t.game.now = { ...o.t.game.now, inventory: [...o.t.game.now.inventory, lamp] };
+    const texts = ['Advance Attack', 'Advance Woodcutting', 'Confirm'];
+    const buttons = texts.map((text, i) => ({
+      ...{ component: i + 1, text, kind: 'press' as const, sets: null },
+    }));
+    const { act } = o.t.bridge;
+    o.t.bridge.act = (a) => {
+      const window = { component: 9, text: ['Choose'], buttons, items: [], design: false };
+      if (a.do === 'interact') o.t.game.now = { ...o.t.game.now, window };
+      if (a.do === 'press' && a.component === 3) {
+        const inventory = o.t.game.now.inventory.filter((i) => i.id !== 'i9');
+        o.t.game.now = { ...o.t.game.now, window: null, inventory };
+      }
+      return act(a);
+    };
+    o.operator.setGoal('get 20 woodcutting');
+    await o.playUntil(() => o.requests.length === 1);
+    expect(o.t.actions.filter((a) => a.do === 'press')).toEqual([
+      { do: 'press', component: 2 },
+      { do: 'press', component: 3 },
+    ]);
+    expect(last(o.requests[0]!)).toContain('use lamp');
+    expect(o.t.game.now.inventory.map((i) => i.name)).not.toContain('Lamp');
+  });
+
+  it('has the owner answered before anything else', async () => {
+    const chop: Reply = ['interact', { target: 'Tree', option: 'Chop down' }];
+    const o = setup(chop, ['tell_owner', { text: 'I sell the logs.' }], wait);
+    o.operator.setGoal('get rich');
+    o.operator.tell('What are the logs for?');
+    await o.playUntil(() => o.requests.length === 3);
+    expect(last(o.requests[1]!)).toMatch(/NOT DONE YET. .*"What are the logs for\?".*tell_owner/);
+    expect(o.store.messages().map((m) => m.text)).toEqual([
+      ...['What are the logs for?', 'I sell the logs.'],
+    ]);
+    expect(o.t.actions).not.toContainEqual(expect.objectContaining({ option: 'Chop down' }));
+    // It does not keep the model from playing for ever.
+    o.operator.tell('Hello?');
+    expect(o.store.hasMessages).toBe(true);
+  });
+
+  it('answers the owner in the middle of a job that nothing is to follow', async () => {
+    const o = setup(
+      gather('logs', { level: 20 }),
+      (r) => {
+        expect(last(r)).toMatch(/THE OWNER SAYS "Are you there\?"/);
+        expect(last(r)).toMatch(/RUNNING gather logs[^]*NOW call tell_owner/);
+        return ['tell_owner', { text: 'I am.' }];
+      },
+      wait,
+    );
+    o.operator.setGoal('get 20 woodcutting');
+    const playing = o.playUntil(() => o.operator.state.objective === null);
+    await until(() => (o.t.game.now.stats['woodcutting']?.level ?? 1) >= 3);
+    o.operator.tell('Are you there?');
+    await playing;
+    expect(o.store.messages().map((m) => m.text)).toEqual(['Are you there?', 'I am.']);
+    expect(o.requests).toHaveLength(2);
+    o.wellFormed();
+  });
+
+  it('waits for the knowledge pack before it asks the model', async () => {
+    const model = fakeModel(wait);
+    let isLearning = true;
+    const operator = new Operator({
+      ...{ model: () => model.provider, store: new Store(':memory:') },
+      isLearning: () => isLearning,
+    });
+    operator.setGoal('get rich');
+    const abort = new AbortController();
+    const t = world();
+    const playing = operator.play(new Player(t.bridge, abort.signal), abort.signal).catch(() => {});
+    await until(() => operator.state.problem !== null);
+    for (let i = 0; i < 200; i++) await new Promise((done) => setImmediate(done));
+    expect(operator.state.problem).toMatch(/knowledge pack/);
+    expect(model.requests).toHaveLength(0);
+    isLearning = false;
+    await until(() => model.requests.length === 1);
+    expect(operator.state.problem).toBeNull();
+    abort.abort();
+    await playing;
   });
 
   it('does not forget what danger stopped, even over a restart', async () => {
@@ -331,6 +416,7 @@ describe('Operator', () => {
     const queries: string[] = [];
     o.world.current = {
       ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], quests: [], guides: [] },
+      shops: () => [],
       lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
       nearestBank: () => null,
       near: () => null,

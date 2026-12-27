@@ -33,6 +33,8 @@ export interface Link {
   press?: number;
   /** What to know before going there. */
   note?: string;
+  /** It leads to one of many places far away, of which `to` is only one. */
+  astray?: true;
 }
 
 /** A door that opens for anyone. */

@@ -69,6 +69,8 @@ const FEW_MEALS = 5;
 const HURT = 0.6;
 /** No farther from a bank than this, food costs no way. */
 const AT_BANK = 10;
+/** So many things of no use are worth a visit to a bank that is close by. */
+const A_LOT = 4;
 
 const list = (items: Record<string, number>) =>
   Object.entries(items)
@@ -418,6 +420,35 @@ async function takeFood(
   }
 }
 
+/**
+ * Put away what was brought from earlier work and this quest has no use for, tools too, if what
+ * the step brings would find no room, or if it is a lot and there is a bank right here.
+ */
+async function tidyUp(
+  ctx: Ctx,
+  guide: Guide,
+  step: GuideStep,
+  gets: Record<string, number>,
+): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const isKept = isOneOf(keepFor(guide));
+  const isLeft = (i: ItemSlot) =>
+    !isKept(i) && !player.isMeal(i) && !player.unbankable.has(i.name) && !player.kept.has(i.name);
+  const left = player.now!.inventory.filter(isLeft).length;
+  if (left === 0) return null;
+  const slots = Object.entries(lacking(gets, player.now!)).reduce(
+    (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
+    0,
+  );
+  const isTight = INVENTORY_SIZE - player.now!.inventory.length < slots;
+  const isBankHere = player.now!.scenery.some(
+    ({ name, steps }) => /^bank booth$/i.test(name) && steps !== null && steps <= AT_BANK,
+  );
+  if (!(isBankHere && left >= A_LOT) && !(isTight && canComeBack(player))) return null;
+  const end = await useBank(ctx, isLeft, [], placeOf(step));
+  return end.status === 'done' ? null : end;
+}
+
 /** Leave all in the bank but food, what the step takes, and what this quest has given. */
 async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillEnd | null> {
   const { player } = ctx;
@@ -660,6 +691,10 @@ async function follow(
     }
     if (step.bag === 'none' && !isHalfDone) {
       const failed = await emptyBag(ctx, guide, step);
+      if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
+    }
+    if (!isHalfDone && !step.light && isInReach()) {
+      const failed = await tidyUp(ctx, guide, step, gets);
       if (failed) return { ...failed, reason: `${failed.reason}${told()}` };
     }
     const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));

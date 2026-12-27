@@ -171,6 +171,7 @@ export class Game {
         if (toldAtOnce.has(kind)) this.#notices.send(kind as NoticeKind, what);
       },
       plans: true,
+      isLearning: () => knowledge.isComing,
       limits: () => settings.limits,
       model: () => {
         const url = settings.modelUrl;

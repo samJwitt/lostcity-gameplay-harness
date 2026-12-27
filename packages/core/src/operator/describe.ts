@@ -10,7 +10,7 @@ import {
   type Holdings,
 } from '../recipes.ts';
 import { describeFood } from '../food.ts';
-import { describeLamp } from '../random-events.ts';
+import { describeGear } from '../skills/gear.ts';
 import { INVENTORY_SIZE, isFull, listChoices } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
 import type { SkillReport } from '../skills/runner.ts';
@@ -174,9 +174,9 @@ export function describe(
   lines.push(
     `BAG ${s.inventory.length}/${INVENTORY_SIZE}: ${items.join(', ') || 'empty'}${isFull(s) ? '. FULL' : ''}`,
   );
-  const lamp = describeLamp(s);
-  if (lamp) lines.push(lamp);
   if (s.worn.length > 0) lines.push(`WORN ${s.worn.map((i) => i.name).join(', ')}`);
+  const better = world && describeGear(world, s, bank);
+  if (better) lines.push(better);
 
   const seen = [
     ...group(s.npcs, (n) => (n.level > 0 ? `${n.name} lvl${n.level}` : n.name), MOST_NPCS),
@@ -240,13 +240,15 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 What the owner wants:
 - Do what helps to reach OBJECTIVE. Training that it does not ask for is only of use if it helps with that.
 - Sell things only if coins are short for what you want to buy, or if OBJECTIVE is to get coins.
+- The character fights in good weapons and armour, a full set of it, and in better ones as soon as its levels and coins allow that. GEAR says which these are.
+- What the owner says gets an answer with tell_owner before anything else, every time, and is then acted on.
 
 How the tools work:
 - until.level, or level for make, ends a job at that level. until.count, or amount for make, is how many more from now on. until.minutes is a time. With all of them null, a job goes on for as long as it can.
 - gather walks to a place that has the resource. when_full says what happens each time the bag is full: "bank" takes it to the bank and comes back, "drop" throws it away, "stop" ends the job. A small last load stays in the bag, and is banked by code once OBJECTIVE is reached.
 - gather takes its tool and bait out of the bank, and banks everything else but food. If a tool is missing, it says who sells one.
 - shop sells first and then buys, and takes the items and coins out of the bank. Coins in the bank count too. General stores buy anything, for less the more they have of it.
-- make cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil.
+- make cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil. What the materials themselves are made of will do as well: from clay and a bucket it makes pots, over water and soft clay.
 - fight walks to the creature, eats when hurt and picks things up. With food set, it fills the bag with that food from the bank before, and again when it is eaten up, and goes back.
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
@@ -267,6 +269,7 @@ What the state says:
 - WORK lists what can be gathered and where, FIGHT whom to train on and where. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.
 - NEAR lists what is in view. IDs such as l7 are only valid in the newest state.
+- GEAR is what to wear in place of what is worn, or where nothing is: from the bank, or from a shop at that price. It is put on by itself once it is in BAG.
 - UNFINISHED is work that was begun and stopped, and why it stopped. Whether to go on with it is your choice.
 - REMEMBER is what was noted earlier, here or days ago. It may be out of date.
 - DANGER is who attacks or would. Walking goes round them by itself.
@@ -278,4 +281,4 @@ Facts about the game:
 - One fight trains only the skill in style, and hitpoints. Attack makes blows land more often, strength makes them harder, and defence makes the character get hit less often.
 - Banks give notes for items. "Coal (noted)×200" in BAG takes one slot, however many there are. Notes can be carried anywhere, sold and dropped, but not used, eaten or worn. A bank that they are deposited in turns them back into the item.
 - Eating heals. Hitpoints also come back at about one a minute, just as fast while working.
-- Putting on better gear, eating, running from danger, closing message boxes and opening doors happen by themselves.`;
+- Putting on better gear from BAG, using a lamp from a genie, eating, running from danger, closing message boxes and opening doors happen by themselves.`;

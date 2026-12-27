@@ -15,6 +15,8 @@
  *                                    begins, as a model may do where guards look out for that.
  *                                    With --part 2/4, only the second quarter of them.
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
+ *                                    With --tell '0.5:Text', the owner says that after half an
+ *                                    hour. With --mishaps, random events happen.
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -89,6 +91,7 @@ const { values, positionals } = parseArgs({
     hand: { type: 'boolean', default: false },
     combat: { type: 'string' },
     without: { type: 'string', multiple: true, default: [] },
+    tell: { type: 'string', multiple: true, default: [] },
     story: { type: 'boolean', default: false },
     /** Print every action. */
     trace: { type: 'boolean', default: false },
@@ -485,6 +488,7 @@ async function play(goal: string | null, seed: number): Promise<void> {
       // While the model thinks, the game goes on as fast as the real one, and else much faster.
       tickMs: () => (thinking > 0 ? 600 : 1),
       xpRate: Number(values['xp-rate']),
+      mishaps: values.mishaps,
       levels: Object.fromEntries(
         [...values.levels.matchAll(/(\w+):(\d+)/g)].map(([, skill, n]) => [skill, Number(n)]),
       ),
@@ -499,7 +503,11 @@ async function play(goal: string | null, seed: number): Promise<void> {
   const store = new Store(':memory:', now);
   const operator = new Operator({ model: () => model, store, plans: goal === null, now });
   if (goal) operator.setGoal(goal);
+  const said = values.tell.map((t) => /^([\d.]+):(.+)$/s.exec(t)).filter((t) => t !== null);
   const watch = setInterval(() => {
+    while (said[0] && now() - start > Number(said[0][1]) * 3_600_000) {
+      operator.tell(said.shift()![2]!);
+    }
     if (realNow() > end || (goal && !operator.state.objective)) abort.abort();
   }, 200);
   await operator.play(player, abort.signal).catch((error: unknown) => {
@@ -510,6 +518,9 @@ async function play(goal: string | null, seed: number): Promise<void> {
   for (const e of store.timeline(5000).reverse()) {
     const at = `${((e.at - start) / 3_600_000).toFixed(1)} h`;
     console.log([at, e.title, e.text, e.status, e.result].filter(Boolean).join(' | '));
+  }
+  for (const m of store.messages()) {
+    console.log(`${((m.at - start) / 3_600_000).toFixed(1)} h | ${m.from}: ${m.text}`);
   }
   const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
   if (!goal) {

@@ -6,6 +6,7 @@ import {
   type PlanArgs,
   type QueuedGoal,
 } from '@harness/protocol';
+import { duration } from '../operator/describe.ts';
 import type { Player } from '../player.ts';
 import type { NewGoal, Objective, Store } from '../store.ts';
 import { candidates, describeCandidate, standing, type Candidate } from './planner.ts';
@@ -25,6 +26,9 @@ const TIMEOUT_MS = 5 * MINUTE;
 const TRIES = 3;
 const MOST_PAST = 8;
 const MOST_LESSONS = 8;
+/** What the owner has said lately counts for the plan. */
+const HEED_MS = DAY;
+const MOST_HEEDED = 6;
 const RUNNING = 'R';
 
 export const STRATEGIST_PROMPT = `You plan for a character in a private, self-hosted fantasy role-playing world in the style of 2004. The aim in the long run is to complete all quests and to reach level 99 in all skills. You decide what to do next and in what order. Another part of you then plays, one job at a time, with your plan in view.
@@ -40,6 +44,8 @@ How to choose:
 - Times are guesses by code. Gives, needs, ways and risks come from the game's own data.
 - Early on, quests that need little are quick and open up others. Quests with fights come after some training if the character is weak.
 - What opens several other things is worth more than what opens nothing.
+- What THE OWNER SAID comes before your own ideas, and the last word before earlier ones: put order and steps so that they fit it, and leave out what it speaks against. What it asks for once and is done already needs nothing more.
+- Before a goal with fights, a step gets the weapon and armour that GEAR names, if that is worth its price.
 - Months of one skill are dull: mix quick and slow goals.
 - Do not plan again at once what RECENT says led nowhere, unless what was in the way is gone.`;
 
@@ -186,6 +192,11 @@ export class Strategist {
       ...(past.length > 0
         ? ['RECENT', ...past.map((o) => `- ${o.text}: ${o.status}. ${o.reason}`)]
         : []),
+      ...store
+        .messages()
+        .filter((m) => m.from === 'owner' && m.at >= this.#now() - HEED_MS)
+        .slice(-MOST_HEEDED)
+        .map((m) => `THE OWNER SAID ${duration(this.#now() - m.at)} ago: "${m.text}"`),
       ...store
         .facts(this.#now() - RATES_DAYS * DAY)
         .slice(0, MOST_LESSONS)

@@ -25,6 +25,7 @@ import {
   type SkillEnd,
 } from './skill.ts';
 import { travel } from './travel.ts';
+import { useLamp } from './use-lamp.ts';
 
 /** The skills that exist, by the names of the operator's tools. */
 export const skills: Record<string, Skill<never>> = {
@@ -45,7 +46,7 @@ export const skills: Record<string, Skill<never>> = {
 };
 
 /** Skills that only code starts. */
-const own: Record<string, Skill<never>> = { reclaim };
+const own: Record<string, Skill<never>> = { reclaim, use_lamp: useLamp };
 
 export interface SkillReport extends SkillEnd {
   ms: number;

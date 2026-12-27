@@ -10,6 +10,7 @@ import {
   strain,
   unmet,
 } from '../quests/guide.ts';
+import { describeGear } from '../skills/gear.ts';
 import { xpForLevel } from '../skills/until.ts';
 
 /**
@@ -305,10 +306,12 @@ export function standing({ world, s, bank }: Known): string[] {
   const levels = Object.entries(s.stats).filter(([, stat]) => stat.level > 1);
   const coins = (bank?.['Coins'] ?? 0) + (s.inventory.find((i) => i.name === 'Coins')?.count ?? 0);
   const done = s.quests?.done ?? [];
+  const gear = describeGear(world, s, bank);
   return [
     `LEVELS combat ${s.me.combatLevel}; ${levels.map(([n, stat]) => `${n} ${stat.level}`).join(', ')}; others 1`,
     `QUESTS ${done.length} done${done.length > 0 ? ` (${done.join(', ')})` : ''}, ${questPoints(world, s)} quest points${s.quests && s.quests.started.length > 0 ? `; begun ${s.quests.started.join(', ')}` : ''}`,
     `COINS ${coins}${bank === null ? ', and what is in the bank is not known yet' : ''}`,
+    ...(gear ? [gear] : []),
   ];
 }
 

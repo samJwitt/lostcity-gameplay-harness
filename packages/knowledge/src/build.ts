@@ -15,6 +15,7 @@ import { parseMap } from './map-square.ts';
 import {
   altarPortals,
   crewLinks,
+  essenceMine,
   mazeWalls,
   plankBridges,
   agilityShortcuts,
@@ -34,7 +35,7 @@ import { readAimed } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 21;
+export const SCHEMA = 22;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -157,6 +158,7 @@ export function readWorld(content: Content) {
     ...agilityShortcuts(scenery, closed),
     ...tollGate(),
     ...altarPortals(content, scenery, closed),
+    ...essenceMine(content, spawns, scenery, closed),
     ...mazeWalls(scenery, closed),
     ...plankBridges(scenery, closed),
   ].map((l) => ({

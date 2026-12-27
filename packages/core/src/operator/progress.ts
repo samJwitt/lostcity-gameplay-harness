@@ -16,8 +16,9 @@ const AFTER_CHASE_TICKS = 50;
 /**
  * Tells how long nothing has come of anything. What counts is experience, more of an item than
  * there ever was in the bag and the bank together, a part of the world not seen before, and
- * something not heard before from those the character talks to, and a step of a quest. What random events give, and
- * where they take the character, does not count, because they come whatever it does.
+ * something not heard before from those the character talks to, and a step of a quest or a part of
+ * one. What random events give, and where they take the character, does not count, because they
+ * come whatever it does.
  */
 export class Progress {
   #quietMs = 0;
@@ -101,8 +102,9 @@ export class Progress {
       this.#heard.add(talk);
       is ||= counts;
     }
-    for (const [key, { at, after }] of quests) {
-      const stage = `${key} ${at} ${after.join()}`;
+    for (const [key, { at, after, open }] of quests) {
+      // Some steps are long, such as the levers of a cellar, so their parts count too.
+      const stage = `${key} ${at} ${after.join()} ${open ? `${open.step} ${open.part}` : ''}`;
       if (this.#quests.has(stage)) continue;
       this.#quests.add(stage);
       is = true;

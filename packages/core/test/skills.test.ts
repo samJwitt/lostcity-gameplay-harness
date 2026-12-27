@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   guideSchema,
   type Lair,
+  type Recipe,
   type Action,
   type ItemSlot,
   type Scenery,
@@ -15,7 +16,8 @@ import { learnHits, Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
 import { parseGoal } from '../src/operator/goal.ts';
 import { describeWork, quietWork } from '../src/workplaces.ts';
-import { questsFirst } from '../src/recipes.ts';
+import { questsFirst, timesFrom, workUp } from '../src/recipes.ts';
+import { describeGear } from '../src/skills/gear.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 import { somethingToMake } from './resources.ts';
@@ -331,7 +333,7 @@ describe('gather', () => {
       near: () => null,
       missing: () => null,
       reaches: () => true,
-      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
+      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], shops: () => [] },
     };
     const world = {
       ...nobody,
@@ -704,6 +706,54 @@ it('fights the one that lives, though a dead one of the same name lies nearer', 
   const args = { npc: 'bird', area: null, style: 'attack', food: null, loot: null, until };
   await runSkill(player(t), 'fight', args);
   expect(t.actions.find((a) => a.do === 'interact')).toMatchObject({ target: 'n2' });
+});
+
+it('waits for what somebody leaves behind, which comes after the fall', async () => {
+  const rat = (id: string, health: number | null = null) =>
+    npc(id, 'Rat', ['Attack'], { level: 1, steps: 1, health });
+  let fallen = -1;
+  const t = fakeBridge(
+    snapshot({ npcs: [rat('n1'), rat('n2')], openTabs: ['inventory'] }),
+    (a, s) => {
+      if (a.do !== 'interact') return {};
+      if (a.option === 'Take') return { ground: [], inventory: [item('i9', "Rat's tail")] };
+      fallen = 0;
+      return { npcs: [rat('n1', 0), rat('n2')], ...gained(s, 'attack', 9) };
+    },
+    () => {
+      if (fallen < 0 || ++fallen !== 5) return {};
+      const tail = { ...thing('g1', "Rat's tail", ['Take']), count: 1 };
+      return { npcs: [rat('n2')], ground: [tail] };
+    },
+  );
+  const until = { ...never, count: 1 };
+  const args = { npc: 'rat', area: null, style: 'attack', food: null, loot: ["Rat's tail"], until };
+  await runSkill(player(t), 'fight', args);
+  const targets = t.actions.flatMap((a) => (a.do === 'interact' ? [a.target] : []));
+  expect(targets.slice(0, 2)).toEqual(['n1', 'g1']);
+});
+
+it('says once, before a fight, which better gear there is', async () => {
+  const shop = {
+    ...{ name: 'Sword shop', x: 3204, z: 3398, level: 0, steps: 200, general: false },
+    sells: [
+      { item: 'Iron longsword', price: 182, count: 3 },
+      { item: 'Steel 2h sword', price: 100, count: 3 },
+      { item: 'Rune longsword', price: 32_000, count: 1 },
+      // Only if somebody has sold one to it.
+      { item: 'Steel longsword', price: 300, count: 0 },
+    ],
+  };
+  const world = { shops: () => [shop] } as unknown as World;
+  const s = snapshot({
+    worn: [item('w3', 'Bronze scimitar', ['Remove'])],
+    inventory: [item('i1', 'Coins', [], 500)],
+  });
+  const bank = { 'Iron platebody': 1, 'Mithril platebody': 1 };
+  expect(describeGear(world, s, bank)).toBe(
+    'GEAR weapon (now Bronze scimitar): Iron longsword for 182 coins at Sword shop · body (now none): Iron platebody from the bank',
+  );
+  expect(describeGear(world, { ...s, inventory: [] }, {})).toBeNull();
 });
 
 it('takes only what it was told to take from a kill', async () => {
@@ -1248,6 +1298,7 @@ describe('describe', () => {
   it('says what can be made from what there is', () => {
     const world = {
       ...{ recipes: somethingToMake, foods: { Shrimps: 3, Trout: 7 }, lairs: () => [] },
+      shops: () => [],
       ...{ near: () => null, nearestBank: () => null, workplaces: () => [], quests: [] },
       ...{ guides: [], script: () => null },
     } as unknown as World;
@@ -1261,10 +1312,36 @@ describe('describe', () => {
     expect(describeState(s, goal, [], world)).toContain('Shrimps×1 ');
   });
 
+  it('counts what can be made by way of its own materials', () => {
+    const recipe = (product: string, materials: string[], more: Partial<Recipe> = {}) =>
+      ({
+        ...{ product, skill: 'crafting', level: 1, xp: 6, makes: 1, tools: [], how: { use: [] } },
+        materials: materials.map((m) => ({ item: m, count: 1 })),
+        ...more,
+      }) as unknown as Recipe;
+    const pot = recipe('Pot', ['Unfired pot']);
+    const world = {
+      recipes: [
+        pot,
+        recipe('Unfired pot', ['Soft clay']),
+        recipe('Soft clay', ['Clay', 'Bucket of water'], { skill: null }),
+        recipe('Bucket of water', ['Bucket'], { skill: null }),
+        // Round in a circle.
+        recipe('Clay', ['Soft clay']),
+      ],
+    } as unknown as World;
+    const s = snapshot();
+    expect(timesFrom(world, s, pot, { Clay: 5, Bucket: 3 })).toBe(3);
+    expect(timesFrom(world, s, pot, { Bucket: 3 })).toBe(0);
+    expect(workUp(world, s, pot, 'Unfired pot', { Clay: 5, Bucket: 3 })).toMatchObject({
+      ...{ recipe: { product: 'Unfired pot' }, times: 3 },
+    });
+  });
+
   it('does not take the depth of a cave for a distance', () => {
     const bank = { name: 'Some bank', x: 3000, z: 3360, level: 0 };
     const world = {
-      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [] },
+      ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], shops: () => [] },
       near: () => ({ name: 'Ice Mountain', x: 3010, z: 3478, level: 0 }),
       nearestBank: () => bank,
       route: () => ({ steps: Array(137).fill(bank), cost: 137, short: 0 }),
@@ -1561,6 +1638,66 @@ it('brings what it had fetched back to the bank, if a step needs the room', asyn
   await runSkill(one, 'quest_step', { quest: name, food: null });
   const options = t.actions.flatMap((a) => ('option' in a ? [a.option] : []));
   expect(options.slice(0, 3)).toEqual(['Use-quickly', 'Deposit All', 'Open']);
+});
+
+it('puts what is of no use for the quest into the bank if the bag is too full for a step', async () => {
+  const name = 'Pete and the Sheep';
+  const world = {
+    ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
+    nearestBank: () => ({ name: 'Bank', x: 3100, z: 3100, level: 0 }),
+    ...{ route: () => null, stacks: () => false, around: () => null, reaches: () => true },
+    find: () => null,
+    isArms: () => false,
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [
+          {
+            ...{ id: 'shear', when: {}, do: { use: 'Shears', on: 'Sheep' } },
+            done: { has: { Wool: 20 } },
+          },
+        ],
+      }),
+    ],
+  } as unknown as World;
+  const names = ['Shears', 'Bronze axe', ...Array.from({ length: 12 }, () => 'Logs')];
+  const bag = (all: string[]) => all.map((n, i) => item(`i${i}`, n));
+  const window = {
+    ...{ component: 1, design: false, text: ['The Bank of RuneScape'], buttons: [] },
+    items: [item('b0', 'Coins', ['Withdraw 1'])],
+  };
+  const side = (all: string[]) => ({
+    ...{ component: 2, design: false, text: [], buttons: [] },
+    items: all.map((n, i) => item(`s${i}`, n, ['Deposit 1', 'Deposit All'])),
+  });
+  const booth = thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 });
+  const play = async (held: string[]) => {
+    const t = fakeBridge(
+      snapshot({
+        quests: { started: [], done: [] },
+        // The bank is some way off.
+        me: { ...snapshot().me, x: 3100, z: 3140 },
+        ...{ inventory: bag(held), scenery: [{ ...booth, x: 3100, z: 3100 }] },
+      }),
+      (a, s) => {
+        if (a.do === 'close') return { window: null, side: null };
+        if (a.do !== 'interact') return {};
+        if (a.target === 'l1') return { window, side: side(s.inventory.map((i) => i.name)) };
+        if (a.option !== 'Deposit All') return {};
+        const gone = s.side!.items.find((i) => i.id === a.target)!.name;
+        const kept = s.inventory.map((i) => i.name).filter((n) => n !== gone);
+        return { inventory: bag(kept), side: side(kept) };
+      },
+    );
+    const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    one.bank = {};
+    await runSkill(one, 'quest_step', { quest: name, food: null });
+    return t.game.now.inventory.map((i) => i.name);
+  };
+  expect(await play(names)).toEqual(['Shears']);
+  // Here it all fits, so there is no need to go to the bank.
+  expect(await play(['Shears', 'Bronze axe'])).toEqual(['Shears', 'Bronze axe']);
 });
 
 it('leaves weapons and armour in the bank, but not the clothes that the step takes', async () => {

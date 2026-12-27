@@ -1058,6 +1058,12 @@ if (huntnext = true) {
     expect(player.now!.stats['cooking']!.xp).toBe(before + 10);
     expect(game.bag).toEqual([]);
     expect(player.now!.window).toBeNull();
+
+    game.give('Lamp');
+    await player.next();
+    const used = await run('use_lamp', { skill: 'cooking' });
+    expect(used).toMatchObject({ status: 'done', xp: { cooking: 10 } });
+    expect(game.bag).toEqual([]);
   });
 
   it('plays the same game for the same numbers', async () => {

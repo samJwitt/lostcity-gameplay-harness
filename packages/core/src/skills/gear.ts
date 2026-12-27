@@ -1,5 +1,7 @@
-import type { ItemSlot, Snapshot } from '@harness/protocol';
+import type { ItemSlot, Snapshot, World } from '@harness/protocol';
 import type { Player } from '../player.ts';
+import { bagOf, together, type Holdings } from '../recipes.ts';
+import { traveller } from '../whereabouts.ts';
 
 /** Metals from worst to best, with the level that they need. */
 const metals = [
@@ -67,6 +69,54 @@ export function betterGear(s: Snapshot, meant: ReadonlySet<string> = new Set()):
     if (others.every((other) => !other || other.worth < worth)) best.set(place, { slot, worth });
   }
   return [...best.values()].map((b) => b.slot);
+}
+
+/** What is worth a line of its own. Gloves and boots hardly matter. */
+const advised: Place[] = ['weapon', 'shield', 'head', 'body', 'legs'];
+/** With two hands on the sword there is none for a shield, and a dagger is no step up. */
+const POOR = /2h sword$|two-handed sword$| dagger$/i;
+/** What only those may wear who have done a quest. */
+const EARNED = { item: /^rune platebody$/i, quest: 'Dragon Slayer' };
+
+/**
+ * What could be worn in place of what is worn, or where nothing is: out of the bank, or from a
+ * shop for the coins that there are. Null if there is nothing better to be had.
+ */
+export function describeGear(world: World, s: Snapshot, bank: Holdings | null): string | null {
+  const has = together(bagOf(s), bank);
+  const coins = has['Coins'] ?? 0;
+  const canWear = (name: string, { place, level }: { place: Place; level: number }) =>
+    level <= (s.stats[place === 'weapon' ? 'attack' : 'defence']?.level ?? 1) &&
+    !POOR.test(name) &&
+    (!EARNED.item.test(name) || (s.quests?.done.includes(EARNED.quest) ?? false));
+  const own = Object.keys(has).filter((name) => has[name]! > 0);
+  const goods = world
+    .shops(s.me, traveller(s))
+    .flatMap((shop) => shop.sells.map((g) => ({ ...g, name: g.item, at: shop.name })))
+    .filter((g) => g.count > 0 && g.price <= coins);
+  const lines = advised.flatMap((place) => {
+    const worn = s.worn.find((i) => rate(i.name)?.place === place);
+    // Something else may be held on purpose, such as a staff or a bow.
+    if (!worn && s.worn.some((i) => i.id === `w${slots[place]}`)) return [];
+    let least = worn ? rate(worn.name)!.worth : 0;
+    const best = <T extends { name: string }>(all: T[]): T | null => {
+      let found: T | null = null;
+      for (const one of all) {
+        const rated = rate(one.name);
+        if (rated?.place !== place || rated.worth <= least || !canWear(one.name, rated)) continue;
+        [found, least] = [one, rated.worth];
+      }
+      return found;
+    };
+    const owned = best(own.map((name) => ({ name })));
+    const sold = best(goods);
+    const ways = [
+      owned && `${owned.name} from ${(bank?.[owned.name] ?? 0) > 0 ? 'the bank' : 'BAG'}`,
+      sold && `${sold.name} for ${sold.price} coins at ${sold.at}`,
+    ].filter(Boolean);
+    return ways.length > 0 ? [`${place} (now ${worn?.name ?? 'none'}): ${ways.join(', or ')}`] : [];
+  });
+  return lines.length > 0 ? `GEAR ${lines.join(' · ')}` : null;
 }
 
 const ARMOUR = /helm|shield|body|legs|skirt|chaps|boots|gloves|gauntlets|hat|robe|cape|cloak/i;
