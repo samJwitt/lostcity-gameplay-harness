@@ -8,25 +8,26 @@ requires:
   gear: Steel
   advised: { thieving: 30 }
 risks: >-
-  In the desert the heat takes a drink from a waterskin every 90 seconds, or every 50 in armour, and
-  later in desert clothes. Without water it takes 1 to 10 hitpoints. It does nothing in the mining
-  camp and at the Bedabin. The Mercenary Captain (level 47, 80 hitpoints, hits up to 5) is fought
-  before the camp. In the camp and its mine guards put everyone in a cell who wears armour or holds a
-  weapon other than a pickaxe. The lock of the slave's chains is picked with thieving, about one time
-  in ten at level 1 and one in three at 30; after the third failure a guard near by puts the
-  character in a cell. Bending the bar of its window takes strength, and climbing out over the rocks
-  costs 7 hitpoints when it fails, which agility makes rarer. Whoever dies with the metal key or the
-  slave's clothes has to get them again
+  In the desert the heat takes a drink from a waterskin every 90 seconds, or every 50 in armour,
+  and later in desert clothes. Without water it takes 1 to 10 hitpoints. It does nothing in the
+  mining camp and at the Bedabin. The Mercenary Captain (level 47, 80 hitpoints, hits up to 5) is
+  fought before the camp. Rowdy Guards (level 43) attack and follow in the camp and most of all in
+  its mine, where about ten meals are eaten in all. In the camp and its mine guards put everyone
+  in a cell who wears armour or holds a weapon other than a pickaxe. The lock of the slave's
+  chains is picked with thieving, about one time in ten at level 1 and one in three at 30; after
+  the third failure a guard near by puts the character in a cell. Bending the bar of its window
+  takes strength, and climbing out over the rocks costs 7 hitpoints when it fails, which agility
+  makes rarer. Whoever dies with the metal key or the slave's clothes has to get them again
 items:
   - {
       item: Shantay pass,
-      count: 6,
-      how: '5 coins each from Shantay at 3304,3123; each way into the desert takes one, and there are four or more',
+      count: 9,
+      how: '5 coins each from Shantay at 3304,3123; each way into the desert takes one: five or six, and two or three more whenever the guards catch you',
       later: true,
     }
   - {
       item: Waterskin(4),
-      count: 4,
+      count: 6,
       how: '30 coins each from Shantay at 3304,3123, for four drinks',
       later: true,
     }
@@ -570,7 +571,7 @@ steps:
     note: Go back into the camp, for the mine and Ana
     when: { stage: [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], has: *slave_clothes }
     danger: true
-    meals: 5
+    meals: 8
     do: &unarmed_into_the_camp
       - { remove: true }
       - { interact: Gate, option: Open, at: '3273,3028,0', into: '3278,3026,0' }
@@ -580,5 +581,7 @@ steps:
   - id: back_for_clothes
     note: Go back into the camp with desert clothes, as a death may leave only a part of the slave's.
     when: { stage: *all_along }
+    danger: true
+    meals: 8
     needs: { Desert shirt: 1, Desert robe: 1, Desert boots: 1 }
     do: *unarmed_into_the_camp

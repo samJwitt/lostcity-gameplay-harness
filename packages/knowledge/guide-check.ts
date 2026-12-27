@@ -347,8 +347,8 @@ export function checkGuides(
           : []),
       ];
       // Ogres have "Talk" where others have "Talk-to".
-      const isMeant = (o: string) => plain(o) === plain(wanted!) || (!!d.talk && o === 'Talk');
-      if (wanted && !options.some((o) => o && isMeant(o))) {
+      const isWanted = (o: string) => plain(o) === plain(wanted!) || (!!d.talk && o === 'Talk');
+      if (wanted && !options.some((o) => o && isWanted(o))) {
         wrong.push(`"${about}" has no option "${wanted}"`);
       }
       keys.push(
