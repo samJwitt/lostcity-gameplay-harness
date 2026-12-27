@@ -10,7 +10,9 @@
  *                                    --hand, all fights are by hand and without prayers. With
  *                                    --combat <level>, that is tried in place of the guide's. With
  *                                    --die <step>, the character dies as that step begins.
- *                                    With --without <item>, that is not in the bank
+ *                                    With --without <item>, that is not in the bank. With
+ *                                    --armed <step>, it puts its weapon and armour on as that step
+ *                                    begins, as a model may do where guards look out for that.
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
@@ -70,6 +72,7 @@ const { values, positionals } = parseArgs({
     /** Print every decision of a soak. */
     broken: { type: 'boolean', default: false },
     die: { type: 'string' },
+    armed: { type: 'string' },
     hand: { type: 'boolean', default: false },
     combat: { type: 'string' },
     without: { type: 'string', multiple: true, default: [] },
@@ -301,6 +304,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   const deadly = guide.steps.find((s) => s.id === values.die);
   if (values.die && !deadly) throw new Error(`${guide.name} has no step "${values.die}".`);
   let isDoomed = false;
+  const watched = guide.steps.find((s) => s.id === values.armed);
+  if (values.armed && !watched) throw new Error(`${guide.name} has no step "${values.armed}".`);
+  /** Whether the character is about to put its weapon and armour on, or has done so. */
+  let arming = 'not yet' as 'not yet' | 'now' | 'done';
   let friend: ((game: Game) => void) | undefined;
   for (let i = 0; i < breaks + GOES && !game.scripted.quests.done.includes(guide.name); i++) {
     const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
@@ -311,12 +318,16 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       {
         interrupt: () => {
           friend?.(game);
-          return isDoomed || game.tick > until ? 'Something else came up.' : null;
+          return isDoomed || arming === 'now' || game.tick > until
+            ? 'Something else came up.'
+            : null;
         },
         progress: (_, doing) => {
           if (values.trace) console.log(`-- ${doing}`);
           const isNow = deadly && doing === `${guide.name}: ${describeStep(deadly)}`;
           if (isNow && game.deaths === 0) isDoomed = true;
+          const isWatched = watched && doing === `${guide.name}: ${describeStep(watched)}`;
+          if (isWatched && arming === 'not yet') arming = 'now';
         },
       },
     );
@@ -332,6 +343,16 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
       game.worn.push(...arms);
       // The harness did not see that, so it has to look again.
       player.bank = null;
+    }
+    if (arming === 'now') {
+      arming = 'done';
+      for (const name of arms) game.give(name);
+      await player.next();
+      const worn = await runSkill(player, 'equip', { items: arms });
+      if (values.story) console.log(`equip: ${worn.reason}`);
+    }
+    if (arming === 'done' && /so drop what is not needed/.test(end.reason)) {
+      for (const target of arms) await runSkill(player, 'interact', { target, option: 'Drop' });
     }
     // The model gives the answers that the guide leaves to it.
     const theirs = guide.steps.find((s) => s.id === end!.step)?.do.flatMap((d) => d.decide ?? []);

@@ -1443,9 +1443,10 @@ it('brings what it had fetched back to the bank, if a step needs the room', asyn
 
 it('leaves weapons and armour in the bank, but not the clothes that the step takes', async () => {
   const name = 'Pete in the Mine';
+  let bank: object | null = { name: 'Bank', x: 3100, z: 3100, level: 0 };
   const world = {
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
-    ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    ...{ nearestBank: () => bank, route: () => null, stacks: () => false, around: () => null },
     isArms: () => true,
     quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
     guides: [
@@ -1483,6 +1484,7 @@ it('leaves weapons and armour in the bank, but not the clothes that the step tak
     (a, s) => {
       if (a.do === 'close') return { window: null, side: null };
       if (a.do !== 'interact') return {};
+      if (a.option === 'Remove') return { worn: [], inventory: [...s.inventory, ...s.worn] };
       if (a.target === 'l1') return { window, side };
       if (a.option !== 'Deposit All') return {};
       return { inventory: without(s.inventory), side: { ...side, items: without(side.items) } };
@@ -1492,6 +1494,15 @@ it('leaves weapons and armour in the bank, but not the clothes that the step tak
   await runSkill(one, 'quest_step', { quest: name, food: null });
   const taken = t.actions.flatMap((a) => ('option' in a && 'target' in a ? [a.target] : []));
   expect(taken.slice(0, 3)).toEqual(['l1', 's1', 'l2']);
+
+  // In a cell without a way to a bank, it is enough that nothing is worn.
+  bank = null;
+  const before = t.actions.length;
+  t.game.now = { ...t.game.now, worn: [item('w3', 'Dagger', ['Remove'])] };
+  await one.next();
+  await runSkill(one, 'quest_step', { quest: name, food: null });
+  const next = t.actions.slice(before).flatMap((a) => ('target' in a ? [a.target] : []));
+  expect(next.slice(0, 2)).toEqual(['w3', 'l2']);
 });
 
 describe('wearing things', () => {

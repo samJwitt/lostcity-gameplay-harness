@@ -421,14 +421,17 @@ async function layDown(
     const { worn, inventory } = player.now!;
     const arms = worn.filter(isArms).map((i) => i.name);
     if (arms.length === 0 && !inventory.some(isArms)) return null;
-    // Things are taken off at the bank, once there is room for them.
-    const crowded = inventory.length + arms.length > INVENTORY_SIZE;
-    const end = await useBank(ctx, (i) => isArms(i) || (crowded && !player.kept.has(i.name)));
-    if (end.status !== 'done') return end;
+    // Where no way leads to a bank, such as in a cell, it has to do that nothing is worn.
+    if (player.world!.nearestBank(player.now!.me, traveller(player.now!))) {
+      // Things are taken off at the bank, once there is room for them.
+      const crowded = inventory.length + arms.length > INVENTORY_SIZE;
+      const end = await useBank(ctx, (i) => isArms(i) || (crowded && !player.kept.has(i.name)));
+      if (end.status !== 'done') return end;
+    } else if (arms.length === 0) return null;
     memory.laid = [...(memory.laid ?? []), ...arms];
     for (const name of arms) {
       const slot = player.now!.worn.find((i) => i.name === name);
-      if (!slot) continue;
+      if (!slot || !(await freeSlot(player))) continue;
       await player.do({ do: 'interact', target: slot.id, option: 'Remove' }, (s) =>
         s.worn.some((i) => i.name === name) ? null : 'Off.',
       );
@@ -661,7 +664,7 @@ async function follow(
     if (step.room && free() < step.room && !isHalfDone) await emptyBag(ctx, guide, step);
     if (step.room && free() < step.room) {
       return blocked(
-        `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. Put away what is not needed.${told()}`,
+        `Next in the guide: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. ${isInReach() ? 'Put away' : 'No bank is in reach, so drop'} what is not needed.${told()}`,
       );
     }
     // What is made takes the place of what it is made of.

@@ -17,7 +17,9 @@ risks: >-
   chains is picked with thieving, about one time in ten at level 1 and one in three at 30; after
   the third failure a guard near by puts the character in a cell. Bending the bar of its window
   takes strength, and climbing out over the rocks costs 7 hitpoints when it fails, which agility
-  makes rarer. Whoever dies with the metal key or the slave's clothes has to get them again
+  makes rarer. The cell under the mine is left for 15 rocks, mined there with a pickaxe that lies
+  in it, which takes six minutes or more and 16 slots of the bag; no bank is in reach. Whoever
+  dies with the metal key or the slave's clothes has to get them again
 items:
   - {
       item: Shantay pass,
@@ -97,6 +99,55 @@ steps:
         wait: 6,
       }
 
+  # Out of the cell under the mine, for those who are caught down there.
+  - id: pickaxe
+    note: >-
+      Pick up the pickaxe in the cell under the mine. Its gate opens only for 15 rocks, mined there
+      and brought in one go. Guards put whoever wears armour or holds a weapon in here again
+    when:
+      near: { at: '3288,9440,0', within: 13 }
+      reach: ['3288,9437,0']
+      lacks: [Bronze pickaxe]
+    arms: none
+    room: 1
+    do: { take: Bronze pickaxe, at: '3288,9431,0' }
+  - id: out_of_the_pit
+    note: Give the guard at the gate of the cell the 15 rocks, in the clothes of a slave
+    when:
+      near: { at: '3288,9440,0', within: 13 }
+      reach: ['3288,9437,0']
+      has: { Rock: 15, "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 }
+    arms: none
+    do:
+      - { wear: "Slaves' shirt" }
+      - { wear: Slave robe }
+      - { wear: Slave boots }
+      - { interact: Gate, option: Open, at: '3292,9434,0', into: '3293,9434,0' }
+  - id: rocks
+    note: Mine 15 rocks in the cell under the mine, for the guard at its gate
+    when:
+      near: { at: '3288,9440,0', within: 13 }
+      reach: ['3288,9437,0']
+      has: { "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 }
+    danger: endure
+    arms: none
+    room: 1
+    tries: 20
+    do:
+      - { wear: "Slaves' shirt" }
+      - { wear: Slave robe }
+      - { wear: Slave boots }
+      - { interact: Rocks., option: Mine, at: '3286,9436,0' }
+    done: { has: { Rock: 15 } }
+
+  - id: undressed
+    note: >-
+      The guards of the caves put everyone back into the cell who does not wear all of the slave's
+      clothes, and no slave trades his down here. Without them, only a teleport leads out, or a death
+    when: { near: { at: '3288,9440,0', within: 13 }, reach: ['3288,9437,0'] }
+    needs: { "Slaves' shirt": 1, Slave robe: 1, Slave boots: 1 }
+    do: { wear: Slave boots }
+
   - id: enter
     when:
       stage: 0
@@ -108,7 +159,7 @@ steps:
     needs: { Shantay pass: 3, Waterskin(4): 4 }
     do: { go: true, at: '3304,3113,0', within: 3 }
   - id: enter_with_tools
-    note: Go back into the desert with all that the camp and the dart take, lost with a death.
+    note: Go back into the desert with all that the camp and the dart take, lost with a death
     when: { stage: &for_the_nomads [11, 12, 13, 14, 15], away: *desert, lacks: [Hammer] }
     needs:
       {
@@ -197,7 +248,7 @@ steps:
   - id: home
     note: >-
       Bring Ana to her mother, Irena. She raises two of fletching, agility, smithing and thieving by
-      46500 experience each.
+      46500 experience each
     when:
       stage: &with_ana [19, 20, 21, 22, 23, 24, 25, 26]
       has: { Ana in a barrel: 1 }
@@ -255,11 +306,17 @@ steps:
         at: '3292,9423,0',
         choose: [Yes please., I said you were very gregarious!],
       }
+  - id: back_out_of_the_cave
+    note: Go back through the cave to the entrance of the mine, after the cell behind it
+    when:
+      { stage: &before_the_caves [8, 9, 10, 11, 12, 13, 14, 15, 16], near: *mine, reach: *caves }
+    danger: true
+    do: { interact: Mine cave, option: Walk through, at: '3283,9415,0', into: '3280,9415,0' }
   - id: out_of_the_cave
     when: { stage: *with_ana, near: *mine, reach: *caves, heard: *on_the_lift }
     do: { interact: Mine cave, option: Walk through, at: '3283,9415,0', into: '3280,9415,0' }
   - id: barrel
-    note: Search the barrels at the mine cart, for Ana if she came down in it, or else for an empty one.
+    note: Search the barrels at the mine cart, for Ana if she came down in it, or else for an empty one
     when:
       { stage: *inside, near: *mine, reach: *caves, lacks: &no_barrel [Barrel, Ana in a barrel] }
     any: true
@@ -315,13 +372,18 @@ steps:
     when: { stage: *inside, near: *mine, reach: *depths }
     tries: 12
     do:
-      {
+      &up_in_the_cart {
         interact: Mine Cart,
         option: Search,
         at: '3318,9430,0',
         choose: ['Yes, of course.'],
         into: '3302,9417,0',
       }
+  - id: back_up_in_the_cart
+    note: Ride up in the mine cart, the only way out of the depths behind the cell
+    when: { stage: *before_the_caves, near: *mine, reach: *depths }
+    tries: 12
+    do: *up_in_the_cart
 
   # Ana goes up and out.
   - id: ride
@@ -378,7 +440,7 @@ steps:
   - id: plans
     note: >-
       Search the bookcase upstairs, talk to Captain Siad about sailing until he does not look any
-      more, and open the chest.
+      more, and open the chest
     when:
       stage: *for_the_nomads
       near: [*camp, *office]
@@ -401,7 +463,7 @@ steps:
       - { interact: Chest, option: Open, at: '3292,3033,1' }
     done: { has: { Technical plans: 1 } }
   - id: gate_key
-    note: Take the key to the gate from the desk of Captain Siad, upstairs in the camp.
+    note: Take the key to the gate from the desk of Captain Siad, upstairs in the camp
     when: { stage: *all_along, near: [*camp, *office], lacks: [Metal key] }
     room: 2
     do: { interact: "Captain Siad's Desk", option: Search, at: '3290,3033,1' }
@@ -409,7 +471,7 @@ steps:
   - id: out_of_the_camp
     note: >-
       Take off all of the slave's clothes, since the guards let nobody out in any of them, and leave
-      the camp by its gate.
+      the camp by its gate
     when: { stage: [10, 11, 12, 13, 14, 15], near: [*camp, *office] }
     room: 3
     do: &leave
@@ -418,14 +480,14 @@ steps:
       - { remove: Slave boots }
       - { interact: Gate, option: Open, at: '3273,3028,0', into: *captain }
   - id: out_without_pineapple
-    note: Leave the camp for another pineapple of the Bedabin.
+    note: Leave the camp for another pineapple of the Bedabin
     when: { stage: 16, near: [*camp, *office], lacks: [Tenti pineapple] }
     room: 3
     do: *leave
   - id: slave
     note: >-
       Pick the lock of a slave's chains and trade desert clothes for his. The third failure brings the
-      guards.
+      guards
     when:
       {
         stage: [5, 6, 7],
@@ -450,7 +512,7 @@ steps:
           ],
       }
   - id: mine
-    note: Go down into the mine in the clothes of a slave.
+    note: Go down into the mine in the clothes of a slave
     when:
       {
         stage: &dressed [8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
@@ -467,7 +529,7 @@ steps:
     when: { stage: *dressed, near: [*camp, *office], has: *desert_clothes }
     do: { talk: Male slave, at: *a_slave, choose: ["Yes, I'll trade."] }
   - id: out_without_clothes
-    note: Leave the camp for desert clothes, which a slave trades for his.
+    note: Leave the camp for desert clothes, which a slave trades for his
     when: { stage: *all_along, near: [*camp, *office] }
     room: 3
     do: *leave
@@ -526,7 +588,7 @@ steps:
     do: { use: Feather, on: Prototype dart tip }
     done: { has: { Prototype dart: 1 } }
   - id: more_bars
-    note: Bring more bronze bars to the tent of the Bedabin, as all are wasted.
+    note: Bring more bronze bars to the tent of the Bedabin, as all are wasted
     when: { stage: *weapon, has: { Technical plans: 1 }, lacks: [Bronze bar] }
     needs: { Bronze bar: 4, Hammer: 1 }
     do: { go: true, at: '3169,3044,0', within: 3 }
@@ -554,7 +616,7 @@ steps:
   - id: captain_again
     note: >-
       Another metal key for the gate comes only from the Mercenary Captain, who fights once he is
-      provoked, or from the desk of Captain Siad in the camp.
+      provoked, or from the desk of Captain Siad in the camp
     when: { stage: *all_along, lacks: [Metal key] }
     danger: true
     arms: back
@@ -579,7 +641,7 @@ steps:
     when: { stage: *all_along, has: *slave_clothes }
     do: *unarmed_into_the_camp
   - id: back_for_clothes
-    note: Go back into the camp with desert clothes, as a death may leave only a part of the slave's.
+    note: Go back into the camp with desert clothes, as a death may leave only a part of the slave's
     when: { stage: *all_along }
     danger: true
     meals: 8

@@ -774,6 +774,38 @@ describe('a guide', () => {
     expect(game.now.tick - tick).toBeLessThan(15);
   });
 
+  it('gathers what it can get at before what is shut off, and stops with a full bag', async () => {
+    const rock = (id: string, x: number, steps: number | null) =>
+      thing(id, 'Rocks', ['Mine'], { x, z: 3100, steps });
+    const start = snapshot({
+      scenery: [
+        ...[rock('r1', 3100, 1), rock('r2', 3101, null), rock('r3', 3102, 1)],
+        thing('g1', 'Gate', ['Open'], { x: 3102, z: 3101, steps: 1 }),
+      ],
+      inventory: Array.from({ length: 26 }, (_, i) => item(`i${i}`, 'Boots')),
+    });
+    const { bridge, actions } = fakeBridge(start, (a, s) =>
+      'option' in a && a.option === 'Mine' && s.inventory.length < 28
+        ? { inventory: [...s.inventory, item(`i${s.inventory.length}`, 'Rock')] }
+        : {},
+    );
+    const { steps } = guideSchema.parse({
+      ...guide,
+      steps: [
+        {
+          ...{ id: 'rocks', when: {}, done: { has: { Rock: 15 } } },
+          do: { interact: 'Rocks', option: 'Mine', at: '3100,3100,0' },
+        },
+      ],
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    await player.state();
+    const ctx = { player, progress: () => {} } as unknown as Ctx;
+    expect(await perform(ctx, steps[0]!, freshMemory(1))).toBe('The bag is full.');
+    const clicked = actions.flatMap((a) => ('target' in a ? [a.target] : []));
+    expect(clicked.slice(0, 2)).toEqual(['r1', 'r3']);
+  });
+
   it('knows when food runs short, and how good it has to be', () => {
     const pie = (n: number) =>
       snapshot({ inventory: Array.from({ length: n }, (_, i) => item(`i${i}`, 'Pie', ['Eat'])) });

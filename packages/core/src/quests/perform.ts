@@ -166,13 +166,15 @@ function target(
   { at, exact, option }: Doing,
   used?: Map<string, number>,
 ): Entity | undefined {
+  // Once one of them could be got at, those behind doors wait until all others had their turn.
+  const turn = (e: Entity) => used?.get(e.id) ?? (used?.size && e.steps === null ? 1 : 0);
   const [found] = visible(s)
     .filter(named(name))
     .filter((e) => !option || e.options.some(isOption(option)))
     .filter((e) => !at || distance(e, at) <= (exact ? 0 : STROLL))
     .sort(
       (a, b) =>
-        (used?.get(a.id) ?? 0) - (used?.get(b.id) ?? 0) ||
+        turn(a) - turn(b) ||
         (at && !exact ? distance(a, at) - distance(b, at) : 0) ||
         (a.steps ?? 999) - (b.steps ?? 999),
     );
@@ -265,6 +267,7 @@ async function act(
 ): Promise<Problem> {
   const { player } = ctx;
   let problem = `${name} is not in view.`;
+  let shutOff: string | null = null;
   for (let i = 0; i < TRIES; i++) {
     const s = player.now!;
     // One thing is used on another in the bag, though there may be the like of it in the room.
@@ -281,8 +284,10 @@ async function act(
       await player.do(door.act);
       if (target(player.now!, name, doing, used)?.steps === null) await player.next();
       problem = `There is no way to ${name}.`;
+      shutOff = found.id;
       continue;
     }
+    shutOff = null;
     used.set(found.id, s.tick);
     const isWork = doing.maybe && doing.times !== undefined && 'steps' in found;
     const spent: Until = isWork ? isSpent(found, doing) : () => null;
@@ -303,6 +308,8 @@ async function act(
     problem = [outcome.reason, ...words(outcome.events)].join(' ').trim();
     if (/nothing interesting/i.test(problem)) return problem;
   }
+  // It has had its turn too, or it would be the next one again and again.
+  if (shutOff !== null) used.set(shutOff, player.now!.tick);
   return problem;
 }
 
@@ -1139,7 +1146,11 @@ async function one(
       if (stopped) return stopped;
       if (isSaid()) return null;
       if (gets.length > 0 && !doing.times) {
+        const isRoomy = ([item]: [string, number]) =>
+          player.world?.stacks(item) && count(player.now!, item) > 0;
         if (JSON.stringify(player.now!.inventory) !== before) vain = 0;
+        // Nothing more fits in, so trying on brings nothing.
+        else if (!use && isFull(player.now!) && !gets.some(isRoomy)) return 'The bag is full.';
         else if (++vain >= VAIN) return `It does not bring ${gets.map(([n]) => n).join(', ')}.`;
       }
       if (use && !toUse(player.now!, use)) break;
