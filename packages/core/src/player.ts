@@ -114,6 +114,8 @@ export class Player {
   kept: ReadonlySet<string> = new Set();
   /** What was put on because a quest asked for it. */
   readonly meant = new Set<string>();
+  /** What was in the bag when something else was put on in its place. It stays off by itself. */
+  readonly passed = new Set<string>();
   /** Whether the character strikes back by itself when it is attacked, as it does at first. */
   strikesBack = true;
   /** The way that is being walked, for the owner to see. */

@@ -18,3 +18,4 @@ export { journalText, pagesOf, readQuests } from './journals.ts';
 export * from './runescript.ts';
 export { parseCoord } from './script.ts';
 export { obstacleKeys } from './training.ts';
+export { guardOf, readWearables } from './wearables.ts';

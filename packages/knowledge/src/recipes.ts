@@ -1,7 +1,7 @@
 import type { Method, Recipe, StationKind } from '@harness/protocol';
-import { get, param, type Config, type Content } from './content.ts';
+import { col, cols, get, param, type Config, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
-import { col, cols, xpOf } from './facts.ts';
+import { xpOf } from './facts.ts';
 import type { SceneryType } from './scenery.ts';
 
 /** Stations by the category of the scenery. */

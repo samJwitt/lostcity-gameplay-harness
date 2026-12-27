@@ -10,6 +10,7 @@ import type {
   Workplace,
   World,
 } from '@harness/protocol';
+import { blowsWith, describeBlows, guardOf, usualFoe, WEAPON, wornAt } from './arms.ts';
 import { comesWith, distance, isFood, named, nearestPlace, resources } from './facts.ts';
 import { direction, health, isStrong, isWeak } from './threats.ts';
 import { bankNear, traveller } from './whereabouts.ts';
@@ -144,7 +145,8 @@ export function describeLair(world: World, s: Snapshot, l: Lair): string {
   const { name, fights, hitpoints, hit, attackers, ...at } = l;
   const others = attackers.filter((a) => a.name !== name);
   const where = describeWorkplace(world, { ...at, attackers: others, item: name });
-  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}: ${where}`;
+  const blows = describeBlows(world, s, name, fights);
+  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}: ${where}`;
 }
 
 /** Between two kills this much time goes by, as hitpoints that could have been hit instead. */
@@ -152,9 +154,18 @@ const BETWEEN = 8;
 /** A long fight, in steps, to set against the way there. */
 const LONG = 1000;
 
-/** How fast somebody gives experience, roughly: they are harder to hit the higher their level. */
-function gain(s: Snapshot, { hitpoints, fights, hit }: Lair, most: number): number {
-  const missed = Math.max(1, fights / Math.max(1, s.me.combatLevel));
+/** How fast somebody gives experience, by the damage that what is held does to them. */
+function gain(world: World, s: Snapshot, lair: Lair, most: number): number {
+  const { name, hitpoints, fights, hit } = lair;
+  const held = wornAt(s, WEAPON)?.name ?? null;
+  const foe = guardOf(world, name, fights);
+  const blows = foe && blowsWith(world, s, held, foe);
+  const usual = blows && blowsWith(world, s, held, usualFoe(s));
+  // Where nothing is known of them: they are harder to hit the higher their level.
+  const missed =
+    blows && usual && blows.worth > 0
+      ? usual.worth / blows.worth
+      : Math.max(1, fights / Math.max(1, s.me.combatLevel));
   const eaten = 1 + (5 * hit) / most;
   return hitpoints / (hitpoints + BETWEEN) / missed / eaten;
 }
@@ -165,7 +176,7 @@ export function describeFights(world: World, s: Snapshot): string[] {
   const best = new Map<string, { l: Lair; worth: number }>();
   for (const l of world.lairs(s.me, traveller(s))) {
     if (inWilderness(l) || isStrong(s, { level: l.fights }) || l.hit > most * HARD_HIT) continue;
-    const worth = gain(s, l, most) / (LONG + lairCost(s, l));
+    const worth = gain(world, s, l, most) / (LONG + lairCost(s, l));
     const key = `${l.name} ${l.fights}`;
     if (worth > (best.get(key)?.worth ?? 0)) best.set(key, { l, worth });
   }

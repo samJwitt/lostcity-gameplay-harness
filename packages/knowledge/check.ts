@@ -304,6 +304,34 @@ for (const r of atlas.recipes) {
 for (const kind of ['range', 'furnace', 'anvil', 'spinning wheel', "potter's wheel", 'water']) {
   if (!stations.some((s) => s.kind === kind && s.bank)) problems.push(`No ${kind} is near a bank`);
 }
+/** What weapons can do, who may wear them, and what creatures are guarded against. */
+const worn = atlas.wearables;
+if (Object.keys(worn).length < 500) problems.push('Too few things can be worn');
+for (const [name, { slot, ways, levels }] of Object.entries(worn)) {
+  if (ways?.some((w) => !w.trains || !w.hits)) problems.push(`${name}: a button is not understood`);
+  if (Object.values(levels).some(Number.isNaN)) problems.push(`${name}: a level is not understood`);
+  if (slot === 3 && /sword|mace|dagger|bow$|spear/i.test(name) && !ways) {
+    problems.push(`${name} has no buttons`);
+  }
+}
+for (const [name, hits, rate] of [
+  ['Rune scimitar', 'slash,slash,stab,slash', 4],
+  ['Rune battleaxe', 'slash,slash,crush,slash', 6],
+  ['Rune mace', 'crush,crush,stab,crush', 5],
+  ['Rune dagger', 'stab,stab,slash,stab', 4],
+] as const) {
+  const has = worn[name]?.ways?.map((w) => w.hits).join();
+  if (has !== hits || worn[name]?.rate !== rate) problems.push(`${name} fights by ${has}`);
+}
+for (const [name, quest] of [
+  ['Dragon longsword', 'Lost City'],
+  ['Rune platebody', 'Dragon Slayer'],
+]) {
+  if (worn[name!]?.quest !== quest) problems.push(`${name} takes ${worn[name!]?.quest}`);
+}
+if ((atlas.foes['Black Knight Titan']?.[120]?.guard.range ?? 0) < 500) {
+  problems.push('Arrows get through to the Black Knight Titan');
+}
 if (atlas.foods['Lobster'] !== 12) problems.push('A lobster does not heal 12');
 if (atlas.value('Rune pickaxe') !== 32_000) problems.push('A rune pickaxe is not worth 32,000');
 for (const question of ['iron ore', 'Cook', 'air rune', 'furnace', "Bob's Brilliant Axes"]) {

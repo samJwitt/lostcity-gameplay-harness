@@ -1,6 +1,6 @@
 import type { Spot } from '@harness/protocol';
-import { get, parseConfigs, type Config, type Content } from './content.ts';
-import { col, xpOf } from './facts.ts';
+import { col, get, parseConfigs, type Config, type Content } from './content.ts';
+import { xpOf } from './facts.ts';
 import { parseCoord } from './script.ts';
 
 /** A spell that takes the character to a place. */

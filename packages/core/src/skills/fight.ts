@@ -1,4 +1,13 @@
 import type { FoundPlace, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
+import {
+  blowsWith,
+  guardOf,
+  isFromAfar,
+  weakestTo,
+  WEAPON,
+  wornAt,
+  type Training,
+} from '../arms.ts';
 import { distance, isFood, isTool, named } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
@@ -9,7 +18,7 @@ import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
-import { describeGear, isFromAfar } from './gear.ts';
+import { describeGear } from './gear.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
@@ -170,15 +179,30 @@ async function takePost(ctx: Ctx, at: Spot): Promise<SkillEnd> {
   }
 }
 
-/** The button for a way of fighting. Numbers are the game's own: 0 accurate, 1 aggressive. */
-async function setStyle({ player }: Ctx, { style, forGuide }: FightArgs): Promise<void> {
+/**
+ * The number of the button for a way of fighting, or else the usual one: 0 is accurate, 1 is
+ * aggressive, and the last is defensive. Some weapons have two for one skill, such as an axe that
+ * can slash or crush, and then it is the one that this creature is guarded against less.
+ */
+function buttonFor({ player }: Ctx, { npc, level, style }: FightArgs, last: number): number {
+  const { world, now } = player;
+  const guard = isByHand(style) && guardOf(world, npc, level);
+  const held = wornAt(now!, WEAPON)?.name ?? null;
+  const best = guard && world && blowsWith(world, now!, held, guard, style as Training);
+  if (best && best.button <= last) return best.button;
+  return { attack: 0, strength: 1, defence: last, ranged: 1, magic: 0 }[style];
+}
+
+async function setStyle(ctx: Ctx, args: FightArgs): Promise<void> {
+  const { player } = ctx;
+  const { style, forGuide } = args;
   if ((style === 'ranged' && !forGuide) || style === 'magic') return;
   if (!player.now!.openTabs.includes('combat')) return;
   await player.send({ do: 'tab', tab: 'combat' });
   await player.next();
   const buttons = (player.now!.side?.buttons ?? []).filter((b) => b.kind === 'select' && b.sets);
   const last = Math.max(...buttons.map((b) => b.sets!.value));
-  const value = { attack: 0, strength: 1, defence: last, ranged: 1 }[style];
+  const value = buttonFor(ctx, args, last);
   const button = buttons.find((b) => b.sets!.value === value);
   if (button) await player.send({ do: 'press', component: button.component });
   await player.next();
@@ -449,13 +473,20 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     ? null
     : warnOnce(player, `fight without food`, hungry(player, npc, args.food));
   if (unfed) return unfed;
+  const guard = guardOf(player.world, npc, args.level);
   const gear =
     player.world && !args.forGuide && isByHand(style) && !isHarmless(player.world, npc)
-      ? describeGear(player.world, start.s, player.bank)
+      ? describeGear(
+          player.world,
+          start.s,
+          player.bank,
+          guard ? { guard, trains: style as Training } : undefined,
+        )
       : null;
   const unarmed = warnOnce(
     player,
-    'fight in poor gear',
+    // Another weapon may be the best one against who is weak to another way of fighting.
+    `fight in poor gear, ${(guard && weakestTo(guard)) ?? 'any'}`,
     gear &&
       `Fights go better, and with fewer hits taken, in better gear that can be had now. ${gear}.`,
   );

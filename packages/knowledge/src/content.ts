@@ -29,6 +29,14 @@ export const get = (c: Config, key: string): string | undefined =>
 export const param = (c: Config, name: string): string | undefined =>
   c.lines.find(([k, v]) => k === 'param' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);
 
+/** The value of a table row's column. */
+export const col = (c: Config, name: string) =>
+  c.lines.find(([k, v]) => k === 'data' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);
+export const cols = (c: Config, name: string) =>
+  c.lines
+    .filter(([k, v]) => k === 'data' && v.startsWith(`${name},`))
+    .map(([, v]) => v.slice(name.length + 1));
+
 export function parseConfigs(text: string, file: string): Config[] {
   const all: Config[] = [];
   for (const raw of text.split('\n')) {

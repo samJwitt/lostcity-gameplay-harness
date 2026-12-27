@@ -1,3 +1,4 @@
+import type { Guard, Wearable } from './combat.ts';
 import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
@@ -210,7 +211,9 @@ export interface World {
   /** The most that one attack takes, by the name and level of who attacks. */
   readonly hits: Record<string, Record<number, number>>;
   /** What everybody who can be fought has and does, by name and level, wherever they are. */
-  readonly foes: Record<string, Record<number, { hitpoints: number; hit: number }>>;
+  readonly foes: Record<string, Record<number, { hitpoints: number; hit: number; guard: Guard }>>;
+  /** Everything that can be worn, by its name. */
+  readonly wearables: Record<string, Wearable>;
   /** The spells for fighting: the level that each takes, and the runes for one cast. */
   readonly spells: Record<string, { level: number; runes: Record<string, number> }>;
   /** All other spells. */

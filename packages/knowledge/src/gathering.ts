@@ -1,7 +1,8 @@
+import { col, cols } from './content.ts';
 import type { Attacker, Resource, Spot, Traveller, Workplace } from '@harness/protocol';
 import type { Content } from './content.ts';
 import type { Creature } from './creatures.ts';
-import { col, cols, spots, xpOf } from './facts.ts';
+import { spots, xpOf } from './facts.ts';
 import type { Hunter, Router } from './router.ts';
 import type { Scenery, SceneryType } from './scenery.ts';
 

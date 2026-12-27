@@ -1,5 +1,7 @@
 import type { OpenedShop, Scripts } from './script.ts';
+import type { Guard } from '@harness/protocol';
 import { get, param, type Config, type Content } from './content.ts';
+import { guardOf } from './wearables.ts';
 
 export interface Creature {
   id: number;
@@ -35,6 +37,7 @@ export interface Creature {
    * does. 0 for all that move, or can be fought or pushed.
    */
   bars: number;
+  guard: Guard;
   /** How badly its attacks poison. */
   poison: number;
   config: Config;
@@ -128,6 +131,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
         options.every((o) => /^talk-to$/i.test(o))
           ? Number(get(config, 'size') ?? 1)
           : 0,
+      guard: guardOf(config),
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && (options.includes('Attack') || scripts.fightsOwnWay(key, category))

@@ -7,6 +7,7 @@ import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, shownAs } from './facts.ts';
 import { readFinds } from './finds.ts';
 import { readArms } from './arms.ts';
+import { readWearables } from './wearables.ts';
 import { findSites, findSources, readResources, type Source } from './gathering.ts';
 import { readExcerpts } from './excerpts.ts';
 import { readQuests } from './journals.ts';
@@ -37,7 +38,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 25;
+export const SCHEMA = 26;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -58,7 +59,8 @@ const TABLES = `
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
-  CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER) STRICT;
+  CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER, guard TEXT) STRICT;
+  CREATE TABLE wearable (name TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
   CREATE TABLE spell (json TEXT NOT NULL) STRICT;
   CREATE TABLE prayer (json TEXT NOT NULL) STRICT;
   CREATE TABLE magic (json TEXT NOT NULL) STRICT;
@@ -418,7 +420,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   // Those of quests too, who are called up or cannot be got to without more ado.
   for (const c of npcs.values()) {
     if (c.level > 0 && c.options.includes('Attack')) {
-      put('foe', c.name, c.level, c.hitpoints, c.hit);
+      put('foe', c.name, c.level, c.hitpoints, c.hit, JSON.stringify(c.guard));
     }
   }
 
@@ -465,6 +467,10 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   }
   for (const [name, value] of values) {
     put('item', name, value, stacks.has(name) ? 1 : 0, data.arms.has(name) ? 1 : 0);
+  }
+
+  for (const [name, one] of Object.entries(readWearables(content))) {
+    put('wearable', name, JSON.stringify(one));
   }
 
   const subjects = notes.subjects();

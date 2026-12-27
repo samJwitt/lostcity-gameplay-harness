@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { blow, chanceOfBeast, chanceToHit, combatLevel, type Fighter } from '../src/blows.ts';
+import { chanceToHit, type Fighter } from '@harness/protocol';
+import { blow, chanceOfBeast, combatLevel } from '../src/blows.ts';
 
 const fighter = (level: number, bonuses: Record<string, number> = {}): Fighter => ({
   level: () => level,
   bonus: (name) => bonuses[name] ?? 0,
-  trains: 'strength',
+  way: { trains: 'strength', hits: 'slash' },
 });
+/** Shooting with care. */
+const careful = { trains: 'ranged', hits: 'range' } as const;
 const beast = (...lines: [string, string][]) => ({ name: 'ogre', file: '', lines });
 
 describe('a blow', () => {
@@ -25,9 +28,20 @@ describe('a blow', () => {
     );
   });
 
+  it('goes by the button that is pressed, not by what the weapon could do', () => {
+    const stony = beast(
+      ['defence', '40'],
+      ['param', 'slashdefence,60'],
+      ['param', 'crushdefence,5'],
+    );
+    const axe = fighter(40, { slashattack: 48, crushattack: 43 });
+    const crush = { ...axe, way: { trains: 'strength', hits: 'crush' } as const };
+    expect(blow(crush, stony).chance).toBeGreaterThan(blow(axe, stony).chance * 1.3);
+  });
+
   it('with an arrow goes by the bow and the arrow, not by strength', () => {
     const weak = beast(['defence', '1']);
-    const archer = { ...fighter(40, { rangebonus: 7, strengthbonus: 90 }), trains: 'ranged' };
+    const archer = { ...fighter(40, { rangebonus: 7, strengthbonus: 90 }), way: careful };
     expect(blow(archer, weak, 'range').most).toBe(6);
     expect(blow(fighter(40, { rangeattack: 60 }), weak, 'range').chance).toBeGreaterThan(
       blow(archer, weak, 'range').chance,
@@ -53,8 +67,7 @@ describe('a blow', () => {
     const archer = fighter(40, { rangeattack: 47, rangebonus: 16 });
     // 48 * 111 against 87 * 99, half of what is below the higher roll.
     expect(blow(archer, warrior, 'range').chance).toBeCloseTo(0.31, 2);
-    const careful = { ...archer, trains: 'ranged' };
-    expect(blow(careful, warrior, 'range').chance).toBeCloseTo(0.33, 2);
+    expect(blow({ ...archer, way: careful }, warrior, 'range').chance).toBeCloseTo(0.33, 2);
   });
 });
 

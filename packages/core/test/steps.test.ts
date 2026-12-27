@@ -204,8 +204,13 @@ describe('a step of a guide', () => {
     expect(await run()).toBeNull();
     expect(actions).toContainEqual({ do: 'interact', target: 'i1', option: 'Hold' });
     const now = { ...player.now!, inventory: [item('i1', 'Bronze sword', ['Wield'])] };
-    expect(betterGear(now, player.meant)).toEqual([]);
-    expect(betterGear(now).map((i) => i.name)).toEqual(['Bronze sword']);
+    const world = {
+      wearables: {
+        'Bronze sword': { slot: 3, levels: {}, bonuses: { stabattack: 4, strengthbonus: 5 } },
+      },
+    } as unknown as World;
+    expect(betterGear(world, now, player.meant)).toEqual([]);
+    expect(betterGear(world, now).map((i) => i.name)).toEqual(['Bronze sword']);
   });
 
   it('counts no meals that the guide itself brings', () => {

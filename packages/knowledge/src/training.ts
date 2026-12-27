@@ -1,7 +1,7 @@
 import type { Course, Obstacle, Odds, Spell, SpellUse, Spot, Theft } from '@harness/protocol';
-import { get, param, parseConfigs, type Config, type Content } from './content.ts';
+import { col, cols, get, param, parseConfigs, type Config, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
-import { col, cols, xpOf } from './facts.ts';
+import { xpOf } from './facts.ts';
 import type { Link } from './links.ts';
 import type { Scenery, SceneryType } from './scenery.ts';
 import { readTeleports, runesOf, spellName } from './spells.ts';

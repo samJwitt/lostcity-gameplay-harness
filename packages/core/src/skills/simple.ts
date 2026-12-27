@@ -167,7 +167,10 @@ export const equip: Skill<{ items: string[] }> = {
     return missing.length > 0 ? `Not in the bag: ${missing.join(', ')}.` : null;
   },
   async run(ctx, { items }) {
-    if (items.some((i) => /\bbest\b/i.test(i))) await wearBest(ctx.player);
+    if (items.some((i) => /\bbest\b/i.test(i))) {
+      ctx.player.passed.clear();
+      await wearBest(ctx.player);
+    }
     for (const name of items) {
       const slot = findItem(ctx.player.now!, name);
       if (!slot) continue;
@@ -180,6 +183,12 @@ export const equip: Skill<{ items: string[] }> = {
         !isStillThere(now) ? 'Worn.' : now.tick >= tick + WEAR_TICKS ? 'It is not worn.' : null,
       );
       if (isStillThere(ctx.player.now!)) return blocked(result.reason);
+      // Whoever asks for this one does not want a better one put on right after.
+      const place = ctx.player.world?.wearables?.[slot.name]?.slot;
+      for (const { name: other } of place === undefined ? [] : ctx.player.now!.inventory) {
+        if (ctx.player.world!.wearables[other]?.slot === place) ctx.player.passed.add(other);
+      }
+      ctx.player.passed.delete(slot.name);
     }
     return done(`Wearing: ${ctx.player.now!.worn.map((i) => i.name).join(', ')}.`);
   },

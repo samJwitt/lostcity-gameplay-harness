@@ -1,4 +1,4 @@
-import { chanceOf, noted, spotKey, unnoted } from '@harness/protocol';
+import { chanceOf, noted, spotKey, STYLES, UNARMED, unnoted } from '@harness/protocol';
 import type {
   Action,
   ActResult,
@@ -6,6 +6,7 @@ import type {
   ClientStatus,
   Dialogue,
   Entity,
+  Fighter,
   GameBridge,
   GroundItem,
   ItemSlot,
@@ -17,8 +18,10 @@ import type {
   Snapshot,
   Spot,
   Stat,
+  Style,
   Tab,
   Tile,
+  Way,
 } from '@harness/protocol';
 import { detour, distances, nearestTile, SIZE } from '@harness/bridge/paths';
 import {
@@ -57,8 +60,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { blow, chanceOfBeast, combatLevel, guard, rate, STYLES, usual } from './blows.ts';
-import type { Fighter, Style } from './blows.ts';
+import { blow, chanceOfBeast, combatLevel, guard, rate, usual } from './blows.ts';
 import { Scripted, WORN_SLOTS, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
@@ -67,15 +69,10 @@ const BAG = 28;
 const RUN = { variable: 173, component: 153 };
 /** The buttons for striking back, and for not doing so. */
 const PASSIVE = { variable: 172, components: [150, 151] };
-/** The buttons for the ways of fighting, and what each trains. */
-const STYLE = {
-  variable: 43,
-  buttons: [
-    { component: 2423, value: 0, text: 'Punch', trains: 'attack' },
-    { component: 2424, value: 1, text: 'Kick', trains: 'strength' },
-    { component: 2425, value: 2, text: 'Block', trains: 'defence' },
-  ],
-};
+/** The buttons for the ways of fighting: the first of them, for as many as the weapon has. */
+const STYLE = { variable: 43, first: 2423 };
+/** Of what is learned from a blow, a way of fighting that trains three skills gives each a third. */
+const SHARED = ['attack', 'strength', 'defence'];
 /** Rocks without ore. */
 const EMPTY_ROCK = 450;
 const SAIL_TICKS = 12;
@@ -252,7 +249,6 @@ const MAKE_TICKS = 4;
 const POISON_TICKS = 30;
 const BOW_RANGE = 7;
 /** What the ways of shooting help: aiming, being fast and keeping away. */
-const BOW_STYLES = ['ranged', 'speed', 'defence'];
 /** Where the scripts of mining give another kind of gold. */
 const PERFECT_GOLD = {
   ore: 'perfect_gold_ore',
@@ -408,7 +404,8 @@ export class Game implements GameBridge {
   #tab: Tab = 'inventory';
   #running = false;
   #strikesBack = true;
-  #style = STYLE.buttons[1]!;
+  /** The number of the button for the way of fighting that is pressed. */
+  #style = 1;
   #nextBlow = 0;
   /** Slots of the bag that the script that runs has emptied. */
   #emptied = new Set<number>();
@@ -1565,8 +1562,18 @@ export class Game implements GameBridge {
       level: (skill) => this.levelNow(skill),
       bonus: (name) =>
         this.worn.reduce((sum, item) => sum + Number(this.#settingOfItem(item, name) ?? 0), 0),
-      trains: this.#bow ? BOW_STYLES[this.#style.value]! : this.#style.trains,
+      way: this.#way,
     };
+  }
+
+  /** The ways of fighting with what is in hand, by their buttons. */
+  get #ways(): readonly Way[] {
+    const held = this.worn.find((name) => this.#wearpos(name) === 'righthand');
+    return (held && this.#land.wearables[held]?.ways) || UNARMED;
+  }
+
+  get #way(): Way {
+    return this.#ways[this.#style]!;
   }
 
   /** Ticks from one blow of the character to the next. */
@@ -1989,13 +1996,16 @@ export class Game implements GameBridge {
       return;
     }
     // Rapid shooting saves a tick.
-    this.#nextBlow = this.tick + this.#rate - Number(this.#style.value === 1);
+    this.#nextBlow = this.tick + this.#rate - Number(this.#way.trains === 'speed');
     const left = this.#wornCount(arrow) - 1;
     if (left > 0) this.#quiver.set(arrow, left);
     else this.worn.splice(this.worn.indexOf(arrow), 1);
     if (this.#o.random() < ARROWS_KEPT) this.drop(arrow, 1, b);
     const hit = this.#strike(b, this.#damage(b, 'range'));
-    this.gain('ranged', 4 * hit);
+    // Shooting from further off teaches defence with half of it.
+    const isLong = this.#way.trains === 'defence';
+    this.gain('ranged', (isLong ? 2 : 4) * hit);
+    if (isLong) this.gain('defence', 2 * hit);
     this.gain('hitpoints', 1.33 * hit);
   }
 
@@ -2084,7 +2094,9 @@ export class Game implements GameBridge {
       if (this.#bow) return this.#shoot(b);
       this.#nextBlow = this.tick + this.#rate;
       const hit = this.#strike(b, this.#damage(b, 'melee'));
-      this.gain(this.#style.trains, 4 * hit);
+      const { trains } = this.#way;
+      if (trains === 'shared') for (const skill of SHARED) this.gain(skill, 1.33 * hit);
+      else this.gain(trains, 4 * hit);
       this.gain('hitpoints', 1.33 * hit);
       return;
     }
@@ -2423,10 +2435,10 @@ export class Game implements GameBridge {
       ...{ component, kind: 'select' as const, text: '' },
       sets: { variable: PASSIVE.variable, value },
     }));
-    const styleButtons = STYLE.buttons.map(({ component, value, text }) => {
-      const sets = { variable: STYLE.variable, value };
-      return { component, kind: 'select' as const, text, sets };
-    });
+    const styleButtons = this.#ways.map(({ trains, hits }, value) => ({
+      ...{ component: STYLE.first + value, kind: 'select' as const, text: `${hits}, ${trains}` },
+      sets: { variable: STYLE.variable, value },
+    }));
     const target = this.#job && 'being' in this.#job ? `n${this.#job.being.key}` : null;
     const ground: GroundItem[] = this.#lying().map(({ id, name, count, x, z }) => ({
       ...{ id, name, count, x, z, options: ['Take'] },
@@ -2576,8 +2588,9 @@ export class Game implements GameBridge {
           this.#strikesBack = a.component === PASSIVE.components[0];
           this.#path = [];
           this.#job = null;
-        } else if (STYLE.buttons.some((b) => b.component === a.component)) {
-          this.#style = STYLE.buttons.find((b) => b.component === a.component)!;
+        } else if (this.#ways[a.component - STYLE.first]) {
+          this.#style = a.component - STYLE.first;
+          this.#arm();
         } else if (this.#window === 'bank') {
           this.#asNotes = NOTES.components.indexOf(a.component) === 1;
         } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
@@ -3023,16 +3036,12 @@ export class Game implements GameBridge {
     return this.worn.reduce((n, name) => n + this.#land.weightOf(name, true), carried);
   }
 
-  /** A setting of the weapon in hand. */
-  #weapon(setting: string): string | undefined {
-    const name = this.worn.find((w) => this.#wearpos(w) === 'righthand');
-    return name && this.#land.itemParam(this.#land.item(name).key, setting);
-  }
-
   /** Tell the scripts how the character fights now. */
   #arm(): void {
-    const style = this.#weapon('damagetype') ?? '^crush_style';
-    const number = this.#land.library.constant(style.replace('^', ''));
+    // Some weapons have fewer buttons than others.
+    this.#style = Math.min(this.#style, this.#ways.length - 1);
+    const { hits } = this.#way;
+    const number = this.#land.library.constant(`${hits === 'range' ? 'ranged' : hits}_style`);
     if (number !== undefined) this.scripted.variables.set('damagetype', number);
   }
 

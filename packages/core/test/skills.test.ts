@@ -22,6 +22,7 @@ import { describeGear } from '../src/skills/gear.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 import { somethingToMake } from './resources.ts';
+import { wearables } from './wearables.ts';
 
 type Game = ReturnType<typeof fakeBridge>;
 const COPPER = 2090;
@@ -782,7 +783,7 @@ it('says once, before a fight, which better gear there is', async () => {
       { item: 'Steel longsword', price: 300, count: 0 },
     ],
   };
-  const world = { shops: () => [shop] } as unknown as World;
+  const world = { shops: () => [shop], wearables } as unknown as World;
   const s = snapshot({
     worn: [item('w3', 'Bronze scimitar', ['Remove'])],
     inventory: [item('i1', 'Coins', [], 500)],
@@ -1183,10 +1184,18 @@ describe('reflexes', () => {
       (a, s) => {
         const slot = a.do === 'interact' && s.inventory.find((i) => i.id === a.target);
         if (!slot) return {};
-        return { inventory: s.inventory.filter((i) => i !== slot), worn: [...s.worn, slot] };
+        const worn = { ...slot, id: `w${wearables[slot.name]!.slot}` };
+        return { inventory: s.inventory.filter((i) => i !== slot), worn: [...s.worn, worn] };
       },
     );
-    await runSkill(player(t), 'wait', wait);
+    const world = { wearables } as unknown as World;
+    const p = new Player(
+      t.bridge,
+      new AbortController().signal,
+      () => {},
+      () => world,
+    );
+    await runSkill(p, 'wait', wait);
     expect(t.game.now.worn.map((i) => i.name)).toEqual(['Bronze sword', 'Wooden shield']);
   });
 

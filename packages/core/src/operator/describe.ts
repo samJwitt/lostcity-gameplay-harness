@@ -288,6 +288,7 @@ What the state says:
 
 Facts about the game:
 - One fight trains only the skill in style, and hitpoints. Attack makes blows land more often, strength makes them harder, and defence makes the character get hit less often.
+- Weapons stab, slash or crush, and enemies are guarded differently against each, and against arrows and spells. FIGHT and lookup tell what somebody is weakest to, and lookup what a weapon can do. The best one for most fights is held by itself; equip puts on another for somebody it suits better, and that one stays. The button for the way of fighting is chosen by itself, for the skill in style.
 - Banks give notes for items. "Coal (noted)×200" in BAG takes one slot, however many there are. Notes can be carried anywhere, sold and dropped, but not used, eaten or worn. A bank that they are deposited in turns them back into the item.
 - Eating heals. Hitpoints also come back at about one a minute, just as fast while working.
 - Putting on better gear from BAG, using a lamp from a genie, eating, running from danger, closing message boxes and opening doors happen by themselves.`;

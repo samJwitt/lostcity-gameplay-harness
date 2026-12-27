@@ -4,6 +4,7 @@ import type {
   Course,
   Find,
   FoundPlace,
+  Guard,
   Guide,
   Lair,
   QuestFacts,
@@ -17,6 +18,7 @@ import type {
   StationKind,
   Theft,
   Traveller,
+  Wearable,
   Workplace,
   World,
 } from '@harness/protocol';
@@ -124,6 +126,7 @@ export class Atlas implements World {
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
   readonly hits: World['hits'] = {};
   readonly foes: World['foes'] = {};
+  readonly wearables: World['wearables'];
   readonly spells: World['spells'];
   readonly prayers: World['prayers'];
   readonly magic: Spell[];
@@ -151,15 +154,22 @@ export class Atlas implements World {
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
     this.#lairs = json('lair');
-    type Foe = { name: string; level: number; hitpoints: number; hit: number };
-    for (const { name, level, hitpoints, hit } of all<Foe>('SELECT * FROM foe')) {
+    type Foe = { name: string; level: number; hitpoints: number; hit: number; guard: string };
+    for (const { name, level, hitpoints, hit, guard } of all<Foe>('SELECT * FROM foe')) {
       const of = (this.foes[name] ??= {});
-      const known = of[level] ?? { hitpoints, hit };
+      const known = of[level] ?? { hitpoints, hit, guard: JSON.parse(guard) as Guard };
       of[level] = {
         hitpoints: Math.max(known.hitpoints, hitpoints),
         hit: Math.max(known.hit, hit),
+        guard: known.guard,
       };
     }
+    this.wearables = Object.fromEntries(
+      all<{ name: string; json: string }>('SELECT * FROM wearable').map((w) => [
+        w.name,
+        JSON.parse(w.json) as Wearable,
+      ]),
+    );
     for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
     this.spells = Object.fromEntries(
       json<Aimed>('spell').map(({ spell, level, runes }) => [spell, { level, runes }]),

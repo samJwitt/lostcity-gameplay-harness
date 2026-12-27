@@ -1,6 +1,7 @@
-import { get, param, type Config, type Content } from './content.ts';
+import { col, cols, get, param, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
 import { shopOf } from './shops.ts';
+import { describeGuard, describeWearable, guardOf, readWearables } from './wearables.ts';
 
 /** Something that can be looked up. */
 export interface Subject {
@@ -18,14 +19,6 @@ export const xpOf = (tenths: string | undefined) => Number(tenths ?? 0) / 10;
 const xp = (tenths: string | undefined) => (tenths ? `${Number(tenths) / 10} xp` : '');
 const list = (parts: (string | false | undefined | null)[]) => parts.filter(Boolean).join(', ');
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-/** The value of a table row's column. */
-export const col = (c: Config, name: string) =>
-  c.lines.find(([k, v]) => k === 'data' && v.startsWith(`${name},`))?.[1].slice(name.length + 1);
-export const cols = (c: Config, name: string) =>
-  c.lines
-    .filter(([k, v]) => k === 'data' && v.startsWith(`${name},`))
-    .map(([, v]) => v.slice(name.length + 1));
-
 /**
  * What fishing spots give, by the kind of spot: option, tool, fish, level, and experience. The
  * scripts have it spread out, so this is written down by hand.
@@ -134,7 +127,6 @@ export class Notes {
 }
 
 const MOST_SOURCES = 4;
-const WEAR = /^\[opheld2,(\w+)\]\s*@levelrequire_(\w+?)\((\d+)(?:,\s*(\d+))?/gm;
 const COLOUR = /@\w{3}@/g;
 
 /**
@@ -150,6 +142,7 @@ export function facts(
   const objs = content.configs('obj');
   const itemName = (key: string) => get(objs.get(key) ?? { name: '', file: '', lines: [] }, 'name');
   const item = (key: string | undefined) => (key && itemName(key)) || key?.replace(/_/g, ' ') || '';
+  const wearables = readWearables(content);
   /** Things without a name are not items that anyone sees. */
   const on = (key: string | undefined) => (key && itemName(key) ? notes.on('item', item(key)) : []);
 
@@ -166,15 +159,9 @@ export function facts(
         get(c, 'members') === 'yes' && 'members only',
       ]),
     );
+    const worn = wearables[name] && describeWearable(wearables[name]);
+    if (worn) says.push(worn);
   }
-  for (const { text } of content.files('rs2')) {
-    for (const [, key, what, first, second] of text.matchAll(WEAR)) {
-      const skills = what!.split('_and_');
-      const needs = skills.map((s, i) => `${s.replace(/_.*/, '')} ${i === 0 ? first : second}`);
-      if (Number(first) > 1) on(key).push(`Needs ${needs.join(' and ')} to wear`);
-    }
-  }
-
   const rows = [...content.configs('dbrow').values()];
   const table = (name: string) => rows.filter((r) => get(r, 'table') === name);
   for (const r of table('mining_table')) {
@@ -322,6 +309,7 @@ export function facts(
       says.unshift(
         `Combat level ${levels.join(', ')}; ${hp.sort((a, b) => a - b).join(', ')} hitpoints`,
       );
+      says.push(describeGuard(guardOf(kinds.find((k) => k.level > 0)!.config)));
       if (hunts) {
         says.push(
           hunts.hunts!.always

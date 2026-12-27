@@ -1,4 +1,5 @@
 import type { NpcSeen, Snapshot, World } from '@harness/protocol';
+import { describeBlows } from './arms.ts';
 import { distance } from './facts.ts';
 import { isKind } from './random-events.ts';
 
@@ -34,12 +35,17 @@ const hitOf = (s: Snapshot, { name, level }: NpcSeen): number | undefined => {
 };
 
 /** What it would have taken to beat somebody, for whoever had to give up. Empty if it is not known. */
-export function describeFoe(world: World | null, { name, level, health: left }: NpcSeen): string {
+export function describeFoe(
+  world: World | null,
+  s: Snapshot,
+  { name, level, health: left }: NpcSeen,
+): string {
   const foe = world?.foes[name]?.[level];
   if (!foe) return '';
   const { hitpoints, hit } = foe;
+  const blows = describeBlows(world, s, name, level);
   const rest = left === null ? '' : `, of which about ${Math.ceil(left * hitpoints)} were left`;
-  return ` ${name} has ${hitpoints} hitpoints${rest}, and hits up to ${hit}.`;
+  return ` ${name} has ${hitpoints} hitpoints${rest}, and hits up to ${hit}${blows && `; ${blows}`}.`;
 }
 
 /** What all who attack right now could take with their next blows, as far as is known. */

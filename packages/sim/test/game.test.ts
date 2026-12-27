@@ -387,6 +387,27 @@ param=rangebonus,7`;
       expect(report.xp['strength']).toBeUndefined();
     });
 
+    it('has the buttons of what is in hand, and learns by the one that is pressed', async () => {
+      const { game } = fighter({ random: () => 0.55, start: at(3225, 3226) });
+      const buttons = async () => {
+        await game.act({ do: 'tab', tab: 'combat' });
+        const all = (await game.snapshot()).side!.buttons;
+        return all.filter((b) => b.sets?.variable === 43);
+      };
+      expect((await buttons()).map((b) => b.text)).toEqual([
+        'crush, attack',
+        'crush, strength',
+        'crush, defence',
+      ]);
+      await game.act({ do: 'press', component: (await buttons())[2]!.component });
+      game.gain('attack', 200_000);
+      const ogre = (await game.snapshot()).npcs.find((n) => n.name === 'Ogre')!;
+      const before = game.look().stats['defence']!.xp;
+      await game.act({ do: 'interact', target: ogre.id, option: 'Attack' });
+      for (let i = 0; i < 40; i++) game.step();
+      expect(game.look().stats['defence']!.xp).toBeGreaterThan(before);
+    });
+
     it('shoots from afar, and picks the arrows up again', async () => {
       const { game, run } = fighter({ items: ['Shortbow', 'Bronze arrow'], danger: false });
       game.give('Bronze arrow', 3);

@@ -1,4 +1,5 @@
 import type { NpcSeen, Snapshot, Tile } from '@harness/protocol';
+import { guardOf, WEAPON } from '../arms.ts';
 import { distance, named } from '../facts.ts';
 import { describeFood } from '../food.ts';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../threats.ts';
 import { retreat } from './fight.ts';
 import { flee } from './flee.ts';
+import { describePlace } from './gear.ts';
 import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
 import { randomEvents } from './random-events.ts';
@@ -177,7 +179,9 @@ export function reflexes(ctx: Ctx): Guard {
       if (ctx.fighting && !ctx.comesBack) {
         const food = player.world && describeFood(player.world, player.now!, player.bank);
         // All that there is to know for doing better next time.
-        const why = `${describeFoe(player.world, enemy)}${couldFlinch(enemy)}${food ? ` ${food}.` : ''}`;
+        const guard = guardOf(player.world, name, level);
+        const arms = guard && describePlace(player.world!, s, player.bank, WEAPON, { guard });
+        const why = `${describeFoe(player.world, s, enemy)}${arms ? ` Better ${arms}.` : ''}${couldFlinch(enemy)}${food ? ` ${food}.` : ''}`;
         throw new Interrupted(`Ran away from ${from}, ${left}.${why}`);
       }
       if (!isHarmless && ++flights >= MOST_FLIGHTS) {

@@ -39,6 +39,7 @@ const world = (steps = 50): World => ({
   ...{ finds: [], nearest: () => [], called: () => null },
   hunters: {},
   foes: {},
+  wearables: {},
   recipes: [],
   stationKinds: [],
   stations: () => [],

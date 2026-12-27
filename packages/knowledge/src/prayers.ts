@@ -1,5 +1,4 @@
-import { get, parseConfigs, type Content } from './content.ts';
-import { col } from './facts.ts';
+import { col, get, parseConfigs, type Content } from './content.ts';
 
 export interface Prayer {
   /** As the game writes it when the level is too low. The tab only has pictures. */

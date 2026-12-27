@@ -6,6 +6,7 @@ import {
   type QuestFacts,
   type Recipe,
   type Spot,
+  type Wearable,
 } from '@harness/protocol';
 import {
   Collision,
@@ -18,6 +19,7 @@ import {
   readFoods,
   readAimed,
   readPrayers,
+  readWearables,
   readTeleports,
   readUnaimed,
   readWorld,
@@ -124,6 +126,8 @@ export class Land {
   readonly types: ReadonlyMap<string, SceneryType>;
   /** How creatures look for whom to go for. */
   readonly hunts: ReadonlyMap<string, Config>;
+  /** What can be worn, by its name. */
+  readonly wearables: Record<string, Wearable>;
   readonly #objs: ReadonlyMap<string, Config>;
   readonly #params: ReadonlyMap<string, Config>;
   readonly #structs: ReadonlyMap<string, Config>;
@@ -154,6 +158,7 @@ export class Land {
     this.types = types;
     this.hunts = content.configs('hunt');
     this.#objs = content.configs('obj');
+    this.wearables = readWearables(content);
     this.#params = content.configs('param');
     this.#structs = content.configs('struct');
     this.#enums = content.configs('enum');
