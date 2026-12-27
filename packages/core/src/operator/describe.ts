@@ -1,7 +1,14 @@
 import { aboveGround, isUnderground } from '@harness/protocol';
 import type { Entity, Snapshot, World } from '@harness/protocol';
 import { distance, isFood, oreIn, recipes, resources } from '../facts.ts';
-import { bagOf, describeMake, together, timesWith, type Holdings } from '../recipes.ts';
+import {
+  bagOf,
+  describeMake,
+  questsFirst,
+  together,
+  timesWith,
+  type Holdings,
+} from '../recipes.ts';
 import { describeFood } from '../food.ts';
 import { describeLamp } from '../random-events.ts';
 import { INVENTORY_SIZE, isFull, listChoices } from '../skills/skill.ts';
@@ -52,7 +59,13 @@ function group<T extends Entity>(all: T[], name: (t: T) => string, most: number)
 const away = (t: Entity) => (t.steps === null ? 'no way there' : `${t.steps} steps`);
 
 /** How much is left to a level. Without this the model guesses, and is far off. */
-function toGo(s: Snapshot, skill: string, goal: number, bank: Holdings | null): string {
+function toGo(
+  s: Snapshot,
+  skill: string,
+  goal: number,
+  world: World | null,
+  bank: Holdings | null,
+): string {
   const stat = s.stats[skill];
   const left = xpForLevel(goal) - (stat?.xp ?? 0);
   if (!stat || stat.level >= goal || left <= 0) return '';
@@ -61,14 +74,15 @@ function toGo(s: Snapshot, skill: string, goal: number, bank: Holdings | null): 
   const has = together(bagOf(s), bank);
   // What there is something for comes first.
   const made = recipes
-    .filter(possible)
+    .filter((r) => possible(r) && !r.how.own)
     .map((r) => ({ item: r.product, xp: r.xp / r.makes, ready: timesWith(r, has) > 0 }))
     .sort((a, b) => Number(b.ready) - Number(a.ready));
   const gathered = resources.filter(possible).sort((a, b) => b.xp - a.xp);
   const ways = [...new Map([...gathered, ...made].map((r) => [r.item, r.xp]))]
     .slice(0, MOST_WAYS)
     .map(([item, xp]) => `${Math.ceil(left / xp)} ${item}`);
-  return `: ${left} xp to go${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
+  const first = world && questsFirst(world, s, skill);
+  return `: ${left} xp to go${first ? `. ${first}` : ''}${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
 }
 
 export const fighting = new Set(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints']);
@@ -98,12 +112,14 @@ export function describe(
   world: World | null = null,
   bank: Holdings | null = null,
   quests: ReadonlyMap<string, QuestMemory> = new Map(),
+  /** Messages up to this one belong to an earlier objective, and would be taken for news. */
+  heard = 0,
 ): string {
   const lines: string[] = [];
   const { me } = s;
   if (goal) {
     const levels = parts(s, goal.parsed).map(
-      (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal, bank)}`,
+      (p) => `${p.label} ${p.now}/${p.goal}${toGo(s, p.label, p.goal, world, bank)}`,
     );
     const amounts = (goal.amounts ?? []).map((a) => {
       const left = a.count - a.now;
@@ -198,7 +214,8 @@ export function describe(
       ? ''
       : `, ${steps} steps from here`;
   lines.push(`NOTES nearest bank: ${nearest.name}${far}`);
-  const said = [...new Set(s.messages.map((m) => m.text))].slice(-MOST_MESSAGES);
+  const news = s.messages.filter((m) => m.seq > heard);
+  const said = [...new Set(news.map((m) => m.text))].slice(-MOST_MESSAGES);
   if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
 
   const others = [me.name, ...s.players.map((p) => p.name)].filter((n) => n.length > 2);

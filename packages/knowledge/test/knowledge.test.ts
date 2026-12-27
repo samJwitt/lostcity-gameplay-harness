@@ -786,8 +786,18 @@ describe('lookup', () => {
     expect(atlas.lookup('ogre', cellar, who)).toMatch(/Nearest: above ground at 3225,3230,0, near/);
     expect(atlas.near(cellar)).toEqual(atlas.near(at(25, 25)));
     expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
-    expect(atlas.lookup('"; DROP', at(5, 5), who)).toMatch(/^Nothing/);
+    expect(atlas.lookup('"; DELETE', at(5, 5), who)).toMatch(/^Nothing/);
     expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);
+  });
+
+  it('knows who leaves herbs behind, and what they may turn out to be', () => {
+    expect(atlas.leftBy('Herb')).toBe('Druid level 13 (1 in 4)');
+    expect(atlas.leftBy('Knife')).toBeNull();
+    const herbs = atlas.recipes.filter((r) => r.how.own === 'Identify');
+    expect(herbs.map((r) => [r.product, r.level, r.share])).toEqual([
+      ['Guam leaf', 3, 0.25],
+      ['Tarromin', 11, 0.75],
+    ]);
   });
 });
 

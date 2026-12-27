@@ -51,6 +51,18 @@ function play(options: Partial<GameOptions> = {}) {
 }
 
 describe('the simulated game', () => {
+  it('identifies the herbs that the level is high enough for', async () => {
+    const { game, player, run } = play({ levels: { herblore: 5 } });
+    for (const key of ['unidentified_tarromin', 'unidentified_guam', 'unidentified_guam']) {
+      game.give('Herb', 1, key);
+    }
+    const end = await run('make', { product: 'Guam leaf', amount: null, level: null, area: null });
+    expect(end.reason).toMatch(/^Identified 2 Herb: Guam leaf×2\. .*higher level of herblore/);
+    expect(player.now!.inventory.map((i) => i.name).sort()).toEqual([
+      ...['Guam leaf', 'Guam leaf', 'Herb'],
+    ]);
+  });
+
   it('shoots from afar with a bow, as long as there are arrows', async () => {
     const more = `
 [bow]
@@ -170,6 +182,20 @@ param=rangebonus,7`;
     expect(report.status).toBe('done');
     expect([game.has('Pot'), game.has('Coins')]).toEqual([0, 7]);
     expect(Object.fromEntries(game.bank)).toEqual({ Coins: 18, Pot: 2, Bucket: 1 });
+  });
+
+  it('puts all herbs in the bank and gets them back, though they are of several kinds', async () => {
+    const { game, player, run } = play({ start: at(3248, 3248), levels: { herblore: 20 } });
+    for (const n of [1, 2, 3, 4, 5]) {
+      game.give('Herb', 1, n > 2 ? 'unidentified_tarromin' : 'unidentified_guam');
+    }
+    const stored = await run('bank', { deposit: 'all', withdraw: [] });
+    expect([stored.status, game.has('Herb'), game.bank.get('Herb')]).toEqual(['done', 0, 5]);
+    expect(player.bank).toMatchObject({ Herb: 5 });
+    await run('bank', { deposit: 'none', withdraw: [{ item: 'Herb', amount: 4 }] });
+    expect([game.has('Herb'), player.bank!['Herb']]).toEqual([4, 1]);
+    const end = await run('make', { product: 'Herb', amount: null, level: null, area: null });
+    expect(end.reason).toMatch(/^Identified 5 Herb: (Guam leaf×2, Tarromin×3|Tarromin×3, Guam)/);
   });
 
   it('sells and buys in shops, with what is in the bank', async () => {

@@ -75,6 +75,8 @@ const { values, positionals } = parseArgs({
     /** The longest that it may take. */
     seconds: { type: 'string', default: '55' },
     'xp-rate': { type: 'string', default: '10' },
+    /** Levels to begin with, for trying one thing: attack:40,herblore:3 */
+    levels: { type: 'string', default: '' },
     /** The hour of the first day at which a soak begins. */
     from: { type: 'string', default: '0' },
     /** A soak without any goal. */
@@ -483,6 +485,9 @@ async function play(goal: string | null, seed: number): Promise<void> {
       // While the model thinks, the game goes on as fast as the real one, and else much faster.
       tickMs: () => (thinking > 0 ? 600 : 1),
       xpRate: Number(values['xp-rate']),
+      levels: Object.fromEntries(
+        [...values.levels.matchAll(/(\w+):(\d+)/g)].map(([, skill, n]) => [skill, Number(n)]),
+      ),
     },
     abort.signal,
   );

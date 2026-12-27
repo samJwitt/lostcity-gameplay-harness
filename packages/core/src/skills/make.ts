@@ -8,6 +8,7 @@ import {
   lackingTools,
   levelFor,
   originOf,
+  questsFirst,
   similar,
   stationsFor,
   timesWith,
@@ -138,6 +139,8 @@ interface Work {
   /** Goes up by one each time that something is made or spoilt. */
   times(): number;
   heard: string[];
+  /** Herbs in the bag that the level is too low for. */
+  refused: Set<string>;
 }
 
 /** Read what the game says, and click it away. Messages about a new level are no trouble. */
@@ -154,6 +157,32 @@ async function readBox({ player }: Ctx, work: Work): Promise<void> {
   }
 }
 
+/** Identify the first herb that the level is high enough for. They all look the same before. */
+async function closerLook({ player }: Ctx, r: Recipe, work: Work): Promise<boolean> {
+  const before = work.times();
+  const herbs = player.now!.inventory.filter((i) => i.name === r.materials[0]!.item);
+  for (const herb of herbs) {
+    if (work.refused.has(herb.id)) continue;
+    const outcome = await player.do(
+      { do: 'interact', target: herb.id, option: r.how.own! },
+      (_, news) => {
+        const said = words(news.filter((e) => e.type === 'message'));
+        if (said.some((t) => /higher herblore level/i.test(t))) work.refused.add(herb.id);
+        return work.times() > before || work.refused.has(herb.id) ? 'Looked at.' : null;
+      },
+    );
+    if (work.times() > before) return false;
+    if (!work.refused.has(herb.id)) {
+      work.heard.push(outcome.status === 'ok' ? 'Nothing happened.' : outcome.reason);
+      return false;
+    }
+  }
+  work.heard.push(
+    `you need a higher level of ${r.skill} to identify the ${herbs.length} ${r.materials[0]!.item} in the bag.`,
+  );
+  return false;
+}
+
 /**
  * Do it once, or start to do it several times where the game offers that. Returns when it has
  * begun, and whether it goes on by itself; whoever calls this waits for what comes of it.
@@ -161,6 +190,7 @@ async function readBox({ player }: Ctx, work: Work): Promise<void> {
 async function begin(ctx: Ctx, r: Recipe, work: Work, wanted: number): Promise<boolean> {
   const { player } = ctx;
   const { how } = r;
+  if (how.own) return closerLook(ctx, r, work);
   const possible = timesWith(r, bagOf(player.now!));
   const before = work.times();
   const act = async (action: Action, until: (s: Snapshot) => boolean = () => false) => {
@@ -311,8 +341,20 @@ function fetch(ctx: Ctx, r: Recipe, wanted: number): Promise<SkillEnd> {
   const food = player
     .now!.inventory.filter((i) => isFood(i) && i.name !== r.product)
     .reduce((n, i) => n + i.count, 0);
+  const single = r.materials.filter((m) => !stacks(m.item) && m.count >= 1);
+  const most = Math.floor(
+    (INVENTORY_SIZE - r.tools.length) /
+      Math.max(
+        1,
+        single.reduce((n, m) => n + m.count, 0),
+      ),
+  );
+  /** More of one material than fits beside the others would leave no room for them. */
+  const isTooMany = (i: ItemSlot) =>
+    single.some((m) => m.item === i.name && count(player.now!, i.name) > most * m.count);
   const keeps = (i: ItemSlot) =>
-    needs.has(i.name) || (isFood(i) && i.name !== r.product && food <= MOST_FOOD);
+    (needs.has(i.name) && !isTooMany(i)) ||
+    (isFood(i) && i.name !== r.product && food <= MOST_FOOD);
   return useBank(
     ctx,
     (i) => !keeps(i),
@@ -321,14 +363,13 @@ function fetch(ctx: Ctx, r: Recipe, wanted: number): Promise<SkillEnd> {
       const [bag, holds] = [bagOf(s), bagOf({ ...s, inventory: s.window?.items ?? [] })];
       const all = together(bag, holds);
       const tools = r.tools.filter((t) => !bag[t] && holds[t]);
-      const loose = r.materials.filter((m) => !stacks(m.item) && m.count >= 1);
-      const inside = loose.reduce((n, m) => n + m.count, 0);
+      const inside = single.reduce((n, m) => n + m.count, 0);
       const outside = (stacks(r.product) ? 0 : r.makes) + r.leaves.length;
       const room =
         INVENTORY_SIZE -
         s.inventory.filter((i) => !r.materials.some((m) => m.item === i.name)).length -
         tools.length -
-        (r.materials.length - loose.length) -
+        (r.materials.length - single.length) -
         (stacks(r.product) ? 1 : 0);
       const each = Math.max(inside, outside);
       const fit = each === 0 ? Infinity : Math.floor(room / each);
@@ -360,9 +401,19 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
 
   let [made, spent, held] = [0, 0, count(player.now!, r.product)];
   let [left, points] = [inBag(), xp()];
+  /** What herbs turn out to be, with how many are in the bag. */
+  const kinds = new Map(
+    (r.how.own ? world.recipes : [])
+      .filter((q) => q.how.own && q.materials[0]!.item === r.materials[0]!.item)
+      .map((q) => [q.product, { held: count(player.now!, q.product), found: 0 }]),
+  );
   /** Looks at the bag again, to see what has come and gone since the last time. */
   const look = () => {
     const now = count(player.now!, r.product);
+    for (const [name, k] of kinds) {
+      const n = count(player.now!, name);
+      kinds.set(name, { held: n, found: k.found + Math.max(0, n - k.held) });
+    }
     if (isFire) {
       if (xp() > points) made++;
       spent = made;
@@ -374,8 +425,12 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
     return spent;
   };
   /** After the bank, what is in the bag has changed without anything being made. */
-  const forget = () => void ([held, left, points] = [count(player.now!, r.product), inBag(), xp()]);
-  const work: Work = { times: look, heard: [] };
+  const forget = () => {
+    [held, left, points] = [count(player.now!, r.product), inBag(), xp()];
+    for (const [name, k] of kinds) k.held = count(player.now!, name);
+    work.refused.clear();
+  };
+  const work: Work = { times: look, heard: [], refused: new Set() };
   const wanted = () =>
     args.amount === null ? Infinity : Math.max(0, Math.ceil((args.amount - made) / r.makes));
   const first = timesWith(r, together(bagOf(player.now!), player.bank));
@@ -387,6 +442,10 @@ async function run(ctx: Ctx, args: MakeArgs): Promise<SkillEnd> {
     return Math.min(0.99, Math.max(spent / total, trained));
   };
   const result = () => {
+    if (r.how.own) {
+      const found = [...kinds].filter(([, k]) => k.found > 0).map(([n, k]) => `${n}×${k.found}`);
+      return `Identified ${spent} ${r.materials[0]!.item}: ${found.join(', ') || 'nothing'}.`;
+    }
     const failed = isFire ? 0 : Math.max(0, spent - Math.round(made / r.makes));
     const inTheBag = isFire ? 0 : count(player.now!, r.product);
     return [
@@ -472,7 +531,8 @@ export const make: Skill<MakeArgs> = {
     }
     const level = levelFor(s, r);
     if (level < r.level) {
-      return `${r.product} needs level ${r.level} ${r.skill}; it is ${level} now. ${describeRecipe(world, s, r)}.`;
+      const first = r.skill && questsFirst(world, s, r.skill);
+      return `${r.product} needs level ${r.level} ${r.skill}; it is ${level} now. ${describeRecipe(world, s, r)}.${first ? ` ${first}.` : ''}`;
     }
     if (until !== null && r.skill === null) return `${r.product} trains no skill.`;
     if (area && !locate(world, s, area)) return `Unknown place "${area}".`;

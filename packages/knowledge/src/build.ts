@@ -34,7 +34,7 @@ import { readAimed } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 20;
+export const SCHEMA = 21;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 

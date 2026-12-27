@@ -404,7 +404,7 @@ interface Drop {
 }
 
 const DROP =
-  /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|\w+),\s*(\d+|[^,]+)/g;
+  /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|~randomherb|\w+),\s*(\d+|[^,]+)/g;
 
 /** What creatures leave behind, read from the scripts that run when they die. */
 function drops(
@@ -448,7 +448,12 @@ function drops(
         if (!key) continue;
         const share = of > 0 ? next : 1;
         found.push({
-          item: key.startsWith('npc_param') ? deathDrop(npc) : key,
+          // All herbs look alike until they are identified, so any of them will do.
+          item: key.startsWith('npc_param')
+            ? deathDrop(npc)
+            : key === '~randomherb'
+              ? 'unidentified_guam'
+              : key,
           count: Number(amount) || 1,
           share,
         });

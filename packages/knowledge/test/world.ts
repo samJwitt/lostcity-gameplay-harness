@@ -94,7 +94,7 @@ export const files = filesFrom(
       'pack/loc.pack':
         '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n3634=shrine',
       'pack/npc.pack':
-        '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker',
+        '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker\n9=druid',
       'pack/obj.pack':
         '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow',
       'pack/varp.pack': '95=prayer12\n97=prayer14',
@@ -229,6 +229,11 @@ width=3
 length=3
 `,
       'scripts/all.npc': `
+[druid]
+name=Druid
+vislevel=13
+hitpoints=20
+op2=Attack
 [ogre]
 name=Ogre
 op2=Attack
@@ -371,6 +376,22 @@ cost=20
 [statue]
 name=Statue
 cost=100
+[unidentified_guam]
+name=Herb
+iop1=Identify
+[unidentified_tarromin]
+name=Herb
+iop1=Identify
+[guam_leaf]
+name=Guam leaf
+param=identified_herb_level,3
+param=identified_herb_exp,25
+param=identified_herb_message,This herb is a guam leaf.
+[tarromin]
+name=Tarromin
+param=identified_herb_level,11
+param=identified_herb_exp,50
+param=identified_herb_message,This herb is a tarromin.
 [raw_shrimp]
 name=Raw shrimps
 [shrimp]
@@ -443,6 +464,37 @@ stock1=statue,2,100
 [camp]
 allstock=no
 stock1=knife,5,100
+`,
+      'scripts/herbs.rs2': `
+[ai_queue3,druid]
+def_int $random = random(128);
+if ($random < 32) {
+  obj_add(npc_coord, ~randomherb, ^lootdrop_duration);
+}
+
+[proc,randomherb]()(namedobj, int)
+def_int $random = random(4);
+if ($random < 1) {
+  return (unidentified_guam, 1);
+} else if ($random < 4) {
+  return (unidentified_tarromin, 1);
+}
+
+[opheld1,unidentified_guam]
+~attempt_identify_herb(guam_leaf, last_slot());
+
+[opheld1,unidentified_tarromin]
+~attempt_identify_herb(tarromin, last_slot());
+
+[proc,attempt_identify_herb](namedobj $herb, int $slot)
+if (stat(herblore) < oc_param($herb, identified_herb_level)) {
+  mes("You cannot identify this herb.");
+  mes("You need a higher Herblore level.");
+  return;
+}
+inv_setslot(inv, $slot, $herb, 1);
+mes(oc_param($herb, identified_herb_message));
+stat_advance(herblore, oc_param($herb, identified_herb_exp));
 `,
       'scripts/all.rs2': `
 [oploc1,_door_closed]

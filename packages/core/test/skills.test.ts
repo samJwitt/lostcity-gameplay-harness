@@ -15,6 +15,7 @@ import { learnHits, Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
 import { parseGoal } from '../src/operator/goal.ts';
 import { describeWork, quietWork } from '../src/workplaces.ts';
+import { questsFirst } from '../src/recipes.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 import { somethingToMake } from './resources.ts';
@@ -1199,6 +1200,49 @@ describe('describe', () => {
     expect(text).not.toContain('Bot');
     expect(text).toMatch(/CAN GATHER .*Copper ore/);
     expect(text).not.toContain('Iron ore');
+  });
+
+  it('names the quests for a skill that no work trains yet', () => {
+    const potion = {
+      ...{ product: 'Attack potion(3)', skill: 'herblore', level: 3, xp: 25, makes: 1 },
+      ...{ materials: [{ item: 'Guam leaf', count: 1 }], tools: [], leaves: [], stations: null },
+      ...{ chance: null, how: { use: [] } },
+    };
+    const world = {
+      ...{ recipes: [potion], resources: [], foods: {} },
+      quests: ['Ritual', 'Ruse'].map((name) => ({ name, xp: { herblore: 250 } })),
+      guides: ['Ritual', 'Ruse'].map((name) => ({
+        ...{ name, minutes: 20, requires: { skills: name === 'Ruse' ? { herblore: 31 } : {} } },
+      })),
+    } as unknown as World;
+    const told = 'Quests that do: Ritual (250 xp)';
+    const at = (level: number, done: string[] = []) =>
+      questsFirst(
+        world,
+        snapshot({
+          stats: { herblore: { level, now: level, xp: 0 } },
+          quests: { started: [], done },
+        }),
+        'herblore',
+      );
+    expect(at(1)).toMatch(/Nothing .* trains herblore at level 1\. /);
+    expect(at(1)?.endsWith(told)).toBe(true);
+    expect([at(3), at(1, ['Ritual'])]).toEqual([null, null]);
+  });
+
+  it('leaves out messages from before the objective was given', () => {
+    const messages = ['Congratulations! Quest complete!', 'You swing.'].map((text, i) => ({
+      ...{ seq: i + 1, text },
+    }));
+    const said = (heard: number) =>
+      /MESSAGES (.*)/.exec(
+        describeState(snapshot({ messages }), null, [], null, null, new Map(), heard),
+      )?.[1];
+    expect([said(0), said(1), said(2)]).toEqual([
+      'Congratulations! Quest complete! | You swing.',
+      'You swing.',
+      undefined,
+    ]);
   });
 
   it('says what can be made from what there is', () => {

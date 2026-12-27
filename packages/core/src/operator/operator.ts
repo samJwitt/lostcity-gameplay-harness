@@ -158,6 +158,8 @@ export class Operator {
   #deaths = 0;
   /** How many questions were asked since something was last done. */
   #lookups = 0;
+  /** The last message that came before the objective did. */
+  #heard: { objective: number | undefined; upTo: number } = { objective: undefined, upTo: 0 };
   /** The character died while the model was thinking, so its answer is out of date. */
   #died = false;
   /** What was gathered since the owner gave the goal, over restarts, deaths and rests. */
@@ -1070,6 +1072,10 @@ export class Operator {
   #describe(player: Player): string {
     this.#memory.bank = player.bank;
     const objective = this.#objective;
+    if (objective?.id !== this.#heard.objective) {
+      const upTo = player.now!.messages.at(-1)?.seq ?? 0;
+      this.#heard = { objective: objective?.id, upTo };
+    }
     let text = objective?.text ?? '';
     if (objective?.source === 'code' && this.#aside) {
       const hours = Math.ceil((this.#aside.until - this.#now()) / (60 * MINUTE));
@@ -1093,6 +1099,7 @@ export class Operator {
       player.world,
       player.bank,
       player.quests,
+      this.#heard.upTo,
     );
     return this.#describeWork(player) + state;
   }

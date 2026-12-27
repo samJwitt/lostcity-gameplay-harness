@@ -330,6 +330,8 @@ export class Game implements GameBridge {
   bag: Slot[];
   worn: string[] = [];
   readonly bank = new Map<string, number>([['Coins', 25]]);
+  /** What of the bank looks like something else, such as herbs of several kinds. */
+  readonly #lookalikes: Slot[] = [];
   readonly loot: (Spot & Slot & { id: string; until: number })[] = [];
   /** The game's own scripts, for quests. */
   readonly scripted: Scripted;
@@ -390,7 +392,7 @@ export class Game implements GameBridge {
   #taken: { by: 'Mime' | 'Maze'; from: Spot; right: number } | null = null;
   /** Rocks that hiss, until when, and how often they have been mined. */
   readonly #gas = new Map<number, { until: number; rolls: number }>();
-  #asks: string | { makes: Recipe; at: string | null } | null = null;
+  #asks: Slot | { makes: Recipe; at: string | null } | null = null;
   /** Where the map of the gliders can take the character. */
   #flights: Link[] = [];
   #sails: { link: Link; at: number } | null = null;
@@ -510,7 +512,9 @@ export class Game implements GameBridge {
 
   /** False if the bag is full. */
   give(name: string, count = 1, key?: string): boolean {
-    const stack = this.#land.item(name).stacks && this.bag.find((b) => b.name === name);
+    const isSame = (b: Slot) =>
+      b.name === name && (key === undefined || this.#keyOf(b) === key || !this.#isOdd(name, key));
+    const stack = this.#land.item(name).stacks && this.bag.find(isSame);
     if (stack) stack.count += count;
     else if (this.bag.length >= BAG) return false;
     else this.bag.push({ name, count, ...(key !== undefined && { key }) });
@@ -520,8 +524,9 @@ export class Game implements GameBridge {
   has = (name: string) => this.bag.filter((b) => b.name === name).reduce((n, b) => n + b.count, 0);
 
   /** Things of a kind that does not stack are in several slots. */
-  #take(name: string, count: number): void {
-    for (const b of this.bag.filter((q) => q.name === name)) {
+  #take(name: string, count: number, key?: string): void {
+    const isOne = (q: Slot) => q.name === name && (key === undefined || this.#keyOf(q) === key);
+    for (const b of this.bag.filter(isOne)) {
       const part = Math.min(count, b.count);
       b.count -= part;
       count -= part;
@@ -601,6 +606,26 @@ export class Game implements GameBridge {
     return (slot: Slot) => (slot.key ? slot.key === key : slot.name === name);
   };
 
+  /** Whether something is not what its name alone stands for. */
+  #isOdd = (name: string, key: string) => key !== this.#land.item(unnoted(name)).key;
+
+  /** What lies in the bank, each kind by itself. */
+  #vault(): Slot[] {
+    return [...this.bank].flatMap(([name, all]) => {
+      const odd = this.#lookalikes.filter((s) => s.name === name && s.count > 0);
+      const rest = all - odd.reduce((n, s) => n + s.count, 0);
+      return [...(rest > 0 ? [{ name, count: rest }] : []), ...odd];
+    });
+  }
+
+  #store(name: string, count: number, key: string): void {
+    this.bank.set(name, (this.bank.get(name) ?? 0) + count);
+    if (!this.#isOdd(name, key)) return;
+    const known = this.#lookalikes.find((s) => s.key === key);
+    if (known) known.count += count;
+    else this.#lookalikes.push({ name, count, key });
+  }
+
   /** What the scripts do to this game. */
   #world(): ConstructorParameters<typeof Scripted>[1] {
     const land = this.#land;
@@ -631,8 +656,7 @@ export class Game implements GameBridge {
         this.bag = this.bag.filter((b) => b.count > 0);
       },
       store: (item, count) => {
-        const name = land.nameOf(item);
-        this.bank.set(name, (this.bank.get(name) ?? 0) + count);
+        this.#store(land.nameOf(item), count, item);
       },
       free: () => BAG - this.bag.length,
       weight: () => this.#weight,
@@ -2315,7 +2339,7 @@ export class Game implements GameBridge {
       ...{ component, text: [], buttons: [], items: [], design: false },
       ...change,
     });
-    const inBank = [...this.bank].map(([name, count], i) => ({
+    const inBank = this.#vault().map(({ name, count }, i) => ({
       ...{ id: `b${i}`, name, count },
       options: ['1', '5', '10', 'All', 'X'].map((n) => `Withdraw ${n}`),
     }));
@@ -2527,7 +2551,7 @@ export class Game implements GameBridge {
           return ok;
         }
         if (this.#asks === null) return refuse('not_open', 'Nothing asks for an amount.');
-        if (typeof this.#asks === 'string') this.#withdraw(this.#asks, a.value);
+        if ('name' in this.#asks) this.#withdraw(this.#asks, a.value);
         else this.#start(this.#asks.makes, this.#asks.at, a.value);
         this.#asks = null;
         return ok;
@@ -2734,16 +2758,17 @@ export class Game implements GameBridge {
     return ok;
   }
 
-  #withdraw(name: string, wanted: number): void {
-    const held = this.bank.get(name) ?? 0;
-    let left = Math.min(wanted, held);
+  #withdraw(stack: Slot, wanted: number): void {
+    const { name, key } = stack;
+    let left = Math.min(wanted, stack.count);
     if (this.#asNotes && this.#land.item(name).stacks) {
       this.#say('This item can not be withdrawn as a note.');
     }
     const gives = this.#asNotes && !this.#land.item(name).stacks ? noted(name) : name;
     const { stacks } = this.#land.item(gives);
-    while (left > 0 && this.give(gives, stacks ? left : 1)) {
+    while (left > 0 && this.give(gives, stacks ? left : 1, key)) {
       const part = stacks ? left : 1;
+      if (key !== undefined) stack.count -= part;
       left -= part;
       this.bank.set(name, this.bank.get(name)! - part);
     }
@@ -2808,21 +2833,25 @@ export class Game implements GameBridge {
     const kind = target[0];
     const index = Number(target.slice(1));
     if (this.#window === 'bank' && (kind === 's' || kind === 'b')) {
-      const name = kind === 's' ? this.bag[index]?.name : [...this.bank.keys()][index];
-      if (!name) return refuse('stale', 'It is gone.');
-      const most = kind === 's' ? this.has(name) : this.bank.get(name)!;
+      const stack = kind === 's' ? this.bag[index] : this.#vault()[index];
+      if (!stack) return refuse('stale', 'It is gone.');
+      const { name } = stack;
+      const key = this.#keyOf(stack);
+      const alike = this.bag.filter((b) => b.name === name && this.#keyOf(b) === key);
+      const most = kind === 's' ? alike.reduce((n, b) => n + b.count, 0) : stack.count;
       const amount = option.split(' ')[1]!;
       if (amount === 'X') {
-        this.#asks = name;
+        this.#asks = stack;
         return ok;
       }
       const count = amount === 'All' ? most : Math.min(most, Number(amount));
-      if (kind === 'b') this.#withdraw(name, count);
+      if (kind === 'b') this.#withdraw(stack, count);
       else if (name === 'Lamp') this.#say('A magical force prevents you from banking this item!');
       else {
-        this.#take(name, count);
         const item = unnoted(name);
-        this.bank.set(item, (this.bank.get(item) ?? 0) + count);
+        const kindOf = stack.key ?? this.#land.item(item).key;
+        this.#take(name, count, key);
+        this.#store(item, count, kindOf);
       }
       return ok;
     }

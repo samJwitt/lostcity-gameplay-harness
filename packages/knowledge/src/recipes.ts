@@ -172,6 +172,7 @@ export function readRecipes(content: Content): Recipe[] {
     leaves?: (string | undefined)[];
     stations?: string[];
     chance?: Recipe['chance'];
+    share?: number;
     how: Method;
   }) => {
     const product = name(r.product);
@@ -184,6 +185,7 @@ export function readRecipes(content: Content): Recipe[] {
       tools: (r.tools ?? []).flatMap((t) => name(t) ?? []),
       leaves: (r.leaves ?? []).flatMap((t) => name(t) ?? []),
       ...{ stations: r.stations ?? null, chance: r.chance ?? null, how: r.how },
+      ...(r.share !== undefined && { share: r.share }),
     });
   };
   const on = (a: string | undefined, b: string | null | undefined): Method => ({
@@ -425,6 +427,28 @@ export function readRecipes(content: Content): Recipe[] {
     ],
     how: on('feather', 'arrow_shaft'),
   });
+
+  // Creatures leave herbs that all have the same name, until somebody takes a closer look.
+  const scripts = content.files('rs2').map((f) => f.text);
+  const herbs = scripts.find((t) => t.includes('[proc,randomherb]'))?.split('[proc,randomherb]')[1];
+  const sides = Number(/random\((\d+)\)/.exec(herbs ?? '')?.[1]);
+  let before = 0;
+  for (const [, below, key] of (herbs ?? '')
+    .split(/^\[/m)[0]!
+    .matchAll(/<\s*(\d+)\)\s*\{\s*return\s*\((\w+),/g)) {
+    const share = (Number(below) - before) / sides;
+    before = Number(below);
+    const look = new RegExp(`\\[opheld1,${key}\\]\\s*~attempt_identify_herb\\((\\w+)`);
+    const product = scripts.map((t) => look.exec(t)?.[1]).find(Boolean);
+    const herb = objs.get(product ?? '');
+    if (!herb) continue;
+    const read = (what: string) => param(herb, `identified_herb_${what}`);
+    add({
+      ...{ skill: 'herblore', level: read('level') ?? 3, xp: read('exp'), product, share },
+      from: [[key, 1]],
+      how: { use: [], own: get(objs.get(key!) ?? NONE, 'iop1') ?? 'Identify' },
+    });
+  }
 
   const brews = [...structs.values()].filter((s) => param(s, 'brew_potion_mixture'));
   for (const s of brews) {

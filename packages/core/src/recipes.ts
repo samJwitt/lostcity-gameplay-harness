@@ -55,7 +55,12 @@ function waysTo(world: World, text: string): Recipe[] {
   const raw = world.recipes.filter(
     (r) => r.skill === 'cooking' && r.materials.some((m) => singular(m.item) === wanted),
   );
-  return raw.length > 0 ? raw : by((r) => [`cooked ${r.product}`]);
+  if (raw.length > 0) return raw;
+  const cooked = by((r) => [`cooked ${r.product}`]);
+  if (cooked.length > 0) return cooked;
+  // Whoever wants herbs identified takes them as they come.
+  const herb = wanted.replace(/^(unidentified|identify|identified) /, '');
+  return world.recipes.filter((r) => r.how.own && singular(r.materials[0]!.item) === herb);
 }
 
 /** The way to make something that fits best what there is, or null if nobody can make it. */
@@ -69,6 +74,28 @@ export function findRecipe(world: World, s: Snapshot, bank: Holdings | null, tex
     (lackingTools(r, all).length === 0 ? 1 : 0);
   const ways = waysTo(world, text);
   return ways.toSorted((a, b) => rate(b) - rate(a) || a.level - b.level)[0] ?? null;
+}
+
+const MOST_QUESTS = 3;
+/**
+ * Some skills cannot be trained from level 1 by any work, but only by a quest that gives the
+ * first levels. Null if there is work for the level, or no such quest is left.
+ */
+export function questsFirst(world: World, s: Snapshot, skill: string): string | null {
+  const level = s.stats[skill]?.level ?? 1;
+  const work = [...world.recipes, ...(world.resources ?? [])].filter(
+    (r) => r.skill === skill && r.xp > 0,
+  );
+  if (work.length === 0 || work.some((r) => r.level <= level)) return null;
+  const all = world.quests
+    .filter((q) => q.xp[skill] && !s.quests?.done.includes(q.name))
+    .map((q) => ({ q, guide: world.guides.find((g) => g.name === q.name) }))
+    .filter(({ guide }) => guide && (guide.requires.skills[skill] ?? 1) <= level)
+    .sort((a, b) => a.guide!.minutes - b.guide!.minutes)
+    .slice(0, MOST_QUESTS)
+    .map(({ q }) => `${q.name} (${q.xp[skill]} xp)`);
+  if (all.length === 0) return null;
+  return `Nothing that can be made or gathered trains ${skill} at level ${level}. Quests that do: ${all.join(', ')}`;
 }
 
 /** The names of things that are called something like it. */
@@ -118,6 +145,8 @@ export function failures(s: Snapshot, r: Recipe): number {
   return 1 - Math.max(...Object.keys(r.chance).map((k) => chanceOf(r, k, levelFor(s, r))));
 }
 
+const oneIn = (share: number) => `1 in ${Math.round(1 / share)}`;
+
 /** One recipe in a few words, for whoever asks about it. */
 export function describeRecipe(world: World, s: Snapshot, r: Recipe): string {
   const burnt = Math.round(100 * failures(s, r));
@@ -130,6 +159,7 @@ export function describeRecipe(world: World, s: Snapshot, r: Recipe): string {
     r.skill && `${r.xp} xp each`,
     heals !== undefined && `heals ${heals}`,
     burnt > 0 && `${burnt}% fail at your level`,
+    r.share && `about ${oneIn(r.share)} turns out to be one`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -150,7 +180,16 @@ export function originOf(world: World, item: string): string | null {
   const made = world.recipes.find(
     (q) => q.product === item && !q.materials.some((m) => m.item === item),
   );
-  return made ? `make gives ${item}, from ${list(made)}` : null;
+  if (!made) {
+    const by = world.leftBy(item);
+    return by && `dropped by ${by}`;
+  }
+  const text = `make gives ${item}, from ${list(made)}`;
+  if (!made.share) return text;
+  // Another call for a herb would only lead to the same.
+  const from = made.materials[0]!.item;
+  const by = world.leftBy(from);
+  return `${text}, of which about ${oneIn(made.share)} is one${by ? `. ${from}: dropped by ${by}` : ''}`;
 }
 
 const MOST_LISTED = 8;
@@ -164,7 +203,7 @@ const FEW = 1;
 export function describeMake(world: World, s: Snapshot, bank: Holdings | null): string | null {
   const has = together(bagOf(s), bank);
   const possible = world.recipes
-    .filter((r) => r.skill !== null && r.xp > 0 && levelFor(s, r) >= r.level)
+    .filter((r) => r.skill !== null && r.xp > 0 && !r.how.own && levelFor(s, r) >= r.level)
     .map((r) => ({ r, times: timesWith(r, has) }))
     .filter(({ r, times }) => times >= FEW && lackingTools(r, has).length === 0);
   const best = new Map<string, { r: Recipe; times: number }>();
@@ -172,7 +211,11 @@ export function describeMake(world: World, s: Snapshot, bank: Holdings | null): 
     const before = best.get(p.r.product);
     if (!before || before.times < p.times) best.set(p.r.product, p);
   }
-  if (best.size === 0) return null;
+  const herbs = world.recipes.find((r) => r.how.own && timesWith(r, has) > 0);
+  const closer =
+    herbs &&
+    `${herbs.materials[0]!.item}×${timesWith(herbs, has)}: make finds out which they are, if ${herbs.skill} is high enough`;
+  if (best.size === 0) return closer ? `CAN MAKE nothing yet. ${closer}` : null;
   // Every skill gets its turn before one gets a second.
   const turns = [...Map.groupBy(best.values(), ({ r }) => r.skill).values()].flatMap((all) =>
     all.toSorted((a, b) => b.times * b.r.xp - a.times * a.r.xp).map((p, turn) => ({ ...p, turn })),
@@ -188,5 +231,5 @@ export function describeMake(world: World, s: Snapshot, bank: Holdings | null): 
     ].filter(Boolean);
     return `${r.product}×${times * r.makes} (${facts.join(', ')})`;
   });
-  return `CAN MAKE from what is in BAG and BANK: ${text.join(' · ')}`;
+  return `CAN MAKE from what is in BAG and BANK: ${text.join(' · ')}${closer ? ` · ${closer}` : ''}`;
 }

@@ -7,6 +7,7 @@ import {
   type Spot,
 } from '@harness/protocol';
 import { isTool, named } from '../facts.ts';
+import { bagOf } from '../recipes.ts';
 import { bankNear } from '../whereabouts.ts';
 import {
   blocked,
@@ -67,18 +68,18 @@ const isDeposit = (o: string) => /^deposit all$/i.test(o);
 
 async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<number> {
   const { player } = ctx;
-  let stacks = 0;
   const tried = new Set<string>();
+  const done = new Set<string>();
   for (;;) {
     const next = bagged(player.now!).find(
       (i) => which(i) && !tried.has(i.name) && !player.unbankable.has(i.name),
     );
-    if (!next) return stacks;
-    tried.add(next.name);
+    if (!next) return done.size;
     const total = (s: Snapshot) =>
       bagged(s)
         .filter((i) => i.name === next.name)
         .reduce((n, i) => n + i.count, 0);
+    const before = total(player.now!);
     await player.do(
       { do: 'interact', target: next.id, option: next.options.find(isDeposit)! },
       (now, news) => {
@@ -86,10 +87,13 @@ async function deposit(ctx: Ctx, which: (i: ItemSlot) => boolean): Promise<numbe
           player.unbankable.add(next.name);
           return 'Refused.';
         }
-        return total(now) === 0 ? 'Deposited.' : null;
+        return total(now) < before ? 'Deposited.' : null;
       },
     );
-    if (isOpen(player.now!) && total(player.now!) === 0) stacks++;
+    if (!isOpen(player.now!)) tried.add(next.name);
+    // Things that look alike can be of several kinds, such as herbs. Each goes in by itself.
+    else if (total(player.now!) < before) done.add(next.name);
+    else tried.add(next.name);
   }
 }
 
@@ -109,18 +113,25 @@ async function giveNotes({ player }: Ctx, yes: boolean): Promise<void> {
 /** Returns what went wrong, or null. */
 async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<string | null> {
   const { player } = ctx;
-  const inBank = (s: Snapshot) => s.window?.items.find(named(name));
-  const stack = inBank(player.now!);
+  const inBank = (s: Snapshot) => s.window?.items.filter(named(name)) ?? [];
+  const sum = (s: Snapshot) => inBank(s).reduce((n, i) => n + i.count, 0);
+  const all = sum(player.now!);
+  // Things that look alike can be of several kinds, such as herbs. The first may not be enough.
+  const [stack] = inBank(player.now!).toSorted((a, b) => b.count - a.count);
   if (!stack) return `There is no ${name} in the bank.`;
   const wanted = Math.min(amount ?? stack.count, stack.count);
   const exact = [1, 5, 10].includes(wanted) ? `Withdraw ${wanted}` : 'Withdraw X';
   const label = wanted === stack.count ? 'Withdraw All' : exact;
   const option = stack.options.find((o) => o.toLowerCase() === label.toLowerCase());
   if (!option) return `${name} cannot be withdrawn.`;
-  const took = (now: Snapshot) => ((inBank(now)?.count ?? 0) < stack.count ? 'Withdrawn.' : null);
+  const took = (now: Snapshot) => (sum(now) < all ? 'Withdrawn.' : null);
   await player.do({ do: 'interact', target: stack.id, option }, took);
   if (player.now!.asksAmount) await player.do({ do: 'amount', value: wanted }, took);
-  return took(player.now!) ? null : `${name} could not be withdrawn.`;
+  if (!took(player.now!)) return `${name} could not be withdrawn.`;
+  const left = (amount ?? all) - wanted;
+  const isRest = left > 0 && all - sum(player.now!) >= wanted && sum(player.now!) > 0;
+  if (isRest && isOpen(player.now!)) await withdraw(ctx, name, left);
+  return null;
 }
 
 /** How often to open the bank again if something closes it. */
@@ -161,12 +172,16 @@ export async function useBank(
         if (taken.has(item)) continue;
         if (asNotes !== isNoted(item)) await giveNotes(ctx, (asNotes = isNoted(item)));
         const name = unnoted(item);
-        const before = inside().find(named(name))?.count;
+        const held = () =>
+          inside()
+            .filter(named(name))
+            .reduce((n, i) => n + i.count, 0);
+        const before = held();
         const problem = await withdraw(ctx, name, amount);
         if (problem) problems.push(problem);
         else taken.add(item);
-        const took = (before ?? 0) - (inside().find(named(name))?.count ?? 0);
-        const wanted = Math.min(amount ?? Infinity, before ?? 0);
+        const took = before - held();
+        const wanted = Math.min(amount ?? Infinity, before);
         if (!problem && took < wanted && isOpen(ctx.player.now!)) {
           remarks.push(
             `Only ${took} of ${wanted} ${name} fitted in the bag.${asNotes ? '' : ` "${noted(name)}" would take one slot.`}`,
@@ -179,7 +194,7 @@ export async function useBank(
       }
       // Whoever has to run away closes the bank.
       if (!isOpen(ctx.player.now!)) continue;
-      ctx.player.bank = Object.fromEntries(inside().map((i) => [i.name, i.count]));
+      ctx.player.bank = bagOf({ ...ctx.player.now!, inventory: inside() });
       await ctx.player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
       const kept = ctx.player.now!.inventory.filter(
         (i) => which(i) && ctx.player.unbankable.has(i.name),

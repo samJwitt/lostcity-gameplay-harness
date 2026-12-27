@@ -182,6 +182,8 @@ export interface World {
   readonly foods: Record<string, number>;
   /** What an item is worth in coins, by the game's own list. */
   value(item: string): number | null;
+  /** Who leaves an item behind when killed, in words, or null if nobody is known to. */
+  leftBy(item: string): string | null;
   /** Whether many of an item take one place in the bag. */
   stacks(item: string): boolean;
   /** Whether it is a weapon or armour, which nobody may bring to some places. */

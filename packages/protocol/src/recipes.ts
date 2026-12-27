@@ -6,6 +6,8 @@ export interface Method {
   use: [item: string, on: string | null][];
   /** An option of the station that opens the same as using an item on it. */
   option?: string;
+  /** An option of the material itself, such as to identify a herb. */
+  own?: string;
   /** The answer to give when the game asks what to make. */
   choice?: string;
   /**
@@ -41,6 +43,8 @@ export interface Recipe {
    * of 256. Null if it never fails.
    */
   chance: Record<string, [low: number, high: number]> | null;
+  /** The share that turns out to be the product, where nobody knows before: 1 in 4 herbs, say. */
+  share?: number;
   how: Method;
 }
 

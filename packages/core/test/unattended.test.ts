@@ -33,6 +33,7 @@ const world = (steps = 50): World => ({
   shops: () => [],
   around: () => null,
   value: (name) => values[name] ?? null,
+  leftBy: () => null,
   lookup: () => '',
   hunters: {},
   foes: {},

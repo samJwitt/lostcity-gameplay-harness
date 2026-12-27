@@ -354,6 +354,10 @@ export class Atlas implements World {
     return row?.value ?? null;
   }
 
+  leftBy(item: string): string | null {
+    return /Dropped by ([^.]+)/.exec(this.#subject(`item:${item}`)?.text ?? '')?.[1] ?? null;
+  }
+
   stacks(item: string): boolean {
     if (isNoted(item)) return true;
     const row = this.#db.prepare('SELECT stacks FROM item WHERE name = ?').get(item) as
