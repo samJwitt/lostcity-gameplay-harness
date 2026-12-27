@@ -1554,6 +1554,35 @@ describe('a foe that a click calls up', () => {
     expect(stands).toBe(true);
     expect(player.now!.tick - calls).toBeLessThan(20);
   });
+
+  it('is fought as soon as a talk has ended, though the character hits back by itself', async () => {
+    const doing = [{ talk: 'Demon' }, { kill: 'Demon' }];
+    const steps = [{ id: 'demon', when: {}, do: doing }];
+    const [step] = guideSchema.parse({ ...guide, steps }).steps;
+    let calls = 0;
+    let attacks = 0;
+    const demon = (change = {}) =>
+      npc('n1', 'Demon', ['Talk-to', 'Attack'], { level: 9, steps: 1, ...change });
+    const { bridge } = fakeBridge(snapshot({ npcs: [demon()] }), (action, s) => {
+      if (action.do === 'continue') {
+        calls = s.tick;
+        const me = { ...s.me, animating: true };
+        return { me, dialogue: null, npcs: [demon({ target: 'me' })] };
+      }
+      if (action.do !== 'interact') return {};
+      if (action.option === 'Talk-to') {
+        return { dialogue: { text: ['Grr!'], choices: [], canContinue: true } };
+      }
+      attacks = s.tick;
+      const { mining } = s.stats;
+      return { npcs: [], stats: { ...s.stats, mining: { ...mining!, xp: 9 } } };
+    });
+    const player = new Player(bridge, new AbortController().signal);
+    const ctx = { player, progress: () => {}, met: new Map(), fled: new Map(), heard: [] };
+    await player.state();
+    expect(await perform(ctx as never, step!, freshMemory(1))).toBeNull();
+    expect(attacks - calls).toBeLessThan(10);
+  });
 });
 
 describe('a step that was broken off', () => {
