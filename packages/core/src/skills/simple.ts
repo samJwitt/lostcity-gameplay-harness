@@ -1,7 +1,7 @@
 import type { Button, Entity, ItemSlot, Snapshot } from '@harness/protocol';
 import { named } from '../facts.ts';
 import { doorTowards } from '../tutorial.ts';
-import { wearBest, wearOption } from './gear.ts';
+import { WEAR_TICKS, wearBest, wearOption } from './gear.ts';
 import {
   blocked,
   confirmation,
@@ -112,12 +112,16 @@ export const choose: Skill<{ option: number }> = {
 };
 
 /** What visibly came of one action. */
-async function act(ctx: Ctx, action: Parameters<Ctx['player']['do']>[0]): Promise<SkillEnd> {
+async function act(
+  ctx: Ctx,
+  action: Parameters<Ctx['player']['do']>[0],
+  isOver: (now: Snapshot) => string | null = () => null,
+): Promise<SkillEnd> {
   const { player } = ctx;
   const heard: string[] = [];
-  const outcome = await player.do(action, (_, news) => {
+  const outcome = await player.do(action, (now, news) => {
     heard.push(...words(news));
-    return null;
+    return isOver(now);
   });
   const text = [outcome.reason, ...heard].filter(Boolean).join(' ');
   if (outcome.status !== 'ok') return blocked(text);
@@ -168,8 +172,13 @@ export const equip: Skill<{ items: string[] }> = {
       if (!slot) continue;
       const option = wearOption(slot);
       if (!option) return blocked(`${slot.name} cannot be worn.`);
-      const result = await act(ctx, { do: 'interact', target: slot.id, option });
-      if (findItem(ctx.player.now!, slot.name)?.id === slot.id) return blocked(result.reason);
+      const { tick } = ctx.player.now!;
+      const isStillThere = (now: Snapshot) => findItem(now, slot.name)?.id === slot.id;
+      // Whoever is attacked does not come to rest, so it does not wait for that.
+      const result = await act(ctx, { do: 'interact', target: slot.id, option }, (now) =>
+        !isStillThere(now) ? 'Worn.' : now.tick >= tick + WEAR_TICKS ? 'It is not worn.' : null,
+      );
+      if (isStillThere(ctx.player.now!)) return blocked(result.reason);
     }
     return done(`Wearing: ${ctx.player.now!.worn.map((i) => i.name).join(', ')}.`);
   },

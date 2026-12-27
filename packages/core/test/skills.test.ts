@@ -1493,3 +1493,26 @@ it('leaves weapons and armour in the bank, but not the clothes that the step tak
   const taken = t.actions.flatMap((a) => ('option' in a && 'target' in a ? [a.target] : []));
   expect(taken.slice(0, 3)).toEqual(['l1', 's1', 'l2']);
 });
+
+describe('wearing things', () => {
+  it('is over once they are worn or refused, even while somebody attacks', async () => {
+    const [hat, crown] = [item('i1', 'Hat', ['Wear']), item('i2', 'Crown', ['Wear'])];
+    // Out of reach, or the character would fight it or run from it first.
+    const archer = npc('n1', 'Archer', ['Attack'], { target: 'me', level: 43, steps: null });
+    const t = fakeBridge(
+      snapshot({ npcs: [archer], inventory: [hat, crown] }),
+      (a) => ('target' in a && a.target === 'i1' ? { inventory: [crown], worn: [hat] } : {}),
+      // It hits back all the time.
+      (s) => ({ me: { ...s.me, animating: true } }),
+    );
+    const { tick } = t.game.now;
+    expect(await runSkill(player(t), 'equip', { items: ['Hat'] })).toMatchObject({
+      status: 'done',
+      reason: 'Wearing: Hat.',
+    });
+    expect(await runSkill(player(t), 'equip', { items: ['Crown'] })).toMatchObject({
+      status: 'blocked',
+    });
+    expect(t.game.now.tick - tick).toBeLessThan(20);
+  });
+});

@@ -91,6 +91,9 @@ export const wearOption = (slot: ItemSlot) =>
 /** Things that could not be put on, so as not to try again and again. */
 const refused = new WeakMap<Player, Set<string>>();
 
+/** So long after the click a thing is on, or the game does not let it be worn. */
+export const WEAR_TICKS = 5;
+
 /** Put on the best that is in the bag. */
 export async function wearBest(player: Player): Promise<void> {
   const no = refused.get(player) ?? new Set();
@@ -100,8 +103,13 @@ export async function wearBest(player: Player): Promise<void> {
     const slot = betterGear(player.now!, player.meant).find((i) => !no.has(i.name));
     if (!slot) return;
     const { id, name } = slot;
+    const { tick } = player.now!;
     await player.do({ do: 'interact', target: id, option: wearOption(slot)! }, (now) =>
-      now.worn.some((i) => i.name === name) ? 'Worn.' : null,
+      now.worn.some((i) => i.name === name)
+        ? 'Worn.'
+        : now.tick >= tick + WEAR_TICKS
+          ? 'It is not worn.'
+          : null,
     );
     if (!player.now!.worn.some((i) => i.name === name)) no.add(name);
   }
