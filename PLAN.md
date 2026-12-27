@@ -12,12 +12,12 @@ The owner's own server address and machine details are in `LOCAL.md`, which stay
 
 All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is **public**. The license is MIT, chosen by the owner.
 
-**Where things stand** (December 26, 2026)
+**Where things stand** (December 27, 2026)
 
 | Milestone | State |
 | --- | --- |
-| M0 to M5 | **Complete.** The owner decides when a milestone is complete, and has done so for all six. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M6 | **Built, for the owner to judge.** In the simulated game the real model finished 11, 12 and 19 quests from an empty plan. All 65 quests have guides, which work in the simulated game. The owner has reviewed the first 13, and six of those worked on the real server. See [M6](#m6-strategist-and-quests). |
+| M0 to M6 | **Complete.** The owner decides when a milestone is complete, and has done so for all seven. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
+| M7 | **Next.** Quests go on being played on the owner's server meanwhile, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -843,7 +843,9 @@ Dependency graph, planner, guide drafting and checking, `quest_step`, Progress a
 
 Hours are game time. The second run finished every quest that had a guide then, except for Shield of Arrav, which came as far as the part that waits for the owner in all three. The first did not finish The Knight's Sword. The third did 14 quests in the first five and a half hours, then spent 19 hours on Herblore 20 without knowing where herbs come from, and then did five more in two and a half hours. Since then the model is told who drops herbs and which quest gives the first levels of a skill, and it can identify herbs. With that it went from Herblore 1 to 20 in 1.6 hours, starting with good combat levels. In that run the simulated bank still turned all herbs into Guam leaf, so it would take somewhat longer now. It was still going on when it was stopped, and none of the hardest quests came up. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8.
 
-**On the owner's server** (December 26, 2026), with the first 13 guides: the five quests that the owner named, Cook's Assistant, Doric's Quest, Romeo & Juliet, Rune Mysteries and Sheep Shearer, were all done in 71 minutes. Later that day the model chose Vampire Slayer by itself, trained for it and finished it. No other guide has been tried there.
+**On the owner's server** (December 26, 2026), with the first 13 guides: the five quests that the owner named, Cook's Assistant, Doric's Quest, Romeo & Juliet, Rune Mysteries and Sheep Shearer, were all done in 71 minutes. Later that day the model chose Vampire Slayer by itself, trained for it and finished it.
+
+In the night to December 27 it did three more that the owner named, in 75 minutes: Ernest the Chicken, Witch's House and Waterfall Quest. The next, Fight Arena, is the first that it could not do: it was still open after four hours and four deaths. The model went in at combat level 40 with Magic 4, though it was told that the fights go well from combat level 97, or from 46 with Magic 13 and the runes for Fire strike. It beat the first two opponents, took no more than about 5 of the 116 hitpoints of the third, and then trained melee rather than Magic, which is the short way. That is a good case for the methods of M7: which skill to train for a fight, how far, and what it costs.
 
 What those runs taught:
 
