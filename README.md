@@ -31,6 +31,7 @@ pnpm sim soak 4 --from 8.9       # hours of unattended play, with things going w
 pnpm sim quests                  # every quest guide, played to the end
 pnpm sim quests mm --seed 1      # one of them, by the name of its file in guides/
 pnpm sim quests --broken         # all, broken off a dozen times on the way
+pnpm sim train                   # five levels in each of the 19 skills
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm sim play --seconds 600      # the same, but it makes its own plans
 pnpm sim decide                  # the real model answers 50 situations, scored

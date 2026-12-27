@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M6 | **Complete.** The owner decides when a milestone is complete, and has done so for all seven. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M7 | **Next.** Quests go on being played on the owner's server meanwhile, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
+| M7 | **Built, and tried in the simulated game.** There every one of the 19 skills gains five levels by itself (`pnpm sim train`). It has not been played on the real server yet. See [M7](#m7-all-skills-to-99). Quests go on being played on the owner's server meanwhile, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -423,20 +423,20 @@ Shared behaviour, written once in the runner:
 | `use_item` | item, target | |
 | `gather` | resource, area, stop condition | Mining, woodcutting, fishing; drop or bank |
 | `make` | product, amount | Cooking, smithing, crafting, fletching, herblore, runecraft, firemaking |
-| `fight` | NPC, area, style, food, loot, stop condition | Fills the bag with the food from the bank, and again when it is eaten up. In a full bag it eats a meal to make room for loot, or drops one at full health; full of loot without food, it goes to the bank, gets food and comes back. The bank is the retreat point |
-| `cast` | spell, target, amount | Includes alchemy and teleports |
-| `thieve` | target, stop condition | |
-| `agility` | course, laps | |
-| `pray` | bones, method | |
+| `fight` | NPC, area, style, spell, food, loot, stop condition | With style magic it casts the spell that is named and fetches its runes; with ranged it takes a bow in the hand. Fills the bag with the food from the bank, and again when it is eaten up. In a full bag it eats a meal to make room for loot, or drops one at full health; full of loot without food, it goes to the bank, gets food and comes back. The bank is the retreat point |
+| `cast` | spell, target, amount, level | Alchemy, enchanting, superheating, teleports and curses, over and over. Fetches the runes and items |
+| `thieve` | target, area, food, drop or bank, stop condition | Pockets, stalls and chests. Waits out being stunned, eats, and steals from a stall only while nobody who minds has it in sight |
+| `agility` | course, stop condition | Counts laps. The Wilderness course only if the objective names the Wilderness |
+| `pray` | bones, amount, level | Buries them. No altar takes bones in this version of the game |
 | `bank` | deposit, withdraw | Goes to the nearest reachable bank. An item with `(noted)` after its name is withdrawn as notes, and notes go by that name everywhere |
 | `shop` | shop, buy and sell lists | Fetches coins, and goods as notes, from the bank, sells first, then buys |
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
 | `quest_step` | quest, food | Follows the guide of a quest from where the journal says it is, step after step, until something is missing or fails |
-| `train` | skill, target level, method | Carries out the method that the model chose. Code never picks one |
+| `train` | skill, target level, method, area, food | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
-**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `make`, `fight`, `bank`, `shop`, `equip`, `loot`, `wait` and `quest_step`. `reclaim` fetches what was lost at a death, when the model asks for it.
+**Built so far:** `travel`, `talk`, `choose`, `interact`, `use_item`, `gather`, `make`, `fight`, `bank`, `shop`, `equip`, `loot`, `wait`, `quest_step`, `cast`, `thieve`, `agility`, `pray` and `train`, so all of them. `reclaim` fetches what was lost at a death, when the model asks for it.
 
 `train` and `quest_step` are built from the others. **Build in this order:** `travel`, `talk`, `interact`, `bank`, `gather`, `fight`, `make`, `quest_step`, then the rest.
 
@@ -560,7 +560,11 @@ Levels are the combat level that the game shows. The simulated character has the
 
 ### 7.3 Training methods
 
-A table of ways to train each skill: level range, requirements, inputs, outputs, place, expected XP per hour and risk. Start with one safe method per band of levels for all 19 skills. The table is there to choose from: the model sees what suits the character now, what unlocks next and what is missing for it, and makes the choice. Expected rates are replaced by measured ones as the run goes on.
+A table of ways to train each skill: level, requirements, inputs, outputs, place, expected XP per hour and risk. It is not written by hand: `packages/core/src/methods.ts` makes it out of what the pack knows can be gathered, made, stolen, run, cast and buried (`World.resources`, `recipes`, `thefts`, `courses`, `magic`, `bones`; the last four are read by `packages/knowledge/src/training.ts`), and fights come from the lairs. So there is no code for any single method. The table is there to choose from: the model sees what suits the character now, what unlocks next and what is missing for it, and makes the choice. Expected rates are replaced by measured ones as the run goes on.
+
+- **`METHODS`** in the state lists, for each skill that the objective still asks for, up to five ways that are open now, up to three better ones that come later, and what to fight with. Each says what it takes and gives, for how many times that lasts, what is `NOT THERE YET` with the price in the cheapest shop or who drops it, the quest before it, the risk, and the nearest place. With more than three skills at once each gets fewer lines. It is told once, and again when something changes. `lookup` gives the same for a skill or a method by name.
+- **Rates.** A guess for each kind of work (ticks for one time, how often it fails, how long a stun lasts) stands until a method has been done for some minutes. Then the measured rate replaces it, and the other methods of that skill are scaled by the same factor, because a server may give more XP than the original. The estimates for goals, the ways in the plan and the Progress tab use these rates.
+- **Order.** The list begins with what can be begun at once or got easily, by XP per hour. That only decides what is shown first. What to do is the model's choice.
 
 ## 8. The model
 
@@ -674,7 +678,7 @@ Code (`packages/core/src/strategist`) does the arithmetic and Qwen makes the cho
 
 It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours. An objective that goes on for three times its estimate, and at least an hour, is looked at again too: the strategist keeps it or puts it off. The next objective begins at once from the plan there is, while a new one is being made.
 
-**Planning within an objective.** So far the steps are written with the plan, and are changed when the plan is made anew. The methods for each skill are not in it yet; they come with M7. The aim: for an objective such as "40 Fishing" the strategist gets the methods up to that level, with their levels, XP, equipment and costs, and writes a short plan, for example: net to 20; meanwhile earn the price of a fly fishing rod and feathers; buy them; fly fish to 40. The plan is saved and shown in the app and to the operator. Each job ends where the next step begins, not at the final level. The plan is looked at again when a method unlocks, a step fails, the character dies, or money or equipment is missing. The model then keeps it or changes it.
+**Planning within an objective.** For an objective such as "40 Fishing" the strategist gets the methods up to that level, with their levels, XP, equipment and costs, and writes a short plan, for example: net to 20; meanwhile earn the price of a fly fishing rod and feathers; buy them; fly fish to 40. The plan is saved and shown in the app and to the operator. Each job ends where the next step begins, not at the final level. The steps are looked at again when a method unlocks or a job fails, which is also how missing money or equipment shows, at most every ten minutes, while the next job runs. For that the strategist has a smaller question with a tool of its own (`steps`): the model keeps the steps or writes new ones, and the rest of the plan stays. After a death the whole plan is thought over.
 
 Suggested default order: Tutorial Island, early free quests, basic combat and gathering levels, coins and equipment, quests as their requirements are met, then 99s with the slowest skills spread out to avoid months of one activity.
 
@@ -858,6 +862,18 @@ What those runs taught:
 Methods for all 19 skills, remaining skills, equipment and money planning.
 **Done when** each skill has gained at least five levels unattended, and measured XP rates drive the estimates.
 
+Built on December 27, 2026: the skills `cast`, `thieve`, `agility`, `pray` and `train`, fighting with spells and bows for training, the methods (section 7.3), planning within an objective (section 8.6), and goals such as "all skills to 99". `pnpm sim train` lets each skill gain five levels by a method, 23 stretches in all, at the original XP rate.
+
+What the simulated runs taught:
+
+- Guards at the stalls of Ardougne chase weak thieves away, so that a character of level 10 hitpoints has to stop after a few minutes. With 40 in the fighting skills it works. Waiting until nobody looks doubles the time, which the guess for guarded stalls now counts.
+- An obstacle can give its experience up to 12 ticks after the character has stopped.
+- A bow in the hand was taken off for any sword in the bag. What is held to fight from afar is now left where it is.
+- The real model, asked for prayer, went to Karamja for monkey bones, because the methods named who drops them but not how far away that is. They now say how many steps it is, and that a rate only holds once everything for it is there. In the next run it went to the chickens nearby.
+- Four short runs with the real model are all there have been. It used `thieve`, `agility`, `pray` and `fight` with a spell; `cast` and `train` it has not chosen yet.
+
+Still open: play on the real server, and the numbers for stealing at higher levels, where the simulated game only guesses who looks where.
+
 ### M8. Finish
 Signed app, start at login, log clean-up, documentation for other users, including the self-hosted-only rule. Any OpenAI-compatible model server can be set, with a warning that speed and quality were tuned for Flash-Next on gufo.
 **Done when** it runs for 14 days with fewer than one request for help a day.
@@ -866,7 +882,7 @@ Signed app, start at login, log clean-up, documentation for other users, includi
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Its limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, `pnpm sim train [skill...]` gains five levels in each skill, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Its limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.
@@ -877,7 +893,7 @@ It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one: a recording (so far one, from Tutorial Island), a test in the simulated game, or, if the model chose badly, a situation in the decision set.
-- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after.
+- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after. With the methods of M7 one run gave 66%, all valid, median 2.8 seconds.
 - **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part is taken as done. With `--broken` it breaks each off a dozen times on the way. `--hand` plays the hard fights without prayers and safe spots, `--die <step>` lets the character die there, and `--part 1/5` plays a fifth of them. All but `--hand` and `--die` run in CI, which plays the parts side by side.
 - **Start check:** `node apps/desktop/start-check.ts <folder>` starts a build by itself, without a server or an account, and waits for its window and its knowledge pack. It runs in CI after the build. Always run it after a change to the build or to a dependency of the app: M6 first came to `main` with an app that built well and did not start.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.
