@@ -2,12 +2,13 @@ import type { FoundPlace, NpcSeen, Snapshot, Spot, World } from '@harness/protoc
 import { distance, isFood, isTool, named } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
+import { bagOf, together } from '../recipes.ts';
 import { health } from '../threats.ts';
 import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
 import { useBank } from './bank.ts';
-import { describeGear } from './gear.ts';
+import { describeGear, isFromAfar } from './gear.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
@@ -21,7 +22,9 @@ import {
   type Skill,
   type SkillEnd,
 } from './skill.ts';
+import { whereToBuy } from './shop.ts';
 import { protections } from './stand.ts';
+import { gives } from './teleport.ts';
 import { travelTo } from './travel.ts';
 import { tally, type UntilArgs } from './until.ts';
 
@@ -39,6 +42,10 @@ export interface FightArgs {
   most?: Record<string, number>;
   /** With magic: the spells, each until it has hit. Without them, whatever is set to be cast. */
   spells?: string[] | null;
+  /** With magic: the one spell to cast all the time, with its runes out of the bank. */
+  spell?: string | null;
+  /** The skill that `until` is about, if that is not the one of the style. */
+  trains?: string;
   /** With magic: the first of these for which the level and the runes are there, all the time. */
   cast?: string[] | null;
   /** What takes the place of `cast`, by the text with which the game says so. Maybe nothing. */
@@ -119,7 +126,7 @@ export function canCast({ world, now }: Player, spell: string): boolean {
   return (
     !!known &&
     (now!.stats['magic']?.now ?? 1) >= known.level &&
-    Object.entries(known.runes).every(([rune, n]) => count(now!, rune) >= n)
+    Object.entries(known.runes).every(([rune, n]) => gives(now!, rune) || count(now!, rune) >= n)
   );
 }
 
@@ -136,6 +143,14 @@ function isInSight({ world, now }: Player, n: NpcSeen, range: number): boolean {
   const away = distance(near, me);
   return away > 0 && away <= range && world!.sees(me, { ...near, level: me.level });
 }
+
+/** The runes for a spell that have to be in the bag, by all that a staff does not give. */
+const runesFor = ({ world, now }: Player, spell: string): string[] =>
+  Object.keys(world?.spells[spell]?.runes ?? {}).filter((rune) => !gives(now!, rune));
+
+/** The name of a spell for fighting, as the game writes it. */
+const spellCalled = (world: World | null, text: string | null | undefined) =>
+  Object.keys(world?.spells ?? {}).find((name) => name.toLowerCase() === text?.toLowerCase());
 
 /** Go to exactly this tile, whoever is behind the character. */
 async function takePost(ctx: Ctx, at: Spot): Promise<SkillEnd> {
@@ -196,6 +211,9 @@ export async function freeSlot(player: Player): Promise<boolean> {
 /** Something to shoot with, or to throw. */
 const isAmmo = (i: { name: string }) =>
   / (arrow|bolt|dart|knife|javelin)s?( ?\(p\))?$|^bolts/i.test(i.name) && !/headless/i.test(i.name);
+
+/** A bow, or what is thrown out of the hand. */
+const isShooter = (i: { name: string }) => isFromAfar(i.name) && !/staff/i.test(i.name);
 
 /** See that there is something in the quiver: from the bag, or from the ground. */
 async function refill({ player }: Ctx, last: string | null): Promise<boolean> {
@@ -303,6 +321,7 @@ async function resupply(
   ctx: Ctx,
   food: string | null,
   style: FightArgs['style'],
+  runes: string[] = [],
 ): Promise<SkillEnd> {
   const { player } = ctx;
   const { fighting } = ctx;
@@ -319,8 +338,12 @@ async function resupply(
         ctx,
         (i) => !isFood(i) && !needed(i.name),
         (holds) => {
-          const room = INVENTORY_SIZE - player.now!.inventory.length;
-          return food && room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : [];
+          const more = runes.filter((rune) => holds.includes(rune));
+          const room = INVENTORY_SIZE - player.now!.inventory.length - more.length;
+          return [
+            ...more.map((item) => ({ item, amount: null })),
+            ...(food && room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : []),
+          ];
         },
       );
       if (visit.status !== 'done') return visit;
@@ -415,6 +438,22 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       `Fights go better, and with fewer hits taken, in better gear that can be had now. ${gear}.`,
   );
   if (unarmed) return unarmed;
+  /** The one spell to cast all the time. */
+  const bolt = args.spell ? spellCalled(player.world, args.spell)! : null;
+  const runes = bolt ? runesFor(player, bolt) : [];
+  const noRunes = () => {
+    const each = Object.entries(player.world!.spells[bolt!]!.runes);
+    const has = together(bagOf(player.now!), player.bank);
+    const short = runes.filter((r) => (has[r] ?? 0) < player.world!.spells[bolt!]!.runes[r]!);
+    const where = short.map((r) => whereToBuy(player, r, 1)).join(' ');
+    return `There are not enough runes for ${bolt}: each cast takes ${each.map(([r, n]) => `${n} ${r}`).join(' and ')}. ${where}`;
+  };
+  const bankHasRunes = () => player.bank === null || runes.some((r) => (player.bank![r] ?? 0) > 0);
+  if (bolt && !canCast(player, bolt)) {
+    const fetched = bankHasRunes() ? await resupply(ctx, null, style, runes) : null;
+    if (fetched && fetched.status !== 'done') return fetched;
+    if (!canCast(player, bolt)) return blocked(noRunes());
+  }
 
   /** The name in the bank of the food that was asked for. */
   let food: string | null = null;
@@ -475,7 +514,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let keepsAll = false;
   let ammo: string | null = null;
   /** The spells for which there are runes, the one whose turn it is first. */
-  let spells = style === 'magic' ? [...(args.spells ?? [])] : [];
+  let spells = style === 'magic' ? [...(args.spells ?? (bolt ? [bolt] : []))] : [];
   const isPost = (at: Spot | undefined, { me }: Snapshot) =>
     at !== undefined && me.x === at.x && me.z === at.z && me.level === at.level;
   let turn = { cast: args.cast ?? [], seq: -1 };
@@ -512,7 +551,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
-    const visit = await resupply(ctx, food, style);
+    const visit = await resupply(ctx, food, style, runes);
     if (visit.status !== 'done') return visit;
     keepsAll = isFull(player.now!) && mealsIn(player.now!) === 0;
     const back = await travelTo(ctx, base, 5);
@@ -525,7 +564,11 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     const s = player.now!;
     if (args.talks && s.dialogue) return done(TALKS);
     if (args.isOver?.()) return done(`It is over. ${kills} kills.`);
-    const { share, over } = tally(args.until, style, start, { s, at: Date.now(), count: kills });
+    const { share, over } = tally(args.until, args.trains ?? style, start, {
+      s,
+      at: Date.now(),
+      count: kills,
+    });
     ctx.within = share;
     if (over) return done(`${over} ${kills} kills.`);
     ctx.progress(share, `Fighting ${npc}: ${kills} kills`);
@@ -549,6 +592,13 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       isLaden = false;
       const failed = await visitBank();
       if (failed) return failed;
+      continue;
+    }
+    if (bolt && !canCast(player, bolt)) {
+      if (!bankHasRunes()) return done(`${kills} kills. ${noRunes()}`);
+      const failed = await visitBank();
+      if (failed) return failed;
+      if (!canCast(player, bolt)) return done(`${kills} kills. ${noRunes()}`);
       continue;
     }
     const free = (n: NpcSeen) =>
@@ -768,8 +818,27 @@ const knownAs = (world: World, npc: string) =>
   Object.keys(world.hits).find((name) => named(npc)({ name })) ?? '';
 
 export const fight: Skill<FightArgs> = {
-  check(s, { npc, area, food }, world) {
+  check(s, args, world) {
+    const { npc, area, food, style, spell } = args;
     if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
+    const spells = [args.spells, args.cast, args.turns, args.forGuide].some(Boolean);
+    if (world && style === 'magic' && !spells) {
+      const name = spellCalled(world, spell);
+      if (!name) {
+        const known = Object.entries(world.spells).map(([n, { level }]) => `${n} (level ${level})`);
+        return `${spell ? `"${spell}" is no spell for a fight` : 'To fight with magic, name the spell'}. There are: ${known.join(', ')}.`;
+      }
+      const level = s.stats['magic']?.now ?? 1;
+      const least = world.spells[name]!.level;
+      if (level < least) return `${name} needs level ${least} magic; it is ${level} now.`;
+    }
+    if (style === 'ranged' && !args.forGuide && !s.worn.some(isShooter)) {
+      return 'There is no bow in the hand, nor anything to throw. Put one on with equip first, and arrows.';
+    }
+    const held = s.worn.find(isShooter);
+    if (held && !['ranged', 'magic'].includes(style) && !args.forGuide) {
+      return `${held.name} is in the hand, which trains ranged and not ${style}. Put another weapon on with equip first.`;
+    }
     const all = s.npcs.filter(named(npc));
     // One that lies dead may have the same name.
     const seen = all.find((n) => n.options.includes('Attack')) ?? all[0];

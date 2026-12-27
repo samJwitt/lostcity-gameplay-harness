@@ -1106,6 +1106,10 @@ export class Scripted implements Host {
         return this.#land.itemParam(key, 'category') ?? null;
       case 'lc_category':
         return this.#land.types.get(key)?.category ?? null;
+      case 'oc_cost':
+        return this.#land.item(this.#land.nameOf(key)).value;
+      case 'oc_debugname':
+        return key;
       case 'oc_tradeable':
         return this.#land.itemParam(key, 'tradeable') !== 'no';
       case 'oc_members':
@@ -1458,6 +1462,16 @@ export class Scripted implements Host {
       case 'midi_jingle':
       case 'midi_length':
       case 'if_settab':
+      case 'if_settabactive':
+      case 'wealth_event':
+      case 'readyanim':
+      case 'turnanim':
+      case 'walkanim':
+      case 'walkanim_b':
+      case 'walkanim_l':
+      case 'walkanim_r':
+      case 'runanim':
+      case 'buildappearance':
       case 'p_locmerge':
       case 'hint_coord':
       case 'hint_npc':

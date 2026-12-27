@@ -1,6 +1,5 @@
 import type { Guide, Snapshot, World } from '@harness/protocol';
-import { recipes, resources } from '../facts.ts';
-import { fighting } from '../operator/describe.ts';
+import { canTrain, fighting, methodsFor, rateAt, rateOf, type Rates } from '../methods.ts';
 import type { PastObjective } from '../store.ts';
 import {
   belowAdvice,
@@ -42,17 +41,8 @@ const HIGHEST = 99;
 const HOUR = 60;
 
 const melee = ['attack', 'strength', 'defence'];
-/** What the harness can train so far. The rest comes with milestone M7. */
+/** What gives things to sell and to make things of. */
 const gathered = new Set(['mining', 'woodcutting', 'fishing']);
-const made = new Set([
-  'cooking',
-  'smithing',
-  'crafting',
-  'fletching',
-  'herblore',
-  'runecraft',
-  'firemaking',
-]);
 
 const levelOf = (s: Snapshot, skill: string) => s.stats[skill]?.level ?? 1;
 const capital = (skill: string) => skill[0]!.toUpperCase() + skill.slice(1);
@@ -63,58 +53,21 @@ export const levelGoal = (levels: Record<string, number>) =>
     .map(([skill, level]) => `${level} ${capital(skill)}`)
     .join(' and ')}`;
 
-interface Method {
-  name: string;
-  level: number;
-  xp: number;
-  takes: string[];
-}
-
-/** What can be gathered or made in a skill, by level. */
-function methods(skill: string): Method[] {
-  const from = gathered.has(skill)
-    ? resources
-        .filter((r) => r.skill === skill)
-        .map((r) => ({ name: r.item, level: r.level, xp: r.xp, takes: r.needs }))
-    : recipes
-        .filter((r) => r.skill === skill)
-        .map((r) => ({
-          name: r.product,
-          level: r.level,
-          xp: r.xp / r.makes,
-          takes: r.materials.map(({ item, count }) => (count > 1 ? `${count} ${item}` : item)),
-        }));
-  // Of those that come at the same level, the one that takes the least comes first.
-  return from
-    .filter((m) => m.xp > 0)
-    .sort((a, b) => a.level - b.level || a.takes.length - b.takes.length || b.xp - a.xp);
-}
-
-export const canTrain = (skill: string): boolean =>
-  fighting.has(skill) || (gathered.has(skill) && resources.length > 0) || made.has(skill);
-
-/** A guess at the experience for each hour, for as long as it has not been measured. */
-export function guessRate(skill: string, level: number): number {
-  if (fighting.has(skill)) return 1500 + 200 * level;
-  const best = Math.max(5, ...methods(skill).map((m) => (m.level <= level ? m.xp : 0)));
-  return best * (gathered.has(skill) ? 200 : 400);
-}
-
 /** Hours to get a skill from what it is now to a level. */
 export function hoursTo(
+  world: World,
   s: Snapshot,
   skill: string,
   level: number,
-  rates: Record<string, number>,
+  rates: Rates,
 ): number {
   let xp = s.stats[skill]?.xp ?? 0;
   let hours = 0;
   const now = levelOf(s, skill);
   for (let l = now; l < level; l++) {
     const left = Math.max(0, xpForLevel(l + 1) - xp);
-    // Better methods come with the levels, so what was measured now only counts for a while.
-    const measured = rates[skill] && rates[skill] * (guessRate(skill, l) / guessRate(skill, now));
-    hours += left / (measured || guessRate(skill, l));
+    // Better methods come with the levels.
+    hours += left / rateAt(world, skill, l, now, rates);
     xp += left;
   }
   return hours;
@@ -124,8 +77,8 @@ export interface Known {
   world: World;
   s: Snapshot;
   bank: Record<string, number> | null;
-  /** Experience for each hour, by skill, as it was measured. */
-  rates: Record<string, number>;
+  /** Experience for each hour, as it was measured. */
+  rates: Rates;
   /** What has led nowhere lately, or what the owner did not want. */
   avoid: Pick<PastObjective, 'text'>[];
   /** What is going on, or planned by the owner. */
@@ -187,13 +140,18 @@ function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
   };
 }
 
+const takes = (all: { item: string; count: number }[]) =>
+  all.length > 0
+    ? `, takes ${all.map(({ item, count }) => (count > 1 ? `${count} ${item}` : item)).join(' and ')}`
+    : '';
+
 function levelCandidate(k: Known, levels: Record<string, number>, gives: string[]): Candidate {
-  const { s, rates } = k;
+  const { world, s, rates } = k;
   const skills = Object.keys(levels);
-  const hours = skills.reduce((n, skill) => n + hoursTo(s, skill, levels[skill]!, rates), 0);
+  const hours = skills.reduce((n, skill) => n + hoursTo(world, s, skill, levels[skill]!, rates), 0);
   const ways = skills.flatMap((skill) => {
     const [now, goal] = [levelOf(s, skill), levels[skill]!];
-    const all = methods(skill).filter((m) => m.level < goal);
+    const all = methodsFor(world, skill).filter((m) => m.level < goal && !m.isWild && !m.needs);
     // The best that is possible already, and all that comes on the way.
     const ready = all
       .filter((m) => m.level <= now)
@@ -204,7 +162,7 @@ function levelCandidate(k: Known, levels: Record<string, number>, gives: string[
       .slice(0, MOST_WAYS - ready.length);
     return [...ready, ...later].map(
       (m) =>
-        `${m.name} from level ${m.level}, ${m.xp} xp${m.takes.length > 0 ? `, takes ${m.takes.join(' and ')}` : ''}`,
+        `${m.name} from level ${m.level}, ${Math.round(m.xp * 10) / 10} xp, about ${Math.round(rateOf(world, m, now, now, rates).rate / 100) / 10}k an hour${takes(m.takes)}`,
     );
   });
   const isFight = skills.some((skill) => fighting.has(skill));
@@ -226,9 +184,9 @@ const milestone = (level: number) => {
 };
 
 /** Levels that a guide asks for and the character has not got, if they can all be trained. */
-function levelsFor(s: Snapshot, guide: Guide): Record<string, number> | null {
+function levelsFor(world: World, s: Snapshot, guide: Guide): Record<string, number> | null {
   const open = Object.entries(guide.requires.skills).filter(([skill, n]) => levelOf(s, skill) < n);
-  return open.length > 0 && open.every(([skill]) => canTrain(skill))
+  return open.length > 0 && open.every(([skill]) => canTrain(world, skill))
     ? Object.fromEntries(open)
     : null;
 }
@@ -248,7 +206,7 @@ export function candidates(k: Known): Candidate[] {
   /** What stands between the character and a quest, by how many quests it is for. */
   const needed = new Map<string, { levels: Record<string, number>; for: string[] }>();
   for (const { guide } of guides) {
-    const levels = levelsFor(s, guide);
+    const levels = levelsFor(k.world, s, guide);
     if (!levels) continue;
     const text = levelGoal(levels);
     const entry = needed.get(text) ?? { levels, for: [] };
@@ -265,8 +223,12 @@ export function candidates(k: Known): Candidate[] {
     melee.filter((skill) => levelOf(s, skill) < fightTo).map((skill) => [skill, fightTo]),
   );
   const weak = ready.filter((g) => strain(g, s) > 0).map((g) => g.name);
-  const others = [...gathered, ...made, 'ranged', 'magic'].filter(
-    (skill) => canTrain(skill) && levelOf(s, skill) < HIGHEST,
+  const others = Object.keys(s.stats).filter(
+    (skill) =>
+      !melee.includes(skill) &&
+      skill !== 'hitpoints' &&
+      canTrain(k.world, skill) &&
+      levelOf(s, skill) < HIGHEST,
   );
   const levels = [
     ...(Object.keys(fights).length > 0
@@ -280,7 +242,9 @@ export function candidates(k: Known): Candidate[] {
     ...others
       .map((skill) => {
         const goal = milestone(levelOf(s, skill));
-        const more = methods(skill).filter((m) => m.level > levelOf(s, skill) && m.level <= goal);
+        const more = methodsFor(k.world, skill).filter(
+          (m) => m.level > levelOf(s, skill) && m.level <= goal,
+        );
         const gives = gathered.has(skill) ? ['brings things to sell and to make things of'] : [];
         const opened =
           more.length > 0

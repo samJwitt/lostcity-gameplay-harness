@@ -25,7 +25,15 @@ import { callText, type Objective, type Question, type Store, type StoryKind } f
 import { Ahead, marksNear, type Call } from './ahead.ts';
 import { parseCondition, unmet } from './conditions.ts';
 import { Conversation } from './conversation.ts';
-import { closing, describe, describeReport, duration, fighting } from './describe.ts';
+import {
+  describeGoals,
+  fighting,
+  findMethod,
+  lookUpMethods,
+  measuredRates,
+  openMethods,
+} from '../methods.ts';
+import { closing, describe, describeReport, duration } from './describe.ts';
 import { Memory } from './memory.ts';
 import { windowChoices } from '../skills/skill.ts';
 import {
@@ -92,6 +100,13 @@ const LOST_AFTER_MS = 110_000;
 const MOST_DEATHS = 2;
 
 const MINUTE = 60_000;
+/** Work that can go on without the model, and how it is told when to stop. */
+const REPEATED: Record<string, 'until' | 'amount'> = {
+  ...{ gather: 'until', fight: 'until', thieve: 'until', agility: 'until' },
+  ...{ make: 'amount', pray: 'amount' },
+};
+/** What was measured in these last days says how fast a method goes. */
+const RATES_MS = 7 * 24 * 60 * MINUTE;
 /** A skill that got further within this time is left to go on, at the first step. */
 const ADVANCING_MS = MINUTE;
 /** What the model works on while the owner's objective rests. It chooses what to train. */
@@ -429,6 +444,40 @@ export class Operator {
     this.#lost = null;
     this.#told.clear();
     this.#isOverBudget = false;
+    this.#unlocked.clear();
+    this.#strategist?.forgetSteps();
+  }
+
+  /** The skill that a job trains, and the level at which it ends, if that is known. */
+  #trains({ tool, args }: Call, { world, now, bank }: Player) {
+    const { level: goal = null } = (args['until'] ?? args) as { level?: number | null };
+    const of = (skill: string | null | undefined, thing?: string) =>
+      skill ? { skill, level: goal, thing } : null;
+    switch (tool) {
+      case 'gather': {
+        const r = findResource(String(args['resource']));
+        return of(r?.skill, r?.item);
+      }
+      case 'make': {
+        const r = world && findRecipe(world, now!, bank, String(args['product']));
+        return of(r?.skill, r?.product);
+      }
+      case 'fight':
+        return of(String(args['style']));
+      case 'thieve':
+        return of('thieving');
+      case 'agility':
+        return of('agility');
+      case 'pray':
+        return of('prayer');
+      case 'train': {
+        const skill = String(args['skill']);
+        const m = world && findMethod(world, skill, String(args['method']));
+        return of(skill, m ? m.name : undefined);
+      }
+      default:
+        return null;
+    }
   }
 
   /** Play until the signal ends it. Always throws, in the end, a NotPlaying. */
@@ -686,9 +735,15 @@ export class Operator {
           for (const k of this.#failed.keys()) {
             if (k.startsWith('["quest_step"')) this.#failed.delete(k);
           }
-          if (['gather', 'make', 'fight'].includes(call.tool)) this.#lastGood = call;
+          if (call.tool in REPEATED) this.#lastGood = call;
         } else {
           this.#failed.set(key, (this.#failed.get(key) ?? 0) + 1);
+        }
+        // What was only said once, before it is done, is no failure.
+        if (!good && !report.reason.startsWith('NOT STARTED YET')) {
+          this.#strategist?.askSteps(
+            `This did not work: ${callText(call.tool, call.args)}. ${report.reason}`,
+          );
         }
         if (!good) {
           const waitFrom = this.#now();
@@ -826,13 +881,31 @@ export class Operator {
     }
   }
 
+  /** Have the steps for what goes on kept or changed. */
+  async #thinkSteps(player: Player, strategist: Strategist, signal: AbortSignal): Promise<void> {
+    const objective = this.#objective;
+    if (!objective) return;
+    const going = { objective, ms: this.#busyMs + this.#idleMs };
+    const steps = await strategist.review(player, going, signal);
+    if (!steps || this.#objective !== objective) return;
+    objective.steps = steps;
+    this.#carry('THOUGHT OVER. PLAN has new steps.');
+  }
+
   /** Think the plan over while the next job runs, if there is reason to. */
   #thinkAgain(player: Player, signal: AbortSignal): void {
     const strategist = this.#strategist;
     this.#isSwayed = false;
-    if (!strategist?.due || this.#thinking || !player.world) return;
-    if (this.#modelAwaySince !== null) return;
-    this.#thinking = this.#think(player, strategist, signal)
+    if (!strategist || this.#thinking || !player.world || this.#modelAwaySince !== null) return;
+    const isWhole = strategist.due !== null;
+    // Only what trains has steps of its own to choose. A quest has its guide.
+    const isSteps = strategist.stepsDue !== null && missing(player.now!, this.#goal).length > 0;
+    if (!isWhole && !isSteps) return;
+    this.#thinking = (
+      isWhole
+        ? this.#think(player, strategist, signal)
+        : this.#thinkSteps(player, strategist, signal)
+    )
       .catch(() => {}) // Play has ended, or the next job tries again.
       .then(() => void (this.#thinking = null));
   }
@@ -1131,6 +1204,10 @@ export class Operator {
 
   /** What could be gathered when the model was last told where. */
   #workTold = '';
+  /** The same for each skill of the objective, and how it can be trained. */
+  readonly #methodsTold = new Map<string, string>();
+  /** What was possible for each of these when the steps were last thought of. */
+  readonly #unlocked = new Map<string, Set<string>>();
 
   /** The places to work, if the model does not know them yet or something new can be gathered. */
   #describeWork({ world, now }: Player): string {
@@ -1144,6 +1221,31 @@ export class Operator {
     if (this.#workTold) this.#strategist?.ask('Something new can be gathered or fought.', true);
     this.#workTold = known.join();
     return `${describeWork(world, now!)}\n`;
+  }
+
+  /** How to train what the objective asks for, once and again when something has changed. */
+  #describeMethods(player: Player): string {
+    const { world, now, bank } = player;
+    if (!world) return '';
+    const left = missing(now!, this.#goal);
+    const news = left.filter(({ skill, level }) => {
+      const open = openMethods(world, now!, skill);
+      const before = this.#unlocked.get(skill);
+      const fresh = before ? open.filter((name) => !before.has(name)) : [];
+      if (fresh.length > 0) {
+        this.#strategist?.askSteps(`This is possible now in ${skill}: ${fresh.join(', ')}.`);
+      }
+      this.#unlocked.set(skill, new Set(open));
+      // What there is in the bank decides what can be begun at once.
+      const key = `${level} ${open.join()} ${bank !== null}`;
+      if (this.#methodsTold.get(skill) === key) return false;
+      this.#methodsTold.set(skill, key);
+      return true;
+    });
+    if (news.length === 0) return '';
+    const rates = measuredRates(this.#o.store, world, this.#now() - RATES_MS);
+    const all = [...describeGoals(player, news, rates, false).values()].flat();
+    return `${all.join('\n')}\n`;
   }
 
   #describe(player: Player): string {
@@ -1177,33 +1279,30 @@ export class Operator {
       player.quests,
       this.#heard.upTo,
     );
-    return this.#describeWork(player) + state;
+    return this.#describeWork(player) + this.#describeMethods(player) + state;
   }
 
   /**
    * Says once that a skill is not what the goal still asks for. There may be a good reason to
    * train it, so asking again is enough.
    */
-  #astray({ tool, args }: Call, { now, world, bank }: Player): string | null {
+  #astray(call: Call, player: Player): string | null {
+    const { now, world } = player;
     const text = this.#objective?.text.toLowerCase() ?? '';
     const left = missing(now!, this.#goal);
-    const thing = tool === 'gather' ? findResource(String(args['resource'])) : null;
-    const made =
-      tool === 'make' && world ? findRecipe(world, now!, bank, String(args['product'])) : null;
-    const skill = thing?.skill ?? made?.skill ?? (tool === 'fight' ? String(args['style']) : null);
+    const { skill, thing } = this.#trains(call, player) ?? {};
     if (!skill || left.length === 0) return null;
     // To make food is part of fighting.
     const fights = left.some((l) => fighting.has(l.skill));
-    if (made && fights && world!.foods[made.product] !== undefined) return null;
-    if (left.some((l) => l.skill === skill || (tool === 'fight' && l.skill === 'hitpoints'))) {
+    if (thing && fights && world?.foods[thing] !== undefined) return null;
+    const isFight = call.tool === 'fight';
+    // Bones come from whoever is killed.
+    if (isFight && left.some((l) => l.skill === 'prayer')) return null;
+    if (left.some((l) => l.skill === skill || (isFight && l.skill === 'hitpoints'))) {
       return null;
     }
     const isReached = this.#goal.levels.some((l) => l.skill === skill);
-    const word = (thing?.item ?? made?.product)
-      ?.toLowerCase()
-      .replace(/^raw /, '')
-      .split(' ')[0]!
-      .replace(/s$/, '');
+    const word = thing?.toLowerCase().replace(/^raw /, '').split(' ')[0]!.replace(/s$/, '');
     const isNamed = word !== undefined && new RegExp(`\\b${word}`).test(text);
     if (isNamed || (!isReached && text.includes(skill))) return null;
     const key = `astray ${skill}`;
@@ -1265,7 +1364,9 @@ export class Operator {
     const found = player.world.lookup(query, s.me, traveller(s));
     const r = findResource(query);
     const made = howToMake(player.world, s, query);
-    const work = `${r ? `${whereToGather(player.world, s, r)}\n` : ''}${made ? `${made}\n` : ''}`;
+    const rates = measuredRates(this.#o.store, player.world, this.#now() - RATES_MS);
+    const methods = lookUpMethods(player, query, rates);
+    const work = `${methods ? `${methods}\n` : ''}${r ? `${whereToGather(player.world, s, r)}\n` : ''}${made ? `${made}\n` : ''}`;
     return { status: 'done', text: `FOUND\n${work}${found}` };
   }
 
@@ -1381,22 +1482,19 @@ export class Operator {
   }
 
   /** Nothing comes after this call, because the objective is reached when it ends well. */
-  #completes({ tool, args }: Call, player: Player): boolean {
+  #completes(call: Call, player: Player): boolean {
+    const { tool } = call;
     const quests = openQuests(player.now!, this.#goal);
     if (tool === 'quest_step') {
       const left = this.#goal.complete && missing(player.now!, this.#goal).length === 0;
       return left && quests.length <= 1;
     }
     if (quests.length > 0) return false;
-    if (!this.#goal.complete || !['gather', 'make'].includes(tool)) return false;
-    const { world, now, bank } = player;
-    const { skill } =
-      (tool === 'gather'
-        ? findResource(String(args['resource']))
-        : world && findRecipe(world, now!, bank, String(args['product']))) ?? {};
-    const { level } = (tool === 'gather' ? args['until'] : args) as { level: number | null };
+    const job = this.#trains(call, player);
+    // Fights end early too often to count on them.
+    if (!this.#goal.complete || !job || tool === 'fight') return false;
     return missing(player.now!, this.#goal).every(
-      (l) => l.skill === skill && l.level <= (level ?? 0),
+      (l) => l.skill === job.skill && l.level <= (job.level ?? 0),
     );
   }
 
@@ -1579,6 +1677,7 @@ export class Operator {
     this.#hear();
     const talk = new Conversation();
     this.#workTold = '';
+    this.#methodsTold.clear();
     const runs = this.#o.store.lastRuns(this.#objective!.id, REMEMBERED_RUNS);
     const before = runs.map(
       (r) => `- ${callText(r.tool, JSON.parse(r.args) as object)} → ${describeReport(r.report)}`,
@@ -1627,7 +1726,7 @@ export class Operator {
     const { tool } = this.#lastGood;
     const args = {
       ...this.#lastGood.args,
-      ...(tool === 'make'
+      ...(REPEATED[tool] === 'amount'
         ? { amount: FALLBACK_AMOUNT }
         : { until: { count: null, level: null, minutes: FALLBACK_MINUTES } }),
     };

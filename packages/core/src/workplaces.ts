@@ -6,6 +6,7 @@ import type {
   Resource,
   Snapshot,
   Spot,
+  Theft,
   Workplace,
   World,
 } from '@harness/protocol';
@@ -66,6 +67,14 @@ export const workplacesFor = (world: World, s: Snapshot, r: Resource, banks = tr
   ranked(
     s,
     world.workplaces(s.me, traveller(s)).filter((w) => w.item === r.item),
+    banks,
+  );
+
+/** All places to steal from somebody or something that can be got to, the best first. */
+export const marksFor = (world: World, s: Snapshot, t: Theft, banks = false): Workplace[] =>
+  ranked(
+    s,
+    world.marks(s.me, traveller(s)).filter((w) => w.item === t.name && !inWilderness(w)),
     banks,
   );
 

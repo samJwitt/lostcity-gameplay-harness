@@ -11,7 +11,9 @@ import {
   Store,
   type Known,
 } from '../src/index.ts';
-import { fakeBridge, snapshot } from './fake-bridge.ts';
+import { resources } from '../src/facts.ts';
+import { fakeBridge, item, snapshot } from './fake-bridge.ts';
+import './resources.ts';
 
 const quest = (key: string, name: string, change: Partial<QuestFacts> = {}): QuestFacts => ({
   ...{ key, name, variable: key, complete: 2, points: 1, xp: {}, items: {} },
@@ -29,8 +31,9 @@ const guide = (id: string, name: string, change: object = {}) =>
   });
 
 const world = {
+  ...{ resources, magic: [], thefts: [], courses: [], bones: {}, spells: {} },
   ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], workplaces: () => [], near: () => null },
-  shops: () => [],
+  ...{ shops: () => [], leftBy: () => null, marks: () => [], stations: () => [] },
   ...{ nearestBank: () => null, route: () => null, value: () => 1, script: () => null },
   quests: [
     quest('cook', "Cook's Assistant", { xp: { cooking: 300 } }),
@@ -79,7 +82,7 @@ describe('goals about quests', () => {
 
 describe('candidates', () => {
   const known = (change: Partial<Known> = {}): Known => ({
-    ...{ world, s: snapshot(quests([])), bank: { Egg: 1 }, rates: {} },
+    ...{ world, s: snapshot(quests([])), bank: { Egg: 1 }, rates: { skills: {}, methods: {} } },
     ...{ avoid: [], taken: [], waiting: [] },
     ...change,
   });
@@ -111,7 +114,9 @@ describe('candidates', () => {
 
   it('reckons with what was measured', () => {
     const minutes = (rates: Record<string, number>) =>
-      candidates(known({ rates })).find((c) => c.text === 'Get 10 Mining')!.minutes;
+      candidates(known({ rates: { skills: rates, methods: {} } })).find(
+        (c) => c.text === 'Get 10 Mining',
+      )!.minutes;
     expect(minutes({ mining: 60_000 })).toBeLessThan(minutes({ mining: 1000 }));
   });
 });
@@ -129,7 +134,7 @@ function setup(plans: Reply[], jobs: Reply[], start: Partial<Snapshot> = quests(
   const model: ModelProvider = {
     ready: async () => 'fake',
     chat: async (request, options) => {
-      const isPlan = request.tools?.[0]?.function.name === 'plan';
+      const isPlan = ['plan', 'steps'].includes(request.tools?.[0]?.function.name ?? '');
       (isPlan ? asked.plans : asked.jobs).push(structuredClone(request));
       const reply = (isPlan ? plans : jobs).shift();
       if (!reply) {
@@ -216,6 +221,35 @@ describe('the strategist', () => {
     ]);
     expect(last(o.asked.plans[1]!)).toContain('This is done: Complete the quest');
     expect(o.operator.state.objective).not.toContain('Cook');
+  });
+
+  it('is told the methods for what the goals ask for, and so is whoever plays', async () => {
+    const o = setup([plan('R', 'C1', 'C2', 'C3')], [wait]);
+    o.operator.setGoal('get 15 mining');
+    await o.playUntil(() => o.asked.plans.length > 0 && o.asked.jobs.length > 0);
+    for (const request of [o.asked.plans[0]!, o.asked.jobs[0]!]) {
+      expect(last(request)).toMatch(
+        /METHODS for mining, level 1 now, up to 15:\n- Copper ore: level 1/,
+      );
+    }
+  });
+
+  it('thinks the steps over when a method unlocks, and leaves the rest of the plan', async () => {
+    const hat: Reply = ['equip', { items: ['Hat'] }];
+    const steps: Reply = ['steps', { keep: false, why: 'Iron is better.', steps: ['iron to 20'] }];
+    const o = setup([plan('R', 'C1', 'C2', 'C3'), steps], [hat, wait, hat, hat], {
+      ...{ ...quests([]), worn: [item('w1', 'Hat')] },
+    });
+    o.operator.setGoal('get 20 mining');
+    await o.playUntil(() => o.asked.plans.length > 0 && o.asked.jobs.length > 1);
+    const { queue } = o.operator.state;
+    const mining = { level: 15, now: 15, xp: 2411 };
+    o.t.game.now = { ...o.t.game.now, stats: { ...o.t.game.now.stats, mining } };
+    await o.playUntil(() => o.operator.state.steps[0] === 'iron to 20');
+    expect(last(o.asked.plans[1]!)).toContain('WHY NOW This is possible now in mining: Iron ore');
+    expect(last(o.asked.plans[1]!)).toContain('STEPS 1. Do R');
+    expect(o.operator.state.queue).toEqual(queue);
+    expect(o.store.objective()!.steps).toEqual(['iron to 20']);
   });
 
   it("puts its own goal off for the owner's, and says so to nobody but the store", async () => {
@@ -318,9 +352,16 @@ describe('the queue', () => {
   it('tells how fast a skill went, and what is left', () => {
     const store = new Store(':memory:', () => 1e9);
     const report = { status: 'done' as const, reason: '', items: {}, ms: 1_800_000 };
-    store.addRun(null, 1, 'gather', {}, { ...report, xp: { mining: 900 } });
-    store.addRun(null, 1, 'fight', {}, { ...report, xp: { attack: 400, hitpoints: 133 } });
+    store.addRun(null, 1, 'gather', { resource: 'Iron ore' }, { ...report, xp: { mining: 900 } });
+    store.addRun(
+      null,
+      1,
+      'fight',
+      { npc: 'Goblin' },
+      { ...report, xp: { attack: 400, hitpoints: 133 } },
+    );
     expect(store.rates(0)).toEqual({ mining: 1800, attack: 800, hitpoints: 266 });
+    expect(store.methodRates(0)).toContainEqual({ skill: 'mining', name: 'Iron ore', rate: 1800 });
     const view = overview(store, world, snapshot(quests(["Cook's Assistant"])), 1e9);
     expect(view.quests.map((q) => q.state)).toEqual(['done', 'open', 'open', 'open', 'open']);
     expect(view.skills.find((s) => s.name === 'mining')?.xpPerHour).toBe(1800);

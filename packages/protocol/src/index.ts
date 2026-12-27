@@ -5,6 +5,7 @@ export * from './namesakes.ts';
 export * from './snapshot.ts';
 export * from './play.ts';
 export * from './recipes.ts';
+export * from './training.ts';
 export * from './world.ts';
 export * from './quests.ts';
 export * from './guides.ts';

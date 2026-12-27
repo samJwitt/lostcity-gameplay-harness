@@ -67,7 +67,7 @@ const FAR = 30;
 const CAST_TICKS = 8;
 
 /** A staff gives any number of its own runes. */
-const gives = (s: Snapshot, rune: string) =>
+export const gives = (s: Snapshot, rune: string) =>
   s.worn.some((w) => w.name.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
 
 /** The teleports that the character has the level, the quest and the runes for. */

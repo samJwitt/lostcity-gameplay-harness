@@ -42,6 +42,7 @@ import {
   maxRange,
   nearestOf,
   param,
+  obstacleKeys,
   shopPrice,
   sizeOf,
   STEPS,
@@ -2145,6 +2146,8 @@ export class Game implements GameBridge {
       };
       return;
     }
+    // On a course the script says who gets across, and counts the lap.
+    if (obstacleKeys.has(t.type.key) && this.#scripts(script, { loc: t }, true)) return;
     const links = this.#land.links(t, option, this.me).filter((l) => this.#mayUse(l));
     const [link] = links;
     if (link && link.answers.length > 0) {
@@ -2651,11 +2654,18 @@ export class Game implements GameBridge {
     return thing ? begin('loc', { loc: thing }) : refuse('stale', 'It is gone.');
   }
 
-  /** Only teleports. */
+  /** Cast a spell that needs nothing to aim at. */
   #cast(name: string): ActResult {
     const wanted = name.toLowerCase();
     const spell = this.#land.teleports.find((t) => t.spell.toLowerCase() === wanted);
-    if (!spell) return refuse('no_option', 'The simulated game has only teleports.');
+    const button = spell ? undefined : this.#land.unaimed.get(wanted);
+    if (button) {
+      this.#tab = 'magic';
+      this.#leave();
+      this.scripted.start(`if_button,${button}`, {});
+      return ok;
+    }
+    if (!spell) return refuse('no_option', `There is no spell "${name}".`);
     this.#tab = 'magic';
     this.#leave();
     if (this.level('magic') < spell.level) {

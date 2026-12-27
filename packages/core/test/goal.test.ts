@@ -76,3 +76,15 @@ describe('toNextLevel', () => {
     expect(toNextLevel({ level: 99, now: 99, xp: 13_100_000 })).toBeNull();
   });
 });
+
+describe('all skills at once', () => {
+  it.each(['get all skills to 99', '99 in all skills', 'Train every skill to level 99'])(
+    'reads "%s"',
+    (text) => {
+      const goal = parseGoal(text);
+      expect(goal.levels).toHaveLength(19);
+      expect(goal.levels).toContainEqual({ skill: 'agility', level: 99 });
+      expect(goal.complete).toBe(true);
+    },
+  );
+});

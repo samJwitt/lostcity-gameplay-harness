@@ -2,11 +2,16 @@ import { ModelError, type Message, type ModelProvider } from '@harness/model';
 import {
   MOST_PLANNED,
   parsePlan,
+  parseSteps,
   planTool,
+  stepsTool,
   type PlanArgs,
   type QueuedGoal,
+  type World,
 } from '@harness/protocol';
+import { describeGoals, measuredRates, NO_RATES, type Rates } from '../methods.ts';
 import { duration } from '../operator/describe.ts';
+import { missing, parseGoal } from '../operator/goal.ts';
 import type { Player } from '../player.ts';
 import type { NewGoal, Objective, Store } from '../store.ts';
 import { candidates, describeCandidate, standing, type Candidate } from './planner.ts';
@@ -22,6 +27,9 @@ const APART_MS = HOUR;
 const RATES_DAYS = 7;
 const THINKING_TOKENS = 3000;
 const REPLY_TOKENS = 1500;
+/** The steps for one goal take less thought, and are not looked at more often than this. */
+const STEPS_THINKING_TOKENS = 1500;
+const REVIEW_APART_MS = 10 * MINUTE;
 const TIMEOUT_MS = 5 * MINUTE;
 const TRIES = 3;
 const MOST_PAST = 8;
@@ -45,9 +53,19 @@ How to choose:
 - Early on, quests that need little are quick and open up others. Quests with fights come after some training if the character is weak.
 - What opens several other things is worth more than what opens nothing.
 - What THE OWNER SAID comes before your own ideas, and the last word before earlier ones: put order and steps so that they fit it, and leave out what it speaks against. What it asks for once and is done already needs nothing more.
+- METHODS are the ways to train what the goals ask for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Which to use, and up to which level, is your choice: let the steps say it, with the level at which one ends and the next begins, and with a step that gets what is missing or earns the coins for it.
 - Before a goal with fights, a step gets the weapon and armour that GEAR names, if that is worth its price.
 - Months of one skill are dull: mix quick and slow goals.
 - Do not plan again at once what RECENT says led nowhere, unless what was in the way is gone.`;
+
+export const STEPS_PROMPT = `You plan for a character in a private, self-hosted fantasy role-playing world in the style of 2004. Another part of you plays, one job at a time, with your steps in view. Something has changed, so think over the steps for RUNNING, and only those.
+
+Reply with one call of steps.
+
+- keep is true if the steps are still right. Most often they are: change them only if WHY NOW or METHODS shows a better way or something in the way.
+- Else steps say all that is still to do, in one to six short lines. Each is one job that ends where the next one begins, for example: "net shrimps to 20 fishing", "sell them for a fly fishing rod and feathers", "fly fish to 40". Buy, earn or make what is missing first. Name only things that are named below.
+- METHODS are the ways to train what RUNNING asks for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Times are guesses unless they are measured.
+- What THE OWNER SAID comes before your own ideas.`;
 
 export interface StrategistOptions {
   model: () => ModelProvider | null;
@@ -72,6 +90,9 @@ export class Strategist {
   readonly #o: StrategistOptions;
   readonly #now: () => number;
   #due: string | null = null;
+  /** Why the steps of what goes on have to be thought over. */
+  #stepsDue: string | null = null;
+  #reviewedAt = -Infinity;
   #plannedAt: number;
   problem: string | null = null;
 
@@ -94,6 +115,23 @@ export class Strategist {
   ask(why: string, minor = false): void {
     if (minor && this.#now() - this.#plannedAt < APART_MS) return;
     this.#due = this.#due && this.#due !== why ? `${this.#due} ${why}` : why;
+  }
+
+  /** Have the steps of what goes on thought over soon, but not again and again. */
+  askSteps(why: string): void {
+    if (this.#stepsDue?.includes(why)) return;
+    this.#stepsDue = this.#stepsDue ? `${this.#stepsDue} ${why}` : why;
+  }
+
+  /** Why the steps have to be thought over now, or null. */
+  get stepsDue(): string | null {
+    return this.#now() - this.#reviewedAt >= REVIEW_APART_MS ? this.#stepsDue : null;
+  }
+
+  /** Another goal goes on now. */
+  forgetSteps(): void {
+    this.#stepsDue = null;
+    this.#reviewedAt = -Infinity;
   }
 
   /** The next goal that may be begun, the owner's first. It stays in the queue. */
@@ -136,7 +174,7 @@ export class Strategist {
       if (typeof plan !== 'string' && !wrong) {
         const verdict = this.#take(plan, owners, list, going?.objective ?? null);
         store.endDecision(id, 'done', call!.function.arguments);
-        this.#due = null;
+        this.#due = this.#stepsDue = null;
         this.#plannedAt = this.#now();
         store.keep(PLANNED, String(this.#plannedAt));
         return verdict;
@@ -156,12 +194,99 @@ export class Strategist {
     }
   }
 
+  /**
+   * Have the model keep or change the steps of what goes on (PLAN.md, section 8.6). Returns the
+   * new ones, or null if they stand. Throws a ModelError if it does not answer.
+   */
+  async review(player: Player, going: Going, signal: AbortSignal): Promise<string[] | null> {
+    const why = this.#stepsDue ?? '';
+    const model = this.#o.model();
+    if (!model) throw new ModelError('unreachable', 'No model server is set.');
+    const { store } = this.#o;
+    const input = this.#going(why, player, going).join('\n');
+    // One try is enough, because the steps that there are still stand.
+    this.#stepsDue = null;
+    this.#reviewedAt = this.#now();
+    const reply = await model.chat(
+      {
+        messages: [
+          { role: 'system', content: STEPS_PROMPT },
+          { role: 'user', content: input },
+        ],
+        ...{ tools: [stepsTool], effort: 'medium', maxTokens: REPLY_TOKENS },
+        thinkingBudget: STEPS_THINKING_TOKENS,
+      },
+      { signal, timeoutMs: TIMEOUT_MS },
+    );
+    const [call] = reply.toolCalls;
+    const made = call ? parseSteps(call.function.arguments) : 'there was no call of steps';
+    const isWrong = typeof made === 'string';
+    const id = store.addDecision({
+      ...{ objectiveId: going.objective.id, tool: 'steps', args: {} },
+      ...{ why: isWrong ? why : made.why, input, ahead: false, modelMs: reply.totalMs },
+      promptTokens: reply.usage.promptTokens,
+      cachedTokens: reply.usage.cachedTokens,
+      completionTokens: reply.usage.completionTokens,
+    });
+    const said = call?.function.arguments ?? reply.content;
+    store.endDecision(id, isWrong ? 'refused' : 'done', isWrong ? `${made}\n${said}` : said);
+    if (isWrong || made.keep) return null;
+    store.saveSteps(going.objective.id, made.steps);
+    return made.steps;
+  }
+
+  get #rates(): (world: World) => Rates {
+    const since = this.#now() - RATES_DAYS * DAY;
+    return (world) => measuredRates(this.#o.store, world, since);
+  }
+
+  /** The methods for what these goals still ask for. */
+  #methods(player: Player, goals: string[]): string[] {
+    const { world, now } = player;
+    const left = new Map<string, number>();
+    for (const { skill, level } of goals.flatMap((text) => missing(now!, parseGoal(text)))) {
+      left.set(skill, Math.max(level, left.get(skill) ?? 0));
+    }
+    const all = [...left].map(([skill, level]) => ({ skill, level }));
+    return [...describeGoals(player, all, this.#rates(world!)).values()].flat();
+  }
+
+  /** What there is to know for the steps of what goes on. */
+  #going(why: string, player: Player, going: Going): string[] {
+    const { objective, ms } = going;
+    const has = Object.entries(player.bank ?? {}).map(([item, n]) => `${item}×${n}`);
+    return [
+      `WHY NOW ${why}`,
+      ...this.#standing(player),
+      `RUNNING ${objective.text}, for ${Math.round(ms / MINUTE)} minutes so far.`,
+      `STEPS ${objective.steps.map((step, i) => `${i + 1}. ${step}`).join(' ') || 'none'}`,
+      ...(has.length > 0 ? [`BANK ${has.join(', ')}`] : []),
+      ...this.#said(),
+      ...this.#methods(player, [objective.text]),
+    ];
+  }
+
+  #standing({ world, now, bank }: Player): string[] {
+    return standing({
+      ...{ world: world!, s: now!, bank, rates: NO_RATES },
+      ...{ avoid: [], taken: [], waiting: [] },
+    });
+  }
+
+  #said(): string[] {
+    return this.#o.store
+      .messages()
+      .filter((m) => m.from === 'owner' && m.at >= this.#now() - HEED_MS)
+      .slice(-MOST_HEEDED)
+      .map((m) => `THE OWNER SAID ${duration(this.#now() - m.at)} ago: "${m.text}"`);
+  }
+
   #candidates(player: Player, going: Going | null): Candidate[] {
     const { store, restMs } = this.#o;
     const now = this.#now();
     return candidates({
       ...{ world: player.world!, s: player.now!, bank: player.bank },
-      rates: store.rates(now - RATES_DAYS * DAY),
+      rates: this.#rates(player.world!),
       avoid: store
         .pastObjectives(MOST_PAST * 2)
         .filter((o) => o.status === 'blocked' || (o.status === 'dropped' && isOwners(o.reason)))
@@ -182,21 +307,15 @@ export class Strategist {
     list: Candidate[],
   ): string {
     const { store } = this.#o;
-    const { world, now, bank } = player;
-    const known = { world: world!, s: now!, bank, rates: {}, avoid: [], taken: [], waiting: [] };
     const past = store.pastObjectives(MOST_PAST);
     const steps = (all: string[]) => (all.length > 0 ? ` The plan for it: ${all.join('; ')}.` : '');
     const lines = [
       `WHY NOW ${why}`,
-      ...standing(known),
+      ...this.#standing(player),
       ...(past.length > 0
         ? ['RECENT', ...past.map((o) => `- ${o.text}: ${o.status}. ${o.reason}`)]
         : []),
-      ...store
-        .messages()
-        .filter((m) => m.from === 'owner' && m.at >= this.#now() - HEED_MS)
-        .slice(-MOST_HEEDED)
-        .map((m) => `THE OWNER SAID ${duration(this.#now() - m.at)} ago: "${m.text}"`),
+      ...this.#said(),
       ...store
         .facts(this.#now() - RATES_DAYS * DAY)
         .slice(0, MOST_LESSONS)
@@ -211,6 +330,10 @@ export class Strategist {
       ...owners.map(
         (g) => `${ownerId(g)} ${g.text}${g.until && g.until > this.#now() ? ' (rests)' : ''}`,
       ),
+      ...this.#methods(player, [
+        ...(going ? [going.objective.text] : []),
+        ...owners.map((g) => g.text),
+      ]),
       'CANDIDATES',
       ...list.map((c, i) => describeCandidate(`C${i + 1}`, c)),
     ];

@@ -30,7 +30,7 @@ export interface Aimed {
   number: number;
 }
 
-function runesOf(row: Config, objs: ReadonlyMap<string, Config>): Record<string, number> {
+export function runesOf(row: Config, objs: ReadonlyMap<string, Config>): Record<string, number> {
   const parts = (col(row, 'runesrequired') ?? '').split(',');
   const runes = [0, 2, 4].flatMap((i) => {
     const obj = objs.get(parts[i] ?? '');
@@ -85,4 +85,19 @@ export function readTeleports(content: Content): Teleport[] {
       to: parseCoord(to),
     };
   });
+}
+
+/** What stands before the names of the spells that are cast on nothing. */
+const COLOUR = /^Cast @\w+@/;
+export const spellName = (button: Config): string =>
+  get(button, 'action') ?? (get(button, 'option') ?? button.name).replace(COLOUR, '');
+
+/** The buttons of the spells that are cast on nothing, by their names in lower case. */
+export function readUnaimed(content: Content): Map<string, string> {
+  const book = content.files('if').find(({ file }) => file.endsWith('/magic.if'));
+  return new Map(
+    parseConfigs(book?.text ?? '', 'magic.if')
+      .filter((b) => get(b, 'buttontype') === 'normal' && COLOUR.test(get(b, 'option') ?? ''))
+      .map((b) => [spellName(b).toLowerCase(), `magic:${b.name}`]),
+  );
 }

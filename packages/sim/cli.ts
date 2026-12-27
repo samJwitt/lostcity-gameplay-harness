@@ -14,6 +14,8 @@
  *                                    --armed <step>, it puts its weapon and armour on as that step
  *                                    begins, as a model may do where guards look out for that.
  *                                    With --part 2/4, only the second quarter of them.
+ *   pnpm sim train [skill...]        five levels in every skill, or these, by the training
+ *                                    methods. With --part 2/4, only the second quarter of them.
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *                                    With --tell '0.5:Text', the owner says that after half an
  *                                    hour. With --mishaps, random events happen.
@@ -33,6 +35,8 @@ import { parseArgs } from 'node:util';
 import {
   closing,
   describeStep,
+  findMethod,
+  guessFor,
   learnHits,
   learnHunters,
   learnRecipes,
@@ -65,6 +69,8 @@ import {
   mishaps,
   soak,
   STARTER,
+  STRETCH_START,
+  stretches,
   type GameOptions,
   type Mishap,
 } from './src/index.ts';
@@ -512,14 +518,15 @@ async function play(goal: string | null, seed: number): Promise<void> {
   const now = () => start + game.tick * 600;
   Date.now = now;
   const store = new Store(':memory:', now);
-  const operator = new Operator({ model: () => model, store, plans: goal === null, now });
+  const operator = new Operator({ model: () => model, store, plans: true, now });
+  const isOver = () => store.pastObjectives(1).some((o) => o.text === goal);
   if (goal) operator.setGoal(goal);
   const said = values.tell.map((t) => /^([\d.]+):(.+)$/s.exec(t)).filter((t) => t !== null);
   const watch = setInterval(() => {
     while (said[0] && now() - start > Number(said[0][1]) * 3_600_000) {
       operator.tell(said.shift()![2]!);
     }
-    if (realNow() > end || (goal && !operator.state.objective)) abort.abort();
+    if (realNow() > end || isOver()) abort.abort();
   }, 200);
   await operator.play(player, abort.signal).catch((error: unknown) => {
     if (!abort.signal.aborted) throw error;
@@ -534,17 +541,67 @@ async function play(goal: string | null, seed: number): Promise<void> {
     console.log(`${((m.at - start) / 3_600_000).toFixed(1)} h | ${m.from}: ${m.text}`);
   }
   const levels = Object.entries(game.look().stats).map(([name, { level }]) => `${name} ${level}`);
-  if (!goal) {
-    const { queue, waiting } = operator.state;
-    for (const g of queue) console.log(`Planned: ${g.text}. ${g.why} ${g.steps.join('; ')}`);
-    for (const w of waiting) console.log(`Waiting for the owner: ${w.quest}: ${w.text}`);
-    console.log(`Quests done: ${game.scripted.quests.done.join(', ') || 'none'}`);
-  }
-  const ended = !goal || operator.state.objective ? 'Out of time' : 'Goal reached';
+  const { queue, waiting } = operator.state;
+  for (const g of queue) console.log(`Planned: ${g.text}. ${g.why} ${g.steps.join('; ')}`);
+  for (const w of waiting) console.log(`Waiting for the owner: ${w.quest}: ${w.text}`);
+  console.log(`Quests done: ${game.scripted.quests.done.join(', ') || 'none'}`);
+  const ended = isOver() ? `Goal ${store.pastObjectives(1)[0]!.status}` : 'Out of time';
   const hours = ((game.tick * 0.6) / 3600).toFixed(1);
   console.log(
     `${ended} after ${game.tick} ticks, ${hours} hours. Deaths: ${game.deaths}. ${levels.join(', ')}`,
   );
+}
+
+/** So many levels show that a method works by itself. */
+const GAIN = 5;
+const ARROWS = 500;
+
+/** Train each skill by a method until it has gained some levels, with nobody to help. */
+async function training(skills: string[], seed: number): Promise<void> {
+  const [nth, of] = values.part.split('/').map(Number) as [number, number];
+  const all = stretches
+    .filter((t) => skills.length === 0 || skills.includes(t.skill))
+    .filter((_, i) => i % of === nth - 1);
+  const faster = Number(values['xp-rate']);
+  let bad = 0;
+  for (const {
+    skill,
+    method,
+    from,
+    start = STRETCH_START,
+    food = null,
+    area = null,
+    options,
+  } of all) {
+    const { items = [], ...rest } = options ?? {};
+    const { game, player } = open({
+      ...{ start, coins: 0, random: numbers(seed), xpRate: faster, ...rest },
+      levels: { ...rest.levels, [skill]: from },
+    });
+    game.worn.push(...items.filter((name) => !/ arrow$/.test(name)));
+    for (const name of items.filter((i) => / arrow$/.test(i))) game.give(name, ARROWS);
+    const stat = () => game.look().stats[skill]!;
+    const before = stat().xp;
+    const at = Date.now();
+    const args = { skill, level: from + GAIN, method, food, area };
+    const interrupt = () => (Date.now() > end ? 'Out of time.' : null);
+    let report = await runSkill(player, 'train', args, { interrupt });
+    // A warning is said once, and whoever asks again wants it.
+    for (let i = 0; i < 3 && report.reason.startsWith('NOT STARTED YET'); i++) {
+      console.log(`    ${report.reason}`);
+      report = await runSkill(player, 'train', args, { interrupt });
+    }
+    const isGood = stat().level >= from + GAIN && report.status === 'done';
+    if (!isGood) bad++;
+    const rate = Math.round(((stat().xp - before) / faster / game.tick) * 6000);
+    const m = findMethod(atlas, skill, method);
+    const guess = m ? `, guessed ${Math.round(guessFor(m, from))}` : '';
+    console.log(
+      `${isGood ? 'ok ' : 'BAD'} ${skill} ${from} to ${stat().level} by ${method}: ${rate} xp an hour${guess}, ${game.tick} ticks, ${game.deaths} deaths, ${Math.round((Date.now() - at) / 1000)}s. ${report.status}: ${report.reason}`,
+    );
+  }
+  console.log(bad === 0 ? 'Every method works.' : `${bad} methods DO NOT WORK.`);
+  process.exitCode = bad === 0 ? 0 : 1;
 }
 
 /** No more than this without any experience: 30 minutes on the ladder, and some to start. */
@@ -590,11 +647,12 @@ else if (command === 'travel' && args.length === 2) {
 } else if (command === 'events') await events(args, seed);
 else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
 else if (command === 'quests') await questGuides(args, seed);
+else if (command === 'train') await training(args, seed);
 else if (command === 'play') await play(args[0] ?? null, seed);
 else if (command === 'decide') await decide(args[0] ?? '');
 else {
   console.log(
-    'pnpm sim journeys [count] | travel <from> <to> | events [name...] | soak [hours] | quests [key...] | play [goal] | decide [text]',
+    'pnpm sim journeys [count] | travel <from> <to> | events [name...] | soak [hours] | quests [key...] | train [skill...] | play [goal] | decide [text]',
   );
   process.exitCode = 1;
 }

@@ -50,12 +50,19 @@ export function bestTool(names: string[], level: number): string | null {
   );
 }
 
+/** What is held to fight from afar is held on purpose, whatever blade is in the bag. */
+export const isFromAfar = (name: string) =>
+  /bow$|staff$|^staff of |(dart|knife|javelin|thrownaxe)( ?\(p\))?$/i.test(name);
+
 /**
  * Things in the bag that are better than what is worn in their place, if anything is. What a quest
  * had the character hold, such as a charm, is left where it is.
  */
 export function betterGear(s: Snapshot, meant: ReadonlySet<string> = new Set()): ItemSlot[] {
-  const taken = new Set(s.worn.filter((i) => meant.has(i.name) && !rate(i.name)).map((i) => i.id));
+  const isKept = ({ name }: ItemSlot) => (meant.has(name) && !rate(name)) || isFromAfar(name);
+  const taken = new Set(s.worn.filter(isKept).map((i) => i.id));
+  // A bow takes both hands.
+  if (s.worn.some((i) => /bow$/i.test(i.name))) taken.add(`w${slots.shield}`);
   const worn = s.worn.flatMap((i) => rate(i.name) ?? []);
   const best = new Map<Place, { slot: ItemSlot; worth: number }>();
   for (const slot of s.inventory) {

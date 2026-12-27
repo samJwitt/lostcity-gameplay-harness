@@ -131,6 +131,10 @@ export const operatorTools = [
       style: z
         .enum(['attack', 'strength', 'defence', 'ranged', 'magic'])
         .describe('The one skill that this trains, beside hitpoints. until.level is its level'),
+      spell: z
+        .string()
+        .nullable()
+        .describe('For style magic: the spell to fight with, such as "Wind strike". Else null'),
       food: z
         .string()
         .nullable()
@@ -146,22 +150,34 @@ export const operatorTools = [
       until,
     },
   ),
-  job('cast', 'Cast a spell, including alchemy and teleports.', {
-    spell: z.string(),
-    target: z.string().nullable().describe('NPC, item or null'),
-    amount: z.int().min(1),
-  }),
+  job(
+    'cast',
+    'Cast a spell again and again: alchemy, enchanting, superheating, teleports, curses. Takes the runes and items out of the bank. To kill something with spells, use fight.',
+    {
+      spell: z.string().describe('Such as "High level alchemy" or "Varrock teleport"'),
+      target: z.string().nullable().describe('The item or NPC to cast it on, or null for none'),
+      amount: z.int().min(1).nullable().describe('null = as often as the runes and items allow'),
+      level: z.int().min(2).max(99).nullable().describe('Stop at this level of magic, or null'),
+    },
+  ),
   job('thieve', 'Pickpocket an NPC or steal from a stall or chest repeatedly.', {
-    target: z.string(),
+    target: z.string().describe('Such as "Man" or "Tea stall"'),
+    area: z.string().nullable().describe('Numbers such as "3285,3368", or a name; null = the best'),
+    food: z
+      .string()
+      .nullable()
+      .describe('Food from the bank, because being caught hurts. null = only what is in the bag'),
+    when_full: z.enum(['bank', 'drop', 'stop']),
     until,
   }),
   job('agility', 'Run laps of an agility course.', {
-    course: z.string(),
-    laps: z.int().min(1).max(500),
+    course: z.string().describe('Such as "Gnome Stronghold course"'),
+    until: until.describe('count is laps. Stops at whichever comes first'),
   }),
-  job('pray', 'Bury bones or offer them at an altar.', {
-    bones: z.string(),
-    method: z.enum(['bury', 'altar']),
+  job('pray', 'Bury bones from the bag and the bank.', {
+    bones: z.string().describe('Such as "Big bones", or "all"'),
+    amount: z.int().min(1).nullable().describe('null = all there are'),
+    level: z.int().min(2).max(99).nullable().describe('Stop at this level of prayer, or null'),
   }),
   job('bank', 'Go to the nearest reachable bank, then deposit and withdraw.', {
     deposit: z.enum(['all', 'all_except_tools', 'none']),
@@ -200,11 +216,21 @@ export const operatorTools = [
     'Go on with a quest by its guide, step by step, until something has to be brought or a step fails. It says what is missing and how to get it. For a quest with fights, name food from the bank to take along.',
     { quest: z.string(), food: z.string().nullable() },
   ),
-  job('train', 'Train a skill to a level, with the best known method unless one is given.', {
-    skill: skillName,
-    level: z.int().min(2).max(99),
-    method: z.string().nullable(),
-  }),
+  job(
+    'train',
+    'Train a skill to a level by a method that you choose from METHODS. Does the same as gather, make, fight, thieve, agility, pray or cast.',
+    {
+      skill: skillName,
+      level: z.int().min(2).max(99),
+      method: z
+        .string()
+        .describe(
+          'As METHODS calls it: "Oak logs", "Man". Or whom to fight, with the spell before it for magic: "Wind strike on Goblin"',
+        ),
+      area: z.string().nullable().describe('Numbers or a name; null = the best place'),
+      food: z.string().nullable().describe('Food from the bank for what hurts, or null'),
+    },
+  ),
   tool('wait', 'Wait for something to happen.', {
     condition: z.string(),
     limit_seconds: z.int().min(1).max(600),

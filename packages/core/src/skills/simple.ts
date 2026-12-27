@@ -44,7 +44,8 @@ async function readOn(ctx: Ctx): Promise<SkillEnd> {
   return blocked('The talk does not end.');
 }
 
-const find = (s: Snapshot, target: string): Entity | undefined =>
+/** Something in view by its number or its name, the nearest first. */
+export const findSeen = (s: Snapshot, target: string): Entity | undefined =>
   [...s.npcs, ...s.scenery, ...s.ground].find((e) => e.id === target) ??
   [...s.npcs, ...s.scenery, ...s.ground]
     .filter(named(target))
@@ -55,7 +56,7 @@ const findItem = (s: Snapshot, item: string): ItemSlot | undefined =>
 export const talk: Skill<{ npc: string }> = {
   windows: true,
   check: (s, { npc }) => {
-    const found = find(s, npc);
+    const found = findSeen(s, npc);
     if (!found) return `There is no ${npc} in view.`;
     return found.options.includes('Talk-to') ? null : `${found.name} does not talk.`;
   },
@@ -63,7 +64,7 @@ export const talk: Skill<{ npc: string }> = {
     const { player } = ctx;
     ctx.ownDialogue = true;
     for (let attempt = 0; attempt < 4; attempt++) {
-      const target = find(player.now!, npc);
+      const target = findSeen(player.now!, npc);
       if (!target) return blocked(`${npc} has gone out of view.`);
       const door = target.steps === null ? doorTowards(player.now!, target) : null;
       if (door) await player.do(door.act);
@@ -133,14 +134,14 @@ async function act(
 export const interact: Skill<{ target: string; option: string }> = {
   windows: true,
   check(s, { target, option }) {
-    const found = find(s, target) ?? findItem(s, target);
+    const found = findSeen(s, target) ?? findItem(s, target);
     if (!found) return `${target} is not in view.`;
     const has = found.options.some((o) => o.toLowerCase() === option.toLowerCase());
     return has ? null : `${found.name} has no "${option}". It has: ${found.options.join(', ')}.`;
   },
   run(ctx, { target, option }) {
     const s = ctx.player.now!;
-    const { id } = (find(s, target) ?? findItem(s, target))!;
+    const { id } = (findSeen(s, target) ?? findItem(s, target))!;
     return act(ctx, { do: 'interact', target: id, option });
   },
 };
@@ -149,11 +150,11 @@ export const useItem: Skill<{ item: string; target: string }> = {
   windows: true,
   check(s, { item, target }) {
     if (!findItem(s, item)) return `There is no ${item} in the bag.`;
-    return (find(s, target) ?? findItem(s, target)) ? null : `${target} is not in view.`;
+    return (findSeen(s, target) ?? findItem(s, target)) ? null : `${target} is not in view.`;
   },
   run(ctx, { item, target }) {
     const s = ctx.player.now!;
-    const on = (find(s, target) ?? findItem(s, target))!;
+    const on = (findSeen(s, target) ?? findItem(s, target))!;
     return act(ctx, { do: 'use', item: findItem(s, item)!.id, target: on.id });
   },
 };

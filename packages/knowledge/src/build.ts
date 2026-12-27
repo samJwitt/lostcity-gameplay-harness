@@ -33,9 +33,10 @@ import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
 import { readAimed } from './spells.ts';
 import { readPrayers } from './prayers.ts';
+import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 22;
+export const SCHEMA = 23;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -59,6 +60,11 @@ const TABLES = `
   CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER) STRICT;
   CREATE TABLE spell (json TEXT NOT NULL) STRICT;
   CREATE TABLE prayer (json TEXT NOT NULL) STRICT;
+  CREATE TABLE magic (json TEXT NOT NULL) STRICT;
+  CREATE TABLE theft (json TEXT NOT NULL) STRICT;
+  CREATE TABLE mark (json TEXT NOT NULL) STRICT;
+  CREATE TABLE course (json TEXT NOT NULL) STRICT;
+  CREATE TABLE bone (name TEXT PRIMARY KEY, xp REAL NOT NULL) STRICT;
   CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
   CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
@@ -156,6 +162,7 @@ export function readWorld(content: Content) {
     ...hollows(content, scenery, closed),
     ...darkLighthouse(scenery),
     ...agilityShortcuts(scenery, closed),
+    ...courseLinks(scenery),
     ...tollGate(),
     ...altarPortals(content, scenery, closed),
     ...essenceMine(content, spawns, scenery, closed),
@@ -199,6 +206,7 @@ export function readWorld(content: Content) {
     // The place for some is not in the game yet, such as the altar for death runes.
     recipes: readRecipes(content).filter((r) => r.stations?.some((k) => kinds.has(k)) ?? true),
     stationKinds,
+    thefts: readThefts(content, byKey, npcs),
     closed,
     screens,
     /** Without the doors that anyone can open, which are these. */
@@ -369,6 +377,14 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
             return at ?? [];
           }),
   );
+  const marks: Source[] = made.thefts.flatMap(({ name, kind, kinds }) =>
+    (kind === 'pocket'
+      ? spawns.filter((s) => kinds.includes(s.creature.id))
+      : scenery.filter((s) => kinds.includes(s.type.id))
+    )
+      .filter((s) => router.nearReached(s, 2) !== null)
+      .map(({ x, z, level }) => ({ item: name, x, z, level })),
+  );
   // Those with the same name and level are the same to fight.
   const foes = spawns.filter(
     ({ creature: c }) => c.level > 0 && c.options.includes('Attack') && c.hitpoints > 0,
@@ -401,6 +417,13 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   }
 
   const kinds = made.stationKinds.map(({ kind }) => ({ item: kind }));
+  for (const theft of made.thefts) put('theft', JSON.stringify(theft));
+  const targets = made.thefts.map(({ name }) => ({ item: name }));
+  for (const site of findSites(targets, marks, banks, data.hunters, router))
+    put('mark', JSON.stringify(site));
+  for (const course of readCourses(scenery)) put('course', JSON.stringify(course));
+  for (const [bone, xp] of Object.entries(readBones(content))) put('bone', bone, xp);
+  for (const spell of readMagic(content)) put('magic', JSON.stringify(spell));
   for (const { item: kind, ...site } of findSites(kinds, stations, banks, data.hunters, router, 1))
     put('station', JSON.stringify({ kind, ...site }));
   for (const kind of made.stationKinds) put('station_kind', JSON.stringify(kind));

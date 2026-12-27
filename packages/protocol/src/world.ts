@@ -2,6 +2,7 @@ import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
 import type { Recipe, Station, StationKind } from './recipes.ts';
 import type { Tile } from './snapshot.ts';
+import type { Course, Spell, Theft } from './training.ts';
 
 /** A tile on one of the four levels. The ground is level 0. */
 export interface Spot extends Tile {
@@ -200,6 +201,15 @@ export interface World {
   readonly foes: Record<string, Record<number, { hitpoints: number; hit: number }>>;
   /** The spells for fighting: the level that each takes, and the runes for one cast. */
   readonly spells: Record<string, { level: number; runes: Record<string, number> }>;
+  /** All other spells. */
+  readonly magic: Spell[];
+  /** Everything that can be stolen from. */
+  readonly thefts: Theft[];
+  /** Where that is, by its name, as far as it can be got to. In no order. */
+  marks(from: Spot, who: Traveller): Workplace[];
+  readonly courses: Course[];
+  /** The experience for burying bones, by item. */
+  readonly bones: Record<string, number>;
   /** The prayers: the level that each takes, and the variable that says whether it is on. */
   readonly prayers: Record<string, { level: number; variable: number }>;
   /** A short answer to a question about the game. */

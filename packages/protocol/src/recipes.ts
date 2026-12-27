@@ -1,3 +1,4 @@
+import { oddsAt } from './training.ts';
 import type { Workplace } from './world.ts';
 
 /** How to go about making something. */
@@ -63,9 +64,5 @@ export interface StationKind {
 /** The share that turns out well, from 0 to 1, as the game works it out. */
 export function chanceOf(recipe: Recipe, station: string | null, level: number): number {
   const both = recipe.chance?.[station ?? ''];
-  if (!both) return 1;
-  const [low, high] = both;
-  const now = Math.min(99, Math.max(1, level));
-  const points = Math.floor((low * (99 - now)) / 98) + Math.floor((high * (now - 1)) / 98) + 1;
-  return Math.min(1, Math.max(0, points / 256));
+  return both ? oddsAt(both, level) : 1;
 }

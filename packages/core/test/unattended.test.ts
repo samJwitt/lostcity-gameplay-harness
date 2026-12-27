@@ -46,6 +46,7 @@ const world = (steps = 50): World => ({
   lairs: () => [],
   hits: {},
   resources: [],
+  ...{ magic: [], thefts: [], marks: () => [], courses: [], bones: {} },
   ...{ workplaces: () => [], sources: () => [], quests: [], guides: [], script: () => null },
 });
 

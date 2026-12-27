@@ -10,6 +10,7 @@ import {
   type Holdings,
 } from '../recipes.ts';
 import { describeFood } from '../food.ts';
+import { fighting, methodsFor, OWN_WAYS } from '../methods.ts';
 import { describeGear } from '../skills/gear.ts';
 import { INVENTORY_SIZE, isFull, listChoices } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
@@ -78,14 +79,16 @@ function toGo(
     .map((r) => ({ item: r.product, xp: r.xp / r.makes, ready: timesWith(r, has) > 0 }))
     .sort((a, b) => Number(b.ready) - Number(a.ready));
   const gathered = resources.filter(possible).sort((a, b) => b.xp - a.xp);
-  const ways = [...new Map([...gathered, ...made].map((r) => [r.item, r.xp]))]
+  const own = (world && OWN_WAYS.has(skill) ? methodsFor(world, skill) : [])
+    .filter((m) => possible(m) && !m.isWild && !m.needs)
+    .map((m) => ({ item: `times ${m.name}`, xp: m.xp }))
+    .sort((a, b) => b.xp - a.xp);
+  const ways = [...new Map([...gathered, ...made, ...own].map((r) => [r.item, r.xp]))]
     .slice(0, MOST_WAYS)
     .map(([item, xp]) => `${Math.ceil(left / xp)} ${item}`);
   const first = world && questsFirst(world, s, skill);
   return `: ${left} xp to go${first ? `. ${first}` : ''}${ways.length > 0 ? `, that is ${ways.join(' or ')}` : ''}`;
 }
-
-export const fighting = new Set(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints']);
 
 /** What else the goal asks for that can go on while the character is too weak to fight. */
 function whileHealing(s: Snapshot, goal: ParsedGoal, world: World | null): string | null {
@@ -231,7 +234,7 @@ export const closing = (isAhead: boolean) =>
   (isAhead
     ? 'NOW choose the job that comes after the running one, to get on with OBJECTIVE. It starts by itself when that ends, so do not wait.'
     : 'NOW choose what gets on with OBJECTIVE.') +
-  ' gather, make, fight and shop walk there, bank and fetch tools and materials by themselves, so nothing has to come before them.';
+  ' gather, make, fight, shop, thieve, agility, pray and cast walk there, bank and fetch tools and materials by themselves, so nothing has to come before them.';
 
 export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fantasy role-playing world in the style of 2004. You choose what the character does next; code carries it out and reports back.
 
@@ -244,12 +247,15 @@ What the owner wants:
 - What the owner says gets an answer with tell_owner before anything else, every time, and is then acted on.
 
 How the tools work:
-- until.level, or level for make, ends a job at that level. until.count, or amount for make, is how many more from now on. until.minutes is a time. With all of them null, a job goes on for as long as it can.
+- until.level, or level, ends a job at that level. until.count, or amount, is how many more from now on. until.minutes is a time. With all of them null, a job goes on for as long as it can.
 - gather walks to a place that has the resource. when_full says what happens each time the bag is full: "bank" takes it to the bank and comes back, "drop" throws it away, "stop" ends the job. A small last load stays in the bag, and is banked by code once OBJECTIVE is reached.
 - gather takes its tool and bait out of the bank, and banks everything else but food. If a tool is missing, it says who sells one.
 - shop sells first and then buys, and takes the items and coins out of the bank. Coins in the bank count too. General stores buy anything, for less the more they have of it.
 - make cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil. What the materials themselves are made of will do as well: from clay and a bucket it makes pots, over water and soft clay.
 - fight walks to the creature, eats when hurt and picks things up. With food set, it fills the bag with that food from the bank before, and again when it is eaten up, and goes back.
+- fight with style ranged takes a bow in the hand and arrows, put on with equip before. With style magic it casts the spell that is named, and fetches the runes for it.
+- thieve picks pockets or steals from stalls and chests. Being caught hurts and stuns, so it eats what food names. agility runs laps of a course. pray buries bones. cast casts one spell over and over, such as alchemy on an item in the bank, or a teleport.
+- train does the same as these by the name that METHODS gives, up to a level.
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
 - lookup answers from the game's own data: where something is, who sells or drops it, how it is made, what a skill, spell or quest needs. It takes a name of one to three words.
@@ -267,6 +273,7 @@ What the state says:
 - QUEST says what is known of a quest that OBJECTIVE asks for.
 - BAG and BANK list all that the character has.
 - WORK lists what can be gathered and where, FIGHT whom to train on and where. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
+- METHODS are the ways to train a skill that OBJECTIVE asks for: those possible now, those that come LATER, and fights. Experience for each hour is a guess, unless it was measured here. NOT THERE YET is what neither the bag nor the bank has.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.
 - NEAR lists what is in view. IDs such as l7 are only valid in the newest state.
 - GEAR is what to wear in place of what is worn, or where nothing is: from the bank, or from a shop at that price. It is put on by itself once it is in BAG.

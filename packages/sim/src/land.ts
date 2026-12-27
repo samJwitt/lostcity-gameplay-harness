@@ -19,6 +19,7 @@ import {
   readAimed,
   readPrayers,
   readTeleports,
+  readUnaimed,
   readWorld,
   squareOf,
   parseConfigs,
@@ -104,6 +105,8 @@ export class Land {
   readonly rocks: ReadonlyMap<string, [low: number, high: number]>;
   /** The spells that are cast on something. */
   readonly aimed: readonly Aimed[];
+  /** The buttons of the spells that are cast on nothing, by their names in lower case. */
+  readonly unaimed: ReadonlyMap<string, string>;
   readonly prayers: readonly Prayer[];
   /** The windows by their names in the scripts, with all their parts. */
   readonly windows: ReadonlyMap<string, { id: number; parts: Part[] }>;
@@ -174,6 +177,7 @@ export class Land {
     this.foods = readFoods(content);
     this.teleports = readTeleports(content);
     this.aimed = readAimed(content);
+    this.unaimed = readUnaimed(content);
     this.prayers = readPrayers(content);
     const ores = [...content.configs('dbrow').values()].map((c) => {
       const data = c.lines.filter(([k]) => k === 'data').map(([, v]) => v.split(','));

@@ -32,14 +32,40 @@ export const planTool: FunctionTool = toFunctionTool({
   params: planParams,
 });
 
-export function parsePlan(json: string): PlanArgs | string {
+const stepsParams = z.strictObject({
+  keep: z.boolean().describe('true = the steps stand as they are'),
+  why: z.string().describe('For the owner: one short, plain sentence'),
+  steps: z
+    .array(z.string())
+    .max(MOST_STEPS)
+    .describe('What is still to do, one short line for each job. Empty if keep is true'),
+});
+export type StepsArgs = z.infer<typeof stepsParams>;
+
+/** To think the steps for one objective over, without the rest of the plan. */
+export const stepsTool: FunctionTool = toFunctionTool({
+  name: 'steps',
+  description: 'Say how to go on with what is running.',
+  params: stepsParams,
+});
+
+export function parseSteps(json: string): StepsArgs | string {
+  const args = parse(stepsParams, json);
+  return typeof args !== 'string' && !args.keep && args.steps.length === 0
+    ? 'steps: there are none, though keep is false'
+    : args;
+}
+
+export const parsePlan = (json: string): PlanArgs | string => parse(planParams, json);
+
+function parse<T>(params: z.ZodType<T>, json: string): T | string {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
     return 'the arguments are not valid JSON';
   }
-  const parsed = planParams.safeParse(raw);
+  const parsed = params.safeParse(raw);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
   return `${issue?.path.join('.') || 'arguments'}: ${issue?.message}`;

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
+  Course,
   FoundPlace,
   Guide,
   Lair,
@@ -9,9 +10,11 @@ import type {
   Resource,
   Route,
   Shop,
+  Spell,
   Spot,
   Station,
   StationKind,
+  Theft,
   Traveller,
   Workplace,
   World,
@@ -116,6 +119,11 @@ export class Atlas implements World {
   readonly foes: World['foes'] = {};
   readonly spells: World['spells'];
   readonly prayers: World['prayers'];
+  readonly magic: Spell[];
+  readonly thefts: Theft[];
+  readonly courses: Course[];
+  readonly bones: Record<string, number>;
+  readonly #marks: Site[];
 
   constructor(file: string, guides: readonly Guide[] = []) {
     this.guides = guides;
@@ -150,6 +158,13 @@ export class Atlas implements World {
     );
     this.prayers = Object.fromEntries(
       json<Prayer>('prayer').map(({ name, level, variable }) => [name, { level, variable }]),
+    );
+    this.magic = json<Spell>('magic');
+    this.thefts = json<Theft>('theft');
+    this.courses = json<Course>('course');
+    this.#marks = json<Site>('mark');
+    this.bones = Object.fromEntries(
+      all<{ name: string; xp: number }>('SELECT * FROM bone').map((b) => [b.name, b.xp]),
     );
     this.foods = Object.fromEntries(
       all<{ name: string; heals: number }>('SELECT * FROM food').map((f) => [f.name, f.heals]),
@@ -318,6 +333,10 @@ export class Atlas implements World {
 
   stations(from: Spot, who: Traveller): Station[] {
     return this.#ranked(this.#stations, 1, from, who);
+  }
+
+  marks(from: Spot, who: Traveller): Workplace[] {
+    return this.#ranked(this.#marks, 2, from, who);
   }
 
   isArms(item: string): boolean {

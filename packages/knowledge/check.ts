@@ -249,6 +249,34 @@ for (const m of mixes) {
     if (!objs.has(key)) problems.push(`Mixed by hand: there is no ${key}`);
   }
 }
+/** What can be stolen, run, cast and buried, and whether a way leads there. */
+const marks = atlas.marks(lumbridge, veteran);
+const least = { pocket: 20, stall: 10, chest: 3 };
+for (const [kind, n] of Object.entries(least)) {
+  const count = atlas.thefts.filter((t) => t.kind === kind).length;
+  if (count < n) problems.push(`Only ${count} thefts of the kind ${kind} are known`);
+}
+for (const name of ['Man', 'Farmer', 'Guard', "Baker's stall", 'Tea stall', 'Silk stall']) {
+  if (!marks.some((m) => m.item === name)) problems.push(`No ${name} to steal from can be got to`);
+}
+for (const [name, obstacles] of [
+  ['Gnome Stronghold course', 7],
+  ['Barbarian Outpost course', 7],
+  ['Wilderness course', 5],
+] as const) {
+  const course = atlas.courses.find((c) => c.name === name);
+  if (course?.obstacles.length !== obstacles) {
+    problems.push(`The ${name} has ${course?.obstacles.length ?? 'no'} obstacles`);
+  }
+  const start = course && (course.entry[0] ?? course.obstacles[0]!).from;
+  if (start && atlas.route(lumbridge, start, veteran)?.short !== 0) {
+    problems.push(`There is no way to the ${name}`);
+  }
+}
+for (const name of ['High level alchemy', 'Low level alchemy', 'Superheat Item']) {
+  if (!atlas.magic.some((m) => m.name === name)) problems.push(`The spell ${name} is not known`);
+}
+if (atlas.bones['Big bones'] !== 15) problems.push('Big bones do not give 15 xp');
 const stations = atlas.stations(lumbridge, beginner);
 const known = new Set(atlas.stationKinds.map((k) => k.kind));
 for (const r of atlas.recipes) {

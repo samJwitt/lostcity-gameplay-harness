@@ -558,26 +558,46 @@ export class Store {
 
   /** Experience for each hour of the jobs that gave most of it, by skill. */
   rates(since: number): Record<string, number> {
+    const all = this.#rated(since, (skill) => skill);
+    return Object.fromEntries(all.map(({ key, rate }) => [key, rate]));
+  }
+
+  /** The same for each thing that was gathered, made, fought and so on, as it was called then. */
+  methodRates(since: number): { skill: string; name: string; rate: number }[] {
+    const split = '\n';
+    return this.#rated(since, (skill, row) => {
+      const args = JSON.parse(String(row['args'])) as Record<string, unknown>;
+      const name = METHOD_ARGS.map((k) => args[k]).find((v) => typeof v === 'string');
+      return name === undefined ? null : `${skill}${split}${String(name)}`;
+    }).map(({ key, rate }) => {
+      const [skill = '', name = ''] = key.split(split);
+      return { skill, name, rate };
+    });
+  }
+
+  #rated(
+    since: number,
+    keyOf: (skill: string, row: Row) => string | null,
+  ): { key: string; rate: number }[] {
     const rows = this.#db
-      .prepare('SELECT ms, xp FROM skill_runs WHERE started_at >= ? ORDER BY id DESC LIMIT ?')
+      .prepare('SELECT ms, xp, args FROM skill_runs WHERE started_at >= ? ORDER BY id DESC LIMIT ?')
       .all(since, MOST_RATED) as Row[];
-    const sums: Record<string, { xp: number; ms: number }> = {};
+    const sums = new Map<string, { xp: number; ms: number }>();
     for (const row of rows) {
       const gains = Object.entries(counts(row['xp']));
       const most = Math.max(0, ...gains.map(([, n]) => n));
       for (const [skill, xp] of gains) {
         // Hitpoints come with every fight.
         if (xp < most && skill !== 'hitpoints') continue;
-        const sum = (sums[skill] ??= { xp: 0, ms: 0 });
-        sum.xp += xp;
-        sum.ms += Number(row['ms']);
+        const key = keyOf(skill, row);
+        if (key === null) continue;
+        const sum = sums.get(key) ?? { xp: 0, ms: 0 };
+        sums.set(key, { xp: sum.xp + xp, ms: sum.ms + Number(row['ms']) });
       }
     }
-    return Object.fromEntries(
-      Object.entries(sums)
-        .filter(([, { ms }]) => ms >= LEAST_RATED_MS)
-        .map(([skill, { xp, ms }]) => [skill, Math.round((xp * 3_600_000) / ms)]),
-    );
+    return [...sums]
+      .filter(([, { ms }]) => ms >= LEAST_RATED_MS)
+      .map(([key, { xp, ms }]) => ({ key, rate: Math.round((xp * 3_600_000) / ms) }));
   }
 
   endObjective(id: number, status: 'done' | 'dropped' | 'blocked', reason: string): void {
@@ -740,6 +760,9 @@ export class Store {
   }
 }
 
+/** What the arguments of the jobs that train something call the way to do it. */
+const METHOD_ARGS = ['method', 'resource', 'product', 'npc', 'course', 'bones', 'spell', 'target'];
+
 const texts = (json: unknown) => JSON.parse(String(json)) as string[];
 const numberOrNull = (value: unknown) => (value === null ? null : Number(value));
 const counts = (json: unknown) =>
@@ -761,6 +784,11 @@ export function callText(tool: string, args: object): string {
     'npc',
     'resource',
     'product',
+    'spell',
+    'course',
+    'bones',
+    'skill',
+    'method',
     'item',
     'target',
     'option',

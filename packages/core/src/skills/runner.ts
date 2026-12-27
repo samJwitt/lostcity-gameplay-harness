@@ -1,12 +1,15 @@
 import type { Snapshot } from '@harness/protocol';
 import { carried, Died, type Player } from '../player.ts';
+import { agility } from './agility.ts';
 import { bank } from './bank.ts';
+import { cast } from './cast.ts';
 import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { wearBest } from './gear.ts';
 import { make } from './make.ts';
 import { questStep } from './quest-step.ts';
 import { reclaim } from './reclaim.ts';
+import { pray } from './pray.ts';
 import { stopPraying } from './prayer.ts';
 import { getFree, isCaught } from './random-events.ts';
 import { reflexes } from './reflexes.ts';
@@ -24,6 +27,8 @@ import {
   type Skill,
   type SkillEnd,
 } from './skill.ts';
+import { thieve } from './thieve.ts';
+import { train } from './train.ts';
 import { travel } from './travel.ts';
 import { useLamp } from './use-lamp.ts';
 
@@ -37,6 +42,11 @@ export const skills: Record<string, Skill<never>> = {
   gather,
   make,
   fight,
+  cast,
+  thieve,
+  agility,
+  pray,
+  train,
   bank,
   shop,
   equip,

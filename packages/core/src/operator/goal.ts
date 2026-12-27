@@ -71,6 +71,8 @@ const LIST_BEFORE = new RegExp(
   `(?<!\\d )(?<!\\d in )\\b(${LIST})(?: up)?(?: to)?(?: at)?(?: level)? (\\d{1,2})\\b`,
   'g',
 );
+/** "All skills to 99" names every one of them. */
+const ALL = /\b(?:all|every)(?: of)?(?: the| my| your| other)?(?: \d+)? skills?\b/g;
 const FILLER =
   /\b(and|then|get|to|reach|train|the|a|an|your|my|me|both|please|up|level|levels|in|skill|skills|until|i|want|you|have|at|least)\b/g;
 
@@ -189,6 +191,7 @@ export function parseGoal(text: string, questNames: string[] = []): ParsedGoal {
       .map((name) => `${level} ${name}`)
       .join(' ');
   let rest = found.rest
+    .replace(ALL, skills.join(' '))
     .replace(LIST_AFTER, (_, level: string, list: string) => each(list, level))
     .replace(LIST_BEFORE, (_, list: string, level: string) => each(list, level))
     .replace(/[ ,]+/g, ' ');
