@@ -311,8 +311,9 @@ describe('a script about scenery', () => {
       },
     );
     const live = () => (game.live([bird] as never), game.get('cake'));
+    bait.x = 3205;
     expect(live()).toBe(0);
-    game.atOnce('ai_spawn,bird', { npc: bird } as never);
+    bait.x = 3203;
     expect(live()).toBe(1);
     bait.x = 3205;
     expect(live()).toBe(1);

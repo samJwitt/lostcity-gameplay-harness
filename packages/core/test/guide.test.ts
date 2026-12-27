@@ -730,9 +730,10 @@ describe('a guide', () => {
   });
 
   it('changes clothes without waiting for the end of a fight around it', async () => {
+    const guard = npc('n1', 'Guard', ['Attack'], { target: 'me', level: 43 });
     const hat = item('i1', 'Hat', ['Wear']);
     const { bridge, game } = fakeBridge(
-      snapshot({ inventory: [hat], worn: [item('w1', 'Boots', ['Remove'])] }),
+      snapshot({ npcs: [guard], inventory: [hat], worn: [item('w1', 'Boots', ['Remove'])] }),
       (a) => ('option' in a && a.option === 'Wear' ? { inventory: [], worn: [hat] } : { worn: [] }),
       // It hits back all the time.
       (s) => ({ me: { ...s.me, animating: true } }),
