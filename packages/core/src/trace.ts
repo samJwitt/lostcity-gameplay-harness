@@ -2,6 +2,7 @@ import type { Guide, QuestFacts, Spot, World } from '@harness/protocol';
 import {
   armsFor,
   bySuiting,
+  fewOfEach,
   fighting,
   methodsFor,
   NO_RATES,
@@ -204,6 +205,8 @@ const MOST_SPELLS = 12;
 
 interface Row {
   text: string;
+  /** What else there is to know, which is told once for all that it goes for. */
+  about?: { name: string; note: string };
   seconds: number;
   shut: string[];
 }
@@ -250,7 +253,7 @@ function methodRow(tracer: Tracer, player: Player, m: TrainingMethod, goal: numb
   const { rate, isMeasured } = rateOf(world, m, middle, level, rates);
   const times = left / m.xp;
   const tries = times / m.chance(middle);
-  const spell = m.tool === 'cast' ? world.magic.find((q) => q.name === m.name) : undefined;
+  const spell = m.tool === 'cast' ? world.magic.find((q) => q.name === m.spell) : undefined;
   const all = [
     ...m.keeps.filter((k) => tracer.has(k) === 0).map((k) => supply(tracer, k, 1)),
     ...m.takes
@@ -262,7 +265,9 @@ function methodRow(tracer: Tracer, player: Player, m: TrainingMethod, goal: numb
   const later = tracer.lacksLevel(m.skill, m.level);
   const quest = m.needs && !s.quests?.done.includes(m.needs) ? [m.needs] : [];
   const what = `${CALLS[m.tool]} ${m.name}, ${whole(tries)} times at ${m.xp} xp${isMeasured ? ' (speed measured)' : ''}`;
-  return rowFor(tracer, what, (left / rate) * 3600, all, [...later, ...quest]);
+  const asks = m.asks ? tracer.lacksLevel(m.asks.skill, m.asks.level) : [];
+  const row = rowFor(tracer, what, (left / rate) * 3600, all, [...later, ...asks, ...quest]);
+  return { ...row, ...(m.note && { about: { name: m.name, note: m.note } }) };
 }
 
 function fightRows(tracer: Tracer, player: Player, skill: string, goal: number, rates: Rates) {
@@ -320,7 +325,7 @@ function traceLevel(player: Player, tracer: Tracer, skill: string, goal: number,
       all.filter((m) => m.level <= level),
       rates,
     ).slice(0, MOST_METHODS.now),
-    ...all.filter((m) => m.level > level).slice(0, MOST_METHODS.later),
+    ...fewOfEach(all.filter((m) => m.level > level)).slice(0, MOST_METHODS.later),
   ];
   const rows = [
     ...chosen.map((m) => methodRow(tracer, player, m, goal, rates)),
@@ -338,12 +343,21 @@ function traceLevel(player: Player, tracer: Tracer, skill: string, goal: number,
   const quickest = (rows.find((r) => r.shut.length === 0) ?? rows[0])?.seconds ?? 0;
   const open = some(false, MOST_ROWS);
   const shut = some(true, MOST_SHUT);
-  const [foe] = open.some((r) => r.text.startsWith('fight')) ? describeFights(world, s) : [];
+  const notes = Map.groupBy(
+    [...open, ...shut].flatMap((r) => (r.about ? [r.about] : [])),
+    ({ note }) => note,
+  );
+  const [foe] = open.some(
+    (r) => /^fight/.test(r.text) || r.about?.note.startsWith('cast on a creature'),
+  )
+    ? describeFights(world, s)
+    : [];
   return [
     `WAYS from ${skill} ${level} to ${goal}, which takes ${whole(left)} xp, the quickest first. ${GUESS} One may follow another.`,
     ...open.map((r, i) => `${i + 1}. ${r.text}`),
     ...shut.map((r) => `- NOT YET, needs ${strictest(r.shut).join(' and ')}: ${r.text}`),
-    ...(foe ? [`- Whom to fight: ${foe.replace(/^- /, '')}`] : []),
+    ...[...notes].map(([note, all]) => `- ${all.map((a) => a.name).join(', ')}: ${note}`),
+    ...(foe ? [`- Whom to fight or curse: ${foe.replace(/^- /, '')}`] : []),
     // Where nothing can be done yet, even a little may open the first of the methods.
     ...questRows(tracer, skill, open.length > 0 ? SOME * left : 0),
     ...(rows.length === 0 ? ['No work that trains it is known at this level.'] : []),

@@ -79,9 +79,13 @@ const stats = (levels: Record<string, number>) => ({
 });
 const never = { count: null, level: null, minutes: null };
 
-function play(start: Partial<Snapshot>, ...on: [Parameters<typeof fakeBridge>[1]]) {
-  const t = fakeBridge(snapshot(start), ...on);
-  const player = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+function play(
+  start: Partial<Snapshot>,
+  on: Parameters<typeof fakeBridge>[1],
+  within: World = world,
+) {
+  const t = fakeBridge(snapshot(start), on);
+  const player = new Player(t.bridge, new AbortController().signal, undefined, () => within);
   player.bank = {};
   return { t, player };
 }
@@ -104,6 +108,47 @@ describe('the methods', () => {
     for (const name of ['high alchemy', 'High alch', 'cast High Level Alchemy']) {
       expect(findSpell(world, name)?.name).toBe('High level alchemy');
     }
+  });
+
+  it('of magic are cast on whatever each spell works on', () => {
+    const spell = (name: string, use: Spell['use'], more: Partial<Spell> = {}): Spell => ({
+      ...{ name, level: 7, runes: { 'Cosmic rune': 1 }, xp: 17.5, use, turns: {}, pays: 0 },
+      ...{ ticks: 3, ...more },
+    });
+    const bar = (product: string, level: number, stations = ['furnace']) => ({
+      ...{ product, skill: 'smithing', level, xp: 17.5, makes: 1, tools: [], leaves: [], stations },
+      ...{ materials: [{ item: 'Iron ore', count: 1 }], chance: null, how: { use: [] } },
+    });
+    const turns = { 'Sapphire ring': 'Ring of recoil', 'Sapphire necklace': 'Games necklace' };
+    const magic = [
+      spell('Enchant', 'enchanting', { turns }),
+      spell('Superheat Item', 'smelting'),
+      spell('Bind', 'curse', { rests: 14 }),
+      spell('Curse', 'curse', { rests: 50 }),
+      spell('Telekinetic grab', 'other'),
+    ];
+    const recipes = [bar('Steel bar', 30), bar('Elemental bar', 20), bar('Iron dagger', 1)];
+    const wide = { ...world, magic, recipes, lairs: () => [] } as unknown as World;
+    const all = methodsFor(wide, 'magic');
+    expect(all.map((m) => m.name).toSorted()).toEqual([
+      ...['Bind', 'Curse', 'Enchant on Sapphire necklace', 'Enchant on Sapphire ring'],
+      'Superheat Item on Steel bar',
+    ]);
+    const called = (name: string) => all.find((m) => m.name === name)!;
+    expect(guessFor(called('Bind'), 20)).toBeGreaterThan(guessFor(called('Curse'), 20));
+    const job = (method: string) =>
+      jobFor(wide, { skill: 'magic', level: 20, method, area: null, food: null });
+    expect(job('Superheat Item on Steel bar')).toMatchObject({
+      args: { spell: 'Superheat Item', target: 'Steel bar' },
+    });
+    expect(job('Enchant on Sapphire ring')).toMatchObject({ args: { target: 'Sapphire ring' } });
+    expect(job('Curse on Goblin')).toMatchObject({ args: { spell: 'Curse', target: 'Goblin' } });
+    // Whom or what to cast it on is for the model to say, and never one of the runes.
+    expect(job('Curse')).toMatchObject({ args: { target: null } });
+    const { player } = play({}, () => ({}), wide);
+    player.now = snapshot(stats({ magic: 7, smithing: 1 }));
+    const text = describeMethods(player, 'magic', 20, NO_RATES).join('\n');
+    expect(text).toMatch(/Superheat Item on Steel bar.*ONLY AFTER smithing 30.*17.5 smithing xp/);
   });
 
   it('go faster for whoever fails less', () => {
@@ -246,6 +291,42 @@ describe('cast', () => {
     expect(t.actions.filter((a) => a.do === 'cast')).toEqual(
       Array(2).fill({ do: 'cast', spell: 'High level alchemy', target: 'i3' }),
     );
+  });
+
+  it('curses one creature after another, and not again those that take none', async () => {
+    const curse: Spell = {
+      ...{ name: 'Curse', level: 19, runes: { 'Body rune': 1 }, xp: 29, use: 'curse' },
+      ...{ turns: {}, pays: 0, ticks: 2, rests: 50 },
+    };
+    const goblins = ['n1', 'n2'].map((id) =>
+      npc(id, 'Goblin', ['Attack'], { kind: 1, steps: 2, level: 2 }),
+    );
+    const cursing = { ...world, magic: [curse], foes: { Goblin: {} } } as unknown as World;
+    const runes = { inventory: [item('i1', 'Body rune', [], 50)], npcs: goblins };
+    const low = new Set<string>();
+    let seq = 100;
+    const start = { ...stats({ magic: 19 }), ...open, ...runes };
+    const { t, player } = play(
+      start,
+      (a, s) => {
+        if (a.do !== 'cast' || !a.target) return {};
+        if (low.has(a.target)) {
+          const text = "Your foe's defence has already been weakened.";
+          return { messages: [...s.messages, { seq: ++seq, text }] };
+        }
+        low.add(a.target);
+        return gain(s, 'magic', 29);
+      },
+      cursing,
+    );
+    const job = { spell: 'Curse', target: 'Goblin', amount: 2, level: null };
+    const end = await runSkill(player, 'cast', job);
+    expect(end).toMatchObject({ status: 'done', xp: { magic: 58 } });
+    const casts = t.actions.flatMap((a) => (a.do === 'cast' ? [a.target] : []));
+    expect(new Set(casts)).toEqual(new Set(['n1', 'n2']));
+    expect(casts.length).toBeLessThanOrEqual(3);
+    const none = await runSkill(player, 'cast', { ...job, target: null });
+    expect(none.reason).toContain('has to be cast on a creature');
   });
 
   it('says what level and which item it takes', async () => {

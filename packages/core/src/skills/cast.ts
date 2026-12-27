@@ -3,8 +3,10 @@ import type { Snapshot, Spell, World } from '@harness/protocol';
 import { isFood, named } from '../facts.ts';
 import { DISTURBED, type Player } from '../player.ts';
 import { bagOf, together, type Holdings } from '../recipes.ts';
-import { findSpell, namesOf, runesToBring } from '../methods.ts';
+import { findFood } from '../food.ts';
+import { barsOf, findFoe, findSpell, namesOf, runesToBring } from '../methods.ts';
 import { useBank } from './bank.ts';
+import { isStarved, Quarry } from './curse.ts';
 import { waysTo } from '../trace.ts';
 import { findSeen } from './simple.ts';
 import {
@@ -25,13 +27,21 @@ export interface CastArgs {
   target: string | null;
   amount: number | null;
   level: number | null;
+  /** For curses: where, or null for the best place, and what to eat. */
+  area?: string | null;
+  food?: string | null;
 }
 
 const NO_PACK = 'No spell is known yet, because the knowledge pack is being built.';
 const FRUITLESS = 4;
 /** Food for the way that stays in the bag. */
 const MOST_FOOD = 3;
+/** Whoever is cursed hits back. */
+const MEALS = 10;
 const LATE_TICKS = 3;
+/** Why somebody takes no curse now. */
+const REFUSED =
+  /has already been|already held by|currently immune|already under attack|else is fighting/i;
 
 /** Spells that change something in the bag. */
 const onItems = (spell: Spell) => ['alchemy', 'enchanting', 'smelting'].includes(spell.use);
@@ -53,9 +63,7 @@ export function materialsOf(
     return item ? [{ item, count: 1 }] : null;
   }
   if (spell.use === 'smelting') {
-    const bars = world.recipes.filter(
-      (r) => r.skill === 'smithing' && r.stations?.includes('furnace') && / bar$/i.test(r.product),
-    );
+    const bars = barsOf(world);
     const bar =
       bars.find((r) => isIt({ name: r.product })) ??
       bars.find((r) => isIt({ name: r.materials[0]!.item }));
@@ -75,6 +83,7 @@ function fetch(
   runes: { item: string; count: number }[],
   things: { item: string; count: number }[],
   wanted: number,
+  meal: string | null,
 ): Promise<SkillEnd> {
   const { player } = ctx;
   const stacks = (item: string) => player.world!.stacks(item);
@@ -83,7 +92,7 @@ function fetch(
   const food = player.now!.inventory.filter(isFood).length;
   return useBank(
     ctx,
-    (i) => !needs.has(unnoted(i.name)) && !(isFood(i) && food <= MOST_FOOD),
+    (i) => !needs.has(unnoted(i.name)) && !(isFood(i) && (food <= MOST_FOOD || meal)),
     () => {
       const s = player.now!;
       const bag = together(bagOf(s), null);
@@ -95,11 +104,13 @@ function fetch(
       const newRunes = runes.filter((r) => !bag[r.item]).length;
       const fit = each === 0 ? Infinity : Math.floor((free - newRunes - 1) / each);
       const times = Math.min(wanted, fit, timesWith(all, [...runes, ...things]));
+      const meals = meal ? [{ item: meal, amount: MEALS - food }] : [];
       return [...runes, ...things]
         .map((n) => ({
           item: isAlchemy && things.includes(n) && !stacks(n.item) ? noted(n.item) : n.item,
           amount: times * n.count - (bag[n.item] ?? 0),
         }))
+        .concat(meals)
         .filter((n) => n.amount > 0);
     },
   );
@@ -126,6 +137,15 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
   const goal = args.level === null ? Infinity : xpForLevel(args.level);
   const coins = count(player.now!, 'Coins');
   let [casts, vain] = [0, 0];
+  const quarry = spell.use === 'curse' ? new Quarry(ctx, args.target!, args.area ?? null) : null;
+  let meal: string | null = null;
+  if (quarry && args.food) {
+    if (player.bank === null) {
+      const seen = await useBank(ctx, () => false);
+      if (seen.status !== 'done') return seen;
+    }
+    meal = findFood(world, player.bank, args.food);
+  }
   const result = () => {
     const paid = count(player.now!, 'Coins') - coins;
     const gave = spell.use === 'alchemy' && paid > 0 ? `, for ${paid} coins` : '';
@@ -153,7 +173,8 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
     }));
     const needs = [...runes, ...things];
     const bag = spell.use === 'alchemy' ? together(bagOf(s), null) : bagOf(s);
-    if (needs.length > 0 && timesWith(bag, needs) < 1) {
+    const isShort = needs.length > 0 && timesWith(bag, needs) < 1;
+    if (isShort || (quarry && isStarved(ctx, meal))) {
       if (player.bank === null) {
         const seen = await useBank(ctx, () => false);
         if (seen.status !== 'done') return seen;
@@ -165,7 +186,8 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
           ? done(text)
           : blocked(text);
       }
-      const fetched = await fetch(ctx, spell, runes, things, amount - casts);
+      ctx.fighting = false;
+      const fetched = await fetch(ctx, spell, runes, things, amount - casts, meal);
       if (fetched.status !== 'done') return fetched;
       const now = spell.use === 'alchemy' ? together(bagOf(player.now!), null) : bagOf(player.now!);
       if (timesWith(now, needs) < 1) {
@@ -183,7 +205,13 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
       }
       continue;
     }
-    const on = onItems(spell) ? slot(s) : args.target ? findSeen(s, args.target) : undefined;
+    const prey = quarry && (await quarry.next());
+    if (quarry && !prey) continue;
+    if (prey && 'status' in prey) {
+      return casts > 0 ? { ...prey, reason: `${prey.reason} ${result()}` } : prey;
+    }
+    const on =
+      prey ?? (onItems(spell) ? slot(s) : args.target ? findSeen(s, args.target) : undefined);
     if (!on && args.target && !onItems(spell)) return blocked(`${args.target} is not in view.`);
     const before = xp();
     const heard: string[] = [];
@@ -193,19 +221,24 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
       (now, news) => {
         heard.push(...words(news));
         if (xp() > before) castAt = Math.min(castAt, now.tick);
+        if (prey && heard.some((t) => REFUSED.test(t))) return 'It takes none now.';
         return xp() > before ? 'Cast.' : null;
       },
     );
-    for (let i = 0; i < LATE_TICKS && xp() === before; i++)
+    const isRefused = prey !== null && heard.some((t) => REFUSED.test(t));
+    for (let i = 0; i < LATE_TICKS && xp() === before && !isRefused; i++)
       heard.push(...words(await player.next()));
     if (xp() > before) {
       casts++;
       vain = 0;
       castAt = Math.min(castAt, player.now!.tick);
+      if (prey) quarry!.worked(prey, spell);
       ctx.patient = true;
       // The next one waits until this one is over.
       while (casts < amount && player.now!.tick < castAt + spell.ticks - 1) await player.next();
       ctx.patient = false;
+    } else if (isRefused || (prey && !player.now!.npcs.some((n) => n.id === prey.id))) {
+      quarry!.failed(prey!);
     } else if (outcome.reason !== DISTURBED && ++vain >= FRUITLESS) {
       const why = [outcome.reason, ...heard].filter(Boolean).at(-1) ?? 'Nothing happened.';
       return blocked(`${spell.name} does not work: ${why} ${result()}`);
@@ -226,6 +259,12 @@ export const cast: Skill<CastArgs> = {
     const quest = teleports.find((t) => t.spell === spell.name)?.quest;
     if (quest && s.quests && !s.quests.done.includes(quest)) {
       return `${spell.name} can only be cast by those who have done ${quest}.`;
+    }
+    if (spell.use === 'curse' && !target) {
+      return `${spell.name} has to be cast on a creature that can be attacked. Name one as target.`;
+    }
+    if (spell.use === 'curse' && !findFoe(world, target!) && !s.npcs.some(named(target!))) {
+      return `No creature "${target}" that can be attacked is known.`;
     }
     const materials = materialsOf(world, spell, target);
     if (materials) {

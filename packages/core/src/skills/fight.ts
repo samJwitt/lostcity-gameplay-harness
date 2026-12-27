@@ -357,7 +357,7 @@ async function resupply(
 }
 
 /** Where to go if no place was named, or null if there is somebody here already. */
-function bestLair(player: Player, npc: string): FoundPlace | null {
+export function bestLair(player: Player, npc: string): FoundPlace | null {
   const { world, now, mayEnterWilderness } = player;
   const s = now!;
   const here = s.npcs.some((n) => named(npc)(n) && n.steps !== null);

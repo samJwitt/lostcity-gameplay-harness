@@ -83,6 +83,31 @@ export const stretches: Stretch[] = [
     ...{ skill: 'magic', method: 'Low level alchemy on Bronze dagger', from: 21 },
     options: { bank: { 'Nature rune': 400, 'Fire rune': 1200, 'Bronze dagger': 400 } },
   },
+  {
+    ...{ skill: 'magic', method: 'Enchant Lvl-1 Jewelry on Sapphire necklace', from: 7 },
+    options: { bank: { 'Water rune': 400, 'Cosmic rune': 400, 'Sapphire necklace': 400 } },
+  },
+  {
+    ...{ skill: 'magic', method: 'Curse on Goblin', from: 19, food: 'Trout' },
+    options: {
+      ...{ ...armed, items: [] },
+      bank: { ...FOOD, 'Water rune': 2000, 'Earth rune': 3000, 'Body rune': 1000 },
+    },
+  },
+  {
+    ...{ skill: 'magic', method: 'Bind on Goblin', from: 20, food: 'Trout' },
+    options: {
+      ...{ ...armed, items: [] },
+      bank: { ...FOOD, 'Water rune': 3000, 'Earth rune': 3000, 'Nature rune': 2000 },
+    },
+  },
+  {
+    ...{ skill: 'magic', method: 'Superheat Item on Steel bar', from: 43 },
+    options: {
+      ...{ levels: { smithing: 30 } },
+      bank: { 'Nature rune': 1500, 'Fire rune': 6000, 'Iron ore': 1500, Coal: 3000 },
+    },
+  },
   { skill: 'attack', method: 'Goblin', from: 10, food: 'Trout', options: armed },
   { skill: 'strength', method: 'Goblin', from: 10, food: 'Trout', options: armed },
   { skill: 'defence', method: 'Goblin', from: 10, food: 'Trout', options: armed },

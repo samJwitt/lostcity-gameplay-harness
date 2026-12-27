@@ -74,7 +74,8 @@ export interface Course {
 }
 
 /** What spells other than those for fighting are for. */
-export type SpellUse = 'alchemy' | 'enchanting' | 'smelting' | 'teleport' | 'bones' | 'other';
+export type SpellUse =
+  'alchemy' | 'enchanting' | 'smelting' | 'teleport' | 'bones' | 'curse' | 'other';
 
 export interface Spell {
   /** As in the spell book. */
@@ -89,4 +90,6 @@ export interface Spell {
   pays: number;
   /** Ticks from one cast to the next. */
   ticks: number;
+  /** For curses: about so many ticks until one that has worked can be cast on the same creature. */
+  rests?: number;
 }

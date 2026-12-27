@@ -424,7 +424,7 @@ Shared behaviour, written once in the runner:
 | `gather` | resource, area, stop condition | Mining, woodcutting, fishing; drop or bank |
 | `make` | product, amount | Cooking, smithing, crafting, fletching, herblore, runecraft, firemaking |
 | `fight` | NPC, area, style, spell, food, loot, stop condition | With style magic it casts the spell that is named and fetches its runes; with ranged it takes a bow in the hand. Fills the bag with the food from the bank, and again when it is eaten up. In a full bag it eats a meal to make room for loot, or drops one at full health; full of loot without food, it goes to the bank, gets food and comes back. The bank is the retreat point |
-| `cast` | spell, target, amount, level | Alchemy, enchanting, superheating, teleports and curses, over and over. Fetches the runes and items |
+| `cast` | spell, target, amount, level | Alchemy, enchanting, superheating, teleports and curses, over and over. Fetches the runes and items, and walks to whom a curse is cast on |
 | `thieve` | target, area, food, drop or bank, stop condition | Pockets, stalls and chests. Waits out being stunned, eats, and steals from a stall only while nobody who minds has it in sight |
 | `agility` | course, stop condition | Counts laps. The Wilderness course only if the objective names the Wilderness |
 | `pray` | bones, amount, level | Buries them. No altar takes bones in this version of the game |
@@ -565,6 +565,7 @@ Levels are the combat level that the game shows. The simulated character has the
 A table of ways to train each skill: level, requirements, inputs, outputs, place, expected XP per hour and risk. It is not written by hand: `packages/core/src/methods.ts` makes it out of what the pack knows can be gathered, made, stolen, run, cast and buried (`World.resources`, `recipes`, `thefts`, `courses`, `magic`, `bones`; the last four are read by `packages/knowledge/src/training.ts`), and fights come from the lairs. So there is no code for any single method. The table is there to choose from: the model sees what suits the character now, what unlocks next and what is missing for it, and makes the choice. Expected rates are replaced by measured ones as the run goes on.
 
 - **`METHODS`** in the state lists, for each skill that the objective still asks for, up to five ways that are open now, up to three better ones that come later, and what to fight with. Each says what it takes and gives, for how many times that lasts, what is `NOT THERE YET` with the price in the cheapest shop or who drops it, the quest before it, the risk, and the nearest place. With more than three skills at once each gets fewer lines. It is told once, and again when something changes. `lookup` gives the same for a skill or a method by name.
+- **Magic.** Alchemy, enchanting, superheating, teleports and curses are methods. Enchanting and superheating are one method for each thing that they work on, such as "Superheat Item on Steel bar". A creature takes a curse only while the level that it lowers is whole, and gets back a point at every hundredth tick, so curses go from one creature to the next: in the simulated game Curse gave about 5,000 XP an hour on goblins, and Bind, which wears off sooner, 12,000. Charging orbs, Charge, Telekinetic Grab and Bones to Bananas are left out, as they need a certain place or thing.
 - **Rates.** A guess for each kind of work (ticks for one time, how often it fails, how long a stun lasts) stands until a method has been done for some minutes. Then the measured rate replaces it, and the other methods of that skill are scaled by the same factor, because a server may give more XP than the original. The estimates for goals, the ways in the plan and the Progress tab use these rates.
 - **Order.** The list begins with what can be begun at once or got easily, by XP per hour. That only decides what is shown first. What to do is the model's choice.
 
@@ -879,7 +880,7 @@ What those runs taught:
 Methods for all 19 skills, remaining skills, equipment and money planning.
 **Done when** each skill has gained at least five levels unattended, and measured XP rates drive the estimates.
 
-Built on December 27, 2026: the skills `cast`, `thieve`, `agility`, `pray` and `train`, fighting with spells and bows for training, the methods (section 7.3), planning within an objective (section 8.6), and goals such as "all skills to 99". `pnpm sim train` lets each skill gain five levels by a method, 23 stretches in all, at the original XP rate.
+Built on December 27, 2026: the skills `cast`, `thieve`, `agility`, `pray` and `train`, fighting with spells and bows for training, the methods (section 7.3), planning within an objective (section 8.6), and goals such as "all skills to 99". `pnpm sim train` lets each skill gain five levels by a method, 27 stretches in all, at the original XP rate.
 
 What the simulated runs taught:
 

@@ -36,6 +36,13 @@ export interface TrainingMethod {
   /** What it may cost to go wrong. */
   risk: string | null;
   isWild: boolean;
+  /** The spell, and what it is cast on, if it can be cast on several things. */
+  spell?: string;
+  on?: string;
+  /** The level of another skill that it takes as well. */
+  asks?: { skill: string; level: number };
+  /** What else there is to know. */
+  note?: string;
   /** The tool that carries it out, and what to call it there. */
   tool: 'gather' | 'make' | 'thieve' | 'agility' | 'pray' | 'cast';
 }
@@ -60,8 +67,7 @@ export function measuredRates(
   for (const { skill, name, rate } of store.methodRates(since)) {
     const [short = name] = name.split(/ on /i);
     const m = findMethod(world, skill, short.replaceAll('_', ' '));
-    if (m)
-      methods[methodKey(skill, m.name)] = Math.max(rate, methods[methodKey(skill, m.name)] ?? 0);
+    if (m) methods[keyOf(m)] = Math.max(rate, methods[keyOf(m)] ?? 0);
   }
   return { skills: store.rates(since), methods };
 }
@@ -91,6 +97,8 @@ const plain = (text: string) =>
     .trim()
     .replace(/s$/, '');
 export const methodKey = (skill: string, name: string) => `${skill}: ${plain(name)}`;
+/** A spell is as fast on one thing as on another. */
+const keyOf = (m: TrainingMethod) => methodKey(m.skill, m.spell ?? m.name);
 
 const always = () => 1;
 const base = {
@@ -154,23 +162,46 @@ function running(c: Course): TrainingMethod {
   };
 }
 
-function casting(spell: Spell): TrainingMethod[] {
-  const { name, level, xp, runes, use } = spell;
-  // What somebody has to stand still for is no way to train by itself.
-  if (use === 'other' || use === 'bones' || use === 'smelting') return [];
-  const [from] = Object.keys(spell.turns);
-  if (use === 'enchanting' && !from) return [];
-  return [
-    {
-      ...{ ...base, skill: 'magic', name, level, xp, tool: 'cast' },
-      ticks: (spell.ticks + 1) * OVERHEAD,
-      takes: [
-        ...Object.entries(runes).map(([item, count]) => ({ item, count })),
-        ...(from ? [{ item: from, count: 1 }] : []),
-      ],
-      gives: from ? { [spell.turns[from]!]: 1 } : {},
-    },
-  ];
+/** The bars that a spell can melt, too. */
+export const barsOf = (world: World): Recipe[] =>
+  (world.recipes ?? []).filter(
+    ({ skill, stations, product }) =>
+      skill === 'smithing' &&
+      stations?.includes('furnace') &&
+      / bar$/i.test(product) &&
+      !/^elemental/i.test(product),
+  );
+
+/** A guess: of so many curses one works, and the creature takes no more for a while. */
+const CURSES = 2;
+const CURSED =
+  'cast on a creature, which hits back and takes no other for a while once it has worked, so several nearby are better; heavy armour makes it work less often, which still gives the experience';
+
+function casting(world: World, spell: Spell): TrainingMethod[] {
+  const { name, level, xp, runes, use, ticks, rests = 0 } = spell;
+  // What only works on certain things in certain places is no way to train by itself.
+  if (use === 'other' || use === 'bones') return [];
+  const method: TrainingMethod = {
+    ...{ ...base, skill: 'magic', name, level, xp, tool: 'cast', spell: name },
+    ticks: (use === 'curse' ? (rests + CURSES * ticks) / CURSES : ticks + 1) * OVERHEAD,
+    takes: Object.entries(runes).map(([item, count]) => ({ item, count })),
+  };
+  if (use === 'curse') return [{ ...method, note: CURSED }];
+  if (use === 'enchanting') {
+    return Object.entries(spell.turns).map(([from, to]) => ({
+      ...{ ...method, name: `${name} on ${from}`, on: from, gives: { [to]: 1 } },
+      takes: [...method.takes, { item: from, count: 1 }],
+    }));
+  }
+  if (use === 'smelting') {
+    return barsOf(world).map((r) => ({
+      ...{ ...method, name: `${name} on ${r.product}`, on: r.product, gives: { [r.product]: 1 } },
+      takes: [...method.takes, ...r.materials],
+      asks: { skill: 'smithing', level: r.level },
+      note: `also gives ${r.xp} smithing xp each`,
+    }));
+  }
+  return [method];
 }
 
 /** The ways of a skill that nothing else in the state tells of. */
@@ -190,7 +221,7 @@ export function methodsFor(world: World, skill: string): TrainingMethod[] {
       ...(world.recipes ?? []).filter((r) => r.skill === skill && !r.how.own).map(making),
       ...(skill === 'thieving' ? (world.thefts ?? []).map(stealing) : []),
       ...(skill === 'agility' ? (world.courses ?? []).map(running) : []),
-      ...(skill === 'magic' ? (world.magic ?? []).flatMap(casting) : []),
+      ...(skill === 'magic' ? (world.magic ?? []).flatMap((spell) => casting(world, spell)) : []),
       ...(skill === 'prayer' ? Object.entries(world.bones ?? {}) : []).map(
         ([name, xp]): TrainingMethod => ({
           ...{ ...base, skill, name, level: 1, xp, ticks: BURY_TICKS * OVERHEAD, tool: 'pray' },
@@ -219,7 +250,7 @@ export function guessFor(m: TrainingMethod, level: number): number {
 /** How far measured rates are from the guesses, as a factor: the server may give more. */
 function correction(world: World, skill: string, now: number, rates: Rates): number {
   const measured = methodsFor(world, skill).flatMap((m) => {
-    const rate = rates.methods[methodKey(skill, m.name)];
+    const rate = rates.methods[keyOf(m)];
     return rate && m.level <= now ? [rate / guessFor(m, now)] : [];
   });
   if (measured.length > 0) return measured.reduce((n, x) => n + x, 0) / measured.length;
@@ -246,7 +277,7 @@ export function rateOf(
   now: number,
   rates: Rates,
 ): { rate: number; isMeasured: boolean } {
-  const measured = rates.methods[methodKey(m.skill, m.name)];
+  const measured = rates.methods[keyOf(m)];
   const at = Math.max(m.level, level);
   if (measured) {
     const then = guessFor(m, Math.max(m.level, now));
@@ -266,7 +297,7 @@ export function rateAt(
   const factor = correction(world, skill, now, rates);
   const guess = bestGuess(world, skill, level) * factor;
   const measured = methodsFor(world, skill)
-    .filter((m) => m.level <= level && rates.methods[methodKey(skill, m.name)])
+    .filter((m) => m.level <= level && rates.methods[keyOf(m)])
     .map((m) => rateOf(world, m, level, now, rates).rate);
   return Math.max(1, guess, ...measured);
 }
@@ -304,7 +335,7 @@ export const findMethod = (world: World, skill: string, text: string): TrainingM
   const spell = skill === 'magic' && findSpell(world, text);
   return (
     all.find(isCalled(text)) ??
-    (spell ? all.find((m) => m.name === spell.name) : null) ??
+    (spell ? all.find((m) => m.spell === spell.name) : null) ??
     find(all, text)
   );
 };
@@ -429,7 +460,7 @@ export function lookUpMethods(player: Player, query: string, rates: Rates): stri
   const spell = findSpell(world!, query);
   return [...OWN_WAYS]
     .flatMap((name) => methodsFor(world!, name))
-    .filter((m) => plain(m.name) === words || (m.skill === 'magic' && m.name === spell?.name))
+    .filter((m) => plain(m.name) === words || (m.skill === 'magic' && m.spell === spell?.name))
     .map((m) => `To train ${m.skill}: ${describeMethod(player, m, rates).text}`)
     .join('\n');
 }
@@ -447,8 +478,9 @@ export interface MethodFacts {
 }
 
 /** Whether a quest stands before it. What is no quest, such as a bar crawl, code cannot tell. */
-const isShut = ({ quests }: Snapshot, { needs }: TrainingMethod) =>
-  needs !== null && !(quests?.done.includes(needs) ?? false);
+const isShut = ({ quests, stats }: Snapshot, { needs, asks }: TrainingMethod) =>
+  (needs !== null && !(quests?.done.includes(needs) ?? false)) ||
+  (asks !== undefined && (stats[asks.skill]?.level ?? 1) < asks.level);
 
 /** How often something can be done with what there is, and what is missing for once. */
 function stock({ now, bank }: Player, m: TrainingMethod) {
@@ -486,7 +518,7 @@ export function describeMethod(
   const worth = Object.entries(m.gives).reduce((n, [item, k]) => {
     return n + k * (item === 'Coins' ? 1 : (world!.value(item) ?? 0));
   }, 0);
-  const products = Object.keys(m.gives).filter((item) => item !== m.name);
+  const products = Object.keys(m.gives).filter((item) => item !== m.name && item !== m.on);
   const text = [
     `${m.name}: level ${m.level}, ${round(m.xp)} xp each${fails > 0 ? `, ${fails}% fail` : ''}, about ${round(rate)} xp an hour${isMeasured ? ' (measured)' : ''}${missing.length > 0 ? ' once all for it is there' : ''}`,
     takes.length > 0 && `each takes ${takes.map(amount).join(' + ')}`,
@@ -495,9 +527,10 @@ export function describeMethod(
     lacks.length > 0 && `NOT THERE YET: ${lacks.join(', ')}`,
     products.length > 0 && `gives ${products.slice(0, 3).join(' or ')}`,
     worth >= 1 && `worth about ${round(worth)} coins each`,
-    isShut(s, m) && `ONLY AFTER ${m.needs}`,
+    isShut(s, m) && `ONLY AFTER ${m.needs ?? `${m.asks!.skill} ${m.asks!.level}`}`,
     m.isWild && 'IN THE WILDERNESS',
     m.risk,
+    m.note,
     place === null ? 'no way there is known' : place !== 'anywhere' && place,
   ]
     .filter(Boolean)
@@ -530,10 +563,13 @@ export function describeGoals(
 }
 
 /** What a skill can be trained by now, to see when something new comes. */
-export const openMethods = (world: World, s: Snapshot, skill: string): string[] =>
-  methodsFor(world, skill)
-    .filter((m) => m.level <= (s.stats[skill]?.level ?? 1) && !m.isWild)
-    .map((m) => m.name);
+export const openMethods = (world: World, s: Snapshot, skill: string): string[] => [
+  ...new Set(
+    methodsFor(world, skill)
+      .filter((m) => m.level <= (s.stats[skill]?.level ?? 1) && !m.isWild)
+      .map((m) => m.spell ?? m.name),
+  ),
+];
 
 const MOST_NOW = 5;
 const MOST_LATER = 3;
@@ -554,11 +590,22 @@ export function bySuiting(
       Math.min(1, ...stock(player, m).lacks.map((item) => from(item).ease))
     );
   };
-  return all
+  const sorted = all
     .map((m) => ({ m, worth: suits(m) }))
     .sort((a, b) => b.worth - a.worth)
     .map(({ m }) => m);
+  return fewOfEach(sorted);
 }
+
+const MOST_KINDS = 2;
+const familyOf = (m: TrainingMethod) => (m.note === CURSED ? CURSED : m.spell);
+/** One spell on many things, or all the curses, would leave no room for the others. */
+export const fewOfEach = (all: TrainingMethod[]): TrainingMethod[] =>
+  all.filter((m, i) => {
+    const family = familyOf(m);
+    const before = all.slice(0, i).filter((o) => familyOf(o) === family);
+    return family === undefined || before.length < MOST_KINDS;
+  });
 
 /** The methods for a skill up to a level: those that are open now, and those that come next. */
 export function describeMethods(

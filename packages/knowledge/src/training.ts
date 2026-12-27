@@ -211,8 +211,14 @@ export function readBones(content: Content): Record<string, number> {
 
 /** How long each kind takes from cast to cast, from the scripts. */
 const TICKS: Record<SpellUse, number> = {
-  ...{ alchemy: 5, enchanting: 3, smelting: 3, teleport: 5, bones: 4, other: 5 },
+  ...{ alchemy: 5, enchanting: 3, smelting: 3, teleport: 5, bones: 4, curse: 5, other: 5 },
 };
+/**
+ * Creatures get back a point of a level at every hundredth tick, and most lose just one to a curse.
+ * So it takes half of that on average. Whoever is held is immune for a while afterwards.
+ */
+const LOWERED = 50;
+const IMMUNE = 6;
 const useOf = (key: string): SpellUse =>
   key.endsWith('_alchemy')
     ? 'alchemy'
@@ -240,7 +246,9 @@ export function readMagic(content: Content): Spell[] {
   const others = parseConfigs(book?.text ?? '', 'magic.if').flatMap((button): Spell[] => {
     const row = rows.get(button.name);
     if (!row || col(row, 'maxhit') !== undefined || col(row, 'tele_coord')) return [];
-    const use = useOf(button.name);
+    const holds = Number(col(row, 'freeze_time') ?? 0);
+    const isCurse = holds > 0 || col(row, 'stat_change') !== undefined;
+    const use = isCurse ? 'curse' : useOf(button.name);
     const turns = cols(row, 'convertobj').flatMap((line) => {
       const [from, to] = line.split(',').map(itemName);
       return from && to ? [[from, to] as const] : [];
@@ -253,6 +261,7 @@ export function readMagic(content: Content): Spell[] {
         turns: Object.fromEntries(turns),
         pays: PAYS[button.name] ?? 0,
         ticks: button.name === 'lowlvl_alchemy' ? 3 : TICKS[use],
+        ...(isCurse && { rests: holds > 0 ? holds + IMMUNE : LOWERED }),
       },
     ];
   });

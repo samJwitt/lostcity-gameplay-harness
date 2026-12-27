@@ -206,6 +206,9 @@ interface Being extends Spot {
   angry: boolean;
   /** The last blow has done nothing yet. */
   isStruck?: boolean;
+  /** Until when a curse has lowered each of its skills, and until when it is held. */
+  cursed?: Map<string, number>;
+  held?: number;
   mode?: string | undefined;
   /** The other character that its mode is about. */
   foe?: Actor | undefined;
@@ -270,6 +273,7 @@ const STUCK_TICKS = 5;
 const HAIL = 10;
 const SPELL_RANGE = 10;
 const SPELL_TICKS = 5;
+const REGAIN_TICKS = 100;
 /** How long a movement lasts that a script shows. They differ, but this is usual. */
 const ANIMATION_TICKS = 3;
 /** For how many times 30 ticks each of them keeps poison away. */
@@ -1492,7 +1496,7 @@ export class Game implements GameBridge {
 
   /** One step towards a place, which does not lead around anything. False if there is none. */
   #stepTo(b: Being, goal: Tile): boolean {
-    if (this.#isFixed(b)) return false;
+    if (this.#isFixed(b) || (b.held ?? 0) > this.tick) return false;
     const to = stepTo(this.#walls, b.level, b, goal, (next) => covers(next, this.me));
     if (to) Object.assign(b, { x: to.x, z: to.z });
     return to !== null;
@@ -1917,6 +1921,8 @@ export class Game implements GameBridge {
   #bury(b: Being): void {
     if (b.back > this.tick) return;
     b.hp = 0;
+    delete b.cursed;
+    delete b.held;
     b.back = b.fights > 0 ? this.#backOf(b) : Infinity;
     if (this.#job && 'being' in this.#job && this.#job.being === b) this.#job = null;
     this.counts.kills++;
@@ -1987,12 +1993,40 @@ export class Game implements GameBridge {
     this.gain('hitpoints', 1.33 * hit);
   }
 
+  /** Why a creature takes no curse now, as player_magic.rs2 has it. */
+  #isImmune(b: Being, { lowers, holds, spell }: Aimed): string | null {
+    const held = b.held ?? -Infinity;
+    if (holds > 0 && held > this.tick) return 'Your target is already held by a magical force.';
+    if (holds > 0 && held + 5 > this.tick) return 'Your target is currently immune to that spell.';
+    if (!lowers || (b.cursed?.get(lowers.skill) ?? 0) <= this.tick) return null;
+    const how = /confuse|weaken/i.test(spell) ? 'lowered' : 'weakened';
+    return `Your foe's ${lowers.skill} has already been ${how}.`;
+  }
+
+  /** What a spell does to a creature besides hurting it. */
+  #curse(b: Being, { lowers, holds }: Aimed): void {
+    if (holds > 0) b.held = this.tick + holds + 1;
+    if (!lowers) return;
+    const config = this.#land.creatures.get(b.type)?.config;
+    const level = Number((config && get(config, lowers.skill)) ?? 1);
+    const points = Math.min(level, 1 + Math.floor((level * lowers.percent) / 100));
+    // Every creature gets a point back at each hundredth tick.
+    const whole = (Math.floor(this.tick / REGAIN_TICKS) + points) * REGAIN_TICKS;
+    (b.cursed ??= new Map()).set(lowers.skill, whole);
+  }
+
   /** Cast a spell at a character, once. */
   #bewitch(b: Being, spell: Aimed): void {
     this.#job = null;
+    const immune = this.#isImmune(b, spell);
+    if (immune) return this.#say(immune);
     if (!this.#pay(spell.runes)) return;
     this.#nextBlow = this.tick + SPELL_TICKS;
     this.gain('magic', spell.xp);
+    if (spell.most === null) {
+      if (this.#o.random() < this.#blowAt(b, 'magic').chance) this.#curse(b, spell);
+      return;
+    }
     const hit = this.#strike(b, this.#damage(b, 'magic', spell));
     this.gain('magic', 2 * hit);
     this.gain('hitpoints', 1.33 * hit);
@@ -2627,7 +2661,7 @@ export class Game implements GameBridge {
     if (target.startsWith('n')) {
       const being = this.#beings.find((b) => b.key === number && b.back <= this.tick);
       if (!being) return refuse('stale', 'It is gone.');
-      if (spell.most === null) return ok;
+      if (spell.most === null && !spell.lowers && spell.holds === 0) return ok;
       return this.#go(this.#besideBeing(being), { being, option: 'Attack', spell });
     }
     // The game's scripts take the runes by themselves.

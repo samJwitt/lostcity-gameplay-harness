@@ -28,6 +28,10 @@ export interface Aimed {
   most: number | null;
   /** The number that scripts have for it. */
   number: number;
+  /** The skill of a creature that it lowers, by one point and so many of a hundred. */
+  lowers: { skill: string; percent: number } | null;
+  /** For so many ticks it holds a creature where it is. */
+  holds: number;
 }
 
 export function runesOf(row: Config, objs: ReadonlyMap<string, Config>): Record<string, number> {
@@ -57,6 +61,7 @@ export function readAimed(content: Content): Aimed[] {
     const row = rows.get(button.name);
     if (get(button, 'buttontype') !== 'target' || !row) return [];
     const most = col(row, 'maxhit');
+    const [skill, , percent] = col(row, 'stat_change')?.split(',') ?? [];
     return {
       spell: get(button, 'action') ?? button.name,
       button: `magic:${button.name}`,
@@ -66,6 +71,8 @@ export function readAimed(content: Content): Aimed[] {
       xp: xpOf(col(row, 'experience')),
       most: most === undefined ? null : Number(most),
       number: numbers.get(button.name) ?? -1,
+      lowers: skill ? { skill, percent: Math.abs(Number(percent)) } : null,
+      holds: Number(col(row, 'freeze_time') ?? 0),
     };
   });
 }

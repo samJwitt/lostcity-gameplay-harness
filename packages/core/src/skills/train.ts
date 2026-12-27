@@ -65,7 +65,7 @@ export function jobFor(
     case 'cast':
       return {
         tool,
-        args: { spell: name, target: target ?? m.takes.at(-1)!.item, amount: null, level },
+        args: { spell: m.spell!, target: target ?? m.on ?? null, amount: null, level, area, food },
       };
   }
 }
