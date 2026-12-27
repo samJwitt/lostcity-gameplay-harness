@@ -437,8 +437,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const isPrey = (n: NpcSeen) => isCalled(n) && n.level === (args.level ?? n.level);
   const isFed = mealsIn(player.now!) > 0;
   const isFromAfar = style === 'ranged' || style === 'magic';
+  // Whoever strikes from afar and is gone in between is not soon killed either.
+  const canLeave = isFromAfar || !!args.refuge;
   const isSpent = (s: Snapshot) =>
-    !ctx.cornered && isFromAfar && !!args.forGuide && isFed && mealsIn(s) === 0 && health(s) < HURT;
+    !ctx.cornered && canLeave && !!args.forGuide && isFed && mealsIn(s) === 0 && health(s) < HURT;
   const learned = (s: Snapshot) => Object.values(s.stats).reduce((n, stat) => n + stat.xp, 0);
   let kills = 0;
   let waited = 0;

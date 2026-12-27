@@ -546,7 +546,10 @@ export class Game implements GameBridge {
 
   /** Pushed a step aside, the character loses a tick, and then goes on to where it was going. */
   #push({ x, z }: Spot): void {
-    this.#path.unshift({ x: this.me.x, z: this.me.z });
+    // A push along its way takes it on, and not back to where that came from.
+    const ahead = this.#path.findIndex((t) => t.x === x && t.z === z);
+    if (ahead >= 0) this.#path.splice(0, ahead + 1);
+    else this.#path.unshift({ x: this.me.x, z: this.me.z });
     this.me = { ...this.me, x, z };
     this.#pushedAt = this.tick;
     this.#steps = null;

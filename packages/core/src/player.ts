@@ -88,7 +88,7 @@ export class Player {
   guard: Guard | null = null;
   /** Told of every new state, whatever goes on. */
   watch: ((s: Snapshot, news: GameEvent[]) => void) | null = null;
-  /** The same, for the skill that is running. */
+  /** The same, for the quest that a step was last done of, in between its steps too. */
   listen: ((s: Snapshot) => void) | null = null;
   /** Set by the guard when it has done something that ends what the character was doing. */
   disturbed = false;

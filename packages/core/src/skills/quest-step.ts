@@ -521,8 +521,8 @@ async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
     const end = asked ?? (await follow(ctx, args, (step) => void (at = step)));
     return { ...end, step: at };
   } finally {
+    // It goes on to listen: a page that comes after a break may be clicked away by whatever is next.
     player.kept = new Set();
-    player.listen = null;
   }
 }
 

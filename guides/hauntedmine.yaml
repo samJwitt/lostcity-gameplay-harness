@@ -4,15 +4,22 @@ minutes: 50
 requires:
   quests: [priestperil]
   skills: { agility: 15, crafting: 35 }
-  combat: 90
+  combat: 95
+  skilled: { combat: 90, skills: { prayer: 40 } }
   food: 14
+  gear: Adamant
 risks: >-
   Treus Dayth, a ghost of level 95 with 100 hitpoints, has to be killed at the bottom of the mine. He
   strikes every 5 ticks from anywhere in the room, and one in three strikes hits: carts on the rails
   and cranes beside them for up to 10, whatever is prayed, and pickaxes everywhere else for up to 15,
   or 10 with Protect from Missiles. He fades and moves away after about every second hit, and is gone
-  if the room is left. The fight takes 5 to 10 minutes and 15 to 20 meals of 14 hitpoints. No cart,
-  crane or pickaxe strikes at 2791,4456,0. Mine carts roll through the narrow tunnels and hit for
+  if the room is left. With a longsword of Adamant the fight takes 3 to 11 minutes and 3 to 23 meals
+  of 14 hitpoints, mostly about 10, and with one of Iron 13 to 23. Luck counts for much: 4 of 78
+  tries with Adamant took more food than the bag holds, and began anew after a walk to the bank. The
+  prayer saves about two meals, since it does nothing against carts and cranes. It lasts for about
+  200 ticks with 40 points, and two potions of prayer last for the rest. No cart, crane or pickaxe
+  strikes at 2791,4456,0. Whoever dies there loses all but three things, for the way back takes
+  longer than they lie there. Mine carts roll through the narrow tunnels and hit for
   up to 2. Possessed Pickaxes of level 50, skeletal miners of level 42 and ghosts of level 29 attack
   whoever comes within 2 tiles. The nearest bank is that of Canifis, about 300 tiles away through
   Mort Myre, where unseen ghasts spoil food and the swamp takes 1 to 3 hitpoints every two minutes.
@@ -21,11 +28,14 @@ items:
   - item: Chisel
     count: 1
     how: 1 coin at general stores, or out of a Crate at 2800,4500,0 in the mine itself
+  - item: Prayer potion(3)
+    count: 2
+    how: 'made with Herblore 38 from a Ranarr weed and Snape grass. Only an aid'
 steps:
   # The gate to the swamp only opens for whoever has been asked by Drezel to look for Filliman.
   - id: drezel
     when: { stage: 0, cut_off: ['3444,3257,0'] }
-    needs: &all { Chisel: 1 }
+    wants: &all { Chisel: 1, Prayer potion(3): 2 }
     meals: 16
     room: 1
     do:
@@ -42,7 +52,7 @@ steps:
     danger: true
     meals: 16
     when: { stage: [0, 1], unheard: &key [I have come into possession of a key] }
-    needs: *all
+    wants: *all
     do:
       talk: Zealot
       at: 3444,3258,0
@@ -61,7 +71,7 @@ steps:
       stage: [1, 3, 4]
       lacks: [Zealot's key]
       unheard: [You open the valve. Water begins to flow]
-    needs: *all
+    wants: *all
     do: { interact: Zealot, option: Pickpocket, at: '3444,3258,0' }
     done: { has: { Zealot's key: 1 } }
   - id: tunnel
@@ -70,20 +80,22 @@ steps:
     meals: 0
     when: { stage: 1 }
     do: { go: true, at: '3436,9637,0' }
-  # Whoever has met the ghost finds the way down the dark stairs without any light.
+  # Whoever has met the ghost finds the way down the dark stairs without any light, and has no fungus
+  # and no chisel any more after a death. In his room, nobody turns back for food but whoever is hurt
+  # and has none left.
   - id: ghost_again
     note: >-
       Take the Innocent looking key at 2788,4455,0 once more, and kill Treus Dayth, who comes for it.
       Stay in the room until he is dead
-    danger: far
-    meals: 16
+    danger: true
+    meals: 0
     when:
       stage: 8
+      hungry: false
       lacks: [Glowing fungus]
-      heard: [You hear a disembodied voice laughing at you]
-    wants: *all
+      heard: &met [You hear a disembodied voice laughing at you]
+      near: &room { at: '2788,4454,0', within: 30 }
     do:
-      - { interact: Stairs, option: Walk-down, at: '2746,4436,0', into: '2811,4454,0' }
       - &wake { interact: Innocent looking key, option: Take, at: '2788,4455,0', wait: 12 }
       - &fight
         kill: Treus Dayth
@@ -92,6 +104,21 @@ steps:
         pray: Protect from Missiles
         # This tile is in the zone of a cart, but none of its runs gets there. So nothing strikes it.
         refuge: '2791,4456,0'
+  - id: chisel_again
+    note: Take a chisel out of the Crate at 2800,4500,0, near the lift down
+    danger: true
+    meals: 14
+    when: { stage: 8, lacks: [Glowing fungus, Chisel], heard: *met }
+    wants: *all
+    do: { interact: Crate, option: Search, at: '2800,4500,0', choose: [Yes.] }
+    done: { has: { Chisel: 1 } }
+  - id: stairs_again
+    danger: true
+    meals: 14
+    when: { stage: 8, lacks: [Glowing fungus], heard: *met }
+    wants: *all
+    do: { interact: Stairs, option: Walk-down, at: '2746,4436,0', into: '2811,4454,0' }
+    done: { near: *room }
   # A fungus crumbles to dust in the open, and the part of the mine where it grows is joined to the
   # one with the lift only by the tunnels to the back of the ridge. So it goes by cart.
   - id: take
@@ -161,13 +188,20 @@ steps:
     do: *pick
     done: { has: { Glowing fungus: 1 } }
     forget: *anew
+  # For whoever has brought none, or has lost it on the way.
+  - id: chisel_first
+    danger: true
+    meals: 0
+    when: { stage: *before, has: { Glowing fungus: 1 }, lacks: [Chisel] }
+    do: { interact: Crate, option: Search, at: '2800,4500,0', choose: [Yes.] }
+    done: { has: { Chisel: 1 } }
   - id: lift
     note: >-
       Open the Water Valve at 2808,4496,0 with the Zealot's key and run to the lift at 2807,4494,0. The
       way is 59 tiles long, and a quarter of a minute after the character passes 2801,4514,0 a ghost has shut
       the valve again. That is too short to walk, and the run takes about 25% of the run energy.
     danger: true
-    meals: 0
+    meals: 12
     tries: 8
     when: { stage: [3, 4], has: { Glowing fungus: 1, Zealot's key: 1 } }
     do:
@@ -176,7 +210,7 @@ steps:
       - &lift { interact: Lift, option: Go down in, at: '2807,4494,0', wait: 10 }
   - id: lift_again
     danger: true
-    meals: 0
+    meals: 12
     tries: 8
     when: { stage: [3, 4], has: { Glowing fungus: 1 } }
     do:
@@ -187,15 +221,14 @@ steps:
     note: >-
       Take the Innocent looking key at 2788,4455,0, down the dark Stairs at 2746,4436,0, and kill
       Treus Dayth, who comes for it. Stay in the room until he is dead
-    danger: far
-    meals: 8
+    danger: true
+    meals: 0
     when: { stage: [5, 6, 7, 8] }
     needs: { Chisel: 1, Glowing fungus: 1 }
     do: [*wake, *fight]
+  # The rest is near, and a bank is far. So nobody goes there for food after the fight.
   - id: key
     room: 2
-    meals: 0
-    danger: true
     when: { stage: 9, lacks: [Crystal-mine key] }
     do: { interact: Innocent looking key, option: Take, at: '2788,4455,0' }
     done: { has: { Crystal-mine key: 1 } }
@@ -209,8 +242,6 @@ steps:
   - id: crystal
     note: Cut the Crystal outcrop at 2788,4428,0, behind the Large door at 2772,4450,0
     room: 1
-    meals: 0
-    danger: true
     when: { stage: [9, 10] }
     needs: { Chisel: 1, Crystal-mine key: 1 }
     do: { interact: Crystal outcrop, option: Cut, at: '2788,4428,0' }

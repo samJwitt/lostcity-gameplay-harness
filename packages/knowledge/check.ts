@@ -123,6 +123,9 @@ for (const at of [
   const link = data.links.find((l) => spotKey(l.from) === at && l.levels['agility']);
   if (!link) problems.push(`No shortcut from ${at} is known`);
 }
+const deep = { x: 2788, z: 4454, level: 0 };
+const done = { ...beginner, quests: atlas.quests.map((q) => q.name) };
+if (!atlas.route(deep, lumbridge, done)) problems.push('Nobody gets out of the haunted mine');
 const top = { x: 2465, z: 3501, level: 3 };
 for (const name of ['Al Kharid', 'Tree Gnome Village']) {
   const place = atlas.find(name, top, all);

@@ -336,8 +336,10 @@ const shortcuts: Record<string, [from: string, east: number, north: number, leve
     ['0_53_50_54_36', -2, 0, 1],
     ['0_53_50_52_36', 2, 0, 1],
   ],
+  // The lift out of the flooded part of that mine, which is called from out of the water.
+  lift_flooded: [['0_42_69_37_36', 82, 41, 1]],
 };
-/** Ropes and bars are used from this near. */
+/** Ropes, bars and the lift are used from this near. */
 const AT_HAND = 5;
 
 export function* agilityShortcuts(all: Scenery[], walls: Collision): Generator<Link> {

@@ -658,6 +658,26 @@ describe('fight', () => {
     expect(acts[1]).toMatchObject({ x: refuge.x, z: refuge.z });
   });
 
+  it('leaves who strikes from afar when the food is gone', async () => {
+    const ghost = npc('n1', 'Ghost', ['Attack'], { level: 5, steps: 1 });
+    const s0 = snapshot();
+    const start = snapshot({
+      npcs: [ghost],
+      inventory: [item('i1', 'Trout', ['Eat'])],
+      stats: { ...s0.stats, hitpoints: { now: 20, level: 20, xp: 5000 } },
+    });
+    const { x, z, level } = start.me;
+    const t = fakeBridge(start, (a, s) => ({
+      inventory: [],
+      stats: { ...s.stats, hitpoints: { now: 5, level: 20, xp: 5000 } },
+    }));
+    const until = { ...never, count: 1 };
+    const args = { npc: 'ghost', area: null, style: 'attack', until, forGuide: true } as const;
+    const refuge = { x, z, level };
+    const report = await runSkill(player(t), 'fight', { ...args, refuge });
+    expect(report).toMatchObject({ status: 'done', reason: 'The food is eaten up.' });
+  });
+
   it('opens the door to somebody who has walked behind it', async () => {
     const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: null });
     const door = thing('l1', 'Door', ['Open']);
@@ -1271,6 +1291,30 @@ it('makes room for what the owner gets for a quest before it hands over', async 
   const end = await runSkill(one, 'quest_step', { quest: name, food: null });
   expect(end.waits).toMatchObject({ step: 'key' });
   expect(one.now!.inventory.map((i) => i.name)).toEqual(Array(27).fill('Rope'));
+});
+
+it('hears what is said after a quest step was broken off', async () => {
+  const name = 'Pete and the Cart';
+  const world = {
+    ...{ foods: {}, value: () => 1, script: () => null },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'cart', when: { unheard: ['off it goes'] }, do: { owner: 'Push it.' } }],
+      }),
+    ],
+  } as unknown as World;
+  const text = ['And off it goes!'];
+  const t = fakeBridge(snapshot({ quests: { started: [], done: [] } }), () => ({
+    dialogue: { kind: 'message', name: null, text, choices: [], canContinue: true },
+  }));
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  await runSkill(one, 'quest_step', { quest: name, food: null });
+  await one.do({ do: 'close' }, () => 'Closed.');
+  await one.next();
+  expect(one.quests.get('pete')?.heard).toEqual(['off it goes']);
 });
 
 it('says so when what the game gives only once is gone', async () => {
