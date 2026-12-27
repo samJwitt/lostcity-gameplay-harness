@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M5 | **Complete.** The owner decides when a milestone is complete, and has done so for all six. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M6 | **Built, for the owner to judge.** In the simulated game the real model finished ten or more free quests from an empty plan twice. All 65 quests have guides, which work in the simulated game. The owner has reviewed the first 13, and six of those worked on the real server. See [M6](#m6-strategist-and-quests). |
+| M6 | **Built, for the owner to judge.** In the simulated game the real model finished 11, 12 and 19 quests from an empty plan. All 65 quests have guides, which work in the simulated game. The owner has reviewed the first 13, and six of those worked on the real server. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -831,14 +831,15 @@ Sections 6, 8.4, 10 and 11 say what it does. In the simulated game the character
 Dependency graph, planner, guide drafting and checking, `quest_step`, Progress and Steer tabs.
 **Done when** Cook's Assistant and nine more free quests are completed from an empty plan. Then extend to all quests, reviewing guides in batches of ten, with the "Waiting for you" list for owner steps.
 
-**Result so far** (December 26, 2026): in the simulated game, with experience at ten times the normal rate, the real model did this twice, with different seeds.
+**Result so far** (December 26, 2026): in the simulated game, with experience at ten times the normal rate, the real model did this three times, with different seeds. The first two runs had the guides of 13 free quests, the third those of all 65.
 
 | Seed | Quests done | The tenth after | Whole run | Deaths |
 | --- | --- | --- | --- | --- |
 | 10 | 11 | about 6 hours | 14.7 hours | 2 |
 | 11 | 12 | about 8 hours | 13.6 hours | 1 |
+| 12 | 19 | about 3.5 hours | 27.4 hours | 1 |
 
-Hours are game time. The second run finished every quest that has a guide, except for Shield of Arrav, which came as far as the part that waits for the owner in both. The first did not finish The Knight's Sword. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8.
+Hours are game time. The second run finished every quest that had a guide then, except for Shield of Arrav, which came as far as the part that waits for the owner in all three. The first did not finish The Knight's Sword. The third did 14 quests in the first five and a half hours, then spent 19 hours on Herblore 20 without knowing where herbs come from, and then did five more in two and a half hours. It was still going on when it was stopped, and none of the hardest quests came up. Five runs before them, with bugs that are mended now, finished 4, 6, 8, 5 and 8.
 
 **On the owner's server** (December 26, 2026), with the first 13 guides: the five quests that the owner named, Cook's Assistant, Doric's Quest, Romeo & Juliet, Rune Mysteries and Sheep Shearer, were all done in 71 minutes. Later that day the model chose Vampire Slayer by itself, trained for it and finished it. No other guide has been tried there.
 
