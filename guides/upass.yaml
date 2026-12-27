@@ -12,20 +12,22 @@ requires:
     skills: { ranged: 25 },
     combat: 85,
     food: 14,
-    skilled: { combat: 70, skills: { magic: 13 } },
+    skilled: { combat: 75, skills: { magic: 13, prayer: 43 } },
     advised: { agility: 50 },
   }
 risks: >-
-  Three demons of level 91, Kalrag of level 89 and three paladins of level 62 have to be killed.
-  All of them fight with blows only. There are tiles near each demon where it cannot get at
-  anybody, and Fire strike (Magic 13), which hits up to 8, kills the three in 80 to 110 casts.
-  There are many traps and climbs: most falls cost 3 to 5 hitpoints, some a quarter of what is
-  left, and each wrong tile of the grid 15. How often they fail goes by Agility. The rope swing
-  works two times in five at Agility 1 and nearly always at 50. The ledge works once in 25 tries
-  at Agility 1, one time in four at 25, every second time at 50. From where the ledge drops one it
-  takes a few minutes to get back to it. There is no bank inside, and no way out from most of it
-  but to go on. Whoever dies has to go all the way in again. Some food is given on the way: in a
-  crate, and by Sir Jerro and Nilhoof. Inside, only robes of Zamorak may be worn in the temple
+  Three demons of level 91, Kalrag of level 89 and three paladins of level 62 have to be killed. All
+  of them fight with blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3
+  seconds. There are tiles near each demon where it cannot get at anybody, and Fire strike (Magic
+  13), which hits up to 8, kills the three in 80 to 110 casts. With both it goes well from combat
+  level 75, and with 6 doses of Prayer potion from 70. There are many traps and climbs: most falls
+  cost 3 to 5 hitpoints, some a quarter of what is left, and each wrong tile of the grid 15. How
+  often they fail goes by Agility. The rope swing works two times in five at Agility 1 and nearly
+  always at 50. The ledge works once in 25 tries at Agility 1, one time in four at 25, every second
+  time at 50. From where the ledge drops one it takes a few minutes to get back to it. There is no
+  bank inside, and no way out from most of it but to go on. Whoever dies has to go all the way in
+  again. Some food is given on the way: in a crate, and by Sir Jerro and Nilhoof. Inside, only robes
+  of Zamorak may be worn in the temple
 items:
   - {
       item: Shortbow,
@@ -43,6 +45,13 @@ items:
   - { item: Mind rune, count: 120, how: 'about 3 coins each in rune shops, for Fire strike' }
   - { item: Air rune, count: 240, how: 'about 4 coins each there' }
   - { item: Fire rune, count: 360, how: 'about 4 coins each there' }
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 steps:
   - id: start
     when: { stage: 0, unheard: &sent [asked me to meet a tracker named Koftik] }
@@ -117,15 +126,33 @@ steps:
     done: { heard: *fed }
   - id: carl
     when: { stage: 4, reach: [*knights], before: [feed] }
-    do: { kill: Sir Carl, at: '2422,9718,0', loot: [Paladin's badge (Sir Carl)] }
+    do:
+      {
+        kill: Sir Carl,
+        pray: Protect from Melee,
+        at: '2422,9718,0',
+        loot: [Paladin's badge (Sir Carl)],
+      }
     done: { has: { Paladin's badge (Sir Carl): 1 } }
   - id: jerro
     when: { stage: 4, reach: [*knights], before: [feed] }
-    do: { kill: Sir Jerro, at: '2424,9721,0', loot: [Paladin's badge (Sir Jerro)] }
+    do:
+      {
+        kill: Sir Jerro,
+        pray: Protect from Melee,
+        at: '2424,9721,0',
+        loot: [Paladin's badge (Sir Jerro)],
+      }
     done: { has: { Paladin's badge (Sir Jerro): 1 } }
   - id: harry
     when: { stage: 4, reach: [*knights], before: [feed] }
-    do: { kill: Sir Harry, at: '2426,9718,0', loot: [Paladin's badge (Sir Harry)] }
+    do:
+      {
+        kill: Sir Harry,
+        pray: Protect from Melee,
+        at: '2426,9718,0',
+        loot: [Paladin's badge (Sir Harry)],
+      }
     done: { has: { Paladin's badge (Sir Harry): 1 } }
   - id: feed
     note: The doors open once the horn and the three badges are in the well beside them
@@ -215,6 +242,7 @@ steps:
     do:
       {
         kill: Holthion,
+        pray: Protect from Melee,
         by: &strike { cast: [Fire strike] },
         from: ['2135,4559,1', '2138,4556,1'],
         at: '2132,4554,1',
@@ -230,6 +258,7 @@ steps:
     do:
       {
         kill: Doomion,
+        pray: Protect from Melee,
         by: *strike,
         from: ['2135,4559,1', '2130,4566,1'],
         at: '2134,4565,1',
@@ -242,7 +271,15 @@ steps:
       reach: [*cavern]
       lacks: [Iban's shadow, Amulet of othanian]
       unheard: *shadow
-    do: { kill: Othainian, by: *strike, from: ['2122,4569,1'], at: '2122,4562,1', loot: *amulets }
+    do:
+      {
+        kill: Othainian,
+        pray: Protect from Melee,
+        by: *strike,
+        from: ['2122,4569,1'],
+        at: '2122,4562,1',
+        loot: *amulets,
+      }
     done: { has: { Amulet of othanian: 1 } }
   - id: shadow
     when: { stage: 7, reach: [*cavern], lacks: [Iban's shadow], unheard: *shadow }
@@ -279,7 +316,7 @@ steps:
     done: { has: { Iban's ashes: 1 } }
   - id: kalrag
     when: { stage: 7, reach: [*cavern], unheard: [I killed the huge blood-drinking spider] }
-    do: { kill: Kalrag, at: '2356,9911,0', wait: 10 }
+    do: { kill: Kalrag, pray: Protect from Melee, at: '2356,9911,0', wait: 10 }
   - id: dove
     note: One of the caged slaves has the bones of a dove. He bites, which costs 10 hitpoints
     when:
@@ -299,6 +336,7 @@ steps:
   - id: temple
     note: Only who wears the two robes of Zamorak, and nothing else, gets into Iban's temple
     when: { stage: [7, 8], reach: [*cavern] }
+    rested: true
     do:
       - { remove: true }
       - { wear: Zamorak robe (top) }
@@ -313,8 +351,15 @@ steps:
   - id: iban
     note: Iban throws bolts at the floor before the well. Whoever is hit is pushed back
     when: { stage: [7, 8], reach: [*temple], has: { Doll of iban: 1 } }
-    tries: 40
-    do: { use: Doll of iban, on: Well, at: '2136,4647,1', wait: 4 }
+    rested: true
+    tries: 5
+    do:
+      use: Doll of iban
+      on: Well
+      at: '2136,4647,1'
+      wait: 2
+      times: 10
+      says: You throw the doll of Iban into the pit
     done: { heard: &thrown [You throw the doll of Iban into the pit] }
   - id: iban_falls
     when: { stage: [7, 8], reach: [*temple], heard: *thrown }
@@ -360,7 +405,7 @@ steps:
     do: { use: Spade, on: Mud, at: '2393,9650,0', within: 1, wait: 5 }
   - id: well
     when: { stage: *all, reach: [*well] }
-    meals: 14
+    meals: 10
     do: { interact: Well, option: Climb-down, at: '2416,9674,0', wait: 5 }
   - id: grid
     note: The floor of this grid holds on one path only, which is another one for each character
@@ -429,5 +474,5 @@ steps:
     when: { stage: *all, cut_off: [*entry, *knights, *cavern] }
     danger: true
     needs: { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1 }
-    wants: { Mind rune: 120, Air rune: 240, Fire rune: 360 }
+    wants: { Mind rune: 120, Air rune: 240, Fire rune: 360, Prayer potion(3): 2 }
     do: { interact: Cave entrance, option: Enter, at: '2433,3313,0', wait: 8 }

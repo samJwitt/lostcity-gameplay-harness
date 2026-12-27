@@ -1,14 +1,23 @@
 id: zombiequeen
 name: Shilo Village
 minutes: 90
-requires: { quests: [junglepotion], skills: { agility: 32, crafting: 20 }, combat: 90 }
+requires:
+  {
+    quests: [junglepotion],
+    skills: { agility: 32, crafting: 20 },
+    combat: 90,
+    food: 12,
+    skilled: { combat: 70, skills: { prayer: 43 } },
+  }
 risks: >-
-  Undead Ones of level 61 to 73 attack by Mosol Rei and in all three caves; Nazastarool, who has
-  to be beaten three times in a row, is of level 91, 68 and 93; rocks and waterfalls hurt when
-  they are not climbed well. Who dies loses the key, the necklace and the remains, and has to get
-  them once more: a new necklace takes another Bronze wire. In the jungle live tribesmen of level
-  32 whose hits poison: 11 hitpoints every 18 seconds at first, 330 in all, unless a dose of
-  Antipoison ends it, which the general store in Tai Bwo Wannai sells
+  Undead Ones of level 61 to 73 attack by Mosol Rei and in all three caves; Nazastarool, who has to
+  be beaten three times in a row, is of level 91, 68 and 93, and fights with blows only, which
+  Protect from Melee (Prayer 43) keeps off, for a point every 3 seconds: with 6 doses of Prayer
+  potion from combat level 60, and without from 70; rocks and waterfalls hurt when they are not
+  climbed well. Who dies loses the key, the necklace and the remains, and has to get them once more:
+  a new necklace takes another Bronze wire. In the jungle live tribesmen of level 32 whose hits
+  poison: 11 hitpoints every 18 seconds at first, 330 in all, unless a dose of Antipoison ends it,
+  which the general store in Tai Bwo Wannai sells
 items:
   - { item: Coins, count: 120, how: 'the ship from Port Sarim to Karamja takes 30 each way' }
   - { item: Spade, count: 1, how: "4 coins at Jiminua's Jungle Store, 2767,3121" }
@@ -22,6 +31,13 @@ items:
       made of a Bronze bar with a hammer at an anvil, with smithing level 4; Jiminua sells the bar,
       12 coins, and the hammer
   - { item: Bones, count: 3, how: 'from chickens, goblins and most other things that die' }
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 skips: { 13: 'the quest goes from 12 to 14' }
 steps:
   - id: mosol
@@ -288,9 +304,10 @@ steps:
       stage: 12
       near: { at: '2892,9490,0', within: 9 }
       unheard: [they reform into a grisly giant skeleton, Zombie Nazastarool attacked me]
+    wants: { Prayer potion(3): 2 }
     do:
       - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
-      - { kill: Nazastarool, at: '2892,9486,0' }
+      - { kill: Nazastarool, pray: Protect from Melee, at: '2892,9486,0' }
   - id: skeleton
     note: Beat Nazastarool as a skeleton. If he is not there, search the Tomb dolmen at 2892,9487,0.
     danger: true
@@ -302,10 +319,11 @@ steps:
           you soon face the vengeful ghost of Nazastarool,
           Nazastarool appeared after this but I managed to slay this,
         ]
+    wants: { Prayer potion(3): 2 }
     do: &fight_on
-      - { kill: Nazastarool, at: '2892,9486,0', maybe: true }
+      - { kill: Nazastarool, pray: Protect from Melee, at: '2892,9486,0', maybe: true }
       - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
-      - { kill: Nazastarool, at: '2892,9486,0' }
+      - { kill: Nazastarool, pray: Protect from Melee, at: '2892,9486,0' }
   - id: ghost
     note: Beat Nazastarool as a ghost. If he is not there, search the Tomb dolmen at 2892,9487,0.
     danger: true
@@ -342,9 +360,10 @@ steps:
     danger: true
     note: Search the Tomb dolmen at 2892,9487,0, and beat Nazastarool, who comes back twice.
     when: { stage: 14, lacks: [Rashiliya corpse], near: { at: '2892,9490,0', within: 9 } }
+    wants: { Prayer potion(3): 2 }
     do:
       - { interact: Tomb dolmen, option: Search, at: '2892,9487,0', wait: 14 }
-      - { kill: Nazastarool, at: '2892,9486,0', loot: [Rashiliya corpse] }
+      - { kill: Nazastarool, pray: Protect from Melee, at: '2892,9486,0', loot: [Rashiliya corpse] }
     done: { has: { Rashiliya corpse: 1 } }
   - id: leave_room
     when: { stage: 14, near: *room, cut_off: *outside }

@@ -6,6 +6,7 @@ minutes: 60
 requires:
   skills: { thieving: 42, ranged: 40 }
   combat: 80
+  skilled: { combat: 60, skills: { prayer: 37 } }
   food: 14
 risks: >-
   The Fire Warrior of Lesarkus, level 84 with 59 hitpoints, casts from afar for up to 8 and is
@@ -194,6 +195,7 @@ steps:
           kill: Fire Warrior of Lesarkus,
           at: '2646,9868,0',
           by: { bow: Yew shortbow, arrows: Ice arrows },
+          pray: Protect from Magic,
           wait: 4,
         }
   - id: to_chamber

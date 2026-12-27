@@ -5,18 +5,28 @@ name: Holy Grail
 requires:
   quests: [arthur]
   combat: 80
+  skilled: { combat: 60, skills: { prayer: 43 } }
   food: 12
 minutes: 75
 risks: >-
   The Black Knight Titan (level 120, 142 hitpoints) stands in the way to the Grail castle, and only
-  a last blow with Excalibur beats him; with any other weapon he is whole again. Nobody gets to
-  Entrana with weapons or armour. Goblins (level 2 to 13) are around the sacks in Goblin Village
+  a last blow with Excalibur beats him; with any other weapon he is whole again. He fights with
+  blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3 seconds. With that
+  he goes down from combat level 40 with 6 doses of Prayer potion, and from 60 without. Nobody gets
+  to Entrana with weapons or armour. Goblins (level 2 to 13) are around the sacks in Goblin Village
 items:
   - item: Coins
     count: 620
     how: >-
       500 for a new Excalibur from the Lady of the Lake, if it is lost, and 30 for each of four ships
       to Karamja and back
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 skips:
   '6': the scripts never set it
 steps:
@@ -122,7 +132,8 @@ steps:
     note: Beat the Black Knight Titan with Excalibur; a whistle blown in the realm leads back to Karamja
     when: { stage: [4, 7], near: { at: '2806,4718,0', within: 14 } }
     danger: true
-    do: { kill: Black Knight Titan, at: '2791,4722,0' }
+    wants: { Prayer potion(3): 2 }
+    do: { kill: Black Knight Titan, pray: Protect from Melee, at: '2791,4722,0' }
     done: { away: { at: '2806,4718,0', within: 14 } }
   - id: fisherman
     note: Ask the fisherman how to get into the castle, and take the bell that lies before it then

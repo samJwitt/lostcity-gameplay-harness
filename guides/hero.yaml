@@ -8,16 +8,19 @@ requires:
   quest_points: 55
   skills: { fishing: 53, cooking: 53, herblore: 25, mining: 50 }
   combat: 90
+  skilled: { combat: 80, skills: { prayer: 43 } }
   food: 12
 minutes: 90
 risks: >-
   It cannot be done alone: a friend in the Black Arm Gang has to help, and this guide is for a
   member of the Phoenix Gang. The Ice Queen (level 111, 104 hitpoints) hits up to 10, and six ice
-  warriors (level 57) stand around her. The lava eels are in the dungeon of Taverley behind blue
+  warriors (level 57) stand around her. She fights with blows only, which Protect from Melee (Prayer
+  43) keeps off, for a point every 3 seconds. With that it goes well from combat level 80. Below,
+  not the queen but the Ice giants (level 53) and Ice spiders (level 61) on the way to her are the
+  danger, so Prayer potions change little. The lava eels are in the dungeon of Taverley behind blue
   dragons (level 111), whose breath takes up to 30 hitpoints, and up to 10 from whoever wears the
   Dragonfire shield, and behind a gate for which a prisoner there has the key, past a Jailer (level
-  47). Grip (level 22) can be reached from the next room only, by spells and
-  arrows
+  47). Grip (level 22) can be reached from the next room only, by spells and arrows
 items:
   - { item: Bronze pickaxe, count: 1, how: 'new characters have one; any pickaxe does' }
   - item: Harralander
@@ -35,6 +38,13 @@ items:
     how: >-
       one for each Wind Strike against Grip, who has 25 hitpoints and loses 2 at most to each.
       In iron armour and with Magic 1 only one in four hits, so that it takes about 130
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 skips:
   '7': &other of a member of the Black Arm Gang, and the character is in the Phoenix Gang
   '8': *other
@@ -57,9 +67,10 @@ steps:
     when: { stage: &all [1, 2, 3, 4, 5, 6], lacks: [Ice gloves, Fire feather] }
     needs: { Bronze pickaxe: 1 }
     danger: true
+    wants: { Prayer potion(3): 2 }
     do:
       - { interact: Rock slide, option: Mine, at: '2838,3517,0', into: '2841,3516,0', wait: 8 }
-      - { kill: Ice Queen, at: '2866,9955,0', loot: [Ice gloves] }
+      - { kill: Ice Queen, pray: Protect from Melee, at: '2866,9955,0', loot: [Ice gloves] }
     done: { has: { Ice gloves: 1 } }
   - id: jailer
     when: { stage: *all, lacks: &eel [Raw lava eel, Lava eel, Dusty key] }

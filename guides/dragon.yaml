@@ -2,16 +2,20 @@ id: dragon
 name: Dragon Slayer
 free: true
 minutes: 55
-requires: { quest_points: 32, combat: 80, food: 14 }
+requires:
+  { quest_points: 32, combat: 80, food: 14, skilled: { combat: 65, skills: { prayer: 43 } } }
 risks: >-
   Elvarg (level 83, 120 hitpoints) breathes fire that takes up to 70 hitpoints, and up to 10 from
-  whoever wears the Dragonfire shield. That fight takes 100 to 200 hitpoints at combat level 80,
-  now and then more than a full bag of Trout gives back. Melzar's Maze has a ghost, a skeleton and
-  a zombie (level 19 to 25), Melzar the mad (level 43, spells) and a Lesser demon (level 82, 79
-  hitpoints) that have to be killed. Skeletons and Lesser demons are on Crandor and under it. The
-  ship is wrecked on Crandor. Whoever dies there has to mend it again with another 3 planks and 12
-  nails, unless they have opened the secret door at 2836,9600,0, past five Lesser demons, which
-  leads to the volcano of Karamja
+  whoever wears the Dragonfire shield. That fight takes 100 to 200 hitpoints at combat level 80, now
+  and then more than a full bag of Trout gives back. Next to her, one attack in four is fire, and
+  Protect from Melee (Prayer 43) keeps off the others, for a point every 3 seconds. Each breath
+  takes 10 % of the prayer points as well. The fight drinks 4 to 6 doses of Prayer potion if there
+  are any, but the fire remains, so with or without them it goes well from combat level 65 only.
+  Melzar's Maze has a ghost, a skeleton and a zombie (level 19 to 25), Melzar the mad (level 43,
+  spells) and a Lesser demon (level 82, 79 hitpoints) that have to be killed. Skeletons and Lesser
+  demons are on Crandor and under it. The ship is wrecked on Crandor. Whoever dies there has to mend
+  it again with another 3 planks and 12 nails, unless they have opened the secret door at
+  2836,9600,0, past five Lesser demons, which leads to the volcano of Karamja
 items:
   - item: Coins
     count: 12000
@@ -32,6 +36,13 @@ items:
       they lie in the wilderness, such as at 3154,3659,0 (level 18), and on Crandor itself
   - { item: Nails, count: 12, how: 'smithed from Steel bars, two from each, with Smithing 34' }
   - { item: Hammer, count: 1, how: 1 coin at a general store }
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 steps:
   # In places that only the quest leads out of.
   - id: leave_guild
@@ -133,7 +144,7 @@ steps:
     do: { use: Key (green), on: Door, at: '2936,9655,0', exact: true, into: '2936,9656,0' }
   - id: demon
     when: { stage: *pieces, lacks: *maze, reach: *demon }
-    do: { kill: Lesser demon, at: '2936,9650,0', loot: [Key (green)] }
+    do: { kill: Lesser demon, pray: Protect from Melee, at: '2936,9650,0', loot: [Key (green)] }
     done: { has: { Key (green): 1 } }
   - id: magenta_door
     when:
@@ -259,9 +270,10 @@ steps:
   # Crandor.
   - id: elvarg
     when: { stage: 9, reach: ['2846,9637,0'] }
+    wants: { Prayer potion(3): 2 }
     do:
       - { interact: Gate, option: Open, at: '2847,9637,0', into: '2849,9637,0' }
-      - { kill: Elvarg, at: '2852,9637,0', wait: 5 }
+      - { kill: Elvarg, pray: Protect from Melee, at: '2852,9637,0', wait: 5 }
   - id: secret_door
     note: Go back to Crandor through the secret door at the far end of the volcano of Karamja.
     danger: far

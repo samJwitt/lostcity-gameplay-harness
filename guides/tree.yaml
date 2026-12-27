@@ -1,15 +1,24 @@
 id: tree
 name: Tree Gnome Village
 minutes: 30
-requires: { combat: 80 }
+requires: { combat: 80, skilled: { combat: 60, skills: { prayer: 43 } } }
 risks: >-
-  The Khazard warlord (level 112, 170 hitpoints) carries the last orbs, in the field at
-  2457,3302,0 with two Khazard troopers (level 19). A Khazard commander (level 48) guards the chest
-  in the stronghold, and another one the ground floor
+  The Khazard warlord (level 112, 170 hitpoints) carries the last orbs, in the field at 2457,3302,0
+  with two Khazard troopers (level 19). A Khazard commander (level 48) guards the chest in the
+  stronghold, and another one the ground floor. The warlord fights with blows only, which Protect
+  from Melee (Prayer 43) keeps off, for a point every 3 seconds. With that he goes down from combat
+  level 50 with 6 doses of Prayer potion, and from 60 without
 items:
   - item: Logs
     count: 6
     how: from plain trees with an axe, such as those south of the gnomes' maze
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 steps:
   - id: start
     when: { stage: 0 }
@@ -67,7 +76,8 @@ steps:
       choose: [I will find the warlord and bring back the orbs.]
   - id: warlord
     when: { stage: [7, 8], lacks: [Orb of protection] }
-    do: { kill: Khazard warlord, at: '2457,3301,0', wait: 5 }
+    wants: { Prayer potion(3): 2 }
+    do: { kill: Khazard warlord, pray: Protect from Melee, at: '2457,3301,0', wait: 5 }
     done: { has: { Orb of protection: 1 } }
   - id: return_orbs
     when: { stage: 8 }

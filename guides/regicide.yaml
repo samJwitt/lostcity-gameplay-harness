@@ -12,17 +12,18 @@ requires:
   quests: [upass]
   skills: { agility: 56, crafting: 10, mining: 10, ranged: 25 }
   combat: 100
-  skilled: { combat: 90, skills: { prayer: 43 } }
+  skilled: { combat: 70, skills: { prayer: 43 } }
   food: 14
   gear: Rune
 risks: >-
   The way into the woods leads through the whole Underground Pass, twice. Two Tyras guards of level
   110, with 110 hitpoints each, have to be killed: one in the dense forest and one before the camp.
-  They only strike with blows, up to 39, which Protect from Melee (Prayer 43) stops. Armour does not
-  help them much against spells. Dire wolves of level 88 live around the limestone, and attack. The
-  woods are full of traps: snares take 8 hitpoints, trip wires 10 and poison, pits 15. There is no
-  bank in there, and the gate in the north lets nobody in before the last part. Whoever dies, or runs
-  out of food and leaves, has to go through the pass again
+  They only strike with blows, up to 39, which Protect from Melee (Prayer 43) stops, for a point
+  every 3 seconds. With that they go down from combat level 70, and from 60 with 3 doses of Prayer
+  potion. Armour does not help them much against spells. Dire wolves of level 88 live around the
+  limestone, and attack. The woods are full of traps: snares take 8 hitpoints, trip wires 10 and
+  poison, pits 15. There is no bank in there, and the gate in the north lets nobody in before the
+  last part. Whoever dies, or runs out of food and leaves, has to go through the pass again
 items:
   - {
       item: Shortbow,
@@ -51,6 +52,13 @@ items:
     count: 14
     how: 'mined at Mining 30, as north of the Barbarian Village. The still takes all of it'
     later: true
+  - item: Prayer potion(3)
+    count: 2
+    how: >-
+      no shop has it. Herblore 38 makes it of a Ranarr weed, a Vial of water and Snape grass. Chaos
+      druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
+      grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
+      points and a quarter of the level
 steps:
   - id: messenger
     note: >-
@@ -146,6 +154,7 @@ steps:
     note: A guard comes at whoever gets through the first of the dense forest, once
     when: { stage: 8, reach: [*woods], before: [guard] }
     danger: true
+    wants: { Prayer potion(3): 2 }
     do:
       - { go: true, at: &thicket '2231,3149,0', wait: 5 }
       - { kill: Tyras guard, at: *thicket, pray: Protect from Melee, maybe: true, wait: 5 }
@@ -153,6 +162,7 @@ steps:
     note: Another one stands before the camp of King Tyras, and attacks whoever wants to go in
     when: { stage: 8, reach: [*woods] }
     danger: true
+    wants: { Prayer potion(3): 2 }
     do:
       - { interact: Dense forest, option: Enter, at: '2187,3169,0', exact: true, wait: 5 }
       - { kill: Tyras guard, at: '2188,3172,0', pray: Protect from Melee, wait: 5 }
