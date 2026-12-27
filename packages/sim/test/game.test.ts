@@ -906,6 +906,24 @@ param=rangebonus,7`;
     expect([[...names], name]).toEqual([['Bert', 'Ogre'], 'Bert']);
   });
 
+  it('shows for a while that somebody makes a move', async () => {
+    const script = 'scripts/quests/quest_tale/wave.rs2';
+    const text = '[opnpc1,smith]\nnpc_anim(human_wave, 0);';
+    const land = new Land({
+      list: (folder) => [
+        ...files.list(folder),
+        ...(folder === 'scripts' ? [script.slice('scripts/'.length)] : []),
+      ],
+      read: (folder, file) => (`${folder}/${file}` === script ? text : files.read(folder, file)),
+    });
+    const game = new Game(land, { start: at(3218, 3230), danger: false, random: () => 0.5 });
+    const bert = async () => (await game.snapshot()).npcs.find((n) => n.name === 'Bert')!;
+    await game.act({ do: 'interact', target: (await bert()).id, option: 'Talk-to' });
+    let moves = '';
+    for (let tick = 0; tick < 25; tick++) moves += (await bert()).animating ? 'x' : '.';
+    expect(moves).toMatch(/^\.*x{3}\.+$/);
+  });
+
   it('lets the character walk on after a push', async () => {
     const script = 'scripts/quests/quest_tale/push.rs2';
     const text = `[opnpc1,smith]

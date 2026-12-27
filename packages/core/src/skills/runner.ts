@@ -107,6 +107,7 @@ export async function runSkill(
       prey: null,
       loses: false,
       steadfast: false,
+      refuge: null,
       comesBack: false,
       cornered: null,
       trapped,

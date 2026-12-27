@@ -251,6 +251,31 @@ async function loot(
   return isNews && isFull(player.now!) && mealsIn(player.now!) === 0;
 }
 
+/** Without food, it takes so much health to leave a place where nothing hurts. */
+const FIT = 0.7;
+
+/**
+ * Go back to where nothing hurts, and eat there. Without food, health comes back at one hitpoint a
+ * minute, which is slow, but quicker than to do everything again after a death.
+ */
+export async function retreat(ctx: Ctx, to: Spot): Promise<void> {
+  const { player } = ctx;
+  const isThere = ({ me }: Snapshot) => me.level === to.level && distance(to, me) === 0;
+  for (let i = 0; i < 3 && !isThere(player.now!); i++) {
+    await player.do({ do: 'walk', x: to.x, z: to.z }, (s) => (isThere(s) ? 'Arrived.' : null));
+  }
+  await recover(player, 1);
+  const hp = () => player.now!.stats['hitpoints']?.now ?? 0;
+  const isUnfit = (s: Snapshot) => health(s) < FIT && !s.inventory.some(player.isMeal);
+  for (let least = hp(); isUnfit(player.now!) && hp() >= least;) {
+    least = hp();
+    ctx.progress(null, 'Waiting for health to come back, as there is no food left');
+    ctx.patient = true;
+    await player.next();
+  }
+  ctx.patient = false;
+}
+
 /** Eat until so much of the health is back, if that wastes no food. True if it ate. */
 export async function recover(player: Player, enough = RECOVERED): Promise<boolean> {
   for (let ate = false; ; ate = true) {

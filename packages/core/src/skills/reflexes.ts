@@ -10,6 +10,7 @@ import {
   nearlyDead,
   nextBlows,
 } from '../threats.ts';
+import { retreat } from './fight.ts';
 import { flee } from './flee.ts';
 import { treatPoison } from './poison.ts';
 import { visitors } from '../random-events.ts';
@@ -175,7 +176,13 @@ export function reflexes(ctx: Ctx): Guard {
     }
 
     const eatBelow = player.poisoned === null ? EAT_BELOW : EAT_BELOW_POISONED;
-    if (food && isLow(s, eatBelow) && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window) {
+    const isHungry = isLow(s, eatBelow) && s.tick - ateAt >= EAT_EVERY_TICKS && !s.window;
+    if (ctx.refuge && isHungry) {
+      await retreat(ctx, ctx.refuge);
+      player.disturbed = true;
+      return;
+    }
+    if (food && isHungry) {
       ateAt = s.tick;
       await player.send({ do: 'interact', target: food.id, option: 'Eat' });
       // A meal breaks off what was clicked, and next to an enemy nobody can wait for it.

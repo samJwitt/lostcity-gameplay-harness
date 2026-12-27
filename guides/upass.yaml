@@ -27,7 +27,8 @@ risks: >-
   time at 50. From where the ledge drops one it takes a few minutes to get back to it. There is no
   bank inside, and no way out from most of it but to go on. Whoever dies has to go all the way in
   again. Some food is given on the way: in a crate, and by Sir Jerro and Nilhoof. Inside, only robes
-  of Zamorak may be worn in the temple
+  of Zamorak may be worn in the temple. There, bolts of 5 to 10 hitpoints rain on the floor before
+  the well for 5 of every 6 seconds, from when Iban raises his arms
 items:
   - {
       item: Shortbow,
@@ -225,8 +226,12 @@ steps:
     note: >-
       Kamen gives a pie, stew and bread to whoever tries his brew, which costs up to 5 hitpoints and
       3 levels of Agility for a while. He does so every time
-    when: { stage: [7, 8], reach: [*cavern], meals_below: 7 }
-    do:
+    when:
+      stage: [7, 8]
+      reach: [*cavern]
+      meals_below: 7
+      lacks: [Zamorak robe (bottom)]
+    do: &feast
       - &brew { talk: Kamen, at: '2325,9799,0', choose: [Okay then.], times: 2, wait: 5 }
       - &stew { interact: Stew, option: Eat, times: 3, maybe: true, wait: 3 }
       - *brew
@@ -304,6 +309,18 @@ steps:
       unheard: *ashes
     do: { take: Bucket, at: '2309,9801,0' }
     done: { has: { Bucket: 1 } }
+  - id: feast
+    note: >-
+      Kamen has more food for the fight with Kalrag. His brew costs up to 5 hitpoints and 3 levels
+      of Agility for a while
+    when:
+      stage: 7
+      reach: [*cavern]
+      lacks: [Iban's ashes]
+      unheard: *ashes
+      meals_below: 12
+      before: [feast]
+    do: *feast
   - id: brew
     when: { stage: 7, reach: [*cavern], lacks: [Dwarf brew, Iban's ashes], unheard: *ashes }
     do: { use: Bucket, on: Barrel, at: '2327,9799,0' }
@@ -351,14 +368,16 @@ steps:
   - id: iban
     note: Iban throws bolts at the floor before the well. Whoever is hit is pushed back
     when: { stage: [7, 8], reach: [*temple], has: { Doll of iban: 1 } }
-    rested: true
+    rested: *temple
     tries: 5
     do:
       use: Doll of iban
       on: Well
       at: '2136,4647,1'
-      wait: 2
-      times: 10
+      wait: 1
+      times: 30
+      # He raises his arms every 10 ticks, and the bolts fall for the first 8 of them.
+      beat: { of: Lord Iban, after: 6 }
       says: You throw the doll of Iban into the pit
     done: { heard: &thrown [You throw the doll of Iban into the pit] }
   - id: iban_falls

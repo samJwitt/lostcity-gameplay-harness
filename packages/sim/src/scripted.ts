@@ -12,6 +12,8 @@ export interface Actor extends Spot {
   own?: Map<string, Value>;
   /** Where it was put into the world. */
   home: Spot;
+  /** The tick at which a script last had it make a move that everybody sees. */
+  stirred?: number;
   /** Its script for passing time runs every so many ticks. */
   timer?: number;
   /** What a script has told it to do, such as `none` for standing still. */
@@ -1430,12 +1432,14 @@ export class Scripted implements Host {
       case 'anim':
         if (a !== null) world.animate();
         return null;
+      case 'npc_anim':
+        if (npc && a !== null) npc.stirred = world.tick();
+        return null;
       // Pictures, sounds and what characters say over their heads.
       case 'session_log':
       case 'sound_synth':
       case 'say':
       case 'npc_say':
-      case 'npc_anim':
       case 'loc_anim':
       case 'spotanim_map':
       case 'spotanim_pl':

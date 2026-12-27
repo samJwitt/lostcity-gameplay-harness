@@ -172,6 +172,8 @@ interface Being extends Spot {
   /** The game's number for its type. */
   kind: number;
   animation: number | null;
+  /** The tick at which a script last had it make a move that everybody sees. */
+  stirred?: number;
   /** Not there for good: gone at this tick, and from a random event as soon as it is left. */
   until: number;
   since: number;
@@ -2226,7 +2228,7 @@ export class Game implements GameBridge {
         ...{ kind: b.kind, animation: b.animation },
         steps: this.#stepsTo(b) ?? this.#besideBeing(b)?.steps ?? null,
         health: b.hp < b.most ? Math.max(0, b.hp / b.most) : null,
-        animating: b.animation !== null,
+        animating: b.animation !== null || this.tick - (b.stirred ?? -Infinity) < ANIMATION_TICKS,
         target: b.angry && !b.flees ? 'me' : null,
         ...(b.size > 1 && { size: b.size }),
       }));

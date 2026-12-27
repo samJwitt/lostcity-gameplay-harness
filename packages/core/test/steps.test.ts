@@ -88,6 +88,76 @@ describe('a step of a guide', () => {
     expect(await reflex(false)).toEqual([expect.stringContaining('Ran away from Guard'), true]);
   });
 
+  it('goes back to where nothing hurts for its meals, or to wait if there are none', async () => {
+    const world = { foods: { Trout: 7 } } as unknown as World;
+    const hurt = (now: number) => ({ hitpoints: { level: 60, now, xp: 0 } });
+    const act = async (meals: number) => {
+      const bag = Array.from({ length: meals }, (_, i) => item(`i${i}`, 'Trout', ['Eat']));
+      const { bridge, actions, game } = fakeBridge(
+        snapshot({ inventory: bag, stats: hurt(20) }),
+        (a, s) =>
+          a.do === 'walk'
+            ? at(s, a.x, a.z)
+            : { inventory: s.inventory.slice(1), stats: hurt(s.stats['hitpoints']!.now + 7) },
+        // Somewhat faster than one a minute.
+        (s) => (meals === 0 ? { stats: hurt(s.stats['hitpoints']!.now + 1) } : {}),
+      );
+      const { player, ctx } = await begin(bridge, { go: true, wait: 5 }, world);
+      const refuge = { x: 3104, z: 3095, level: 0 };
+      Object.assign(ctx, { refuge, met: new Map(), fled: new Map(), heard: [] });
+      await reflexes(ctx)(player.now!, []);
+      return [actions.map((a) => a.do), game.now.me.x, player.now!.stats['hitpoints']!.now];
+    };
+    // It eats until it is well again, and not only as much as it takes to go on.
+    const eats = Array(5).fill('interact');
+    expect(await act(6)).toEqual([['walk', ...eats], 3104, 55]);
+    expect(await act(0)).toEqual([['walk'], 3104, 42]);
+  });
+
+  it('tries again at once when a blow has stopped it where nobody lasts for long', async () => {
+    const stats = (now: number) => ({ hitpoints: { level: 90, now, xp: 0 } });
+    const used: number[] = [];
+    const { bridge } = fakeBridge(
+      snapshot({ inventory: [item('i1', 'Doll')], stats: stats(90) }),
+      (action, s) => {
+        if (action.do === 'use') used.push(s.tick);
+        return used.length === 3 ? { inventory: [] } : {};
+      },
+      (s) => ({ stats: stats(s.stats['hitpoints']!.now - 5) }),
+    );
+    const { ctx, run } = await begin(bridge, { use: 'Doll', on: 'Doll', wait: 1, times: 9 });
+    ctx.refuge = { x: 3104, z: 3095, level: 0 };
+    await run();
+    expect(used).toHaveLength(3);
+    expect(used[2]! - used[0]!).toBeLessThan(12);
+  });
+
+  it('begins so many ticks after somebody has started to move', async () => {
+    const lord = (tick: number, period: number) => ({
+      npcs: [npc('n1', 'Lord', [], { animating: tick % period < 3 })],
+    });
+    const usedAt = async (period: number) => {
+      let used = -1;
+      const { bridge } = fakeBridge(
+        // He is in the middle of a move, which is too late.
+        snapshot({ tick: 1, inventory: [item('i1', 'Doll')], ...lord(1, period) }),
+        (action, s) => {
+          if (action.do === 'use') used = s.tick;
+          return { inventory: [] };
+        },
+        (s) => lord(s.tick, period),
+      );
+      const beat = { of: 'Lord', after: 6 };
+      const { run } = await begin(bridge, { use: 'Doll', on: 'Doll', beat });
+      await run();
+      return used;
+    };
+    // He starts at 10, and what is asked for at 16 happens a tick later.
+    expect(await usedAt(10)).toBe(17);
+    // Nobody waits for ever for somebody who does not move again.
+    expect(await usedAt(1000)).toBe(32);
+  });
+
   it('is done with the things in the bag though it never comes to rest under attack', async () => {
     const bag = ['Ball of wool', 'Amulet'].map((name, i) => item(`i${i}`, name));
     let hp = 60;

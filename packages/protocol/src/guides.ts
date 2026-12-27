@@ -205,6 +205,11 @@ const doing = z
      */
     decide: z.array(z.string()).min(2).optional(),
     /**
+     * Begin so many ticks after this character has started to move, where its blows come to a beat
+     * and there is time to slip through between them. If it stands still for long, begin anyway.
+     */
+    beat: z.strictObject({ of: z.string(), after: z.int().min(0).max(20) }).optional(),
+    /**
      * With `go`: set out only once none of these characters can come so near on the way, however
      * they walk. For short stretches from one hiding place to the next. On rounds that leave no
      * such moment: as soon as one of them has walked from the one place straight to the other. Or
@@ -293,9 +298,10 @@ const step = z
     meals: z.int().min(0).max(20).optional(),
     /**
      * It hurts so fast that there is no time to eat, so that is done before, if none is wasted, and
-     * the character runs with what energy it has.
+     * the character runs with what energy it has. A place is where nothing hurts: it goes back
+     * there to eat, or to wait for health if there is no food left, and then tries again.
      */
-    rested: z.literal(true).optional(),
+    rested: z.union([z.literal(true), spot]).optional(),
     /**
      * Only what the step itself takes comes along, with food and tools. The rest waits in the bank,
      * safe from death. A number is the most that all of it may weigh, in kilograms: whoever carries

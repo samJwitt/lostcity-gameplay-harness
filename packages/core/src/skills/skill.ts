@@ -1,4 +1,4 @@
-import type { Button, GameEvent, Snapshot, Tab, Tile, World } from '@harness/protocol';
+import type { Button, GameEvent, Snapshot, Spot, Tab, Tile, World } from '@harness/protocol';
 import type { Player } from '../player.ts';
 
 export interface SkillEnd {
@@ -34,6 +34,8 @@ export interface Ctx {
   loses: boolean;
   /** It stays or goes on whatever attacks, because running away leads nowhere. */
   steadfast: boolean;
+  /** Where nothing hurts, to eat in peace, if there is no time for it where the character is. */
+  refuge: Spot | null;
   /** This fight goes on after running away, because it gets more food. */
   comesBack: boolean;
   /**

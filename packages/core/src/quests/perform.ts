@@ -26,7 +26,16 @@ import {
   type Ctx,
   type SkillEnd,
 } from '../skills/skill.ts';
-import { canCast, fight, freeSlot, makeRoom, NO_ARROWS, NO_FOOD, TALKS } from '../skills/fight.ts';
+import {
+  canCast,
+  fight,
+  retreat,
+  freeSlot,
+  makeRoom,
+  NO_ARROWS,
+  NO_FOOD,
+  TALKS,
+} from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
 import { fillUp } from '../skills/prayer.ts';
 import { lastMessage, regain } from '../skills/regain.ts';
@@ -245,6 +254,24 @@ async function rest(ctx: Ctx, least: number): Promise<void> {
   ctx.patient = false;
   const { me, window } = player.now!;
   if (!me.running && me.energy > 0 && !window) await turnRunOn(player);
+}
+
+/** Whoever makes no move for this long has no beat to wait for. */
+const MOST_BEAT = 30;
+
+/** Wait until a character has started to move, and then for so many ticks. */
+async function onBeat(ctx: Ctx, { of, after }: NonNullable<Doing['beat']>): Promise<void> {
+  const { player } = ctx;
+  if (ctx.refuge) await retreat(ctx, ctx.refuge);
+  const isMoving = () => player.now!.npcs.some((n) => named(of)(n) && n.animating);
+  ctx.patient = true;
+  let [was, is] = [true, isMoving()];
+  for (let i = 0; i < MOST_BEAT && (was || !is); i++) {
+    await player.next();
+    [was, is] = [is, isMoving()];
+  }
+  for (let i = 0; is && i < after; i++) await player.next();
+  ctx.patient = false;
 }
 
 /** What is worked on no longer offers it, although the character may go on for a while. */
@@ -1137,12 +1164,20 @@ async function one(
     for (let i = 0; i === 0 || !isOver(i); i++) {
       if (doing.maybe && !isThere(about)) break;
       if (i > 0 && gets.length > 0 && isFull(player.now!)) await clear(player, had, wanted);
+      if (doing.beat) await onBeat(ctx, doing.beat);
       const before = JSON.stringify(player.now!.inventory);
       const since = lastMessage(player.now!);
       const isSaid = () => says !== undefined && hasSaid(memory, says, since);
       const isEnd = () => doing.until !== undefined && isTold();
       const isDone = () => isSaid() || isEnd() || (!isMetAlready && !doing.times && isMet());
-      const until: Until = into ? isThrough(player, into) : () => (isDone() ? 'Done.' : null);
+      // Where it hurts so fast, there is no time to wait whether the character still gets there.
+      const isStopped: Until = ({ me }, news) =>
+        ctx.refuge && !me.moving && news.some((e) => e.type === 'hp' && e.to < e.from)
+          ? 'Stopped.'
+          : null;
+      const until: Until = into
+        ? isThrough(player, into)
+        : (now, news) => (isDone() ? 'Done.' : isStopped(now, news));
       const failed = await act(
         ctx,
         about,

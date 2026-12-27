@@ -37,7 +37,7 @@ import { carried, type Player } from '../player.ts';
 import { health } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
-import { freeSlot, isHarmless, makeRoom, recover } from './fight.ts';
+import { freeSlot, isHarmless, makeRoom, recover, retreat } from './fight.ts';
 import { unarmed, wearOption } from './gear.ts';
 import {
   blocked,
@@ -658,7 +658,8 @@ async function follow(
       memory.fed = !!food && player.now!.inventory.some(player.isMeal);
     }
     if (step.rested) {
-      await recover(player, 1);
+      if (step.rested === true) await recover(player, 1);
+      else await retreat(ctx, (ctx.refuge = step.rested));
       if (couldRun(player.now!, 1)) await turnRunOn(player);
     }
     const isHopeless = isFight && memory.lost === step.id && !hasMeal(player);
@@ -707,6 +708,7 @@ async function follow(
       .finally(() => {
         player.mayEnterWilderness = mayEnterWilderness;
         ctx.steadfast = false;
+        ctx.refuge = null;
         ctx.prey = null;
       });
     if (problem === null && memory.lost === step.id) memory.lost = undefined;
