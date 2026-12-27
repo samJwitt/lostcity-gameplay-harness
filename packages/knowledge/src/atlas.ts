@@ -297,6 +297,10 @@ export class Atlas implements World {
     };
   }
 
+  sources(item: string, at: Spot, within: number): Spot[] {
+    return this.#sources(item).filter((p) => p.level === at.level && far(p, at) <= within);
+  }
+
   #sources(item: string): Spot[] {
     return this.#db
       .prepare('SELECT x, z, level FROM source WHERE item = ? COLLATE NOCASE')

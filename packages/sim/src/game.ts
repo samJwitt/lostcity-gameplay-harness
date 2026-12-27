@@ -126,6 +126,8 @@ export type Mishap = (typeof mishaps)[number];
 /** Combat levels of the guardians. They are chosen to be too much for the character. */
 const GUARDIANS = [14, 29, 49, 79, 120, 159];
 const TRAP_TICKS = 60;
+/** How far a strange plant gets that nobody has picked, and strikes from there. */
+const PLANT_REACH = 4;
 /** So many goes at a trap end badly. */
 const TRAP_ROLLS = 5;
 const BOX_TICKS = 150;
@@ -258,7 +260,7 @@ const TELEPORT_TICKS = 3;
 const SIGHT = 15;
 /** Some heed what goes on farther away: Razmire counts what is done at the temple of Mort'ton. */
 const HEED = 32;
-/** Random events come along for this far, and nobody goes after somebody farther away. */
+/** Nobody goes farther from home than this, unless something else is known. */
 const FOLLOWS = 14;
 /** Whoever runs away stops when it is so far off, or has not got on for so many ticks. */
 const ESCAPED = 25;
@@ -1375,7 +1377,6 @@ export class Game implements GameBridge {
   /** Whether the character has got too far from its home for it. */
   #isLost(b: Being): boolean {
     if (b.level !== this.me.level) return true;
-    if (b.type === '') return gap(b, this.me) > b.follows;
     const [dx, dz] = [Math.abs(this.me.x - b.home.x), Math.abs(this.me.z - b.home.z)];
     const most = b.follows + (this.#wayOf(b).isAfar ? this.#reachOf(b) : 1);
     return Math.max(dx, dz) > most || (dx === most && dz === most);
@@ -1647,14 +1648,18 @@ export class Game implements GameBridge {
         add({ name: mishap, options: ['Talk-to'], nextHit: Infinity });
         return true;
       case 'Swarm':
-        add({ name: mishap, options: ['Attack'] });
+        add({ name: mishap, options: ['Attack'], follows: 3 });
         return true;
       case 'Guardian': {
         const tier = GUARDIANS.findIndex(
           (_, i) => this.combatLevel <= [10, 20, 40, 60, 90, 126][i]!,
         );
         const fights = GUARDIANS[tier]!;
-        add({ name: 'Rock Golem', options: ['Attack'], kind: 413 + tier, fights, hp: fights * 3 });
+        const follows = 5;
+        add({
+          ...{ name: 'Rock Golem', options: ['Attack'], kind: 413 + tier },
+          ...{ fights, hp: fights * 3, follows },
+        });
         return true;
       }
       case 'Strange plant': {
@@ -1745,7 +1750,9 @@ export class Game implements GameBridge {
       if (this.tick > b.until) b.back = Infinity;
       if (b.kind !== kinds.plant.ids[0] || this.tick - b.since < 2 * PLANT_TICKS) continue;
       Object.assign(b, { kind: b.kind + 1, options: ['Attack'], angry: true, wander: 3 });
-      this.#count('harmed', 'Strange plant');
+      // It gets no farther than three tiles, and dies if nobody is there.
+      if (far(b, this.me) <= PLANT_REACH) this.#count('harmed', 'Strange plant');
+      else b.back = Infinity;
     }
     if (this.has('Strange box') > 0 && this.tick - this.#boxAt >= BOX_TICKS) {
       this.#boxAt = this.tick;

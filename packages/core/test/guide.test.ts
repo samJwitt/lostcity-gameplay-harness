@@ -1276,6 +1276,32 @@ describe('a click of a step', () => {
     expect(clicks.at(-1)).toBe('Rob');
   });
 
+  it('goes round to what is close by behind a wall, and has no door', async () => {
+    const guard = (steps: number | null) =>
+      npc('n1', 'Guard', ['Rob'], { steps, x: 3102, z: 3095 });
+    const { bridge, actions } = fakeBridge(snapshot({ npcs: [guard(null)] }), (a, s) => {
+      if (a.do === 'walk') return { me: { ...s.me, x: a.x, z: a.z }, npcs: [guard(1)] };
+      if (s.npcs[0]!.steps === null) return { ok: false, reason: 'no_path', detail: 'No way.' };
+      return { inventory: [item('i1', 'Key')] };
+    });
+    // Out to the north, along the wall, and back.
+    const steps = [3096, 3097, 3098].map((z) => ({ x: 3100, z, level: 0 }));
+    steps.push({ x: 3102, z: 3098, level: 0 }, { x: 3102, z: 3096, level: 0 });
+    const route = ({ x, z }: Spot) => {
+      const at = steps.findIndex((q) => q.x === x && q.z === z);
+      return { steps: steps.slice(at + 1), cost: 0, short: 1 };
+    };
+    const world = { route, missing: () => null, find: () => null } as unknown as World;
+    const player = new Player(bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, progress: () => {}, heard: [] } as unknown as Ctx;
+    expect(await perform(ctx, start(), freshMemory(1))).toBeNull();
+    const clicks = actions.map((a) => (a.do === 'interact' ? a.option : a.do));
+    expect(clicks).toContain('walk');
+    expect(clicks.filter((c) => c === 'Rob')).toHaveLength(2);
+    expect(clicks.at(-1)).toBe('Rob');
+  });
+
   it('is over as soon as it has brought its item, though the character goes on', async () => {
     let ticks = 0;
     const npcs = [npc('n1', 'Guard', ['Rob'], { steps: 1 })];

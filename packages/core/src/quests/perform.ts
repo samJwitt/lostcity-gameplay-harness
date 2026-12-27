@@ -282,6 +282,13 @@ const isSpent = ({ x, z }: Entity, { interact, option }: Doing): Until => {
     !interact || !option || now.scenery.some((e) => isIt(e) && offers(e)) ? null : 'It is done.';
 };
 
+/** Where to go for something that cannot be got at from here, if the map knows a way. */
+function wayRound({ now, world }: Player, name: string, { x, z }: Entity) {
+  const to = { name, x, z, level: now!.me.level };
+  const way = world?.route(now!.me, to, traveller(now!));
+  return way && way.short <= BESIDE ? { to, steps: way.steps.length } : null;
+}
+
 /** Do something to a character or a thing, and open the doors on the way to it. */
 async function act(
   ctx: Ctx,
@@ -310,13 +317,14 @@ async function act(
     // A spell needs a clear view and no way.
     const isShutOff = !doing.cast && 'steps' in found && found.steps === null;
     const door = isShutOff ? doorTowards(s, found) : null;
-    if (door) {
-      // One that did not open may be locked, and the map may know how to get past it.
-      const { x, z } = found as Entity;
-      const to = { name, x, z, level: s.me.level };
-      const way = i > 0 && player.world?.route(s.me, to, traveller(s));
-      if (way && way.short <= BESIDE) await travelTo(ctx, to, BESIDE);
-      else await player.do(door.act);
+    // One that did not open may be locked, and what is close by may be behind a wall. The map may
+    // know the way round.
+    const round = isShutOff && i > 0 ? wayRound(player, name, found) : null;
+    // A counter or a fence may be all that is in between, and then to go nearer is no help.
+    const way = round && (door || round.steps > BESIDE) ? round.to : null;
+    if (door || way) {
+      if (way) await travelTo(ctx, way, BESIDE);
+      else await player.do(door!.act);
       if (target(player.now!, name, doing, used)?.steps === null) await player.next();
       problem = `There is no way to ${name}.`;
       shutOff = found.id;

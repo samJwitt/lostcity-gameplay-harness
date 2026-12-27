@@ -3,7 +3,7 @@
  *
  *   pnpm sim journeys [count]        random journeys between named places
  *   pnpm sim travel <from> <to>      one journey, by names or x,z,level
- *   pnpm sim events                  every random event, at work and on the way
+ *   pnpm sim events [name...]        every random event, or these, at work and on the way
  *   pnpm sim soak [hours]            days of unattended play, with all that goes wrong
  *   pnpm sim quests [key...]         every quest guide, or these, with all items at hand.
  *                                    With --broken, each is broken off a dozen times. With
@@ -19,7 +19,15 @@
  *                                    hour. With --mishaps, random events happen.
  *   pnpm sim decide [text]           the real model answers recorded situations, one by one
  */
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -148,8 +156,11 @@ function knowledge(files: Files, folder: string): string {
   const code = path.join(import.meta.dirname, '../knowledge/src');
   const changed = Math.max(...readdirSync(code).map((f) => statSync(path.join(code, f)).mtimeMs));
   if ((statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) < changed) {
-    rmSync(file, { force: true });
-    buildKnowledge(files, file, 'simulation');
+    // Several may start at the same time, and none may read what another has only half built.
+    const own = `${file}.${process.pid}`;
+    rmSync(own, { force: true });
+    buildKnowledge(files, own, 'simulation');
+    renameSync(own, file);
   }
   return file;
 }
@@ -222,9 +233,9 @@ const jobs = [
 ];
 
 /** Let each random event happen during a job, and see whether the job goes on after it. */
-async function events(seed: number): Promise<void> {
+async function events(names: string[], seed: number): Promise<void> {
   let bad = 0;
-  for (const mishap of mishaps) {
+  for (const mishap of mishaps.filter((m) => names.length === 0 || names.includes(m))) {
     const report: Record<string, number> = {};
     const troubles: string[] = [];
     for (const [i, job] of jobs.entries()) {
@@ -576,14 +587,14 @@ else if (command === 'travel' && args.length === 2) {
   const times = Number(values.times);
   for (let i = 0; i < times; i++) if (await journey(from, to, seed + i)) arrived++;
   console.log(`${arrived} of ${times} arrived.`);
-} else if (command === 'events') await events(seed);
+} else if (command === 'events') await events(args, seed);
 else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
 else if (command === 'quests') await questGuides(args, seed);
 else if (command === 'play') await play(args[0] ?? null, seed);
 else if (command === 'decide') await decide(args[0] ?? '');
 else {
   console.log(
-    'pnpm sim journeys [count] | travel <from> <to> | events | soak [hours] | quests [key...] | play [goal] | decide [text]',
+    'pnpm sim journeys [count] | travel <from> <to> | events [name...] | soak [hours] | quests [key...] | play [goal] | decide [text]',
   );
   process.exitCode = 1;
 }

@@ -533,7 +533,9 @@ describe('Operator', () => {
     const ask: Reply = ['ask_owner', { question: 'Which bank do you like?' }];
     const o = setup(ask, gather('logs', { count: 1 }), (r) => {
       const [question] = o.operator.state.questions;
-      expect(last(r)).toContain('ASKED the owner, no answer yet: "Which bank do you like?"');
+      expect(last(r)).toMatch(
+        /ASKED the owner \d+s ago, no answer yet: "Which bank do you like\?"/,
+      );
       o.operator.answer(question!.id, 'The one in Varrock.');
       return gather('logs', { count: 1 });
     });
@@ -545,6 +547,26 @@ describe('Operator', () => {
     );
     expect(o.operator.state.questions).toEqual([]);
     o.wellFormed();
+  });
+
+  it('does not take the answer for one goal as the answer for the next', async () => {
+    const ask: Reply = ['ask_owner', { question: 'Go on, or wait for the guide?' }];
+    const o = setup(ask, wait, wait, wait, wait, wait);
+    o.operator.setGoal('gather things');
+    await o.playUntil(() => o.operator.state.questions.length === 1);
+    const { id } = o.operator.state.questions[0]!;
+    /** What the model is told when it begins afresh with this goal. */
+    const toldFor = async (goal: string) => {
+      o.operator.doNow(goal);
+      const n = o.requests.length;
+      await o.playUntil(() => o.requests.length > n);
+      return JSON.stringify(o.requests[n]!.messages);
+    };
+    expect(await toldFor('see the world')).not.toContain('wait for the guide');
+    // The first goal comes again, so this is still open.
+    o.operator.answer(id, 'Wait there.');
+    expect(await toldFor('see more of it')).not.toContain('Wait there.');
+    expect(await toldFor('gather things')).toMatch(/THE OWNER ANSWERED \d+s ago [^]*Wait there\./);
   });
 
   it('looks at a picture apart from the conversation', async () => {

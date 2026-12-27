@@ -23,13 +23,22 @@ describe('Store', () => {
     ]);
     expect(store.progress()).toHaveLength(2);
 
-    store.ask(1, 'Which way?');
+    store.ask(99, 'Which way?');
     const [question] = store.questions();
     expect(store.answer(question!.id, 'North.')).toMatchObject({ answer: 'North.' });
     expect(store.answer(question!.id, 'South.')).toBeNull();
+    const { id } = store.startObjective('see the world', 'owner');
+    store.ask(id, 'Where?');
+    store.dropQuestions('see the world');
+    expect(store.questions().map((q) => q.text)).toEqual(['Which way?']);
     store.dropQuestions();
     expect(store.questions()).toEqual([]);
-    expect(store.timeline().map((e) => e.title)).toEqual(['Your answer', 'Question for you']);
+    expect(store.timeline().map((e) => e.title)).toEqual([
+      'Question for you',
+      'Your answer',
+      'Question for you',
+      'Goal',
+    ]);
   });
 
   it('takes the bank over from the version before', () => {

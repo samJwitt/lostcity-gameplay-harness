@@ -150,7 +150,10 @@ export interface Question {
   id: number;
   at: number;
   text: string;
+  /** What it was about. An answer means nothing for any other goal. */
+  goal: string;
   answer: string | null;
+  answeredAt: number | null;
 }
 
 /** How far the character was at some time. */
@@ -269,29 +272,40 @@ export class Store {
   answer(id: number, answer: string): Question | null {
     const open = this.questions().find((q) => q.id === id && q.answer === null);
     if (!open) return null;
+    const answeredAt = this.#now();
     this.#db
       .prepare('UPDATE questions SET answer = ?, answered_at = ? WHERE id = ?')
-      .run(answer, this.#now(), id);
+      .run(answer, answeredAt, id);
     this.addEvent('answer', answer);
-    return { ...open, answer };
+    return { ...open, answer, answeredAt };
   }
 
   /** What was asked since the owner last gave a goal, oldest first. */
   questions(): Question[] {
     const rows = this.#db
-      .prepare('SELECT * FROM questions WHERE dropped = 0 ORDER BY id')
+      .prepare(
+        `SELECT q.*, coalesce(o.text, '') AS goal FROM questions q
+         LEFT JOIN objectives o ON o.id = q.objective_id WHERE dropped = 0 ORDER BY q.id`,
+      )
       .all() as Row[];
     return rows.map((row) => ({
       id: Number(row['id']),
       at: Number(row['at']),
       text: String(row['text']),
+      goal: String(row['goal']),
       answer: row['answer'] === null ? null : String(row['answer']),
+      answeredAt: row['answered_at'] === null ? null : Number(row['answered_at']),
     }));
   }
 
-  /** With another goal they do not matter any more. */
-  dropQuestions(): void {
-    this.#db.exec('UPDATE questions SET dropped = 1');
+  /** Once a goal is over, what was asked for it does not matter any more. Without one, all goals. */
+  dropQuestions(goal: string | null = null): void {
+    this.#db
+      .prepare(
+        `UPDATE questions SET dropped = 1
+         WHERE ? IS NULL OR objective_id IN (SELECT id FROM objectives WHERE text = ?)`,
+      )
+      .run(goal, goal);
   }
 
   /** A small thing to know again after a restart. */

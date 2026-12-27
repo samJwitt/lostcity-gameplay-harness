@@ -1,7 +1,8 @@
 import { inWilderness, type Snapshot, type Tile } from '@harness/protocol';
 import { distance } from '../facts.ts';
 import type { Player } from '../player.ts';
-import { health, isAttacker, threats, toAvoid } from '../threats.ts';
+import { health, isAttacker, isPest, threats, toAvoid } from '../threats.ts';
+import { traveller } from '../whereabouts.ts';
 import { couldRun, turnRunOn } from './skill.ts';
 import { teleportAway } from './teleport.ts';
 
@@ -19,6 +20,11 @@ const TELEPORT_TRIES = 2;
 /** Whoever is attacked and is still this near to where it began to run after so long is shut in. */
 const CORNER_TICKS = 12;
 const CORNER_TILES = 6;
+/** Whoever has got no farther than this in so many looks runs to and fro. */
+const LOOKS = 4;
+const HEADWAY = 6;
+/** Time enough to run right past somebody and on. */
+const PAST_TICKS = 2 * TILES;
 
 /** How much room a straight run to a tile leaves to those who might attack. */
 function room(s: Snapshot, to: Tile): number {
@@ -49,6 +55,21 @@ function ways(s: Snapshot, goal: Tile | null): Tile[] {
 }
 
 /**
+ * Where to run past those from a random event, who do not come far. A blow on the way costs less
+ * than to stay. Only where the map knows a way to, if there is a map, because what looks open may
+ * be behind water.
+ */
+function past({ now, world }: Player, goal: Tile | null, tried: Tile[]): Tile | null {
+  const s = now!;
+  const { level } = s.me;
+  const who = traveller(s);
+  const all = ways(s, goal)
+    .filter((to) => tried.every((t) => distance(t, to) > HEADWAY))
+    .filter((to) => !world || world.reaches(s.me, { ...to, level }, who));
+  return all[0] ?? null;
+}
+
+/**
  * Get away from everyone who attacks or might, eating on the way. Not into someone else. False if
  * there is no way out: the character runs to and fro, and is hurt all the while.
  */
@@ -59,6 +80,8 @@ export async function flee(player: Player, goal: Tile | null): Promise<boolean> 
   let ateAt = -Infinity;
   let failed = 0;
   let casts = 0;
+  let been: Tile[] = [];
+  const tried: Tile[] = [];
   if (couldRun(player.now!)) await turnRunOn(player);
   while (player.now!.tick - start < LONGEST_TICKS) {
     const s = player.now!;
@@ -77,10 +100,25 @@ export async function flee(player: Player, goal: Tile | null): Promise<boolean> 
     if (!food && attacked && health(s) < TELEPORT_BELOW && casts++ < TELEPORT_TRIES) {
       if (await teleportAway(player)) return true;
     }
+    been = [...been, { x: s.me.x, z: s.me.z }].slice(-LOOKS - 1);
+    const isToAndFro = been.length > LOOKS && been.every((at) => distance(at, s.me) < HEADWAY);
+    if (isToAndFro && near.every(isPest)) {
+      const to = past(player, goal, tried);
+      if (to) {
+        tried.push(to);
+        await player.do({ do: 'walk', ...to, near: true }, (now) =>
+          now.tick - s.tick >= PAST_TICKS || !now.npcs.some(isAttacker) ? 'Look again.' : null,
+        );
+        farthest = Math.max(farthest, distance(from, player.now!.me));
+        // Otherwise it was no way out, and another is next.
+        if (distance(player.now!.me, s.me) >= HEADWAY) been = [];
+        continue;
+      }
+    }
     const all = ways(s, goal);
     const isShutIn =
       farthest < CORNER_TILES && (s.tick - start >= CORNER_TICKS || failed >= all.length);
-    if (attacked && isHurt && isShutIn) return false;
+    if (attacked && isHurt && isShutIn && !near.every(isPest)) return false;
     const to = all[failed % all.length]!;
     await player.do({ do: 'walk', ...to, near: true, avoid: toAvoid(threats(s)) }, (now) =>
       now.tick - s.tick >= LOOK_TICKS ? 'Look again.' : null,

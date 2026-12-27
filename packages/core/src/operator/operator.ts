@@ -121,8 +121,7 @@ const CHECK_MODEL_MS = MINUTE;
 const MILESTONE_MS = 10 * MINUTE;
 const WILDERNESS = /\b(wilderness|wildy)\b/i;
 
-const ANSWERED = 'THE OWNER ANSWERS';
-const answered = (q: Question) => `${ANSWERED} "${q.text}": ${q.answer}`;
+const ANSWERS = 'THE OWNER ANSWERS';
 
 const advice = [
   'no experience, no new items, nowhere new. What you do does not work, so do something different.',
@@ -286,7 +285,17 @@ export class Operator {
   /** The owner answers a question. The model is told with whatever it is told next. */
   answer(id: number, text: string): void {
     const question = this.#o.store.answer(id, text);
-    if (question) this.#carry(answered(question));
+    // The answer for a goal that was put off is told once that goes on.
+    if (question && question.goal === this.#objective?.text) {
+      this.#carry(`${ANSWERS} "${question.text}": ${text}`);
+    }
+  }
+
+  /** What was asked for this goal. What the owner said about another one would only mislead. */
+  #questions(isAnswered: boolean): Question[] {
+    return this.#o.store
+      .questions()
+      .filter((q) => q.goal === this.#objective?.text && (q.answer !== null) === isAnswered);
   }
 
   /** The owner wants this now, instead of whatever goes on. Null takes the goal away. */
@@ -350,7 +359,7 @@ export class Operator {
   #putOff(reason: string, keep: boolean): void {
     const objective = this.#objective;
     if (!objective) return;
-    this.#end('dropped', reason);
+    this.#end('dropped', reason, true);
     if (keep && objective.source !== 'code') {
       const { text, source, why, steps, minutes } = objective;
       this.#o.store.addGoal({ text, source, why, steps, minutes }, 'first');
@@ -402,8 +411,10 @@ export class Operator {
     this.#o.store.keep(ASIDE, JSON.stringify(what));
   }
 
-  #end(status: 'done' | 'dropped' | 'blocked', reason: string): void {
+  #end(status: 'done' | 'dropped' | 'blocked', reason: string, comesBack = false): void {
     this.#o.store.endObjective(this.#objective!.id, status, reason);
+    // One that rests or was put off goes on later, and so does what was asked for it.
+    if (status !== 'blocked' && !comesBack) this.#o.store.dropQuestions(this.#objective!.text);
     this.#memory.forgetWork();
     this.#objective = null;
     this.#talk = null;
@@ -1065,8 +1076,7 @@ export class Operator {
 
   #askOwner(question: string): { status: string; text: string } {
     const { store, notify } = this.#o;
-    const open = store.questions().filter((q) => q.answer === null);
-    if (open.length >= MOST_QUESTIONS) {
+    if (this.#questions(false).length >= MOST_QUESTIONS) {
       const text = 'NOT ASKED. The owner has not answered the questions before. Go on without.';
       return { status: 'refused', text };
     }
@@ -1157,10 +1167,9 @@ export class Operator {
       },
       [
         ...(lost ? [lost] : []),
-        ...this.#o.store
-          .questions()
-          .filter((q) => q.answer === null)
-          .map((q) => `ASKED the owner, no answer yet: "${q.text}"`),
+        ...this.#questions(false).map(
+          (q) => `ASKED the owner ${duration(this.#now() - q.at)} ago, no answer yet: "${q.text}"`,
+        ),
         ...this.#memory.lines(player.now!, objective?.text ?? ''),
       ],
       player.world,
@@ -1577,13 +1586,14 @@ export class Operator {
     talk.tell(
       [
         before.length > 0 ? `SO FAR\n${before.join('\n')}` : null,
-        ...this.#o.store
-          .questions()
-          .filter((q) => q.answer !== null)
+        ...this.#questions(true)
           .slice(-MOST_QUESTIONS)
-          .map(answered),
+          .map((q) => {
+            const ago = duration(this.#now() - q.answeredAt!);
+            return `THE OWNER ANSWERED ${ago} ago "${q.text}": ${q.answer}`;
+          }),
         ...this.#heeded(),
-        ...this.#carried.filter((c) => !c.isRun && !c.text.startsWith(ANSWERED)).map((c) => c.text),
+        ...this.#carried.filter((c) => !c.isRun && !c.text.startsWith(ANSWERS)).map((c) => c.text),
         this.#advice,
         ahead,
         this.#describe(player),

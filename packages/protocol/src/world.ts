@@ -171,6 +171,8 @@ export interface World {
     within: number,
     who: Traveller,
   ): { here: number; nearest: FoundPlace | null } | null;
+  /** Every rock, tree or fishing spot of an item that is near a place. */
+  sources(item: string, at: Spot, within: number): Spot[];
   /** Everything that can be gathered somewhere. */
   readonly resources: Resource[];
   /** All places to work that can be got to, in no order. */

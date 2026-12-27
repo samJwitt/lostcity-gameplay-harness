@@ -343,9 +343,46 @@ describe('gather', () => {
       value: () => null,
       route: (_: Spot, to: Spot) => (asked.push(to), null),
       around: () => ({ here, nearest: here > 0 ? null : nearest }),
+      sources: () => [],
     } as unknown as World;
     return (t: Game) => new Player(t.bridge, new AbortController().signal, undefined, () => world);
   };
+
+  it('looks at the other end of the place before it says that there is none', async () => {
+    const [x, z] = [3310, 3362];
+    const rock = thing('l1', 'Rocks', ['Mine'], { kind: COPPER, x, z: z + 1, steps: 1 });
+    const pick = item('i0', 'Bronze pickaxe');
+    const run = async (isThere: boolean) => {
+      const start = { ...at(snapshot(), 3285, 3362), inventory: [pick] };
+      const t = fakeBridge(snapshot(start), (a, s) => {
+        if (a.do !== 'walk') return { inventory: [...s.inventory, item('i1', 'Copper ore')] };
+        const isNear = isThere && Math.abs(a.x - x) <= 6;
+        return { ...at(s, a.x, a.z), scenery: isNear ? [rock] : [] };
+      });
+      const world = {
+        ...{ nearestBank: () => null, near: () => null, missing: () => null, reaches: () => true },
+        ...{ find: () => null, places: () => [], hunters: {}, workplaces: () => [] },
+        around: () => ({ here: 1, nearest: null }),
+        sources: () => [{ x, z: z + 1, level: 0 }],
+        route: (from: Spot, to: Spot) => {
+          const step = Math.sign(to.x - from.x);
+          const way = Array.from({ length: Math.abs(to.x - from.x) }, (_, i) => i + 1);
+          const steps = way.map((n) => ({ x: from.x + n * step, z, level: 0 }));
+          return { steps, cost: steps.length, short: 0 };
+        },
+      } as unknown as World;
+      const p = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+      const until = { ...never, count: 1 };
+      const args = { resource: 'copper_ore', area: '3285,3362', when_full: 'drop', until };
+      return { end: await runSkill(p, 'gather', args), t };
+    };
+    expect((await run(true)).end).toMatchObject({ status: 'done', items: { 'Copper ore': 1 } });
+    const { end, t } = await run(false);
+    expect(end.reason).toMatch(/^There is no Copper ore to be had near 3285,3362/);
+    // Once is enough, and it is back where it was sent.
+    expect(Math.abs(t.game.now.me.x - 3285)).toBeLessThanOrEqual(6);
+    expect(t.game.now.tick).toBeLessThan(200);
+  });
 
   it('says once what speaks against a place, whatever the place and the resource', async () => {
     const levels = Object.fromEntries(
@@ -990,6 +1027,18 @@ describe('reflexes', () => {
     expect(t.actions[0]).toMatchObject({ do: 'walk' });
     expect(t.actions.some((a) => 'option' in a && a.option === 'Attack')).toBe(false);
     expect(t.actions.at(-1)).toMatchObject({ option: 'Mine' });
+  });
+
+  it('runs right past a swarm rather than to and fro in front of it', async () => {
+    const swarm = npc('n1', 'Swarm', ['Attack'], { target: 'me', x: 3103, z: 3095 });
+    // On a tongue of land: the only way out is behind the swarm.
+    const t = fakeBridge(snapshot({ npcs: [swarm] }), (a, s) => {
+      if (a.do !== 'walk') return {};
+      if (!a.avoid?.length && a.x > 3103) return { npcs: [], ...at(s, a.x, a.z) };
+      return at(s, s.me.x === 3100 ? 3099 : 3100, 3095);
+    });
+    expect(await runSkill(player(t), 'wait', wait)).toMatchObject({ status: 'done' });
+    expect(t.game.now.me.x).toBeGreaterThan(3103);
   });
 
   it('steps away from a rock that hisses, and mines another', async () => {

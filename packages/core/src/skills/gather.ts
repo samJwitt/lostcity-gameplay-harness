@@ -50,7 +50,10 @@ export interface GatherArgs {
   until: UntilArgs;
 }
 
-const RESPAWN_TICKS = 40;
+/** A tree comes back sooner, and a whirlpool is a fishing spot again after 60 ticks. */
+const RESPAWN_TICKS = 70;
+/** What is no farther away than this has been seen, or is not there now. */
+const IN_VIEW = 12;
 const FRUITLESS = 8;
 /** How long to wait for the knowledge pack, which is built when the app first starts. */
 const PACK_TICKS = 200;
@@ -166,6 +169,23 @@ const isHaunted = ({ player, fled }: Ctx, r: Resource, at: Tile) =>
         (isWeak(player.now!) && !isRare(player.world, player.now!, r, at, who.name))),
   );
 
+/**
+ * Where else in the work place there may be some, out of view from where one has `looked`.
+ * Fishing spots move, to where there are others.
+ */
+function lookout(ctx: Ctx, r: Resource, base: Base, looked: Tile[]): Spot | null {
+  const { world, now } = ctx.player;
+  const s = now!;
+  if (!world || base.level !== s.me.level) return null;
+  const alike = r.skill === 'fishing' ? resources.filter((q) => q.skill === r.skill) : [r];
+  const [next] = alike
+    .flatMap(({ item }) => world.sources(item, base, AREA))
+    .filter((at) => looked.every((from) => distance(from, at) > IN_VIEW))
+    .filter((at) => isSafe(s, at) && !isHaunted(ctx, r, at))
+    .sort((a, b) => distance(a, s.me) - distance(b, s.me));
+  return next ?? null;
+}
+
 /** What to do now is for the model to decide. */
 function drivenOff({ player, fled }: Ctx, r: Resource, base: Base): SkillEnd {
   const { world } = player;
@@ -235,6 +255,8 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
   let waited = 0;
   /** Where something was gathered last. The middle of the work place may be well beyond it. */
   let last: Base | null = null;
+  /** From where there was none in view since then. */
+  let looked: Tile[] = [];
 
   for (;;) {
     const s = player.now!;
@@ -291,7 +313,15 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
     // Going back to whoever it ran away from would only make it run again.
     if (!target && (usable.length > 0 || isHaunted(ctx, r, base))) return drivenOff(ctx, r, base);
     if (!target) {
-      if (distance(s.me, base) > 6) {
+      const isNear = distance(s.me, base) <= AREA;
+      if (isNear) looked.push({ x: s.me.x, z: s.me.z });
+      const next = isNear && lookout(ctx, r, base, looked);
+      if (next) {
+        ctx.progress(share, `Looking for ${r.item}`);
+        // Whether or not there is a way to it, once is enough.
+        looked.push(next);
+        await travelTo(ctx, { ...next, name: r.item }, 4);
+      } else if (distance(s.me, base) > 6) {
         const there = await travelTo(ctx, base, 6);
         if (there.status !== 'done') return there;
       } else if (waited++ < RESPAWN_TICKS) {
@@ -333,6 +363,7 @@ async function run(ctx: Ctx, args: GatherArgs): Promise<SkillEnd> {
       last = { ...base, x: target.x, z: target.z, level: s.me.level };
       fruitless = 0;
       waited = 0;
+      looked = [];
     } else if (outcome.reason !== DISTURBED) {
       if (outcome.status !== 'ok') useless.add(target.id);
       if (++fruitless >= FRUITLESS) {
