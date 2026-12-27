@@ -11,19 +11,21 @@ minutes: 105
 requires:
   quests: [upass]
   skills: { agility: 56, crafting: 10, mining: 10, ranged: 25 }
-  combat: 100
-  skilled: { combat: 70, skills: { prayer: 43 } }
+  combat: 75
+  skilled: { combat: 65, skills: { prayer: 43 } }
   food: 14
   gear: Rune
 risks: >-
-  The way into the woods leads through the whole Underground Pass, twice. Two Tyras guards of level
-  110, with 110 hitpoints each, have to be killed: one in the dense forest and one before the camp.
-  They only strike with blows, up to 39, which Protect from Melee (Prayer 43) stops, for a point
-  every 3 seconds. With that they go down from combat level 70, and from 60 with 3 doses of Prayer
-  potion. Armour does not help them much against spells. Dire wolves of level 88 live around the
-  limestone, and attack. The woods are full of traps: snares take 8 hitpoints, trip wires 10 and
-  poison, pits 15. There is no bank in there, and the gate in the north lets nobody in before the
-  last part. Whoever dies, or runs out of food and leaves, has to go through the pass again
+  The way into the woods leads through the whole Underground Pass, twice. Two Tyras guards of
+  level 110, with 110 hitpoints each, have to be killed: one in the dense forest and one before
+  the camp. They only strike with blows, up to 39, which Protect from Melee (Prayer 43) stops, for
+  a point every 3 seconds. With that they go down from combat level 65, and from 60 with 3 doses
+  of Prayer potion. Without it the fights often take most of the 14 meals, and more food is
+  another way through the pass, about 25 minutes. Armour does not help them much against spells.
+  Dire wolves of level 88 live around the limestone, and attack. The woods are full of traps:
+  snares take 8 hitpoints, trip wires 10 and poison, pits 15. There is no bank in there, and the
+  gate in the north lets nobody in before the last part. Whoever dies, or runs out of food and
+  leaves, has to go through the pass again
 items:
   - {
       item: Shortbow,
