@@ -4,7 +4,7 @@ import type { Spot, Traveller } from '@harness/protocol';
 import { Collision, TILES, STEPS } from './collision.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
-import { facts, shownAs } from './facts.ts';
+import { facts, leavings, shared, shownAs } from './facts.ts';
 import { readFinds } from './finds.ts';
 import { readArms } from './arms.ts';
 import { readWearables } from './wearables.ts';
@@ -38,7 +38,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 27;
+export const SCHEMA = 28;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -408,13 +408,15 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const site of findSites(resources, sources, banks, data.hunters, router))
     put('site', JSON.stringify(site));
   const prey = [...byFoe.keys()].map((item) => ({ item }));
+  const left = leavings(content, new Map([...npcs.values()].map((c) => [c.key, c])));
   for (const { item, ...site } of findSites(prey, homes, banks, data.hunters, router, 2)) {
     const all = byFoe.get(item)!.map((s) => s.creature);
     const [{ name, level: fights }] = all as [Creature];
     const [hitpoints, hit] = (['hitpoints', 'hit'] as const).map((k) =>
       Math.max(...all.map((c) => c[k])),
     );
-    put('lair', JSON.stringify({ name, fights, hitpoints, hit, ...site }));
+    const leaves = shared(all.map((c) => left.get(c.key) ?? []));
+    put('lair', JSON.stringify({ name, fights, hitpoints, hit, leaves, ...site }));
   }
 
   // Those of quests too, who are called up or cannot be got to without more ado.

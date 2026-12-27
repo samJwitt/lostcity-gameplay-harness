@@ -410,7 +410,10 @@ param=rangebonus,7`;
     it('finds the creature, and trains what it was told to', async () => {
       const { run } = fighter({ random: () => 0.55 });
       const report = await run('fight', fight);
-      expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+      });
       expect(report.xp['attack']).toBeGreaterThan(300);
       expect(report.xp['strength']).toBeUndefined();
     });
@@ -465,7 +468,10 @@ param=rangebonus,7`;
       };
       const spells = ['Air Dart', 'Earth Dart'];
       const report = await run('fight', { ...fight, style: 'magic', spells });
-      expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+      });
       expect(new Set(cast)).toEqual(new Set(spells));
       expect(cast[0]).toBe('Air Dart');
       expect([game.has('Air rune'), game.has('Earth rune')]).toEqual([0, 0]);
@@ -501,7 +507,10 @@ param=rangebonus,7`;
         ...way,
         until: { ...until, count: 1 },
       });
-      expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 1\. 1 kills\./),
+      });
       expect(new Set(seen)).toEqual(new Set(['3225,3236']));
       expect(game.damage).toEqual({});
     });
@@ -655,7 +664,10 @@ param=rangebonus,7`;
         game.hp = 5;
         const ogre = (await game.snapshot()).npcs.find((n) => n.name === 'Ogre')!;
         const report = await flinch({ flinch: [at(ogre.x + 2, ogre.z)], forGuide: true });
-        expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+        expect(report).toMatchObject({
+          status: 'done',
+          reason: expect.stringMatching(/^Got 1\. 1 kills\./),
+        });
         expect(game.damage).toEqual({});
       });
 
@@ -673,7 +685,10 @@ param=rangebonus,7`;
         const { game, flinch } = weak({ x: 3227, z: 3228 }, read, world);
         const report = await flinch({ flinch: true });
         world.close();
-        expect(report).toMatchObject({ status: 'done', reason: 'Got 1. 1 kills.' });
+        expect(report).toMatchObject({
+          status: 'done',
+          reason: expect.stringMatching(/^Got 1\. 1 kills\./),
+        });
         expect(Object.values(game.damage).reduce((sum, n) => sum + n, 0)).toBeLessThan(15);
       });
 
@@ -728,7 +743,10 @@ param=rangebonus,7`;
         food: 'shrimp',
         until: { ...until, count: 12 },
       });
-      expect(report).toMatchObject({ status: 'done', reason: 'Got 12. 12 kills.' });
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 12\. 12 kills\./),
+      });
       expect(game.deaths).toBe(0);
       expect(game.bank.get('Shrimps')).toBeLessThan(178);
     });
@@ -796,11 +814,62 @@ param=rangebonus,7`;
         ...{ ...fight, food: 'Shrimps', loot: ['Bones'] },
         until: { ...until, count: 20 },
       });
-      expect(report).toMatchObject({ status: 'done', reason: 'Got 20. 20 kills.' });
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 20\. 20 kills\./),
+      });
       expect(game.bank.get('Bones')).toBe(28);
       // All of the room is for food.
       expect(Math.max(...meals)).toBe(28);
       expect(game.deaths).toBe(0);
+    });
+
+    it('takes only so many meals, puts the others back, and has room for loot', async () => {
+      const { game, player, run } = fighter({ items: Array<string>(28).fill('Shrimps') });
+      game.bank.set('Shrimps', 200);
+      const bags: Record<string, number>[] = [];
+      player.watch = (s) => {
+        bags.push({ meals: s.inventory.filter((i) => i.name === 'Shrimps').length });
+        game.hp = game.level('hitpoints');
+      };
+      const report = await run('fight', {
+        ...{ ...fight, food: 'Shrimps', meals: 5, loot: ['Bones'] },
+        until: { ...until, count: 3 },
+      });
+      expect(report).toMatchObject({ status: 'done', items: { Bones: 3 } });
+      expect(game.has('Shrimps')).toBe(5);
+      expect(game.bank.get('Shrimps')).toBe(223);
+      expect(game.look().ground.map((g) => g.name)).not.toContain('Shrimps');
+      expect(report.reason).not.toMatch(/Left lying/);
+    });
+
+    it('brings no more than so many meals when it comes back for more', async () => {
+      const { game, player, run } = fighter();
+      for (const skill of ['strength', 'hitpoints']) game.gain(skill, 200_000);
+      game.bank.set('Shrimps', 200);
+      game.hp = 40;
+      const meals: number[] = [];
+      player.watch = (s) => {
+        meals.push(s.inventory.filter((i) => i.name === 'Shrimps').length);
+      };
+      const report = await run('fight', {
+        ...{ ...fight, food: 'Shrimps', meals: 5 },
+        until: { ...until, count: 12 },
+      });
+      expect(report.status).toBe('done');
+      expect(Math.max(...meals)).toBe(5);
+      expect(game.bank.get('Shrimps')).toBeLessThan(195);
+    });
+
+    it('tells what the hits took and what was left lying', async () => {
+      const { game, run } = fighter({ items: ['Shrimps'] });
+      const report = await run('fight', { ...fight, food: 'Shrimps' });
+      const lost = Object.values(game.damage).reduce((sum, n) => sum + n, 0);
+      expect(lost).toBeGreaterThan(0);
+      const heal = Math.ceil(lost / atlas.foods['Shrimps']!);
+      expect(report.reason).toBe(
+        `Got 2. 2 kills. Hits took ${lost} hitpoints in all, as much as ${heal} Shrimps heal. Left lying there: Bones×2.`,
+      );
     });
 
     it('says once that there is food in the bank, and what there is if it is another', async () => {

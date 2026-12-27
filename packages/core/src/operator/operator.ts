@@ -38,7 +38,7 @@ import {
 } from '../methods.ts';
 import { accountOf } from './account.ts';
 import { closing, describe, describeReport, duration, RETHINK } from './describe.ts';
-import { isSameWork, Memory } from './memory.ts';
+import { isSameWork, lootsOtherwise, Memory } from './memory.ts';
 import { windowChoices } from '../skills/skill.ts';
 import {
   hasOne,
@@ -1314,7 +1314,8 @@ export class Operator {
       const { store } = this.#o;
       const isOver = () => signal.aborted || this.#objective !== objective;
       if (isOver()) return store.endDecision(call.id, 'not run', 'It came too late.');
-      if (call.tool === 'wait' || isSameWork(call, running)) {
+      const isSame = isSameWork(call, running) && !lootsOtherwise(call, running);
+      if (call.tool === 'wait' || isSame) {
         store.endDecision(call.id, 'done', 'The running job goes on.');
         return;
       }

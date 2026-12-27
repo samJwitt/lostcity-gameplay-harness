@@ -18,6 +18,7 @@ import { chase, touches, type Body, type Tile } from '../src/chase.ts';
 import { Collision } from '../src/collision.ts';
 import { filesFrom, get, parseConfigs } from '../src/content.ts';
 import { creatures, type Creature } from '../src/creatures.ts';
+import { leavings, shared } from '../src/facts.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
 import { judge } from '../src/safe-spots.ts';
@@ -819,6 +820,17 @@ describe('lookup', () => {
     expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
     expect(atlas.lookup('"; DELETE', at(5, 5), who)).toMatch(/^Nothing/);
     expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);
+  });
+
+  it('knows what somebody leaves behind who lives somewhere', () => {
+    const content = openContent(files);
+    const npcs = [...readWorld(content).npcs.values()];
+    const left = leavings(content, new Map(npcs.map((c) => [c.key, c])));
+    // Its script says nothing of bones. The ogre has no script, and there are no bones here.
+    expect(left.get('druid')).toEqual([{ item: 'Herb', count: 1, share: 0.25 }]);
+    expect(atlas.lairs(at(5, 5), who)).toMatchObject([{ name: 'Ogre', leaves: [] }]);
+    const [bones, horn] = ['Bones', 'Horn'].map((item) => ({ item, count: 1, share: 1 }));
+    expect(shared([[bones!, horn!], [bones!]])).toEqual([bones, { ...horn, share: 0.5 }]);
   });
 
   it('knows who leaves herbs behind, and what they may turn out to be', () => {

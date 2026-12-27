@@ -143,13 +143,21 @@ export const operatorTools = [
         .string()
         .nullable()
         .describe(
-          'Food to fill the bag with from the bank, and again each time it is eaten up, as in FOOD: Lobster. null = only what is in the bag',
+          'Food to take from the bank, and again each time it is eaten up, as in FOOD: Lobster. null = only what is in the bag',
+        ),
+      meals: z
+        .int()
+        .min(1)
+        .max(28)
+        .nullable()
+        .describe(
+          'How many of that food to carry: few, such as 5, against what hits little, so that the rest of the bag is room for loot. More is fetched when they are eaten up. null = fill the whole bag, for what hits hard',
         ),
       loot: z
         .array(z.string())
         .nullable()
         .describe(
-          'Names of items to pick up; null = coins, runes, arrows and gems. In a full bag food is eaten or dropped for it',
+          'Names of all items to pick up, of what FIGHT says that it leaves; null = only coins, runes, arrows and gems. In a full bag food is eaten or dropped for it',
         ),
       flinch: z
         .boolean()

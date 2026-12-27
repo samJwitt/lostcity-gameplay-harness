@@ -59,7 +59,10 @@ describe('fighting with a staff in the hand', () => {
   it('has the game cast by itself, and only the other runes are used up', async () => {
     const { game, run, cast } = await mage('Breeze staff', { 'Earth rune': 200 });
     const report = await run('fight', fight);
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(cast).toEqual([]);
     expect(report.xp['magic']).toBeGreaterThan(0);
     expect(report.xp['attack']).toBeUndefined();
@@ -69,7 +72,10 @@ describe('fighting with a staff in the hand', () => {
   it('casts for nothing what the staff has all the runes for', async () => {
     const { run, cast } = await mage('Breeze staff', {});
     const report = await run('fight', { ...fight, spell: 'Air Dart' });
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(cast).toEqual([]);
   });
 
@@ -84,7 +90,10 @@ describe('fighting with a staff in the hand', () => {
   it('casts each spell by hand where the game does not do it', async () => {
     const { run, cast } = await mage('Odd club', { 'Earth rune': 200 });
     const report = await run('fight', fight);
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(new Set(cast)).toEqual(new Set(['Earth Dart']));
   });
 
@@ -103,7 +112,10 @@ describe('fighting with a staff in the hand', () => {
     const { game, run, cast } = await mage(null, {}, ['Breeze staff']);
     game.bank.set('Air rune', 500);
     const report = await run('fight', { ...fight, spell: 'Air Dart' });
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(game.worn).toContain('Breeze staff');
     expect(cast).toEqual([]);
     expect(game.bank.get('Air rune')).toBe(500);
@@ -121,7 +133,10 @@ describe('fighting with a staff in the hand', () => {
     game.bank.set('Breeze staff', 1);
     game.bank.set('Air rune', 500);
     const report = await run('fight', { ...fight, spell: 'Air Dart' });
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(game.worn).toContain('Breeze staff');
     expect(cast).toEqual([]);
     expect(game.bank.get('Air rune')).toBe(500);

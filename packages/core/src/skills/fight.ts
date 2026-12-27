@@ -49,6 +49,8 @@ export interface FightArgs {
   style: 'attack' | 'strength' | 'defence' | 'ranged' | 'magic';
   /** To get out of the bank. */
   food?: string | null;
+  /** How many meals to have in the bag, which leaves room for loot. Without it, all that fit. */
+  meals?: number | null;
   /** What to pick up. */
   loot?: string[] | null;
   /** With so many of them in the bag, no more is picked up. */
@@ -86,6 +88,12 @@ export interface FightArgs {
   until: UntilArgs;
 }
 
+/** What a fight has cost, and what it has not picked up. */
+interface Toll {
+  lost: number;
+  left: Record<string, number>;
+}
+
 const AREA = 25;
 const WAIT_TICKS = 50;
 /** Who has been gone for so long may be just out of sight from the edge of the area. */
@@ -102,6 +110,8 @@ const MOST_IDLE_BLOWS = 3;
 const FALL_TICKS = 12;
 /** Whatever a drink does not help with, it is not tried more often. */
 const MOST_VAIN = 3;
+/** So far from where somebody was killed its loot may lie. */
+const LOOT_REACH = 2;
 /** Turns for one heap of loot, those that make room for it too. */
 const MOST_LOOT = 8;
 const LOOT = /^(coins|.* rune|.* arrow|uncut .*)$/i;
@@ -307,7 +317,7 @@ async function loot(
     const fits = (g: { name: string }) =>
       !isFull(s) || (count(s, g.name) > 0 && (world?.stacks(g.name) ?? false));
     const item = s.ground
-      .filter((g) => isWanted(g) && g.steps !== null && distance(g, at) <= 2)
+      .filter((g) => isWanted(g) && g.steps !== null && distance(g, at) <= LOOT_REACH)
       .filter((g) => fits(g) || !isMeal(g))
       .sort((a, b) => Number(isMeal(a)) - Number(isMeal(b)))[0];
     if (!item) break;
@@ -366,7 +376,7 @@ export async function recover(player: Player, enough = RECOVERED): Promise<boole
 async function resupply(
   ctx: Ctx,
   food: string | null,
-  style: FightArgs['style'],
+  { style, meals }: Pick<FightArgs, 'style' | 'meals'>,
   spell: string | null = null,
 ): Promise<SkillEnd> {
   const { player } = ctx;
@@ -378,11 +388,13 @@ async function resupply(
       isTool(name) ||
       (style === 'magic' && / rune$/i.test(name) && !gives(player.world, player.now!, name)) ||
       (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
+    const most = meals ?? INVENTORY_SIZE;
     for (let round = 0; round < 2; round++) {
       ctx.progress(null, food ? `Fetching ${food}` : 'Banking the loot');
+      const isTooMuch = food !== null && mealsIn(player.now!) > most;
       const visit = await useBank(
         ctx,
-        (i) => !isFood(i) && !needed(i.name),
+        (i) => (isTooMuch || !isFood(i)) && !needed(i.name),
         (holds) => {
           const staff = spell && staffInBank(player, spell, holds);
           const runes = spell ? runesFor(player, spell) : [];
@@ -390,7 +402,10 @@ async function resupply(
             (rune) => holds.includes(rune) && !(staff && standsFor(player.world, staff, rune)),
           );
           if (staff) more.unshift(staff);
-          const room = INVENTORY_SIZE - player.now!.inventory.length - more.length;
+          const room = Math.min(
+            INVENTORY_SIZE - player.now!.inventory.length - more.length,
+            most - mealsIn(player.now!),
+          );
           return [
             ...more.map((item) => ({ item, amount: item === staff ? 1 : null })),
             ...(food && room > 0 && holds.includes(food) ? [{ item: food, amount: room }] : []),
@@ -461,8 +476,11 @@ function noSnag({ world, now, mayEnterWilderness }: Player, foe: NpcSeen): strin
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const before = await player.state();
+  const toll: Toll = { lost: 0, left: {} };
   try {
-    const end = await fightOn(ctx, args);
+    const end = await fightOn(ctx, args, toll);
+    // A guide goes by the words with which a fight ends.
+    if (!args.forGuide) end.reason += describeToll(player, args, toll);
     if (args.spell && !args.forGuide) end.reason += describeSwap(before, player.now!);
     if (!isDrained(player, args.pray ?? [])) return end;
     return { ...end, reason: `${end.reason} The prayer points have run out.` };
@@ -479,9 +497,35 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   }
 }
 
+const MOST_LEFT = 4;
+
+/** What the model may want to know for the next time: how much food it takes, and what for. */
+function describeToll({ world }: Player, { food }: FightArgs, { lost, left }: Toll): string {
+  const meal = food && Object.keys(world?.foods ?? {}).find((name) => named(food)({ name }));
+  const as = meal ? `, as much as ${Math.ceil(lost / healsOf(world, meal))} ${meal} heal` : '';
+  const value = (item: string) => world?.value(item) ?? 0;
+  const all = Object.entries(left)
+    .sort(([a, n], [b, m]) => value(b) * m - value(a) * n || m - n)
+    .slice(0, MOST_LEFT)
+    .map(([item, n]) => `${item}×${n}${value(item) > 1 ? ` (worth ${value(item)} each)` : ''}`);
+  return [
+    lost > 0 ? ` Hits took ${lost} hitpoints in all${as}.` : '',
+    all.length > 0 ? ` Left lying there: ${all.join(', ')}.` : '',
+  ].join('');
+}
+
+/** How many of each thing lie where somebody was killed. */
+function lying(s: Snapshot, at: { x: number; z: number }): Record<string, number> {
+  const all: Record<string, number> = {};
+  for (const g of s.ground) {
+    if (distance(g, at) <= LOOT_REACH) all[g.name] = (all[g.name] ?? 0) + g.count;
+  }
+  return all;
+}
+
 const isByHand = (style: string) => ['attack', 'strength', 'defence'].includes(style);
 
-async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
+async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd> {
   const { player } = ctx;
   const { npc, style } = args;
   const start = { s: await player.state(), at: Date.now() };
@@ -539,7 +583,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const bankHelps = () =>
     player.bank === null || inBank() || runes().some((r) => (player.bank![r] ?? 0) > 0);
   if (bolt && (coming || !canCast(player, bolt))) {
-    const fetched = bankHelps() ? await resupply(ctx, null, style, bolt) : null;
+    const fetched = bankHelps() ? await resupply(ctx, null, args, bolt) : null;
     if (fetched && fetched.status !== 'done') return fetched;
     if (!canCast(player, bolt)) return blocked(noRunes());
   }
@@ -560,10 +604,14 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const eaten = () => food !== null && mealsIn(player.now!) === 0;
   // A meal left over from cooking is not what was asked for.
   const s = player.now!;
-  const isShort = mealsIn(s) < (isNearBank() ? HALF_LOAD : FEW_MEALS);
-  if (food && isShort && (player.bank?.[food] ?? 0) > 0) {
-    const fed = await resupply(ctx, food, style, bolt);
-    if (fed.status !== 'done') return fed;
+  const most = args.meals ?? INVENTORY_SIZE;
+  const isShort = mealsIn(s) < Math.min(most, isNearBank() ? HALF_LOAD : FEW_MEALS);
+  // More than was asked for takes the room of the loot.
+  const isOver = mealsIn(s) > most && (isNearBank() || isFull(s));
+  if (food && (isOver || (isShort && (player.bank?.[food] ?? 0) > 0))) {
+    const fed = await resupply(ctx, food, args, bolt);
+    // Whoever has enough to eat can do without the bank.
+    if (fed.status !== 'done' && !(isOver && fed.status === 'blocked')) return fed;
   }
 
   const goal = asked ?? bestLair(player, npc);
@@ -648,7 +696,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   /** Since when the character stands there, and with how many hitpoints. */
   let stood: { at: number; hp: number } | null = null;
   const visitBank = async (): Promise<SkillEnd | null> => {
-    const visit = await resupply(ctx, food, style, bolt);
+    const visit = await resupply(ctx, food, args, bolt);
     if (visit.status !== 'done') return visit;
     keepsAll = isFull(player.now!) && mealsIn(player.now!) === 0;
     const back = await travelTo(ctx, base, 5);
@@ -913,6 +961,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
             return now.tick >= castAt + SPELL_TICKS ? 'Cast.' : null;
           },
         );
+    for (const e of outcome.events) {
+      if (e.type === 'hp' && e.to < e.from) toll.lost += e.from - e.to;
+    }
     if (casts && !turn.cast.includes(casts) && !isDead(player.now!)) continue;
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset || isFaded(player.now!)) continue;
@@ -943,6 +994,13 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       // To pick something up would close what it says at its end.
       if (args.talks && player.now!.dialogue) return done(TALKS);
       isLaden = await loot(ctx, last, args);
+      const before = lying(s, last);
+      for (const [item, n] of Object.entries(lying(player.now!, last))) {
+        const more = n - (before[item] ?? 0);
+        // Food may have been put down there, and arrows are gathered later.
+        const isOwn = player.world?.foods[item] !== undefined || item === ammo;
+        if (more > 0 && !isOwn) toll.left[item] = (toll.left[item] ?? 0) + more;
+      }
     } else if (learned(player.now!) === before && ++fruitless >= FRUITLESS) {
       return { status: 'stuck', reason: `Attacking ${npc} has no effect. ${outcome.reason}` };
     } else if (isAway(player.now!, last) && !at && !args.refuge && distance(last, base) <= AREA) {

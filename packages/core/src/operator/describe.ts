@@ -254,6 +254,7 @@ What the owner wants:
 - Do what helps to reach OBJECTIVE. Training that it does not ask for is only of use if it helps with that.
 - Sell things only if coins are short for what OBJECTIVE takes, or if OBJECTIVE is to get coins. Sell what it does not need.
 - The character fights in good weapons and armour, a full set of it, and in better ones as soon as its levels and coins allow that. GEAR says which these are.
+- What a creature leaves that is of use or worth coins is picked up along the way. Against those that hit little, a few meals are enough, so that there is room for it.
 - What the owner says gets an answer with tell_owner before anything else, every time, and is then acted on.
 
 How the tools work:
@@ -262,7 +263,7 @@ How the tools work:
 - gather takes its tool and bait out of the bank, and banks everything else but food. If a tool is missing, it says who sells one.
 - shop sells first and then buys, and takes the items and coins out of the bank. Coins in the bank count too. General stores buy anything, for less the more they have of it.
 - make cooks, smelts, smiths, crafts, fletches, mixes potions, makes runes and lights fires. It fetches the materials and tools from the bank and finds the range, furnace or anvil. What the materials themselves are made of will do as well: from clay and a bucket it makes pots, over water and soft clay.
-- fight walks to the creature, eats when hurt and picks things up. With food set, it fills the bag with that food from the bank before, and again when it is eaten up, and goes back.
+- fight walks to the creature, eats when hurt and picks up what loot names. With food set, it takes that food out of the bank before, and again when it is eaten up, and goes back. meals is how many of it: all other slots of the bag are room for loot, and once they are full, it goes to the bank and comes back. At its end it says how many hitpoints the hits took and what was left lying.
 - fight with style ranged takes a bow in the hand and arrows, put on with equip before. With style magic it casts the spell that is named, and fetches the runes for it. A staff that gives some of those runes is put in the hand by itself if it is in BAG, or in a bank that is near or visited anyway, and then none of its runes are fetched. With any staff in the hand it has the game cast by itself (autocast), also to hit back.
 - fight with flinch true is for whoever hits too hard to stand up to: next to no health or food is lost, even against creatures far stronger, but it is slow. It takes a place where the creature gets stuck, and says so if there is none, and where there is one.
 - thieve picks pockets or steals from stalls and chests. Being caught hurts and stuns, so it eats what food names. agility runs laps of a course. pray buries bones. cast casts one spell over and over, such as alchemy on an item in the bank, superheating by the name of the bar, or a teleport. It walks to a creature to cast a curse on it.

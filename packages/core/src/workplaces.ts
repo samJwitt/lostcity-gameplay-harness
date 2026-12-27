@@ -141,12 +141,35 @@ export const lairsOf = (world: World, s: Snapshot, npc: string, wild = false): L
     .sort((a, b) => a.cost - b.cost)
     .map(({ l }) => l);
 
+const MOST_LEFT = 4;
+/** What is left less often than this is no reason to go there. */
+const RARE = 0.1;
+/** What is worth less than this many coins is not worth the words. */
+const CHEAP = 10;
+
+/** What somebody leaves behind, as far as that can be counted on. */
+function describeLeaving(world: World, { leaves = [] }: Lair): string {
+  const all = leaves
+    .filter((d) => d.share >= RARE)
+    .slice(0, MOST_LEFT)
+    .map(({ item, count, share }) => {
+      const value = world.value(item) ?? 0;
+      const often = Math.round(1 / share);
+      const notes = [
+        often > 1 ? `1 in ${often}` : '',
+        value >= CHEAP && item !== 'Coins' ? `worth ${value} coins` : '',
+      ].filter(Boolean);
+      return `${item}${count > 1 ? `×${count}` : ''}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+    });
+  return all.length > 0 ? `, leaves ${all.join(', ')}` : '';
+}
+
 export function describeLair(world: World, s: Snapshot, l: Lair): string {
   const { name, fights, hitpoints, hit, attackers, ...at } = l;
   const others = attackers.filter((a) => a.name !== name);
   const where = describeWorkplace(world, { ...at, attackers: others, item: name });
   const blows = describeBlows(world, s, name, fights);
-  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}: ${where}`;
+  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}${describeLeaving(world, l)}: ${where}`;
 }
 
 /** Between two kills this much time goes by, as hitpoints that could have been hit instead. */

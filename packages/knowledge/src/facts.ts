@@ -1,3 +1,4 @@
+import type { Leaving } from '@harness/protocol';
 import { col, cols, get, param, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
 import { shopOf } from './shops.ts';
@@ -386,11 +387,35 @@ export function facts(
   return notes;
 }
 
-interface Drop {
-  item: string;
-  count: number;
-  /** How often, from 0 to 1. */
-  share: number;
+/** What each creature leaves behind, by the names that players see. */
+export function leavings(content: Content, npcs: Map<string, Creature>): Map<string, Leaving[]> {
+  const objs = content.configs('obj');
+  const all = new Map<string, Leaving[]>();
+  const add = (npc: Creature, left: Leaving[]) => {
+    if (all.has(npc.key)) return;
+    const named = left.flatMap(({ item, ...how }) => {
+      const obj = objs.get(item);
+      const name = obj && get(obj, 'name');
+      return name ? [{ item: name, ...how }] : [];
+    });
+    all.set(npc.key, named);
+  };
+  drops(content, npcs, add);
+  // Those without a script of their own only leave their bones.
+  for (const npc of npcs.values()) add(npc, [{ item: deathDrop(npc), count: 1, share: 1 }]);
+  return all;
+}
+
+/** What is left on average by several who look alike but do not all leave the same. */
+export function shared(all: Leaving[][]): Leaving[] {
+  const sums = new Map<string, Leaving>();
+  for (const { item, count, share } of all.flat()) {
+    const known = sums.get(item);
+    const part = share / all.length;
+    if (known) known.share += part;
+    else sums.set(item, { item, count, share: part });
+  }
+  return [...sums.values()].sort((a, b) => b.share - a.share);
 }
 
 const DROP =
@@ -400,7 +425,7 @@ const DROP =
 function drops(
   content: Content,
   npcs: Map<string, Creature>,
-  use: (npc: Creature, drops: Drop[]) => void,
+  use: (npc: Creature, drops: Leaving[]) => void,
 ): void {
   const all = content.files('rs2');
   const labels = new Map<string, string>();
@@ -416,6 +441,8 @@ function drops(
       if (head[1] === 'ai_queue3') deaths.push([head[2]!, body]);
     }
   }
+  // The script of one creature goes before that of its whole category.
+  deaths.sort(([a], [b]) => Number(a.startsWith('_')) - Number(b.startsWith('_')));
   for (const [who, body] of deaths) {
     const label = /[@~](\w*drop\w*)/.exec(body)?.[1];
     const text = body.includes('obj_add(') ? body : (labels.get(label ?? '') ?? '');
@@ -423,7 +450,7 @@ function drops(
       ? [...npcs.values()].filter((n) => `_${n.category}` === who)
       : [npcs.get(who)].filter((n) => n !== undefined);
     for (const npc of kinds) {
-      const found: Drop[] = [];
+      const found: Leaving[] = [];
       let of = 0;
       let before = 0;
       /** The share that the latest comparison gives to what follows it. */
@@ -453,8 +480,8 @@ function drops(
   }
 }
 /** One line for each item, with how often it comes in all. */
-function merge(all: Drop[]): Drop[] {
-  const sums = new Map<string, Drop>();
+function merge(all: Leaving[]): Leaving[] {
+  const sums = new Map<string, Leaving>();
   for (const d of all) {
     const known = sums.get(d.item);
     if (known) known.share = Math.min(1, known.share + d.share);

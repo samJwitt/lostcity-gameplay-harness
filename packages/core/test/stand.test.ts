@@ -116,7 +116,7 @@ describe('a place with no way out', () => {
     const { one, attacked } = game({ room: 2, now: 15 });
     const end = await runSkill(one, 'fight', kill);
     expect(end).toMatchObject({ status: 'done' });
-    expect(end.reason).toMatch(/1 kills\. THERE WAS NO WAY OUT from Titan, level 60, at 3\d+,/);
+    expect(end.reason).toMatch(/1 kills\..* THERE WAS NO WAY OUT from Titan, level 60, at 3\d+,/);
     expect(attacked().length).toBeGreaterThan(1);
   });
 

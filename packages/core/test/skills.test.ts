@@ -1424,6 +1424,12 @@ describe('describe', () => {
       ...{ name, fights: hitpoints, hitpoints, hit, x: 3200, z: 3300, level: 0, count: 5 },
       ...{ bank: { name: 'Some bank', steps: 50 }, way, attackers: [] },
     });
+    const leaves = [
+      { item: 'Bones', count: 1, share: 1 },
+      { item: 'Horn', count: 1, share: 1 },
+      { item: 'Coins', count: 5, share: 0.34 },
+      { item: 'Rare thing', count: 1, share: 0.01 },
+    ];
     const world = {
       near: () => null,
       workplaces: () => [
@@ -1433,7 +1439,12 @@ describe('describe', () => {
         site('Iron ore', 3304, 20, 20),
         site('Coal', 3305, 20, 20),
       ],
-      lairs: () => [lair('Goblin', 5, 1, 50), lair('Rat', 2, 0, 20), lair('Bear', 25, 5, 10)],
+      lairs: () => [
+        lair('Goblin', 5, 1, 50),
+        { ...lair('Rat', 2, 0, 20), leaves },
+        lair('Bear', 25, 5, 10),
+      ],
+      value: (item: string) => ({ Horn: 20, Bones: 0, Coins: 1 })[item] ?? null,
     } as unknown as World;
     const text = describeWork(world, snapshot());
     expect(text).toMatch(
@@ -1442,7 +1453,9 @@ describe('describe', () => {
     expect(text).not.toContain('3303');
     expect(text).toContain('LATER Iron ore from mining 15 (35 xp)');
     expect(text).not.toContain('Coal');
-    expect(text).toMatch(/FIGHT.*\n- Rat.*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/);
+    expect(text).toMatch(
+      /FIGHT.*\n- Rat.*, leaves Bones, Horn \(worth 20 coins\), Coins×5 \(1 in 3\): .*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/,
+    );
     expect(text).not.toContain('Bear');
   });
 });

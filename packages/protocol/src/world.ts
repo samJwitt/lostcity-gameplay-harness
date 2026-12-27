@@ -134,6 +134,14 @@ export interface Workplace extends Spot {
   attackers: Attacker[];
 }
 
+/** What a creature leaves behind when it is killed. */
+export interface Leaving {
+  item: string;
+  count: number;
+  /** How often, from 0 to 1. */
+  share: number;
+}
+
 /** Where creatures of one kind live close together. */
 export interface Lair extends Omit<Workplace, 'item'> {
   name: string;
@@ -142,6 +150,8 @@ export interface Lair extends Omit<Workplace, 'item'> {
   hitpoints: number;
   /** The most that one attack of it takes. */
   hit: number;
+  /** The most frequent first. */
+  leaves?: Leaving[];
 }
 
 /** What is known about the game's world, from the pinned content. */
