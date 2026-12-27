@@ -16,8 +16,8 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 
 | Milestone | State |
 | --- | --- |
-| M0 to M6 | **Complete.** The owner decides when a milestone is complete, and has done so for all seven. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M7 | **Built, and tried in the simulated game.** There every one of the 19 skills gains five levels by itself (`pnpm sim train`). It has not been played on the real server yet. See [M7](#m7-all-skills-to-99). Quests go on being played on the owner's server meanwhile, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
+| M0 to M7 | **Complete.** The owner decides when a milestone is complete, and has done so for all eight. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
+| M8 | Next. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -891,6 +891,8 @@ What those runs taught:
 Methods for all 19 skills, remaining skills, equipment and money planning.
 **Done when** each skill has gained at least five levels unattended, and measured XP rates drive the estimates.
 
+**Passed** on December 27, 2026, by the owner's decision, without all 19 skills having been trained on the real server. There 14 had gained five levels or more by then, some of them partly from quests: all but ranged, firemaking, smithing, herblore and agility. No more are owed; what goes wrong is mended as it is found.
+
 Built on December 27, 2026: the skills `cast`, `thieve`, `agility`, `pray` and `train`, fighting with spells and bows for training, the methods (section 7.3), planning within an objective (section 8.6), and goals such as "all skills to 99". `pnpm sim train` lets each skill gain five levels by a method, 27 stretches in all, at the original XP rate.
 
 What the simulated runs taught:
@@ -901,7 +903,7 @@ What the simulated runs taught:
 - The real model, asked for prayer, went to Karamja for monkey bones, because the methods named who drops them but not how far away that is. They now say how many steps it is, and that a rate only holds once everything for it is there. In the next run it went to the chickens nearby.
 - Four short runs with the real model are all there have been. It used `thieve`, `agility`, `pray` and `fight` with a spell; `cast` and `train` it has not chosen yet.
 
-Still open: play on the real server, and the numbers for stealing at higher levels, where the simulated game only guesses who looks where.
+The numbers for stealing at higher levels are guesses in the simulated game, which does not know who looks where.
 
 **Flinching.** The first try at Holy Grail on the real server failed on the Black Knight Titan (level 120), as the character stood in front of him at combat level 43 until its food was gone. It now flinches him: whoever is struck needs half the time of a blow before it strikes back, and by then the character is out of its reach. In the simulated game he never lands a blow, even against combat level 20, and the fight takes 10 to 30 minutes. The tool `fight` has the same as a choice for any creature, `flinch`. `World.snags` finds the places near a creature where it gets stuck one dash short of the character, with doors open or closed, for a bit less than half of all lairs. Tried there at combat level 43 without food, it killed three ogres, paladins or guard dogs in a row for 0 to 6 hitpoints, where standing in front of them ended in flight before the third. A kill takes three to five times as long. In one of two lairs each of ogres and paladins, and in both of the Black Knights, it did not work, because several attacked at once or nothing held them back, and the fight ended with those words. When the character has to run from somebody who could be flinched, it is told so. For this the simulated game had to give creatures their turn before the player, as the real one does. It has not been tried on the real server yet. On the way, a bag full of food turned out to keep the character from ever picking up the Grail bell; a meal now makes room for what a guide has it take. In Shades of Mortton, shades broke off the same talk again and again until the step failed; the character now turns on whoever stands beside it after two talks that ended so. The real model rarely chooses it: told after a lost fight that flinching takes no food, it went for food first in nearly all of 24 tries, and flinched in one, with nothing in the bag or the bank.
 
