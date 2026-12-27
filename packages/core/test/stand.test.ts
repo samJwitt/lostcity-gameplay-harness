@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NpcSeen, Snapshot, World } from '@harness/protocol';
 import { Player, runSkill } from '../src/index.ts';
-import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 const KINDS = ['Melee', 'Missiles', 'Magic'];
 const prayers = Object.fromEntries(
@@ -17,10 +17,12 @@ interface Place {
   prayer?: number;
   /** What the prayer has to be against. */
   kind?: string;
+  /** A door out of its reach. It takes 3 ticks to get to it, if nothing else is clicked. */
+  door?: boolean;
 }
 
 /** A titan follows the character for as long as it lives, and hits for 2 every third tick. */
-function game({ room, now, foe = {}, meals = 0, prayer = 1, kind = 'Melee' }: Place) {
+function game({ room, now, foe = {}, meals = 0, prayer = 1, kind = 'Melee', door }: Place) {
   const bare = snapshot();
   const start = { ...bare, me: { ...bare.me, combatLevel: 40 } };
   const { x, z } = start.me;
@@ -35,11 +37,16 @@ function game({ room, now, foe = {}, meals = 0, prayer = 1, kind = 'Melee' }: Pl
   });
   const food = Array.from({ length: meals }, (_, i) => item(`i${i}`, 'Trout', ['Eat']));
   let attacks = false;
+  let opensAt = Infinity;
   let least = now;
   const within = (to: number, from: number) => Math.min(from + room, Math.max(from - room, to));
   const t = fakeBridge(
-    { ...start, stats, npcs: [titan], inventory: food, openTabs: ['prayer'], prayers: [] },
+    {
+      ...{ ...start, stats, npcs: [titan], inventory: food, openTabs: ['prayer'], prayers: [] },
+      scenery: door ? [thing('l1', 'Door', ['Open'])] : [],
+    },
     (a, s) => {
+      opensAt = a.do === 'interact' && a.option === 'Open' ? s.tick + 3 : Infinity;
       if (a.do === 'walk') {
         attacks = false;
         return { me: { ...s.me, x: within(a.x, x), z: within(a.z, z) } };
@@ -56,6 +63,7 @@ function game({ room, now, foe = {}, meals = 0, prayer = 1, kind = 'Melee' }: Pl
     (s) => {
       const [it] = s.npcs;
       if (!it) return {};
+      if (s.tick >= opensAt) return { me: { ...s.me, x: x + 20 }, npcs: [], scenery: [] };
       const isFar = Math.abs(s.me.x - x) > 12 || Math.abs(s.me.z - z) > 12;
       if (isFar || it.health === 0) return { npcs: [] };
       const { hitpoints, attack } = s.stats;
@@ -119,6 +127,14 @@ describe('a place with no way out', () => {
     expect(attacked()).toHaveLength(1);
   });
 
+  it('goes on with what it was at first, as that may lead out', async () => {
+    const { one, t, attacked } = game({ room: 2, now: 30, foe: strong, door: true });
+    const end = await runSkill(one, 'interact', { target: 'Door', option: 'Open' });
+    expect(t.actions.some((a) => a.do === 'interact' && a.option === 'Open')).toBe(true);
+    expect(attacked()).toEqual([]);
+    expect(end.reason).not.toContain('NO WAY OUT');
+  });
+
   it('fights back in the middle of something else, and eats', async () => {
     const { one, t, attacked, least } = game({ room: 2, now: 18, meals: 3, foe: strong });
     const end = await runSkill(one, 'wait', long);
@@ -129,7 +145,7 @@ describe('a place with no way out', () => {
   });
 
   it('tries the prayers that may help one after the other, and turns them off at the end', async () => {
-    const { one, t, least } = game({ room: 2, now: 26, prayer: 43, kind: 'Missiles', foe: strong });
+    const { one, t, least } = game({ room: 2, now: 38, prayer: 43, kind: 'Missiles', foe: strong });
     await runSkill(one, 'wait', long);
     const pressed = t.actions.flatMap((a) => (a.do === 'press' ? [a.component] : []));
     const [melee, missiles] = Object.values(prayers).map((p) => p.variable);

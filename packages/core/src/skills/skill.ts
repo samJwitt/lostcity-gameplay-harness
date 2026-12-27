@@ -36,8 +36,11 @@ export interface Ctx {
   steadfast: boolean;
   /** This fight goes on after running away, because it gets more food. */
   comesBack: boolean;
-  /** Where nobody can get away from whoever attacks, so that it fights on. */
-  cornered: Tile | null;
+  /**
+   * Where running away has led nowhere, and since when. A fight goes on there. Anything else goes on
+   * as well, as its own way may lead out, and the character fights back only if that does not.
+   */
+  cornered: (Tile & { since: number }) | null;
   /** What the model is told about that at the end. */
   trapped: Set<string>;
   /** Going somewhere: go on past danger while there is health for it. */

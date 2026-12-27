@@ -1,4 +1,4 @@
-import type { NpcSeen, Snapshot } from '@harness/protocol';
+import type { NpcSeen, Snapshot, Tile } from '@harness/protocol';
 import { distance, named } from '../facts.ts';
 import { describeFood } from '../food.ts';
 import {
@@ -37,6 +37,10 @@ const RUN_EVERY_TICKS = 20;
 const FIGHT_BACK_TRIES = 3;
 /** Whoever has got this far from where there was no way out may try to run again. */
 const CORNER = 8;
+/** What the character was at may lead out, such as a key for the door, and has this long for it. */
+const ONWARD_TICKS = 15;
+/** Whoever has not been hurt for so long can be left alone. */
+const LEFT_ALONE_TICKS = 8;
 
 /** Whether there are too few hitpoints left, by the share of them or by who attacks. */
 function isLow(s: Snapshot, share: number): boolean {
@@ -57,6 +61,7 @@ export function reflexes(ctx: Ctx): Guard {
   let ateAt = -Infinity;
   let closedAt = -Infinity;
   let ranAt = -Infinity;
+  let hurtAt = -Infinity;
   const vainly = new Map<string, number>();
   let flights = 0;
   /** Those who go after the character, but do not get at it, such as from a ledge. */
@@ -108,7 +113,10 @@ export function reflexes(ctx: Ctx): Guard {
       player.disturbed = true;
       return;
     }
-    if (news.some((e) => e.type === 'hp' && e.to < e.from)) harmless.clear();
+    if (news.some((e) => e.type === 'hp' && e.to < e.from)) {
+      harmless.clear();
+      hurtAt = s.tick;
+    }
     const enemy = s.npcs
       .filter((n) => !harmless.has(n.id))
       .filter((n) => n.target === 'me' && n.level > 0 && distance(n, s.me) <= 10)
@@ -119,23 +127,27 @@ export function reflexes(ctx: Ctx): Guard {
     }
     if (ctx.cornered && (!enemy || distance(ctx.cornered, s.me) > CORNER)) ctx.cornered = null;
     // A fight knows best how to go on with whom it was sent to fight.
-    if (enemy && ctx.cornered && !(ctx.fighting && ctx.prey && named(ctx.prey)(enemy))) {
-      if (!(await stand(player))) {
-        const { name, level } = enemy;
-        throw new Interrupted(`${name}, level ${level}, attacks and cannot be hurt from here.`);
+    const isPrey = !!enemy && ctx.fighting && !!ctx.prey && named(ctx.prey)(enemy);
+    if (enemy && ctx.cornered && !isPrey) {
+      const isGoingOn = s.tick - ctx.cornered.since < ONWARD_TICKS;
+      if (!isGoingOn && s.tick - hurtAt < LEFT_ALONE_TICKS) {
+        tellNoWay(enemy, ctx.cornered);
+        if (!(await stand(player))) {
+          const { name, level } = enemy;
+          throw new Interrupted(`${name}, level ${level}, attacks and cannot be hurt from here.`);
+        }
+        ctx.cornered.since = player.now!.tick;
+        player.disturbed = true;
+        return;
       }
-      player.disturbed = true;
-      return;
     }
     if (enemy && !ctx.loses && !ctx.cornered && mustFlee(s, enemy, food !== undefined)) {
       const { name, level, x, z } = enemy;
       ctx.fled.set(name, { name, level, x, z, hits: (ctx.fled.get(name)?.hits ?? 0) + 1 });
       if (!(await flee(player, ctx.goal))) {
         const { me } = player.now!;
-        ctx.trapped.add(
-          `THERE WAS NO WAY OUT from ${name}, level ${level}, at ${me.x},${me.z}: every way was shut or led back to there.`,
-        );
-        ctx.cornered = { x: me.x, z: me.z };
+        ctx.cornered = { x: me.x, z: me.z, since: player.now!.tick };
+        if (isPrey) tellNoWay(enemy, me);
         player.disturbed = true;
         return;
       }
@@ -233,6 +245,12 @@ export function reflexes(ctx: Ctx): Guard {
       throw new Stuck('Nothing has changed for 20 seconds.');
     }
   };
+
+  function tellNoWay({ name, level }: NpcSeen, { x, z }: Tile): void {
+    ctx.trapped.add(
+      `THERE WAS NO WAY OUT from ${name}, level ${level}, at ${x},${z}: every way was shut or led back to there.`,
+    );
+  }
 
   /** Returns when it is over, or when there is a need to eat or run first. */
   async function fightBack(id: string): Promise<void> {
