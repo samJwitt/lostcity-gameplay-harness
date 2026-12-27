@@ -11,7 +11,8 @@ import {
 } from '@harness/protocol';
 import { describeGoals, measuredRates, NO_RATES, type Rates } from '../methods.ts';
 import { duration } from '../operator/describe.ts';
-import { missing, parseGoal } from '../operator/goal.ts';
+import { missing, type ParsedGoal } from '../operator/goal.ts';
+import { readGoal } from '../operator/reading.ts';
 import type { Player } from '../player.ts';
 import type { NewGoal, Objective, Store } from '../store.ts';
 import { candidates, describeCandidate, standing, type Candidate } from './planner.ts';
@@ -25,7 +26,7 @@ const EVERY_MS = 6 * HOUR;
 const APART_MS = HOUR;
 /** What an hour of work gave lately says how fast a skill goes. */
 const RATES_DAYS = 7;
-const THINKING_TOKENS = 3000;
+const THINKING_TOKENS = 2000;
 const REPLY_TOKENS = 1500;
 /** The steps for one goal take less thought, and are not looked at more often than this. */
 const STEPS_THINKING_TOKENS = 1500;
@@ -73,6 +74,8 @@ export interface StrategistOptions {
   now?: () => number;
   /** For how long something that led nowhere is not proposed again. */
   restMs: () => number;
+  /** What code takes a goal to ask for. */
+  goalOf: (text: string) => ParsedGoal;
 }
 
 /** What is going on while the plan is made. */
@@ -235,6 +238,18 @@ export class Strategist {
     return made.steps;
   }
 
+  /** Say in numbers what a goal in the owner's words asks for, or null if that is not clear. */
+  async read(world: World, objective: Objective, signal: AbortSignal): Promise<ParsedGoal | null> {
+    const model = this.#o.model();
+    if (!model) throw new ModelError('unreachable', 'No model server is set.');
+    const options = { signal, timeoutMs: TIMEOUT_MS };
+    const { goal, spent, said } = await readGoal(model, world, objective.text, options);
+    const why = 'This says what the goal asks for, so that it can be counted.';
+    const id = this.#o.store.addDecision({ ...spent, objectiveId: objective.id, why });
+    this.#o.store.endDecision(id, goal ? 'done' : 'refused', said);
+    return goal;
+  }
+
   get #rates(): (world: World) => Rates {
     const since = this.#now() - RATES_DAYS * DAY;
     return (world) => measuredRates(this.#o.store, world, since);
@@ -244,7 +259,7 @@ export class Strategist {
   #methods(player: Player, goals: string[]): string[] {
     const { world, now } = player;
     const left = new Map<string, number>();
-    for (const { skill, level } of goals.flatMap((text) => missing(now!, parseGoal(text)))) {
+    for (const { skill, level } of goals.flatMap((text) => missing(now!, this.#o.goalOf(text)))) {
       left.set(skill, Math.max(level, left.get(skill) ?? 0));
     }
     const all = [...left].map(([skill, level]) => ({ skill, level }));

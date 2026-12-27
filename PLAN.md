@@ -122,7 +122,7 @@ Four layers decide what the character does. Faster layers always win.
 | --- | --- | --- | --- |
 | Reflexes | Code | Every game tick (0.6 s) | Eat, flee, handle random events, close pop-ups |
 | Skills | Code | Every tick, for minutes | Travel, gather, craft, fight, bank, talk |
-| Operator | Qwen, no thinking | A few seconds, when something needs deciding | Choose the next skill and its settings |
+| Operator | Qwen, a little thinking | About ten seconds, when something needs deciding | Choose the next skill and its settings |
 | Strategist | Qwen, thinking | A minute or more, a few times a day | Choose and order objectives, plan how to reach one |
 
 ### Repository layout
@@ -616,13 +616,16 @@ A decision that adds 900 tokens and writes 120 should therefore take about 3–4
 - gufo's own quality report puts this model's image encoder slightly outside its accuracy limit on a test image. That is one more reason to use vision only as a helper.
 - `--cache-disk` keeps conversations warm across gufo restarts.
 
-**Targets:** operator decisions under 5 seconds at the median and under 15 at the 95th percentile. Character idle for less than 10% of play time.
+**Targets:** operator decisions under 10 seconds at the median and under 20 at the 95th percentile. Character idle for less than 10% of play time.
+
+The first target was 5 seconds, without thinking. From December 27, 2026, the operator thinks for up to 600 tokens before it decides. On the decision set (section 14) that took the median from 2.8 to 9.8 seconds and the 95th percentile to 17.8, for 74% sensible choices instead of 62 to 64%. A wrong job costs minutes, and most of the wait is hidden by deciding ahead (section 8.5).
 
 ### 8.3 Request rules
 
 | Rule | Reason |
 | --- | --- |
-| Operator: `reasoning_effort: "none"`. Strategist: thinking on, with `reasoning_budget_tokens` set. | Effort is part of the prompt, so keep it constant within a conversation. |
+| Thinking on, with `reasoning_budget_tokens` set: 600 for the operator, more for the strategist. Off only for looking at a screenshot. | Effort is part of the prompt, so keep it constant within a conversation. |
+| `max_tokens` is the room for the reply plus the thinking budget. | gufo counts both together, and otherwise cuts the call off in the middle, which makes it invalid. |
 | Operator and strategist are separate conversations. Run gufo with `--sessions 2` or more. | Each keeps its own warm cache. |
 | Only append. Never edit or remove earlier messages. | One change reprocesses everything after it. |
 | No clock, coordinates or other changing data in the system prompt. | Same. |
@@ -634,7 +637,7 @@ A decision that adds 900 tokens and writes 120 should therefore take about 3–4
 | Vision goes in a separate one-off request whose text answer is added to the main conversation. | Images stay out of the long history. |
 | Stream, and cancel by disconnecting when a reply is no longer wanted. | gufo stops work when the client disconnects. |
 
-Start a new conversation when an objective ends or the prompt passes about 24,000 tokens. Open it with the system prompt, the current objective, and a short summary written by code from the database, not by the model.
+Start a new conversation when an objective ends or the prompt passes 45,000 tokens (24,000 at first, which let a new one last for only a few decisions, since it opens with about 13,500). Open it with the system prompt, the current objective, and a short summary written by code from the database, not by the model: the last twelve jobs, each with the reason that was given for it and how it ended.
 
 Wrap this in a `ModelProvider` interface. Put gufo-specific fields in one adapter, so any OpenAI-compatible server can be used.
 
@@ -671,6 +674,12 @@ SCREEN no dialogue, no window
 NOTES bank: Varrock east, 71 tiles
 ```
 
+**What the goal asks for.** How much is left, what that takes, how it can be done and when it is done all hang on what code takes the goal's words to mean. Rules read the plain ones (`parseGoal`). Where they leave words over, the model says once, with the tool `goal`, which levels, amounts and quests are meant, whether one of them is enough, and what fits in none of these (`reading.ts`). Code checks that such things exist, and keeps the answer.
+
+**What the goal still takes.** `STILL TO GO` is a line of code's own arithmetic for every level and amount that is asked for (`account.ts`). It takes what the last jobs of the same kind really brought and used up, and says what the rest takes at that rate: the time, and each thing with how much of it is in the bag and the bank, and whether that is ENOUGH. It also says when the last jobs brought nothing of what is asked for. The same figures are used wherever something is given away: a sale that would leave less than the objective takes is held back once, with the numbers, and then done if it is asked for again.
+
+**Prices** move with each one that is bought or sold. Every price that the model is told is reckoned over the whole number (`prices.ts`), and a sale stops when the shop pays nothing.
+
 **The queue.** After a short job, such as a trip to the bank, the model is asked at once for the next one, up to three. After a long one, such as gathering, it is not: that job asks for its own successor when it is nearly done. Every job has a field `only_if`, which is null or one check that code can make: `Raw lobster >= 10`, `bank Coal < 5`, `hitpoints >= 20`, `cooking >= 40`, `free slots >= 5`. It is checked when the job's turn comes. If it does not hold, or the job before did not end well, that job and all after it are dropped, and the model is told so. A `wait` means that nothing more is to be chosen ahead. `lookup`, `look`, `remember`, `ask_owner` and `tell_owner` do nothing in the game, so they are answered at once, also while a job runs.
 
 **What the owner says** is told to the model at once, in the middle of any job. It has to call `tell_owner` before anything else: another job is sent back twice. The strategist thinks the plan over with it, and both keep what the owner said for a day.
@@ -692,7 +701,7 @@ Every tool call has a `why` field of at most 20 words, which is shown in the app
 
 ### 8.6 Strategist
 
-Code (`packages/core/src/strategist`) does the arithmetic and Qwen makes the choice. The planner knows what each quest with a guide asks for, and works out which quests and levels are possible now. It gives the strategist up to eight candidates with estimated time, benefits, what is still to be brought, and risks. Times for levels come from the measured experience per hour, or else from a guess. Qwen orders the next three to five, says why, and writes a few steps for each. It has a conversation of its own, with thinking limited to 3,000 tokens, and three tries to give a plan that can be used.
+Code (`packages/core/src/strategist`) does the arithmetic and Qwen makes the choice. The planner knows what each quest with a guide asks for, and works out which quests and levels are possible now. It gives the strategist up to eight candidates with estimated time, benefits, what is still to be brought, and risks. Times for levels come from the measured experience per hour, or else from a guess. Qwen orders the next three to five, says why, and writes a few steps for each. It has a conversation of its own, with thinking limited to 2,000 tokens, and three tries to give a plan that can be used.
 
 It runs when the plan is empty, an objective finishes or fails, the character dies, or every six hours. An objective that goes on for three times its estimate, and at least an hour, is looked at again too: the strategist keeps it or puts it off. The next objective begins at once from the plan there is, while a new one is being made.
 
@@ -919,7 +928,7 @@ It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 
 - **Fake bridge:** plays back recorded snapshots and simulates simple outcomes. Skills and reflexes are tested here.
 - **Fixtures:** record them from the first day of M2. Every bug found live becomes one: a recording (so far one, from Tutorial Island), a test in the simulated game, or, if the model chose badly, a situation in the decision set.
-- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after. With the methods of M7 one run gave 66%, all valid, median 2.8 seconds, with `flinch` in the tool `fight` one gave 54%, with the facts about weapons one gave 56%, and with those about staves two gave 64% and 62%.
+- **Decision set:** 50 situations with acceptable answers: 22 cleaned from the owner's server, 8 from the simulated game and the 20 hand-written ones from M0. Run `pnpm sim decide` whenever a prompt, tool or model changes, and track the score. It asks each situation by itself, so without what the model learnt earlier in the conversation, and one run differs from the next by a few answers. On December 25, 2026, the 30 recorded ones went from 23% to about two thirds sensible when a last line was added to every question (`closing`): it says to choose the job, not to wait for the running one, and that jobs go to the bank by themselves. Three of the lists of acceptable answers were also widened in between. Changing the descriptions of the tools instead helped much less. All 50 together: 64%, all valid, median 2.7 seconds. On December 26, three runs with the code from before M6 gave 50 to 56%, and three with M6 gave 46 to 54%: no clear difference, and both less than the day before. The same day, advice on how to play was taken out of the system prompt. That made no difference that could be measured: 58% to 60% in two runs before, 56% to 62% in three runs after. With the methods of M7 one run gave 66%, all valid, median 2.8 seconds, with `flinch` in the tool `fight` one gave 54%, with the facts about weapons one gave 56%, and with those about staves two gave 64% and 62%. On December 27, with up to 600 tokens of thinking and the account of what the goal still takes, one run gave 74%, all valid, median 9.8 seconds. The set asks for one decision at a time and shows little of what goes wrong over several, so four goals were also played with the real model in the simulated game, for under two minutes each, with the levels and the bank of a real character. Before, the magic levels were reached by way of an empty purse and then not recognised as done, and the other three goals (crafting, smithing, coins or thieving) got nowhere. After, a staff of air was bought and magic 13 was reached and seen to be, thieving was finished, and crafting and smithing were well under way.
 - **Knowledge checks:** `pnpm knowledge` builds the knowledge pack from the pinned content and checks every guide and every router link. `pnpm sim quests` plays every guide to the end, with what it asks for in the bank and at the levels it asks for; the owner's part is taken as done. With `--broken` it breaks each off a dozen times on the way. `--hand` plays the hard fights without prayers and safe spots, `--die <step>` lets the character die there, and `--part 1/5` plays a fifth of them. All but `--hand` and `--die` run in CI, which plays the parts side by side.
 - **Start check:** `node apps/desktop/start-check.ts <folder>` starts a build by itself, without a server or an account, and waits for its window and its knowledge pack. It runs in CI after the build. Always run it after a change to the build or to a dependency of the app: M6 first came to `main` with an app that built well and did not start.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.

@@ -28,7 +28,7 @@ const wayTo = (from: Spot, to: Spot) => Math.abs(from.x - to.x) + Math.abs(from.
 
 const shop = (name: string, steps: number, sells: Record<string, number>, count = 10) => ({
   ...{ ...east(steps), name, keepers: [], option: 'Trade', answers: [], general: false },
-  ...{ pays: 0.4, delta: 0.02 },
+  ...{ pays: 0.4, delta: 0 },
   sells: Object.entries(sells).map(([name, price]) => ({ item: name, price, count, every: 100 })),
 });
 const recipe = (product: string, materials: string[], more: Partial<Recipe> = {}): Recipe => ({

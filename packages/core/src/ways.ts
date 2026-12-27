@@ -1,6 +1,7 @@
 import { chanceOf, inWilderness, isUnderground, spotKey } from '@harness/protocol';
 import type {
   Find,
+  Goods,
   Lair,
   Recipe,
   Shop,
@@ -15,6 +16,7 @@ import type {
 import { distance, isTool, serves } from './facts.ts';
 import { chanceToSteal, NO_RATES, ticksToSteal, type Rates } from './methods.ts';
 import type { Player } from './player.ts';
+import { costOf, proceeds } from './prices.ts';
 import { bagOf, together, type Holdings } from './recipes.ts';
 import { bestTool } from './skills/gear.ts';
 import { hoursTo } from './strategist/planner.ts';
@@ -442,13 +444,14 @@ export class Tracer {
     const paid = { ...from, used: { ...from.used, paid: 1 } };
     const offers = priced(this.#from(from.at).shops);
     const on = (it: Shop) => (this.#to ? it.way + this.#crow(it, this.#to) : it.way);
+    const cost = (shop: Shop, g: Goods) => costOf(shop, g, this.world.value(g.item), count);
     const chosen = [
       least(offers, ({ shop }) => shop.way),
       least(offers, ({ shop }) => on(shop)),
-      least(offers, ({ g, shop }) => g.price * 1e4 + shop.way),
+      least(offers, ({ g, shop }) => cost(shop, g) * 1e4 + shop.way),
     ].filter((it) => it !== undefined);
     return [...new Set(chosen)].slice(0, most).map(({ shop, g }) => {
-      const coins = Math.ceil(g.price * count);
+      const coins = cost(shop, g);
       const wait = Math.max(0, count - g.count) * (g.every || RESTOCK);
       const text = `shop ${shop.name}: buy ${round(count)} ${g.item} (${round(coins)} coins)`;
       const way = this.#go(paid, 'buy', shop, TRADE + wait, text);
@@ -654,11 +657,8 @@ export class Tracer {
     const { shops } = this.#from(so.at);
     const store = shops.find((shop) => shop.general);
     if (!store) return [];
-    // The price falls with each one that is sold.
     const worth = (item: string, n: number) =>
-      n *
-      (this.world.value(item) ?? 0) *
-      Math.max(0.1, store.pays - (store.delta * Math.min(n, 10)) / 2);
+      proceeds(store, this.world.value(item) ?? 0, n).coins;
     const own = Object.entries(together(this.#bag, this.#bank))
       .filter(([item]) => item !== COINS)
       .map(([item, n]) => ({ item, n, coins: worth(item, n) }))

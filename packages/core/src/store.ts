@@ -93,6 +93,12 @@ const PLANS = `
   PRAGMA user_version = 4;
 `;
 
+/** Added in version 5: what a job has used up and brought, with what lies in the bank. */
+const STOCK = `
+  ALTER TABLE skill_runs ADD COLUMN stock TEXT;
+  PRAGMA user_version = 5;
+`;
+
 /** Something learned about the world, by the model or by code. */
 export interface Fact {
   kind: 'danger' | 'lesson';
@@ -164,8 +170,11 @@ export interface Milestone {
 }
 
 export interface PastRun {
+  objectiveId: number;
   tool: string;
   args: string;
+  /** What the model asked for it for. */
+  why: string;
   report: SkillReport;
 }
 
@@ -214,6 +223,7 @@ export class Store {
     if (Number(version) < 2) this.#db.exec(`BEGIN; ${MEMORY} COMMIT;`);
     if (Number(version) < 3) this.#db.exec(`BEGIN; ${HISTORY} COMMIT;`);
     if (Number(version) < 4) this.#db.exec(`BEGIN; ${PLANS} COMMIT;`);
+    if (Number(version) < 5) this.#db.exec(`BEGIN; ${STOCK} COMMIT;`);
     this.closeDecisions();
     this.prune();
   }
@@ -651,7 +661,7 @@ export class Store {
     this.#db
       .prepare(
         `INSERT INTO skill_runs (decision_id, objective_id, started_at, ms, tool, args, status,
-           reason, xp, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           reason, xp, items, stock) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         decisionId,
@@ -664,23 +674,30 @@ export class Store {
         r.reason,
         JSON.stringify(r.xp),
         JSON.stringify(r.items),
+        r.stock ? JSON.stringify(r.stock) : null,
       );
   }
 
-  /** The last skills run for an objective, oldest first. */
-  lastRuns(objectiveId: number, most: number): PastRun[] {
+  /** The last skills run for an objective, or for any of them, oldest first. */
+  lastRuns(objectiveId: number | null, most: number): PastRun[] {
     const rows = this.#db
-      .prepare('SELECT * FROM skill_runs WHERE objective_id = ? ORDER BY id DESC LIMIT ?')
-      .all(objectiveId, most) as Row[];
+      .prepare(
+        `SELECT r.*, d.why FROM skill_runs r LEFT JOIN decisions d ON d.id = r.decision_id
+         WHERE ? IS NULL OR r.objective_id = ? ORDER BY r.id DESC LIMIT ?`,
+      )
+      .all(objectiveId, objectiveId, most) as Row[];
     return rows.reverse().map((row) => ({
+      objectiveId: Number(row['objective_id']),
       tool: String(row['tool']),
       args: String(row['args']),
+      why: String(row['why'] ?? ''),
       report: {
         status: row['status'] as SkillReport['status'],
         reason: String(row['reason']),
         ms: Number(row['ms']),
         xp: counts(row['xp']),
         items: counts(row['items']),
+        ...(row['stock'] !== null && { stock: counts(row['stock']) }),
       },
     }));
   }
@@ -762,6 +779,13 @@ export class Store {
 
 /** What the arguments of the jobs that train something call the way to do it. */
 const METHOD_ARGS = ['method', 'resource', 'product', 'npc', 'course', 'bones', 'spell', 'target'];
+
+/** The way of working that a job stands for. Whom a spell is cast at makes no other way of it. */
+export function methodOf({ tool, args }: Pick<PastRun, 'tool' | 'args'>): string {
+  const a = JSON.parse(args) as Record<string, unknown>;
+  const names = tool === 'fight' ? ['style', 'spell'] : METHOD_ARGS;
+  return [tool, ...names.map((k) => a[k] ?? '')].join(' ').toLowerCase();
+}
 
 const texts = (json: unknown) => JSON.parse(String(json)) as string[];
 const numberOrNull = (value: unknown) => (value === null ? null : Number(value));

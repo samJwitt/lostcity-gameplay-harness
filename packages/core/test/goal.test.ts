@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseGoal, toNextLevel } from '../src/index.ts';
+import type { World } from '@harness/protocol';
+import { hasOne, isReached, parseGoal, toNextLevel } from '../src/index.ts';
+import { resources } from '../src/facts.ts';
+import { checkReading } from '../src/operator/reading.ts';
+import { snapshot } from './fake-bridge.ts';
 import './resources.ts';
 
 describe('parseGoal', () => {
@@ -67,6 +71,71 @@ describe('parseGoal', () => {
     expect(parseGoal('get 40 fishing, then catch 50 trout').levels).toEqual([
       { skill: 'fishing', level: 40 },
     ]);
+  });
+});
+
+describe('the name of a skill', () => {
+  it.each([
+    ['Get 13 magic', 13],
+    ['Train the magic skill to level 55.', 55],
+  ])('is never short for an item: "%s"', (text, level) => {
+    const logs = { ...resources[0]!, item: 'Magic logs', skill: 'woodcutting' as const };
+    resources.push(logs);
+    try {
+      expect(parseGoal(text)).toEqual({
+        ...{ levels: [{ skill: 'magic', level }], amounts: [], complete: true },
+      });
+      expect(parseGoal('get 13 magic logs').amounts).toEqual([{ item: 'Magic logs', count: 13 }]);
+    } finally {
+      resources.pop();
+    }
+  });
+});
+
+describe('what the model makes of a goal', () => {
+  const world = {
+    called: (name: string) =>
+      ['Coins', 'Lobster', 'Raw lobster', 'Mind rune'].find(
+        (n) => n.toLowerCase() === name.toLowerCase(),
+      ) ?? null,
+    quests: [{ name: 'Waterfall Quest' }],
+  } as unknown as World;
+  const none = { levels: [], amounts: [], quests: [], either: false, rest: null };
+
+  it('counts as far as such things exist', () => {
+    const read = checkReading(world, {
+      ...none,
+      levels: [
+        { skill: 'Runecrafting', level: 20 },
+        { skill: 'dancing', level: 5 },
+      ],
+      amounts: [{ item: 'lobster', count: 50, how: 'gather' }],
+      quests: ['the waterfall'],
+    });
+    expect(read).toEqual({
+      levels: [{ skill: 'runecraft', level: 20 }],
+      amounts: [{ item: 'Raw lobster', count: 50 }],
+      quests: ['Waterfall Quest'],
+      complete: false,
+    });
+  });
+
+  it('is reached with one part where the words say "or"', () => {
+    const goal = checkReading(world, {
+      ...{ ...none, either: true, levels: [{ skill: 'thieving', level: 50 }] },
+      amounts: [{ item: 'coins', count: 200_000, how: 'gather' }],
+    });
+    expect(goal.amounts).toEqual([{ item: 'Coins', count: 200_000, held: true }]);
+    const at = (level: number) => snapshot({ stats: { thieving: { level, now: level, xp: 0 } } });
+    expect(isReached(at(49), goal)).toBe(false);
+    expect(isReached(at(50), goal)).toBe(true);
+    expect(hasOne(at(1), goal, [])).toBe(true);
+  });
+
+  it('is never all of it if something is left over', () => {
+    const levels = [{ skill: 'magic', level: 13 }];
+    expect(checkReading(world, { ...none, levels }).complete).toBe(true);
+    expect(checkReading(world, { ...none, levels, rest: 'never stop' }).complete).toBe(false);
   });
 });
 

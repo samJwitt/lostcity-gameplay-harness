@@ -66,7 +66,13 @@ const world = {
     { ...{ item: 'Man', x: 3102, z: 3095, level: 0, count: 3, way: 2 }, bank: null, attackers: [] },
   ],
   route: () => ({ steps: [], cost: 3, short: 0 }),
-  ...{ nearestBank: () => null, value: () => 10, stacks: () => true, sees: () => true },
+  ...{
+    nearestBank: () => null,
+    value: () => 10,
+    called: () => null,
+    stacks: () => true,
+    sees: () => true,
+  },
   leftBy: (name: string) => (name === 'Bones' ? 'Cow level 2 (always)' : null),
 } as unknown as World;
 
@@ -340,7 +346,7 @@ describe('cast', () => {
 
 describe('what is missing', () => {
   const sells = (name: string, way: number, what: string, price: number) => ({
-    ...{ name, way, x: 3100, z: 3095, level: 0, keepers: [], general: false },
+    ...{ name, way, x: 3100, z: 3095, level: 0, keepers: [], general: false, delta: 0 },
     sells: [{ item: what, count: 5, price, every: 0 }],
   });
   const recipe = (product: string, materials: string[], stations: string[] | null) => ({

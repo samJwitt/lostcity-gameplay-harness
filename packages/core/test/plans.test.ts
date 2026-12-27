@@ -35,6 +35,7 @@ const world = {
   ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], workplaces: () => [], near: () => null },
   ...{ shops: () => [], leftBy: () => null, marks: () => [], stations: () => [] },
   ...{ nearestBank: () => null, route: () => null, value: () => 1, script: () => null },
+  called: () => null,
   quests: [
     quest('cook', "Cook's Assistant", { xp: { cooking: 300 } }),
     quest('sword', "The Knight's Sword", { points: 2 }),
@@ -129,14 +130,27 @@ const plan = (...ids: string[]): Reply => [
 const wait: Reply = ['wait', { condition: 'x', limit_seconds: 1 }];
 
 /** The strategist and the operator are told apart by their tools. */
-function setup(plans: Reply[], jobs: Reply[], start: Partial<Snapshot> = quests([])) {
-  const asked = { plans: [] as ChatRequest[], jobs: [] as ChatRequest[] };
+function setup(
+  plans: Reply[],
+  jobs: Reply[],
+  start: Partial<Snapshot> = quests([]),
+  goals: Reply[] = [],
+) {
+  const asked = {
+    ...{ plans: [] as ChatRequest[], jobs: [] as ChatRequest[], goals: [] as ChatRequest[] },
+  };
   const model: ModelProvider = {
     ready: async () => 'fake',
     chat: async (request, options) => {
-      const isPlan = ['plan', 'steps'].includes(request.tools?.[0]?.function.name ?? '');
-      (isPlan ? asked.plans : asked.jobs).push(structuredClone(request));
-      const reply = (isPlan ? plans : jobs).shift();
+      const tool = request.tools?.[0]?.function.name ?? '';
+      const isPlan = ['plan', 'steps', 'goal'].includes(tool);
+      const list = tool === 'goal' ? asked.goals : isPlan ? asked.plans : asked.jobs;
+      list.push(structuredClone(request));
+      const nothing = { levels: [], amounts: [], quests: [], either: false, rest: null };
+      const reply =
+        tool === 'goal'
+          ? (goals.shift() ?? (['goal', nothing] as Reply))
+          : (isPlan ? plans : jobs).shift();
       if (!reply) {
         return new Promise((_, fail) =>
           options?.signal?.addEventListener('abort', () => fail(new Error('aborted'))),
@@ -201,6 +215,29 @@ describe('the strategist', () => {
     expect(told).toContain('PLAN 1. Do C1');
     expect(told).toContain("QUEST Cook's Assistant: quest_step does it by a guide");
     expect(told).toContain('Still to bring: 2 Egg (at a farm)');
+  });
+
+  it('asks once what a goal means whose words it cannot read, and counts by that', async () => {
+    const read: Reply = [
+      'goal',
+      {
+        ...{ levels: [{ skill: 'mining', level: 5 }], quests: [], either: true, rest: null },
+        amounts: [{ item: 'gold', count: 500, how: 'have' }],
+      },
+    ];
+    const o = setup([plan('R', 'C1', 'C2', 'C3')], [wait, wait], quests([]), [read]);
+    const text = 'dig about until you are at mining 5, or have 500 gold';
+    o.operator.setGoal(text);
+    await o.playUntil(() => o.asked.jobs.length > 0);
+    expect(o.asked.goals).toHaveLength(1);
+    expect(last(o.asked.goals[0]!)).toBe(`GOAL ${text}`);
+    // There is no gold in this world, so that part does not count.
+    expect(last(o.asked.jobs[0]!)).toMatch(/OBJECTIVE .*[Mm]ining (to )?5/);
+    const mining = { level: 5, now: 5, xp: 400 };
+    o.t.game.now = { ...o.t.game.now, stats: { ...o.t.game.now.stats, mining } };
+    await o.playUntil(() => o.store.pastObjectives(1).length > 0);
+    expect(o.store.pastObjectives(1)).toMatchObject([{ status: 'done', text }]);
+    expect(o.asked.goals).toHaveLength(1);
   });
 
   it('asks again when the plan cannot be used', async () => {

@@ -11,4 +11,5 @@ export * from './world.ts';
 export * from './quests.ts';
 export * from './finds.ts';
 export * from './guides.ts';
+export * from './goal-tool.ts';
 export * from './strategist-tools.ts';

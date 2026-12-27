@@ -68,6 +68,15 @@ export function workUp(
   return best ?? null;
 }
 
+/** Whether something is made into what trains one of these skills, or into what that is made of. */
+export function feeds(world: World, item: string, skills: string[], deep = MOST_DEEP): boolean {
+  const uses = world.recipes.filter((r) => r.materials.some((m) => m.item === item));
+  return (
+    uses.some((r) => r.skill !== null && skills.includes(r.skill)) ||
+    (deep > 1 && uses.some((r) => feeds(world, r.product, skills, deep - 1)))
+  );
+}
+
 export const lackingTools = (r: Recipe, has: Holdings) => r.tools.filter((t) => !has[t]);
 
 const plain = (text: string) =>

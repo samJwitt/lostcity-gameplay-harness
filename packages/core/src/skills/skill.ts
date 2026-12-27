@@ -1,5 +1,7 @@
+import { unnoted } from '@harness/protocol';
 import type { Button, GameEvent, Snapshot, Spot, Tab, Tile, World } from '@harness/protocol';
-import type { Player } from '../player.ts';
+import { carried, type Player } from '../player.ts';
+import { together } from '../recipes.ts';
 
 export interface SkillEnd {
   status: 'done' | 'blocked' | 'interrupted' | 'stuck';
@@ -164,4 +166,20 @@ export function warnOnce(player: Player, about: string, text: string | null): Sk
   if (!text || player.told.has(about)) return null;
   player.told.add(about);
   return blocked(`NOT STARTED YET: ${text} Ask for the same again to do it all the same.`);
+}
+
+/** How much of something there is, in the bag, worn and in the bank, notes for it too. */
+export const owned = ({ now, bank }: Player, item: string): number =>
+  together(carried(now!), bank)[unnoted(item)] ?? 0;
+
+/** What to say of a job that takes away what the rest of the objective needs, or null. */
+export function spoils(player: Player, takes: Record<string, number>): string | null {
+  const all = Object.entries(takes).flatMap(([item, n]) => {
+    const needed = player.needs[item] ?? 0;
+    const left = Math.max(0, owned(player, item) - n);
+    return needed > left
+      ? [`about ${needed} ${item}, and this would leave ${left} of ${owned(player, item)}`]
+      : [];
+  });
+  return all.length > 0 ? `The rest of OBJECTIVE still takes ${all.join('; ')}.` : null;
 }

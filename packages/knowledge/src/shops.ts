@@ -1,4 +1,4 @@
-import type { Goods, Spot } from '@harness/protocol';
+import { shopPrice, type Goods, type Spot } from '@harness/protocol';
 import { get, param, type Config, type Content } from './content.ts';
 import type { Creature } from './creatures.ts';
 import type { OpenedShop } from './script.ts';
@@ -34,10 +34,6 @@ export function shopOf({ config, name, opens }: Creature): { title: string; stoc
   const title = opens?.own?.title ?? param(config, 'shop_title') ?? `${name}'s shop`;
   return { stock, title: inTitle(title) };
 }
-
-/** The price of something in a shop that has so many more of it than usual. */
-export const shopPrice = (value: number, share: number, delta: number, more: number) =>
-  Math.floor(value * Math.max(0.1, share - Math.min(1, Math.max(-5, more * delta))));
 
 type Configs = ReadonlyMap<string, Config>;
 

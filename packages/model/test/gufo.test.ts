@@ -113,6 +113,15 @@ describe('GufoProvider', () => {
     });
   });
 
+  it('leaves room for the reply beside the thinking', async () => {
+    const { gufo, mock } = provider(new Response(streamOf(callStream)));
+    await gufo.chat({ ...ask, maxTokens: 500, effort: 'medium', thinkingBudget: 600 });
+    expect(JSON.parse(String(mock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      max_tokens: 1100,
+      reasoning_budget_tokens: 600,
+    });
+  });
+
   it('finds the model name when none is set', async () => {
     const mock = vi.fn<typeof fetch>(async (url) =>
       String(url).endsWith('/models')

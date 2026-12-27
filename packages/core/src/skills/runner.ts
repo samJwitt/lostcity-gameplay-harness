@@ -1,5 +1,6 @@
 import type { Snapshot } from '@harness/protocol';
 import { carried, Died, type Player } from '../player.ts';
+import { together } from '../recipes.ts';
 import { agility } from './agility.ts';
 import { bank } from './bank.ts';
 import { cast } from './cast.ts';
@@ -63,6 +64,8 @@ export interface SkillReport extends SkillEnd {
   xp: Record<string, number>;
   /** Items gained and, as negative numbers, lost. */
   items: Record<string, number>;
+  /** The same with what lies in the bank, so that a walk there changes nothing. Not always known. */
+  stock?: Record<string, number>;
   /** Who has hurt the character. */
   met?: Met[];
 }
@@ -97,6 +100,7 @@ export async function runSkill(
   const start = await player.state();
   const met: Ctx['met'] = new Map();
   const trapped: Ctx['trapped'] = new Set();
+  const bankAtFirst = player.bank && { ...player.bank };
   const report = (end: SkillEnd): SkillReport => ({
     ...end,
     reason: [end.reason, ...trapped].filter(Boolean).join(' '),
@@ -104,6 +108,12 @@ export async function runSkill(
     ms: Date.now() - at,
     xp: changes(xpOf(start), xpOf(player.now!)),
     items: changes(carried(start), carried(player.now!)),
+    ...(bankAtFirst && {
+      stock: changes(
+        together(carried(start), bankAtFirst),
+        together(carried(player.now!), player.bank),
+      ),
+    }),
   });
   const skill = skills[name] ?? own[name];
   if (!skill) return report({ status: 'blocked', reason: `"${name}" does not exist yet.` });

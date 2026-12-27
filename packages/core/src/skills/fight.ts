@@ -546,6 +546,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   }
   const { x, z, level } = player.now!.me;
   const base = { name: 'the fighting place', x, z, level };
+  let livesHere: boolean | null = null;
   ctx.fighting = true;
   ctx.prey = npc;
   await setStyle(ctx, args);
@@ -752,7 +753,15 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
         await player.do(door.act);
         continue;
       }
-      const most = args.flinch || (args.forGuide && args.loot) ? HUNT_TICKS : WAIT_TICKS;
+      // Those that live here come back after they were killed, though some take two minutes.
+      livesHere ??=
+        kills > 0 ||
+        (player.world?.lairs(s.me, traveller(s)) ?? []).some(
+          (l) => named(npc)(l) && distance(l, base) <= AREA,
+        );
+      const comesBack = livesHere && !s.npcs.some(isPrey);
+      const most =
+        args.flinch || (args.forGuide && args.loot) || comesBack ? HUNT_TICKS : WAIT_TICKS;
       if (waited++ >= most) return blocked(`No ${npc} can be reached here.`);
       // It may have gone into a house, and a door has closed behind it.
       if (shut && waited % DOOR_TICKS === 0) {

@@ -188,9 +188,31 @@ describe('Operator', () => {
       { title: 'bank', text: expect.stringContaining('last load') as unknown },
     ]);
     expect(o.requests[0]!.tools!.map((t) => t.function.name)).toContain('train');
-    expect(o.requests[0]).toMatchObject({ effort: 'none' });
+    expect(o.requests[0]).toMatchObject({ effort: 'medium', thinkingBudget: 600 });
     expect(o.store.timeline().at(-1)).toMatchObject({ kind: 'objective', status: 'done' });
     o.wellFormed();
+  });
+
+  it('is told in a new conversation why the jobs before were chosen', async () => {
+    const o = setup(gather('copper_ore', { count: 1 }), wait, wait);
+    o.operator.setGoal('get 9 Mining');
+    await o.playUntil(() => o.requests.length >= 2);
+    const again = new Operator({
+      model: () => o.provider,
+      store: o.store,
+      sleep: () => new Promise((done) => setImmediate(done)),
+    });
+    const n = o.requests.length;
+    const abort = new AbortController();
+    const player = new Player(o.t.bridge, abort.signal, undefined, () => null);
+    const playing = again.play(player, abort.signal).catch((error: unknown) => {
+      if (!(error instanceof NotPlaying)) throw error;
+    });
+    await until(() => o.requests.length > n);
+    abort.abort();
+    await playing;
+    const told = o.requests[n]!.messages.map((m) => String(m.content)).join('\n');
+    expect(told).toMatch(/SO FAR\n- gather copper_ore[^\n]* \("Because\."\) → done/);
   });
 
   it('closes the welcome window before anything else', async () => {
@@ -421,7 +443,16 @@ describe('Operator', () => {
       called: (name: string) => (name === 'bread' ? 'Bread' : null),
       shops: () => [
         {
-          ...{ name: 'Baker', x: 3210, z: 3400, level: 0, way: 100, keepers: [], general: false },
+          ...{
+            name: 'Baker',
+            x: 3210,
+            z: 3400,
+            level: 0,
+            way: 100,
+            keepers: [],
+            general: false,
+            delta: 0,
+          },
           sells: [{ item: 'Bread', price: 12, count: 10 }],
         },
       ],

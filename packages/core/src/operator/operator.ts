@@ -14,7 +14,7 @@ import {
 import { findResource, isGathered, recipes, resources } from '../facts.ts';
 import { carried, NotPlaying, type Death, type Player } from '../player.ts';
 import { eventNow, findLamp } from '../random-events.ts';
-import { findRecipe, howToMake } from '../recipes.ts';
+import { feeds, findRecipe, howToMake, together } from '../recipes.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
@@ -34,10 +34,12 @@ import {
   measuredRates,
   openMethods,
 } from '../methods.ts';
+import { accountOf } from './account.ts';
 import { closing, describe, describeReport, duration } from './describe.ts';
 import { Memory } from './memory.ts';
 import { windowChoices } from '../skills/skill.ts';
 import {
+  hasOne,
   isReached,
   missing,
   openQuests,
@@ -54,9 +56,14 @@ import { Progress } from './progress.ts';
 import { appraise, weigh } from './worth.ts';
 
 /** A new conversation is started above this many tokens. */
-const MOST_TOKENS = 24_000;
+const MOST_TOKENS = 45_000;
 const MODEL_TIMEOUT_MS = 60_000;
-const MAX_REPLY_TOKENS = 400;
+const MAX_REPLY_TOKENS = 500;
+/**
+ * It thinks before every choice, because without that it takes the next best step instead of
+ * asking what the goal needs. This is enough for most, and over in some ten seconds.
+ */
+const THINKING_TOKENS = 600;
 /** Ask for the next skill when the current one is this far. */
 const DECIDE_AHEAD_AT = 0.8;
 /** The same call is refused after it has failed this often in a row. */
@@ -72,7 +79,9 @@ const FALLBACK_MINUTES = 5;
 const FALLBACK_AMOUNT = 28;
 /** After so many combat levels, whom to fight is said again. */
 const COMBAT_STEP = 5;
-const REMEMBERED_RUNS = 8;
+const REMEMBERED_RUNS = 12;
+/** The jobs from which is reckoned what the rest of a goal takes. */
+const RECKONED_RUNS = 60;
 /** Then it is time to do something. */
 const MOST_LOOKUPS = 4;
 /** What may be asked about what comes later, while one job runs. */
@@ -116,6 +125,8 @@ const MEANWHILE = 'Train something safe';
 const ASIDE = 'aside';
 const GATHERED = 'gathered';
 const QUESTS = 'quests';
+const READINGS = 'readings';
+const MOST_READINGS = 20;
 /** A goal that takes this many times as long as was thought is worth a second thought. */
 const OVER_BUDGET = 3;
 const LEAST_BUDGET_MINUTES = 60;
@@ -230,6 +241,10 @@ export class Operator {
   /** A step that the guide could not do, and what the model has done about it. */
   #stuck: { quest: string; step: string; guide: string; worked: string[] } | null = null;
   #questNames: string[] = [];
+  /** What the model has made of goals that code does not understand by itself. */
+  readonly #readings: Map<string, ParsedGoal>;
+  /** Goals that the model was asked about. */
+  readonly #unclear = new Set<string>();
   #seen: Snapshot | null = null;
 
   constructor(options: OperatorOptions) {
@@ -239,11 +254,15 @@ export class Operator {
     this.#notedAt = options.store.progress(this.#now() - MILESTONE_MS).at(-1)?.at ?? -Infinity;
     this.#memory = new Memory(options.store, this.#now);
     this.#gathered = JSON.parse(options.store.recall(GATHERED) ?? '{}') as Record<string, number>;
+    this.#readings = new Map(
+      JSON.parse(options.store.recall(READINGS) ?? '[]') as [string, ParsedGoal][],
+    );
     this.#aside = JSON.parse(options.store.recall(ASIDE) ?? 'null') as PlayState['resting'];
     this.#strategist = options.plans
       ? new Strategist({
           ...{ model: options.model, store: options.store, now: this.#now },
           restMs: () => this.#limits.restHours * 60 * MINUTE,
+          goalOf: (text) => this.#goalOf(text),
         })
       : null;
     if (this.#strategist && this.#aside) {
@@ -390,12 +409,45 @@ export class Operator {
   get #goal(): ParsedGoal {
     const { source, text } = this.#objective ?? {};
     // Only for the model and the owner are the words a goal.
-    return parseGoal(source === 'code' ? '' : (text ?? ''), this.#questNames);
+    return this.#goalOf(source === 'code' ? '' : (text ?? ''));
+  }
+
+  /** Where the rules leave some of the words over, what the model has made of them counts. */
+  #goalOf(text: string): ParsedGoal {
+    const parsed = parseGoal(text, this.#questNames);
+    return parsed.complete ? parsed : (this.#readings.get(text) ?? parsed);
+  }
+
+  /** Have the model say what the goal asks for, once, if code does not fully understand it. */
+  async #understand(player: Player, objective: Objective, signal: AbortSignal): Promise<void> {
+    const { text, source } = objective;
+    const { world } = player;
+    if (!this.#strategist || !world || source === 'code' || this.#unclear.has(text)) return;
+    if (this.#readings.has(text) || parseGoal(text, this.#questNames).complete) return;
+    this.#unclear.add(text);
+    try {
+      const read = await this.#whilePlaying(
+        player,
+        this.#strategist.read(world, objective, signal),
+      );
+      if (!read) return;
+      this.#readings.set(text, read);
+      const latest = [...this.#readings].slice(-MOST_READINGS);
+      this.#o.store.keep(READINGS, JSON.stringify(latest));
+      this.#strategist.askSteps('It is clear now what the goal asks for.');
+    } catch (error) {
+      if (signal.aborted) throw new NotPlaying('Stopped.');
+      if (!(error instanceof ModelError)) throw error;
+    }
   }
 
   /** The amounts that the objective asks for, with how many there are. */
   #amounts(): (AmountGoal & { now: number })[] {
-    return this.#goal.amounts.map((a) => ({ ...a, now: this.#gathered[a.item] ?? 0 }));
+    const has = this.#seen ? together(carried(this.#seen), this.#memory.bank) : {};
+    return this.#goal.amounts.map((a) => ({
+      ...a,
+      now: (a.held ? has[a.item] : this.#gathered[a.item]) ?? 0,
+    }));
   }
 
   #measure(s: Snapshot): PlayState['parts'] {
@@ -566,6 +618,8 @@ export class Operator {
           this.#died = false;
           continue;
         }
+        await this.#understand(player, objective, signal);
+        if (objective !== this.#objective) continue;
         if (isReached(s, this.#goal)) {
           await drop('The objective is reached.');
           if (!stored && s.inventory.some(isGathered)) {
@@ -1276,6 +1330,18 @@ export class Operator {
     return `${all.join('\n')}\n`;
   }
 
+  /** What is left to do, going by what the last jobs have used up and brought. */
+  #reckon(player: Player): string[] {
+    const objective = this.#objective;
+    if (!objective || !player.now) return [];
+    const runs = this.#o.store.lastRuns(null, RECKONED_RUNS);
+    const { lines, needs } = accountOf(
+      ...([player.now, player.bank, this.#goal, this.#amounts(), runs, objective.id] as const),
+    );
+    player.needs = needs;
+    return lines;
+  }
+
   #describe(player: Player): string {
     this.#memory.bank = player.bank;
     const objective = this.#objective;
@@ -1294,6 +1360,7 @@ export class Operator {
       objective && {
         ...{ text, parsed: this.#goal, amounts: this.#amounts() },
         steps: objective.steps,
+        account: this.#reckon(player),
       },
       [
         ...(lost ? [lost] : []),
@@ -1320,6 +1387,10 @@ export class Operator {
     const left = missing(now!, this.#goal);
     const { skill, thing } = this.#trains(call, player) ?? {};
     if (!skill || left.length === 0) return null;
+    // Whoever has to smith mines first, and coins may come from anything.
+    const wanted = left.map((l) => l.skill);
+    if (thing && world && feeds(world, thing, wanted)) return null;
+    if (this.#goal.amounts.some((a) => a.held)) return null;
     // To make food is part of fighting.
     const fights = left.some((l) => fighting.has(l.skill));
     if (thing && fights && world?.foods[thing] !== undefined) return null;
@@ -1340,13 +1411,7 @@ export class Operator {
     const what = isReached
       ? `has reached the level that OBJECTIVE asks for`
       : `is not in OBJECTIVE`;
-    const work =
-      world &&
-      safeWork(
-        world,
-        now!,
-        left.map((l) => l.skill),
-      );
+    const work = world && safeWork(world, now!, wanted);
     return `NOT STARTED YET: ${skill} ${what}, which still asks for ${asks}.${work ? ` This can go on now, without a fight: ${work}.` : ''} Ask for the same again if it is needed for that.`;
   }
 
@@ -1548,7 +1613,8 @@ export class Operator {
     const short = missing(player.now!, this.#goal);
     const few = this.#amounts().filter((a) => a.now < a.count);
     const quests = openQuests(player.now!, this.#goal);
-    if (short.length === 0 && few.length === 0 && quests.length === 0) {
+    const isOne = hasOne(player.now!, this.#goal, few);
+    if (isOne || (short.length === 0 && few.length === 0 && quests.length === 0)) {
       this.#o.store.endDecision(call.id, 'done', 'Accepted.');
       const checked = this.#measure(player.now!).length > 0 ? '' : ' Not checked by code.';
       this.#finished('done', `${String(call.args['evidence'])}${checked}`);
@@ -1559,7 +1625,7 @@ export class Operator {
       ...quests.map((name) => `the quest list does not show ${name} as complete`),
       ...few.map(
         (a) =>
-          `${a.now} of ${a.count} ${a.item} are ${a.made ? 'made' : 'gathered'}, ${a.count - a.now} to go`,
+          `${a.now} of ${a.count} ${a.item} are ${a.held ? 'there' : a.made ? 'made' : 'gathered'}, ${a.count - a.now} to go`,
       ),
     ];
     return `NOT FINISHED: ${left.join(', ')}.`;
@@ -1645,8 +1711,9 @@ export class Operator {
           {
             messages: talk.messages,
             tools: this.#tools,
-            effort: 'none',
+            effort: 'medium',
             maxTokens: MAX_REPLY_TOKENS,
+            thinkingBudget: THINKING_TOKENS,
           },
           { signal, timeoutMs: MODEL_TIMEOUT_MS },
         );
@@ -1722,7 +1789,8 @@ export class Operator {
     this.#methodsTold.clear();
     const runs = this.#o.store.lastRuns(this.#objective!.id, REMEMBERED_RUNS);
     const before = runs.map(
-      (r) => `- ${callText(r.tool, JSON.parse(r.args) as object)} → ${describeReport(r.report)}`,
+      (r) =>
+        `- ${callText(r.tool, JSON.parse(r.args) as object)}${r.why ? ` ("${r.why}")` : ''} → ${describeReport(r.report)}`,
     );
     talk.tell(
       [

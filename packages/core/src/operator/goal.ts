@@ -12,6 +12,8 @@ export interface AmountGoal {
   count: number;
   /** Made, not gathered. */
   made?: true;
+  /** It only has to be there in the end, however it is come by. Such as coins. */
+  held?: true;
 }
 
 export interface ParsedGoal {
@@ -19,6 +21,8 @@ export interface ParsedGoal {
   amounts: AmountGoal[];
   /** Quests to complete, by their names in the game. */
   quests?: string[];
+  /** One of all these is enough. */
+  either?: true;
   /** The levels and quests are all there is to it, so code can tell when it is reached. */
   complete: boolean;
 }
@@ -34,7 +38,7 @@ const alias: Record<string, string> = {
   woodcut: 'woodcutting',
   runecrafting: 'runecraft',
 };
-const skills = [
+export const skillNames = [
   'attack',
   'defence',
   'strength',
@@ -55,10 +59,15 @@ const skills = [
   'thieving',
   'runecraft',
 ];
-const names = [...skills, ...Object.keys(alias)].sort((a, b) => b.length - a.length).join('|');
+/** The game's name for a skill, whatever the owner calls it. */
+export function skillOf(text: string): string | null {
+  const name = text.toLowerCase().trim();
+  return skillNames.includes(name) ? name : (alias[name] ?? null);
+}
+const names = [...skillNames, ...Object.keys(alias)].sort((a, b) => b.length - a.length).join('|');
 const LEVEL_FIRST = new RegExp(`\\b(?:level )?(\\d{1,2})(?: in)? (${names})\\b`, 'g');
 const SKILL_FIRST = new RegExp(
-  `\\b(${names})(?: up)?(?: to)?(?: at)?(?: level)? (\\d{1,2})\\b`,
+  `\\b(${names})(?: skill)?(?: up)?(?: to)?(?: at)?(?: skill)?(?: level)? (\\d{1,2})\\b`,
   'g',
 );
 /** One level for several skills: "20 attack, strength and defence", or the other way round. */
@@ -79,7 +88,7 @@ const FILLER =
 const GATHER =
   /^(catch|catching|fish|fishing|mine|mining|cut|cutting|chop|chopping|gather|gathering|collect|collecting|get|bank)$/;
 const MAKE =
-  /^(make|making|cook|cooking|smith|smithing|smelt|smelting|craft|crafting|fletch|fletching|brew|brewing|mix|mixing|bake|baking|spin|spinning|cut|cutting)$/;
+  /^(make|making|cook|cooking|smith|smithing|smelt|smelting|craft|crafting|fletch|fletching|brew|brewing|mix|mixing|bake|baking|spin|spinning|cut|cutting|runecraft|runecrafting)$/;
 /** May stand between "catch" and the number, or between two numbers. */
 const BETWEEN = /^(and|then|up|down|to|at|least|about|another|more|exactly|a|total|of|,)$/;
 /** What may follow the name of an item. "5 lobster pots" are no lobsters. */
@@ -117,6 +126,8 @@ function parseAmounts(text: string): { amounts: AmountGoal[]; rest: string } {
           })
           .map((n): [number, AmountGoal[]] => {
             const text = words.slice(i + 1, i + 1 + n).join(' ');
+            // "Magic" is the skill, though it could be short for "Magic logs".
+            if (skillOf(text)) return [n, []];
             const item = doing.gathering ? findResource(text)?.item : undefined;
             const product = doing.making ? findProduct(text) : null;
             const count = Number(word);
@@ -191,7 +202,7 @@ export function parseGoal(text: string, questNames: string[] = []): ParsedGoal {
       .map((name) => `${level} ${name}`)
       .join(' ');
   let rest = found.rest
-    .replace(ALL, skills.join(' '))
+    .replace(ALL, skillNames.join(' '))
     .replace(LIST_AFTER, (_, level: string, list: string) => each(list, level))
     .replace(LIST_BEFORE, (_, list: string, level: string) => each(list, level))
     .replace(/[ ,]+/g, ' ');
@@ -217,9 +228,19 @@ export const missing = (s: Snapshot, goal: ParsedGoal): LevelGoal[] =>
 export const openQuests = (s: Snapshot, goal: ParsedGoal): string[] =>
   (goal.quests ?? []).filter((name) => !s.quests?.done.includes(name));
 
+/** Where one part is enough: whether there is such a one. `few` are the amounts that are not there. */
+export function hasOne(s: Snapshot, goal: ParsedGoal, few: AmountGoal[]): boolean {
+  const all = goal.levels.length + goal.amounts.length + (goal.quests ?? []).length;
+  const left = missing(s, goal).length + few.length + openQuests(s, goal).length;
+  return goal.either === true && left < all;
+}
+
 /** Nothing of what code can check is left. */
 export const isReached = (s: Snapshot, goal: ParsedGoal): boolean =>
-  goal.complete && missing(s, goal).length === 0 && openQuests(s, goal).length === 0;
+  goal.complete &&
+  (goal.either
+    ? hasOne(s, goal, goal.amounts)
+    : missing(s, goal).length === 0 && openQuests(s, goal).length === 0);
 
 export const parts = (s: Snapshot, goal: ParsedGoal) =>
   goal.levels.map((l) => ({ label: l.skill, now: levelOf(s, l.skill), goal: l.level }));

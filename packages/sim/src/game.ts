@@ -1,4 +1,4 @@
-import { chanceOf, noted, spotKey, STYLES, UNARMED, unnoted } from '@harness/protocol';
+import { chanceOf, noted, shopPrice, spotKey, STYLES, UNARMED, unnoted } from '@harness/protocol';
 import type {
   Action,
   ActResult,
@@ -46,7 +46,6 @@ import {
   nearestOf,
   param,
   obstacleKeys,
-  shopPrice,
   sizeOf,
   STEPS,
   stepTo,

@@ -106,6 +106,8 @@ export class Player {
   readonly unbankable = new Set<string>();
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
+  /** What the rest of the objective still takes, as far as that can be reckoned. */
+  needs: Record<string, number> = {};
   /** What is remembered of each quest, by its key. */
   readonly quests = new Map<string, QuestMemory>();
   /** How far each quest had come when its journal was last read, by its name. */

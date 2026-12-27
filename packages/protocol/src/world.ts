@@ -94,6 +94,10 @@ export interface Shop extends FoundPlace {
   delta: number;
 }
 
+/** The price of something in a shop that has so many more of it than usual. */
+export const shopPrice = (value: number, share: number, delta: number, more: number) =>
+  Math.floor(value * Math.max(0.1, share - Math.min(1, Math.max(-5, more * delta))));
+
 /** Something that can be mined, cut or caught. */
 export interface Resource {
   /** The item it gives. */

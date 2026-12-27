@@ -8,7 +8,7 @@ export * from './fetch.ts';
 export type { Link } from './links.ts';
 export { readFoods } from './recipes.ts';
 export * from './router.ts';
-export { shopAsOpened, shopPrice, type ShopType } from './shops.ts';
+export { shopAsOpened, type ShopType } from './shops.ts';
 export { readPrayers, type Prayer } from './prayers.ts';
 export {
   readAimed,

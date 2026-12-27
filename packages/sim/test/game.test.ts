@@ -263,6 +263,32 @@ param=rangebonus,7`;
     expect([game.bank.get('Oak logs'), game.bag.length]).toEqual([200, 1]);
   });
 
+  it('says what a sale would do before it is done, and then obeys', async () => {
+    const { game, player, run } = play();
+    game.bank.set('Oak logs', 60);
+    player.bank = { 'Oak logs': 60 };
+    player.needs = { 'Oak logs': 50 };
+    const sell = [{ item: 'oak logs', amount: 300 }];
+    const doubt = await run('shop', { shop: 'general store', buy: [], sell });
+    expect(doubt.status).toBe('blocked');
+    expect(doubt.reason).toContain('There are only 60 Oak logs in the bag and the bank, not 300.');
+    expect(doubt.reason).toContain('still takes about 50 Oak logs, and this would leave 0 of 60.');
+    expect(doubt.reason).toMatch(/pays 8 for the first Oak logs and \d for the last, so 60 bring/);
+    expect(game.bank.get('Oak logs')).toBe(60);
+    const sold = await run('shop', { shop: 'general store', buy: [], sell });
+    expect(sold.reason).toMatch(/^Sold Oak logs×60 for/);
+  });
+
+  it('reports what a job has used up and brought, wherever that lay before', async () => {
+    const { game, player, run } = play({ items: ['Pot'] });
+    game.bank.set('Oak logs', 12);
+    player.bank = { 'Oak logs': 12, Coins: 25 };
+    const withdraw = [{ item: 'Oak logs', amount: 5 }];
+    const { items, stock } = await run('bank', { deposit: 'none', withdraw });
+    expect(items).toMatchObject({ 'Oak logs': 5 });
+    expect(stock).toEqual({});
+  });
+
   it('gives notes for items when it is asked to, and turns them back', async () => {
     const { game, player, run } = play();
     for (const [name, n] of [
@@ -363,7 +389,9 @@ param=rangebonus,7`;
     expect(await text(25)).toMatch(
       /Bert's Picks \(Bronze pickaxe for 10 coins, \d+ steps away\).*ENOUGH/,
     );
-    expect(await text(4)).toContain('6 too few. Sell something first. Hometown General Store');
+    expect(await text(4)).toMatch(
+      /6 too few\. Hometown General Store, \d+ steps away, buys anything, such as Oak logs×50 for/,
+    );
   });
 
   describe('fighting', () => {

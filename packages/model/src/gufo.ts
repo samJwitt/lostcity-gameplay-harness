@@ -94,7 +94,10 @@ export class GufoProvider implements ModelProvider {
       ...(request.thinkingBudget !== undefined && {
         reasoning_budget_tokens: request.thinkingBudget,
       }),
-      ...(request.maxTokens !== undefined && { max_tokens: request.maxTokens }),
+      // The server counts the thinking too, and would cut the reply off in the middle.
+      ...(request.maxTokens !== undefined && {
+        max_tokens: request.maxTokens + (request.thinkingBudget ?? 0),
+      }),
       stream: true,
       stream_options: { include_usage: true },
     };

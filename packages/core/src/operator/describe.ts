@@ -110,6 +110,8 @@ export function describe(
     amounts?: (AmountGoal & { now: number })[];
     /** How the model meant to go about it. */
     steps?: string[];
+    /** What is left to do for it, and what that takes. */
+    account?: string[];
   } | null,
   memory: string[] = [],
   world: World | null = null,
@@ -126,11 +128,15 @@ export function describe(
     );
     const amounts = (goal.amounts ?? []).map((a) => {
       const left = a.count - a.now;
-      return `${a.now}/${a.count} ${a.item} ${a.made ? 'made' : 'gathered'} since it was given${left > 0 ? `: ${left} to go` : ''}`;
+      const how = a.held ? 'there' : `${a.made ? 'made' : 'gathered'} since it was given`;
+      return `${a.now}/${a.count} ${a.item} ${how}${left > 0 ? `: ${left} to go` : ''}`;
     });
     const all = [...levels, ...amounts];
-    lines.push(`OBJECTIVE ${goal.text}${all.length > 0 ? ` (now ${all.join('; ')})` : ''}`);
+    lines.push(
+      `OBJECTIVE ${goal.text}${all.length > 0 ? ` (now ${all.join(goal.parsed.either ? ', OR ' : '; ')})` : ''}`,
+    );
   }
+  lines.push(...(goal?.account ?? []));
   if (goal?.steps?.length) {
     lines.push(`PLAN ${goal.steps.map((step, i) => `${i + 1}. ${step}`).join(' ')}`);
   }
@@ -242,7 +248,7 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 
 What the owner wants:
 - Do what helps to reach OBJECTIVE. Training that it does not ask for is only of use if it helps with that.
-- Sell things only if coins are short for what you want to buy, or if OBJECTIVE is to get coins.
+- Sell things only if coins are short for what OBJECTIVE takes, or if OBJECTIVE is to get coins. Sell what it does not need.
 - The character fights in good weapons and armour, a full set of it, and in better ones as soon as its levels and coins allow that. GEAR says which these are.
 - What the owner says gets an answer with tell_owner before anything else, every time, and is then acted on.
 
@@ -271,6 +277,7 @@ How the tools work:
 - why is for the owner: one short, plain sentence.
 
 What the state says:
+- STILL TO GO is what is left of OBJECTIVE at the pace of the last jobs for it, and what that takes of what there is. It is reckoned from what those jobs have really used up. What is ENOUGH there needs no buying, and what OBJECTIVE still takes is not for sale.
 - PLAN is how you meant to go about OBJECTIVE when you had time to think. Keep to it, unless the state shows a better way.
 - QUEST says what is known of a quest that OBJECTIVE asks for.
 - BAG and BANK list all that the character has.

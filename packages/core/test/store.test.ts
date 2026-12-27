@@ -50,7 +50,7 @@ describe('Store', () => {
       old.exec(`DROP TABLE questions; DROP TABLE progress; DROP TABLE bank;
         DROP TABLE goals; DROP TABLE owner_steps; DROP TABLE messages; DROP TABLE fixes;
         ALTER TABLE objectives DROP COLUMN why; ALTER TABLE objectives DROP COLUMN steps;
-        ALTER TABLE objectives DROP COLUMN minutes;
+        ALTER TABLE objectives DROP COLUMN minutes; ALTER TABLE skill_runs DROP COLUMN stock;
         INSERT INTO memory VALUES ('bank', '{"Logs":3}'); PRAGMA user_version = 2;`);
       old.close();
       const store = new Store(file);

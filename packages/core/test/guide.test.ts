@@ -1792,7 +1792,7 @@ describe('buying', () => {
   it('is done at the shop that has it, for as many as are still missing', async () => {
     const shop = {
       ...{ name: 'Wines', x: 3104, z: 3095, level: 0, keepers: ['Zambo'], option: 'Trade' },
-      ...{ answers: [], sells: [{ item: 'Rum', price: 30, count: 3 }], general: false },
+      ...{ answers: [], sells: [{ item: 'Rum', price: 30, count: 3 }], general: false, delta: 0 },
     };
     const start = snapshot({
       npcs: [npc('n1', 'Zambo', ['Trade'], { steps: 1 })],
@@ -1808,7 +1808,8 @@ describe('buying', () => {
       return { inventory: [item('i0', 'Coins', [], 30), item('i1', 'Rum'), item('i2', 'Rum')] };
     });
     const other = { ...shop, name: 'Eggs', sells: [{ item: 'Egg', price: 1, count: 3 }] };
-    const world = { shops: () => [other, shop], route: () => null } as unknown as World;
+    const known = { value: () => 30, called: () => null, route: () => null };
+    const world = { shops: () => [other, shop], ...known } as unknown as World;
     const player = new Player(bridge, new AbortController().signal, undefined, () => world);
     await player.state();
     const steps = [{ id: 'rum', when: {}, do: { buy: 'Rum' }, done: { has: { Rum: 2 } } }];
@@ -1830,7 +1831,8 @@ describe('a shop that is on no map', () => {
     const { bridge, actions } = fakeBridge(start, (a) =>
       a.do === 'close' ? { window: null } : { inventory: [item('i1', 'Plank')] },
     );
-    const world = { shops: () => [], value: () => 5 } as unknown as World;
+    const known = { value: () => 5, called: () => null };
+    const world = { shops: () => [], ...known } as unknown as World;
     const player = new Player(bridge, new AbortController().signal, undefined, () => world);
     await player.state();
     const steps = [{ id: 'plank', when: {}, do: { buy: 'Plank' }, done: { has: { Plank: 1 } } }];
@@ -1864,7 +1866,8 @@ describe('a shop that was closed when the step was broken off', () => {
       answers: [],
     };
     const sells = [{ item: 'Plank', price: 1, count: 3 }];
-    const world = { shops: () => [{ ...far, sells, general: false }], value: () => 5 };
+    const shops = () => [{ ...far, sells, general: false, delta: 0 }];
+    const world = { shops, value: () => 5, called: () => null };
     const signal = new AbortController().signal;
     const player = new Player(bridge, signal, undefined, () => world as unknown as World);
     await player.state();
