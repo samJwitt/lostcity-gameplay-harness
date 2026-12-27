@@ -235,7 +235,7 @@ describe('the strategist', () => {
   });
 
   it('thinks the steps over when a method unlocks, and leaves the rest of the plan', async () => {
-    const hat: Reply = ['equip', { items: ['Hat'] }];
+    const hat: Reply = ['equip', { items: ['Hat'], take_off: null }];
     const steps: Reply = ['steps', { keep: false, why: 'Iron is better.', steps: ['iron to 20'] }];
     const o = setup([plan('R', 'C1', 'C2', 'C3'), steps], [hat, wait, hat, hat], {
       ...{ ...quests([]), worn: [item('w1', 'Hat')] },

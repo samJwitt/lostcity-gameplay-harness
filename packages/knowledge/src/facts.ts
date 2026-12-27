@@ -240,6 +240,7 @@ export function facts(
   }
   for (const r of table('magic_spell_table')) {
     const name = col(r, 'name') ?? get(r, 'name') ?? r.name.replace(/^magic_spell_/, '');
+    const held = item(col(r, 'wornrequired'));
     const runes = (col(r, 'runesrequired') ?? '').split(',');
     const needs = [0, 2, 4]
       .filter((i) => runes[i] && runes[i] !== 'null')
@@ -256,6 +257,7 @@ export function facts(
           needs.length > 0 && `costs ${needs.join(' + ')}`,
           xp(col(r, 'experience')),
           col(r, 'maxhit') && `hits up to ${col(r, 'maxhit')}`,
+          held && `only with ${held} in the hand`,
           col(r, 'members') === 'true' && 'members only',
         ]),
       );

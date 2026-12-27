@@ -8,7 +8,6 @@ import {
   NO_RATES,
   rateFight,
   rateOf,
-  runesToBring,
   type Rates,
   type TrainingMethod,
 } from './methods.ts';
@@ -23,7 +22,9 @@ import {
   questPoints,
   strain,
 } from './quests/guide.ts';
+import { mayWear } from './skills/gear.ts';
 import { xpForLevel } from './skills/until.ts';
+import { runesToBring } from './spells.ts';
 import { describeSteps, describeWay, span, Tracer, type Way } from './ways.ts';
 import { describeFights } from './workplaces.ts';
 
@@ -117,17 +118,25 @@ function supply(tracer: Tracer, item: string, count: number): Supply {
   };
 }
 
-const ELEMENT = /^(Air|Water|Earth|Fire) rune$/;
+/** The staff that stands for a rune: one that is there, or else the cheapest that may be held. */
+function staffFor(tracer: Tracer, rune: string): string | null {
+  const { world, s } = tracer;
+  const all = Object.entries(world.wearables ?? {})
+    .filter(([name, w]) => w.gives?.includes(rune) && mayWear(world, s, name))
+    .map(([name]) => name)
+    .sort((a, b) => (world.value(a) ?? 0) - (world.value(b) ?? 0));
+  return all.find((name) => tracer.has(name) > 0) ?? all[0] ?? null;
+}
 
 /**
- * The runes for so many spells. A staff in the hand gives all of one element, so where that is less
+ * The runes for so many spells. A staff in the hand gives all of its own, so where that is less
  * trouble than the runes, it is told in their place.
  */
 function runesFor(tracer: Tracer, runes: Record<string, number>, casts: number): Supply[] {
-  const all = Object.entries(runesToBring(tracer.s, runes)).map(([rune, n]) => {
+  const all = Object.entries(runesToBring(tracer.world, tracer.s, runes)).map(([rune, n]) => {
     const own = supply(tracer, rune, n * casts);
-    const [, element] = ELEMENT.exec(rune) ?? [];
-    const staff = element ? supply(tracer, `Staff of ${element.toLowerCase()}`, 1) : null;
+    const name = staffFor(tracer, rune);
+    const staff = name ? supply(tracer, name, 1) : null;
     const effort = (x: Supply) =>
       x.seconds + tracer.earning(x.coins) + (x.shut.length > 0 ? 1e9 : 0);
     return { rune, own, staff, saves: staff ? effort(own) - effort(staff) : 0 };

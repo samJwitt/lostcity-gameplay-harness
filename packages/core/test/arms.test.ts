@@ -49,6 +49,25 @@ describe('what is put on by itself', () => {
     expect(betterGear(world, weak)).toEqual([]);
   });
 
+  it('is not what somebody has taken off', async () => {
+    const start = strong('Rune scimitar', ['Wooden shield']);
+    start.worn.push(item('w4', 'Iron platebody', ['Remove']));
+    const t = fakeBridge(start, (a, s) => {
+      const off = a.do === 'interact' && s.worn.find((i) => i.id === a.target);
+      if (!off) return {};
+      return {
+        worn: s.worn.filter((i) => i !== off),
+        inventory: [...s.inventory, item('i9', off.name, ['Wear'])],
+      };
+    });
+    const player = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    const args = { items: [], take_off: ['Iron platebody'] };
+    expect((await runSkill(player, 'equip', args)).reason).toBe('Wearing: Rune scimitar.');
+    const { now, meant, passed } = player;
+    expect(names(betterGear(world, now!, meant, passed))).toEqual(['Wooden shield']);
+    expect((await runSkill(player, 'equip', args)).reason).toBe('Not worn: Iron platebody.');
+  });
+
   it('is not what somebody has just chosen another one over', async () => {
     const t = fakeBridge(strong('Rune scimitar', ['Rune mace']), (a, s) => {
       const slot = a.do === 'interact' && s.inventory.find((i) => i.id === a.target);

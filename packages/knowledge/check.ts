@@ -314,6 +314,20 @@ for (const [name, { slot, ways, levels }] of Object.entries(worn)) {
     problems.push(`${name} has no buttons`);
   }
 }
+/** Staves, the runes that they stand for, and the buttons for casting by itself. */
+for (const [name, runes] of [
+  ['Staff of air', 'Air rune'],
+  ['Fire battlestaff', 'Fire rune'],
+  ['Mystic water staff', 'Water rune'],
+  ['Lava battlestaff', 'Earth rune,Fire rune'],
+  ['Magic staff', ''],
+] as const) {
+  const { isStaff, gives = [] } = worn[name] ?? {};
+  if (!isStaff || gives.join() !== runes) problems.push(`${name} stands for ${gives.join()}`);
+}
+if (!atlas.autocast) problems.push('The buttons for casting by itself are not known');
+const chosen = Object.values(atlas.spells).filter((spell) => spell.button !== undefined);
+if (chosen.length !== 16) problems.push(`${chosen.length} spells can be cast by themselves`);
 for (const [name, hits, rate] of [
   ['Rune scimitar', 'slash,slash,stab,slash', 4],
   ['Rune battleaxe', 'slash,slash,crush,slash', 6],

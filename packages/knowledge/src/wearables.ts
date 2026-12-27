@@ -103,11 +103,26 @@ function readAsking(content: Pick<Content, 'files'>): Map<string, (given: string
   return new Map([...blocks.keys()].map((name) => [name, (given) => read(name, given)]));
 }
 
+/** The runes that staves stand for while they are held, by what the scripts call the staves. */
+function readStaves(content: Pick<Content, 'configs'>): Map<string, string[]> {
+  const objs = content.configs('obj');
+  const all = new Map<string, string[]>();
+  for (const row of content.configs('dbrow').values()) {
+    if (get(row, 'table') !== 'magic_staff_table') continue;
+    const rune = objs.get(cols(row, 'rune')[0] ?? '');
+    const name = rune && get(rune, 'name');
+    if (!name) continue;
+    for (const staff of cols(row, 'staff')) all.set(staff, [...(all.get(staff) ?? []), name]);
+  }
+  return all;
+}
+
 /** Everything that can be worn, by its name. */
 export function readWearables(
   content: Pick<Content, 'files' | 'configs'>,
 ): Record<string, Wearable> {
   const ways = readWays(content);
+  const staves = readStaves(content);
   const asking = readAsking(content);
   const asked = new Map<string, Asked>();
   for (const { text } of content.files('rs2')) {
@@ -132,6 +147,7 @@ export function readWearables(
     );
     const { levels, quest } = asked.get(config.name) ?? { levels: {} };
     const own = ways.get(get(config, 'category') ?? '');
+    const gives = staves.get(config.name);
     all[name] = {
       ...{ slot, levels, bonuses },
       ...(quest && { quest }),
@@ -139,6 +155,8 @@ export function readWearables(
         ...(get(config, 'wearpos2') === 'lefthand' && { isTwoHanded: true as const }),
         rate: Number(param(config, 'attackrate') ?? USUAL_RATE),
         ...(own && { ways: own }),
+        ...(get(config, 'category') === 'weapon_staff' && { isStaff: true as const }),
+        ...(gives && { gives }),
       }),
     };
   }
@@ -152,7 +170,8 @@ export const describeGuard = (g: Guard): string =>
   `Defence ${g.defence}, and against stab ${signed(g.stab)}, slash ${signed(g.slash)}, crush ${signed(g.crush)}, arrows ${signed(g.range)}; against spells magic ${g.wits} and ${signed(g.magic)}`;
 
 /** What it is good for in a fight, in words. Empty if it is good for nothing. */
-export function describeWearable({ levels, quest, bonuses, rate, ways }: Wearable): string {
+export function describeWearable(wearable: Wearable): string {
+  const { levels, quest, bonuses, rate, ways, isStaff, gives } = wearable;
   const of = (end: 'attack' | 'defence') =>
     STYLES.flatMap((s) => {
       const n = bonuses[`${s}${end}`] ?? 0;
@@ -171,6 +190,8 @@ export function describeWearable({ levels, quest, bonuses, rate, ways }: Wearabl
     defence && `defence ${defence}`,
     ways && rate && `a blow every ${(rate * 0.6).toFixed(1)} seconds`,
     hits.length > 0 && `can ${hits.join(' or ')}`,
+    gives && `stands for any number of ${gives.map((r) => `${r}s`).join(' and ')} while held`,
+    isStaff && 'with it in the hand, spells of a fight are cast one after the other by themselves',
   ]
     .filter(Boolean)
     .join('; ');

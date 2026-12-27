@@ -26,6 +26,7 @@ const world = (steps = 50): World => ({
   reaches: () => true,
   sees: () => true,
   spells: {},
+  autocast: null,
   prayers: {},
   find: () => null,
   places: () => [],

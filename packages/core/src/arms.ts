@@ -13,6 +13,7 @@ import {
   type World,
 } from '@harness/protocol';
 import { named } from './facts.ts';
+import { bestSpell, spellOn } from './spells.ts';
 
 /** The numbers that the game gives these places, as in the id of a worn thing. */
 export const WEAPON = 3;
@@ -21,7 +22,7 @@ export const SHIELD = 5;
 /** The skills that fighting hand to hand trains. */
 export type Training = 'attack' | 'strength' | 'defence';
 
-const TICKS_A_MINUTE = 100;
+export const TICKS_A_MINUTE = 100;
 
 export const wornAt = (s: Snapshot, slot: number): ItemSlot | undefined =>
   s.worn.find((i) => i.id === `w${slot}`);
@@ -31,7 +32,7 @@ export const isFromAfar = (name: string) =>
   /bow$|staff$|^staff of |(dart|knife|javelin|thrownaxe)( ?\(p\))?$/i.test(name);
 
 /** The character as it fights with a weapon, or with none, in place of what it holds. */
-function fighter(world: World, s: Snapshot, weapon: string | null, way: Way): Fighter {
+export function fighterWith(world: World, s: Snapshot, weapon: string | null, way: Way): Fighter {
   const arm = weapon === null ? undefined : world.wearables?.[weapon];
   const others = s.worn.filter(
     (i) => i.id !== `w${WEAPON}` && !(arm?.isTwoHanded && i.id === `w${SHIELD}`),
@@ -75,7 +76,7 @@ export function blowsWith(
   if (weapon !== null && !arm) return null;
   const [best] = waysFor(arm?.ways ?? UNARMED, trains)
     .map(({ way, button }): Blows => {
-      const who = fighter(world, s, weapon, way);
+      const who = fighterWith(world, s, weapon, way);
       const isShot = way.hits === 'range';
       const { chance, most } = blowOn(who, guard, isShot ? 'range' : 'melee');
       // Rapid shooting saves a tick.
@@ -147,11 +148,14 @@ export function describeBlows(world: World, s: Snapshot, npc: string, level: num
   const guard = guardOf(world, npc, level);
   if (!guard) return '';
   const held = wornAt(s, WEAPON)?.name ?? null;
-  // A staff is held for its spells, whose damage goes by other rules.
-  const now = held && /staff/i.test(held) ? null : blowsWith(world, s, held, guard);
+  const now = blowsWith(world, s, held, guard);
+  // A spell counts if there is all that it takes, whatever is in the hand.
+  const spell = bestSpell(world, s);
+  const cast = spell && spellOn(world, s, world.spells[spell]!, guard);
   const weak = weakestTo(guard);
   return [
     now && `takes about ${Math.round(now.perMinute)} damage a minute from ${held ?? 'bare hands'}`,
+    cast && `about ${Math.round(cast.perMinute)} from ${spell}`,
     weak && `weakest to ${weak}`,
     ...otherwise(guard),
   ]

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
+  Autocast,
   Course,
   Find,
   FoundPlace,
@@ -128,6 +129,7 @@ export class Atlas implements World {
   readonly foes: World['foes'] = {};
   readonly wearables: World['wearables'];
   readonly spells: World['spells'];
+  readonly autocast: World['autocast'];
   readonly prayers: World['prayers'];
   readonly magic: Spell[];
   readonly thefts: Theft[];
@@ -172,8 +174,17 @@ export class Atlas implements World {
     );
     for (const { name, fights, hit } of this.#lairs) (this.hits[name] ??= {})[fights] = hit;
     this.spells = Object.fromEntries(
-      json<Aimed>('spell').map(({ spell, level, runes }) => [spell, { level, runes }]),
+      json<Aimed>('spell').map(({ spell, level, runes, most, xp, held, choice }) => [
+        spell,
+        {
+          ...{ level, runes, most: most ?? 0, xp },
+          ...(held !== null && { held }),
+          ...(choice !== null && { button: choice }),
+        },
+      ]),
     );
+    const autocast = all<{ value: string }>("SELECT value FROM meta WHERE key = 'autocast'")[0];
+    this.autocast = autocast ? (JSON.parse(autocast.value) as Autocast) : null;
     this.prayers = Object.fromEntries(
       json<Prayer>('prayer').map(({ name, level, variable }) => [name, { level, variable }]),
     );

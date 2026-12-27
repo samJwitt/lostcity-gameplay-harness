@@ -18,6 +18,7 @@ import {
   readQuests,
   readFoods,
   readAimed,
+  readAutocast,
   readPrayers,
   readWearables,
   readTeleports,
@@ -103,6 +104,8 @@ export class Land {
   /** Hitpoints that food gives back. */
   readonly foods: Record<string, number>;
   readonly teleports: readonly Teleport[];
+  /** The buttons for having a spell cast by itself. */
+  readonly autocast: ReturnType<typeof readAutocast>;
   /** The chance to get ore at a swing, of 256, at the lowest and at the highest level, by rock. */
   readonly rocks: ReadonlyMap<string, [low: number, high: number]>;
   /** The spells that are cast on something. */
@@ -182,6 +185,7 @@ export class Land {
     this.foods = readFoods(content);
     this.teleports = readTeleports(content);
     this.aimed = readAimed(content);
+    this.autocast = readAutocast(content);
     this.unaimed = readUnaimed(content);
     this.prayers = readPrayers(content);
     const ores = [...content.configs('dbrow').values()].map((c) => {

@@ -33,12 +33,12 @@ import { Router, type Hunter, type RouterData } from './router.ts';
 import { isScreen, sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
 import { readShops, shopOf } from './shops.ts';
-import { readAimed } from './spells.ts';
+import { readAimed, readAutocast } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 26;
+export const SCHEMA = 27;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -484,6 +484,11 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   }
   put('meta', 'schema', String(SCHEMA));
   put('meta', 'content', commit);
+  const autocast = readAutocast(content);
+  if (autocast) {
+    const { choose, cancel, toggle } = autocast;
+    put('meta', 'autocast', JSON.stringify({ choose, cancel, toggle }));
+  }
   db.exec('COMMIT');
   db.close();
   if (existsSync(to)) rmSync(to);

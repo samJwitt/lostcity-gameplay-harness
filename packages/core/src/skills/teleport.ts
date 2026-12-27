@@ -1,6 +1,7 @@
 import type { Snapshot, Spot, World } from '@harness/protocol';
 import { distance } from '../facts.ts';
 import type { Player } from '../player.ts';
+import { gives } from '../spells.ts';
 import { traveller } from '../whereabouts.ts';
 import { count } from './skill.ts';
 
@@ -66,23 +67,20 @@ export const teleports: Teleport[] = [
 const FAR = 30;
 const CAST_TICKS = 8;
 
-/** A staff gives any number of its own runes. */
-export const gives = (s: Snapshot, rune: string) =>
-  s.worn.some((w) => w.name.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
-
 /** The teleports that the character has the level, the quest and the runes for. */
-const ready = (s: Snapshot): Teleport[] =>
+const ready = (world: World | null, s: Snapshot): Teleport[] =>
   s.openTabs.includes('magic')
     ? teleports.filter(
         ({ level, runes, quest }) =>
           (s.stats['magic']?.now ?? 1) >= level &&
           (!quest || (s.quests?.done.includes(quest) ?? false)) &&
-          Object.entries(runes).every(([rune, n]) => gives(s, rune) || count(s, rune) >= n),
+          Object.entries(runes).every(([rune, n]) => gives(world, s, rune) || count(s, rune) >= n),
       )
     : [];
 
 /** The first teleport that the character has the level and the runes for. */
-export const readyTeleport = (s: Snapshot): string | null => ready(s)[0]?.spell ?? null;
+export const readyTeleport = (world: World | null, s: Snapshot): string | null =>
+  ready(world, s)[0]?.spell ?? null;
 
 /** A teleport has to save this much, in ticks: about a minute. */
 const WORTH_IT = 100;
@@ -93,7 +91,7 @@ export function teleportTowards(
   s: Snapshot,
   goal: Spot,
 ): { spell: string; saves: number } | null {
-  const all = ready(s);
+  const all = ready(world, s);
   if (all.length === 0) return null;
   const who = traveller(s);
   const cost = (from: Spot) => {
@@ -121,6 +119,6 @@ export async function teleportBy(player: Player, spell: string): Promise<boolean
 
 /** Get out of here by magic. False if that is not possible, or did not work. */
 export async function teleportAway(player: Player): Promise<boolean> {
-  const spell = readyTeleport(player.now!);
+  const spell = readyTeleport(player.world, player.now!);
   return spell !== null && teleportBy(player, spell);
 }

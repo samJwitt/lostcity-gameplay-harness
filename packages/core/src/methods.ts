@@ -3,7 +3,8 @@ import type { Course, Recipe, Resource, Snapshot, Spell, Theft, World } from '@h
 import { findResource, named, serves } from './facts.ts';
 import { bagOf, questsFirst, stationsFor, together, type Holdings } from './recipes.ts';
 import type { Player } from './player.ts';
-import { gives } from './skills/teleport.ts';
+import { describeRunes, gives, holdsStaff, runesToBring } from './spells.ts';
+import { describeStaff, stavesFor } from './staves.ts';
 import { traveller } from './whereabouts.ts';
 import { callSpot, describeFights, marksFor, workplacesFor } from './workplaces.ts';
 
@@ -342,10 +343,6 @@ export const findMethod = (world: World, skill: string, text: string): TrainingM
 export const namesOf = (all: readonly { name: string }[]): string =>
   [...new Set(all.map((a) => a.name))].join(', ');
 
-/** The runes that have to be carried for a spell, beside what a staff gives. */
-export const runesToBring = (s: Snapshot, runes: Record<string, number>): Record<string, number> =>
-  Object.fromEntries(Object.entries(runes).filter(([rune]) => !gives(s, rune)));
-
 const amount = ({ item, count }: { item: string; count: number }) =>
   count === 1 ? item : `${count < 1 ? 'some' : count} ${item}`;
 const round = (n: number) => (n >= 100 ? Math.round(n / 10) * 10 : Math.round(n * 10) / 10);
@@ -483,11 +480,11 @@ const isShut = ({ quests, stats }: Snapshot, { needs, asks }: TrainingMethod) =>
   (asks !== undefined && (stats[asks.skill]?.level ?? 1) < asks.level);
 
 /** How often something can be done with what there is, and what is missing for once. */
-function stock({ now, bank }: Player, m: TrainingMethod) {
+function stock({ world, now, bank }: Player, m: TrainingMethod) {
   const s = now!;
   const has: Holdings = together(bagOf(s), bank);
   const names = [...Object.keys(has), ...s.worn.map((w) => w.name)];
-  const takes = m.takes.filter(({ item }) => !(m.skill === 'magic' && gives(s, item)));
+  const takes = m.takes.filter(({ item }) => !(m.skill === 'magic' && gives(world, s, item)));
   const times =
     takes.length === 0
       ? null
@@ -511,7 +508,12 @@ export function describeMethod(
   const level = s.stats[m.skill]?.level ?? 1;
   const { rate, isMeasured } = rateOf(world!, m, level, level, rates);
   const { takes, times, lacks: missing } = stock(player, m);
-  const lacks = missing.map((item) => `${item} (${from(item).text})`);
+  const staves =
+    m.skill === 'magic' ? stavesFor(world!, s, player.bank, missing).filter((x) => x.isOwned) : [];
+  const lacks = missing.map((item) => {
+    const staff = staves.find((x) => x.runes.includes(item));
+    return `${item} (${staff ? `${describeStaff(staff)}, or ` : ''}${from(item).text})`;
+  });
   const place = level >= m.level || m.tool !== 'make' ? placeOf(player, m) : 'anywhere';
   const at = Math.max(level, m.level);
   const fails = Math.round(100 * (1 - m.chance(at)));
@@ -691,16 +693,25 @@ export function armsFor(player: Player, skill: string): string {
     }.`;
   }
   if (skill === 'magic') {
-    const spells = Object.entries(world!.spells)
+    const open = Object.entries(world!.spells)
       .filter(([, spell]) => spell.level <= level)
       .sort(([, a], [, b]) => b.level - a.level)
-      .slice(0, 3)
-      .map(([name, { runes }]) => {
-        const all = Object.entries(runesToBring(s, runes));
-        const times = Math.min(...all.map(([rune, n]) => Math.floor((has[rune] ?? 0) / n)));
-        return `${name} (${all.map(([item, count]) => amount({ item, count })).join(' + ')}${Number.isFinite(times) && times > 0 ? `, enough for ${times}` : ''})`;
-      });
-    return `It takes runes for a spell: ${spells.join(', ') || 'none yet'}.`;
+      .slice(0, 3);
+    const spells = open.map(([name, { runes, most, held: wants }]) => {
+      const toBring = runesToBring(world, s, runes);
+      const all = Object.entries(toBring);
+      const times = Math.min(...all.map(([rune, n]) => Math.floor((has[rune] ?? 0) / n)));
+      const enough = Number.isFinite(times) && times > 0 ? `, enough for ${times}` : '';
+      const only = wants ? `, only with ${wants} in the hand` : '';
+      return `${name} (up to ${most} damage, ${describeRunes(toBring) || 'no more runes'}${enough}${only})`;
+    });
+    const [strongest] = open;
+    const wanted = strongest ? Object.keys(runesToBring(world, s, strongest[1].runes)) : [];
+    const staves = stavesFor(world!, s, bank, wanted).map(describeStaff);
+    const hand = holdsStaff(world, s)
+      ? ''
+      : ' With any staff in the hand the game casts by itself, one spell after the other.';
+    return `It takes runes for a spell: ${spells.join(', ') || 'none yet'}.${hand}${staves.length > 0 ? ` To save runes: ${staves.join('; ')}.` : ''}`;
   }
   return '';
 }

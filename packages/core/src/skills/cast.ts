@@ -4,7 +4,9 @@ import { isFood, named } from '../facts.ts';
 import { DISTURBED, type Player } from '../player.ts';
 import { bagOf, together, type Holdings } from '../recipes.ts';
 import { findFood } from '../food.ts';
-import { barsOf, findFoe, findSpell, namesOf, runesToBring } from '../methods.ts';
+import { barsOf, findFoe, findSpell, namesOf } from '../methods.ts';
+import { runesToBring } from '../spells.ts';
+import { describeStaff, stavesFor } from '../staves.ts';
 import { useBank } from './bank.ts';
 import { isStarved, Quarry } from './curse.ts';
 import { waysTo } from '../trace.ts';
@@ -122,7 +124,15 @@ function shortOf(player: Player, spell: Spell, needs: { item: string; count: num
   const missing = needs.filter((n) => (has[n.item] ?? 0) < n.count);
   const where = missing.map(({ item, count }) => waysTo(player, item, count));
   const each = needs.map((n) => `${n.count} ${n.item}`).join(', ');
-  return `Each ${spell.name} takes ${each}. Neither in the bag nor in the bank: ${missing.map((m) => m.item).join(', ')}. ${where.join(' ')}`;
+  const lacking = missing.map((m) => m.item);
+  const staves = stavesFor(player.world!, player.now!, player.bank, lacking).filter(
+    (staff) => staff.isAtHand,
+  );
+  const held =
+    staves.length > 0
+      ? ` A staff in the hand would do: ${staves.map(describeStaff).join('; ')}.`
+      : '';
+  return `Each ${spell.name} takes ${each}. Neither in the bag nor in the bank: ${lacking.join(', ')}.${held} ${where.join(' ')}`;
 }
 
 async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
@@ -167,7 +177,7 @@ async function run(ctx: Ctx, args: CastArgs): Promise<SkillEnd> {
     if (casts >= amount) return done(result());
     if (xp() >= goal) return done(`Reached level ${args.level} magic. ${result()}`);
 
-    const runes = Object.entries(runesToBring(s, spell.runes)).map(([item, n]) => ({
+    const runes = Object.entries(runesToBring(world, s, spell.runes)).map(([item, n]) => ({
       item,
       count: n,
     }));

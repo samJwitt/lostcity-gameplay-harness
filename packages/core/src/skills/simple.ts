@@ -159,18 +159,39 @@ export const useItem: Skill<{ item: string; target: string }> = {
   },
 };
 
-export const equip: Skill<{ items: string[] }> = {
-  check: (s, { items }) => {
+/** Take something off. It stays off until somebody asks for it again. Null if that has worked. */
+async function takeOff(ctx: Ctx, name: string): Promise<SkillEnd | null> {
+  const { player } = ctx;
+  const slot = player.now!.worn.find(named(name));
+  if (!slot) return null;
+  if (isFull(player.now!)) return blocked(`The bag has no room for ${slot.name}.`);
+  player.passed.add(slot.name);
+  const isOn = (now: Snapshot) => now.worn.some((i) => i.id === slot.id && i.name === slot.name);
+  const { tick } = player.now!;
+  const result = await act(ctx, { do: 'interact', target: slot.id, option: 'Remove' }, (now) =>
+    !isOn(now) ? 'Off.' : now.tick >= tick + WEAR_TICKS ? 'It is still worn.' : null,
+  );
+  return isOn(player.now!) ? blocked(result.reason) : null;
+}
+
+export const equip: Skill<{ items: string[]; take_off?: string[] | null }> = {
+  check: (s, { items, take_off: off }) => {
+    if (items.length === 0 && !off?.length) return 'Name what to put on or to take off.';
+    const bare = (off ?? []).filter((i) => !s.worn.some(named(i)));
+    if (bare.length > 0) return `Not worn: ${bare.join(', ')}.`;
     const missing = items.filter(
       (i) => !/\bbest\b/i.test(i) && !findItem(s, i) && !s.worn.some(named(i)),
     );
     return missing.length > 0 ? `Not in the bag: ${missing.join(', ')}.` : null;
   },
-  async run(ctx, { items }) {
-    if (items.some((i) => /\bbest\b/i.test(i))) {
-      ctx.player.passed.clear();
-      await wearBest(ctx.player);
+  async run(ctx, { items, take_off: off }) {
+    const isBest = items.some((i) => /\bbest\b/i.test(i));
+    if (isBest) ctx.player.passed.clear();
+    for (const name of off ?? []) {
+      const failed = await takeOff(ctx, name);
+      if (failed) return failed;
     }
+    if (isBest) await wearBest(ctx.player);
     for (const name of items) {
       const slot = findItem(ctx.player.now!, name);
       if (!slot) continue;
@@ -190,7 +211,7 @@ export const equip: Skill<{ items: string[] }> = {
       }
       ctx.player.passed.delete(slot.name);
     }
-    return done(`Wearing: ${ctx.player.now!.worn.map((i) => i.name).join(', ')}.`);
+    return done(`Wearing: ${ctx.player.now!.worn.map((i) => i.name).join(', ') || 'nothing'}.`);
   },
 };
 

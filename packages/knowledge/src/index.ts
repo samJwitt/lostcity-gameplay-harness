@@ -10,7 +10,14 @@ export { readFoods } from './recipes.ts';
 export * from './router.ts';
 export { shopAsOpened, shopPrice, type ShopType } from './shops.ts';
 export { readPrayers, type Prayer } from './prayers.ts';
-export { readAimed, readTeleports, readUnaimed, type Aimed, type Teleport } from './spells.ts';
+export {
+  readAimed,
+  readAutocast,
+  readTeleports,
+  readUnaimed,
+  type Aimed,
+  type Teleport,
+} from './spells.ts';
 export { judge, safeSpots, type SafeSpot } from './safe-spots.ts';
 export { isScreen, type Scenery as Placed, type SceneryType } from './scenery.ts';
 export { parseGuide, readGuides } from './guides.ts';

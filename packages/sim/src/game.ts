@@ -71,6 +71,9 @@ const RUN = { variable: 173, component: 153 };
 const PASSIVE = { variable: 172, components: [150, 151] };
 /** The buttons for the ways of fighting: the first of them, for as many as the weapon has. */
 const STYLE = { variable: 43, first: 2423 };
+/** The window for choosing the spell that is cast by itself. */
+const CHOICE_WINDOW = 1829;
+const NO_AUTOCAST = { spell: null, isOn: false, isChoosing: false };
 /** Of what is learned from a blow, a way of fighting that trains three skills gives each a third. */
 const SHARED = ['attack', 'strength', 'defence'];
 /** Rocks without ore. */
@@ -407,6 +410,10 @@ export class Game implements GameBridge {
   /** The number of the button for the way of fighting that is pressed. */
   #style = 1;
   #nextBlow = 0;
+  /** The spell that is cast by itself with a staff in the hand, and whether that is on. */
+  #auto: { spell: Aimed | null; isOn: boolean; isChoosing: boolean } = NO_AUTOCAST;
+  /** The kind of weapon that is held. Another kind makes the game forget the spell. */
+  #hand: string | null = null;
   /** Slots of the bag that the script that runs has emptied. */
   #emptied = new Set<number>();
   /** How many there are of what is worn, if they are more than one: arrows. */
@@ -584,6 +591,7 @@ export class Game implements GameBridge {
     }
     this.bag = kept;
     this.worn = [];
+    this.#arm();
     this.#quiver.clear();
     this.#poison = 0;
     this.hp = this.level('hitpoints');
@@ -1576,6 +1584,61 @@ export class Game implements GameBridge {
     return this.#ways[this.#style]!;
   }
 
+  get #holdsStaff(): boolean {
+    return this.worn.some((name) => this.#land.wearables[name]?.isStaff);
+  }
+
+  /** What is cast at whoever is only attacked, if anything is. */
+  get #autocast(): Aimed | undefined {
+    return (this.#holdsStaff && this.#auto.isOn && this.#auto.spell) || undefined;
+  }
+
+  /** The buttons for casting by itself, as auto_cast.rs2 has them. False if it is none of them. */
+  #setsAutocast(component: number): boolean {
+    const { autocast, aimed } = this.#land;
+    if (!autocast || !this.#holdsStaff) return false;
+    if (this.#auto.isChoosing) {
+      const spell = aimed.find((a) => a.choice === component);
+      if (component === autocast.cancel) this.#auto = NO_AUTOCAST;
+      else if (!spell) return false;
+      else if (this.level('magic') < spell.level) {
+        this.#say('Your Magic level is not high enough for this spell.');
+      } else if (this.#hasRunes(spell)) {
+        this.#auto = { spell, isOn: false, isChoosing: false };
+      }
+      return true;
+    }
+    if (component === autocast.choose) this.#auto = { ...NO_AUTOCAST, isChoosing: true };
+    else if (component !== autocast.toggle) return false;
+    else if (!this.#auto.spell) this.#say('You need to choose a spell first.');
+    else {
+      this.#leave();
+      this.#auto = { ...this.#auto, isOn: !this.#auto.isOn };
+    }
+    return true;
+  }
+
+  /** What the tab for fighting shows. */
+  #combatTab(styles: Button[]): Pick<OpenWindow, 'component' | 'buttons' | 'text'> {
+    const { autocast, aimed } = this.#land;
+    if (!autocast || !this.#holdsStaff) return { component: 5855, buttons: styles, text: [] };
+    const press = (component: number, text = ''): Button => {
+      return { component, kind: 'press', text, sets: null };
+    };
+    if (this.#auto.isChoosing) {
+      const all = aimed.flatMap(({ choice }) => (choice === null ? [] : [press(choice)]));
+      const buttons = [...all, press(autocast.cancel, 'cancel')];
+      return { component: CHOICE_WINDOW, buttons, text: ['cancel'] };
+    }
+    const { isOn, spell } = this.#auto;
+    const toggle: Button = {
+      ...{ component: autocast.toggle, kind: 'select', text: '', sets: null },
+      ...(isOn && { on: true }),
+    };
+    const text = [spell?.spell ?? '(none set)'];
+    return { component: 328, buttons: [...styles, toggle, press(autocast.choose)], text };
+  }
+
   /** Ticks from one blow of the character to the next. */
   get #rate(): number {
     const rates = this.worn.map((name) => this.#settingOfItem(name, 'attackrate'));
@@ -1970,7 +2033,7 @@ export class Game implements GameBridge {
   /** From how far something can be done to a character. */
   #reach(job: Job): number {
     if (!('being' in job) || job.option !== 'Attack') return 1;
-    if (job.spell) return SPELL_RANGE;
+    if (job.spell ?? this.#autocast) return SPELL_RANGE;
     return this.#bow ? Number(this.#settingOfItem(this.#bow, 'attackrange') ?? BOW_RANGE) : 1;
   }
 
@@ -2031,12 +2094,17 @@ export class Game implements GameBridge {
     (b.cursed ??= new Map()).set(lowers.skill, whole);
   }
 
-  /** Cast a spell at a character, once. */
+  /** Cast a spell at a character: once, or again and again if the game does that by itself. */
   #bewitch(b: Being, spell: Aimed): void {
     this.#job = null;
     const immune = this.#isImmune(b, spell);
     if (immune) return this.#say(immune);
-    if (!this.#pay(spell.runes)) return;
+    if (!this.#pay(spell)) {
+      if (this.#auto.spell === spell) this.#auto = NO_AUTOCAST;
+      return;
+    }
+    // Curses do not go on by themselves, nor does what cannot be chosen for that.
+    if (this.#autocast && spell.choice !== null) this.#job = { being: b, option: 'Attack' };
     this.#nextBlow = this.tick + SPELL_TICKS;
     this.gain('magic', spell.xp);
     if (spell.most === null) {
@@ -2044,12 +2112,15 @@ export class Game implements GameBridge {
       return;
     }
     const hit = this.#strike(b, this.#damage(b, 'magic', spell));
-    this.gain('magic', 2 * hit);
+    const isDefensive = this.#way.trains === 'defence';
+    this.gain('magic', (isDefensive ? 1.33 : 2) * hit);
+    if (isDefensive) this.gain('defence', hit);
     this.gain('hitpoints', 1.33 * hit);
   }
 
   #meet(job: Extract<Job, { being: Being }>): void {
-    const { being: b, option, item, spell } = job;
+    const { being: b, option, item } = job;
+    const spell = job.spell ?? (option === 'Attack' ? this.#autocast : undefined);
     if (b.back > this.tick) this.#job = null;
     if (b.back > this.tick) return;
     const isFight = option === 'Attack' && item === undefined;
@@ -2072,7 +2143,7 @@ export class Game implements GameBridge {
       const config = this.#land.creatures.get(b.type)?.config;
       const n = (config && this.#land.entry(config, 'Attack', 'op')) ?? 2;
       const own = this.scripted.find(`opnpc${n}`, b.type);
-      if (own && !spell) {
+      if (own && !job.spell) {
         // Some may only be fought at the right time.
         this.scripted.fights = false;
         this.scripted.atOnce(own, { npc: b });
@@ -2438,6 +2509,7 @@ export class Game implements GameBridge {
     const styleButtons = this.#ways.map(({ trains, hits }, value) => ({
       ...{ component: STYLE.first + value, kind: 'select' as const, text: `${hits}, ${trains}` },
       sets: { variable: STYLE.variable, value },
+      ...(value === this.#style && { on: true as const }),
     }));
     const target = this.#job && 'being' in this.#job ? `n${this.#job.being.key}` : null;
     const ground: GroundItem[] = this.#lying().map(({ id, name, count, x, z }) => ({
@@ -2532,7 +2604,7 @@ export class Game implements GameBridge {
           : this.#tab === 'controls'
             ? window(147, { buttons: [...passiveButtons, runButton, ...this.#emotes()] })
             : this.#tab === 'combat'
-              ? window(5855, { buttons: styleButtons })
+              ? ((tab) => window(tab.component, tab))(this.#combatTab(styleButtons))
               : this.#tab === 'prayer'
                 ? window(5608, {
                     buttons: this.#land.prayers.map(({ component, variable }) => ({
@@ -2576,6 +2648,7 @@ export class Game implements GameBridge {
       case 'press':
         if (this.scripted.window && this.scripted.press(a.component)) return ok;
         if (this.#tab === 'prayer' && this.#prays(a.component)) return ok;
+        if (this.#tab === 'combat' && this.#setsAutocast(a.component)) return ok;
         if (a.component >= QUESTS.first) {
           const quest = this.#land.quests[a.component - QUESTS.first];
           if (quest) this.scripted.start(`if_button,questlist:${quest.key}`, {});
@@ -2652,17 +2725,28 @@ export class Game implements GameBridge {
     return prayer !== undefined;
   }
 
+  /** The runes that a spell takes out of the bag. A staff gives any number of its own. */
+  #cost({ runes }: Pick<Aimed, 'runes'>): [string, number][] {
+    const gives = (rune: string) =>
+      this.worn.some((name) => this.#land.wearables[name]?.gives?.includes(rune));
+    return Object.entries(runes).filter(([rune]) => !gives(rune));
+  }
+
+  /** Whether there is all that a spell takes. The game says what is missing. */
+  #hasRunes(spell: Pick<Aimed, 'runes' | 'held'>): boolean {
+    const [short] = this.#cost(spell).find(([rune, n]) => this.has(rune) < n) ?? [];
+    if (short) {
+      this.#say(`You do not have enough ${short.replace(/rune$/, 'Runes')} to cast this spell.`);
+    } else if (spell.held !== null && !this.worn.includes(spell.held)) {
+      this.#say(`You must be wielding the ${spell.held} to cast this spell.`);
+    } else return true;
+    return false;
+  }
+
   /** Take the runes for a spell. False if there are too few. */
-  #pay(all: Record<string, number>): boolean {
-    // A staff gives any number of its own runes.
-    const staff = (rune: string) =>
-      this.worn.some((w) => w.toLowerCase() === `staff of ${rune.split(' ')[0]!.toLowerCase()}`);
-    const runes = Object.entries(all).filter(([rune]) => !staff(rune));
-    if (runes.some(([rune, n]) => this.has(rune) < n)) {
-      this.#say('You do not have enough runes to cast this spell.');
-      return false;
-    }
-    for (const [rune, n] of runes) this.#take(rune, n);
+  #pay(spell: Pick<Aimed, 'runes' | 'held'>): boolean {
+    if (!this.#hasRunes(spell)) return false;
+    for (const [rune, n] of this.#cost(spell)) this.#take(rune, n);
     return true;
   }
 
@@ -2730,7 +2814,7 @@ export class Game implements GameBridge {
       this.#say(`You must have completed ${quest} to use this spell.`);
       return ok;
     }
-    if (!this.#pay(spell.runes)) return ok;
+    if (!this.#pay({ runes: spell.runes, held: null })) return ok;
     this.gain('magic', spell.xp);
     this.#path = [];
     this.#teleport = { to: spell.to, at: this.tick + TELEPORT_TICKS };
@@ -3038,6 +3122,12 @@ export class Game implements GameBridge {
 
   /** Tell the scripts how the character fights now. */
   #arm(): void {
+    const held = this.worn.find((name) => this.#wearpos(name) === 'righthand');
+    const hand =
+      held === undefined
+        ? null
+        : (this.#land.itemParam(this.#land.item(held).key, 'category') ?? '');
+    if (hand !== this.#hand) [this.#hand, this.#auto] = [hand, NO_AUTOCAST];
     // Some weapons have fewer buttons than others.
     this.#style = Math.min(this.#style, this.#ways.length - 1);
     const { hits } = this.#way;

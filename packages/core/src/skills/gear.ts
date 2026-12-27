@@ -58,7 +58,7 @@ function worthOf(world: World, s: Snapshot, name: string | null, slot: number, f
 }
 
 /** Whether the character has the levels for something, and has done the quest for it. */
-function mayWear(world: World, s: Snapshot, name: string): boolean {
+export function mayWear(world: World, s: Snapshot, name: string): boolean {
   const { levels, quest } = world.wearables[name]!;
   return (
     Object.entries(levels).every(([skill, n]) => (s.stats[skill]?.level ?? 1) >= n) &&
@@ -128,7 +128,13 @@ export function describePlace(
   if (!world.wearables) return null;
   const worn = wornAt(s, slot)?.name ?? null;
   // Something else may be held on purpose, such as a staff, a charm, or a bow for both hands.
-  if (worn && (slot === WEAPON ? isFromAfar(worn) : !isPlain(worn))) return null;
+  // But in a fight by hand, a staff is only a weapon like others.
+  const isOnPurpose =
+    worn !== null &&
+    (slot === WEAPON
+      ? isFromAfar(worn) && !(foe?.trains && world.wearables[worn]?.isStaff)
+      : !isPlain(worn));
+  if (isOnPurpose) return null;
   const held = wornAt(s, WEAPON)?.name;
   if (slot === SHIELD && held && world.wearables[held]?.isTwoHanded) return null;
   const now = worthOf(world, s, worn, slot, foe);

@@ -16,6 +16,9 @@ import { health } from '../threats.ts';
 import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
 import { callSpot, lairsOf } from '../workplaces.ts';
+import { canCastNow, describeRunes, runesToBring } from '../spells.ts';
+import { betterForSpells } from '../staves.ts';
+import { castByItself, stopCasting } from './autocast.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
 import { describeGear } from './gear.ts';
@@ -35,7 +38,6 @@ import {
 } from './skill.ts';
 import { whereToBuy } from './shop.ts';
 import { protections } from './stand.ts';
-import { gives } from './teleport.ts';
 import { travelTo } from './travel.ts';
 import { tally, type UntilArgs } from './until.ts';
 
@@ -94,6 +96,8 @@ const IDLE_TICKS = 5;
 /** So long whoever is in view gets to come out before the character goes in. */
 const DOOR_TICKS = 10;
 const FRUITLESS = 8;
+/** Whoever cannot be hit so often is left for another one. */
+const MOST_IDLE_BLOWS = 3;
 /** Whoever is killed falls, and only leaves something behind once it is gone. That takes so long. */
 const FALL_TICKS = 12;
 /** Whatever a drink does not help with, it is not tried more often. */
@@ -139,11 +143,7 @@ const LURE_TICKS = 25;
 /** Whether the level and the runes for a spell are there. */
 export function canCast({ world, now }: Player, spell: string): boolean {
   const known = world?.spells[spell];
-  return (
-    !!known &&
-    (now!.stats['magic']?.now ?? 1) >= known.level &&
-    Object.entries(known.runes).every(([rune, n]) => gives(now!, rune) || count(now!, rune) >= n)
-  );
+  return !!known && canCastNow(world, now!, known);
 }
 
 /** The tile of a creature that is nearest, as large ones cover several. */
@@ -162,7 +162,7 @@ function isInSight({ world, now }: Player, n: NpcSeen, range: number): boolean {
 
 /** The runes for a spell that have to be in the bag, by all that a staff does not give. */
 const runesFor = ({ world, now }: Player, spell: string): string[] =>
-  Object.keys(world?.spells[spell]?.runes ?? {}).filter((rune) => !gives(now!, rune));
+  Object.keys(runesToBring(world, now!, world?.spells[spell]?.runes ?? {}));
 
 /** The name of a spell for fighting, as the game writes it. */
 const spellCalled = (world: World | null, text: string | null | undefined) =>
@@ -196,12 +196,15 @@ function buttonFor({ player }: Ctx, { npc, level, style }: FightArgs, last: numb
 async function setStyle(ctx: Ctx, args: FightArgs): Promise<void> {
   const { player } = ctx;
   const { style, forGuide } = args;
-  if ((style === 'ranged' && !forGuide) || style === 'magic') return;
+  if ((style === 'ranged' || style === 'magic') && (style === 'magic') === !!forGuide) return;
   if (!player.now!.openTabs.includes('combat')) return;
+  if (isByHand(style)) await stopCasting(player);
   await player.send({ do: 'tab', tab: 'combat' });
   await player.next();
   const buttons = (player.now!.side?.buttons ?? []).filter((b) => b.kind === 'select' && b.sets);
   const last = Math.max(...buttons.map((b) => b.sets!.value));
+  // Spells teach defence in place of magic with the button for that, whatever is in the hand.
+  if (style === 'magic' && !buttons.some((b) => b.on && b.sets!.value === last)) return;
   const value = buttonFor(ctx, args, last);
   const button = buttons.find((b) => b.sets!.value === value);
   if (button) await player.send({ do: 'press', component: button.component });
@@ -493,13 +496,18 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   if (unarmed) return unarmed;
   /** The one spell to cast all the time. */
   const bolt = args.spell ? spellCalled(player.world, args.spell)! : null;
+  const better =
+    bolt && player.world && !args.forGuide
+      ? betterForSpells(player.world, start.s, player.bank, bolt, guard)
+      : null;
+  const unready = warnOnce(player, `fight with ${bolt} as it is`, better);
+  if (unready) return unready;
   const runes = bolt ? runesFor(player, bolt) : [];
   const noRunes = () => {
-    const each = Object.entries(player.world!.spells[bolt!]!.runes);
     const has = together(bagOf(player.now!), player.bank);
     const short = runes.filter((r) => (has[r] ?? 0) < player.world!.spells[bolt!]!.runes[r]!);
     const where = short.map((r) => whereToBuy(player, r, 1)).join(' ');
-    return `There are not enough runes for ${bolt}: each cast takes ${each.map(([r, n]) => `${n} ${r}`).join(' and ')}. ${where}`;
+    return `There are not enough runes for ${bolt}: each cast takes ${describeRunes(player.world!.spells[bolt!]!.runes)}. ${where}`;
   };
   const bankHasRunes = () => player.bank === null || runes.some((r) => (player.bank![r] ?? 0) > 0);
   if (bolt && !canCast(player, bolt)) {
@@ -541,6 +549,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   ctx.fighting = true;
   ctx.prey = npc;
   await setStyle(ctx, args);
+  /** Whether the game casts by itself, which it does with a staff in the hand until runes run out. */
+  let isAuto = bolt !== null && (await castByItself(player, bolt));
+  let failures = 0;
   const isCalled = named(npc);
   const isPrey = (n: NpcSeen) => isCalled(n) && n.level === (args.level ?? n.level);
   const isFed = mealsIn(player.now!) > 0;
@@ -556,6 +567,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   let trips = 0;
   const flights = () => [...ctx.fled.values()].reduce((n, who) => n + who.hits, 0);
   let fled = flights();
+  let ran = fled;
   let isLaden = false;
   /** Something else has begun a fight, and the game allows no other one until it is over. */
   let isBeset = false;
@@ -630,6 +642,8 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     if (over) return done(`${over} ${kills} kills.`);
     ctx.progress(share, `Fighting ${npc}: ${kills} kills`);
     ctx.comesBack = food !== null && (player.bank?.[food] ?? 0) > 0;
+    // After running away, whoever is best to fight then may be another one.
+    if (flights() > ran) [ran, round] = [flights(), null];
     if (!ctx.cornered && eaten() && (health(s) < HURT || flights() > fled)) {
       fled = flights();
       if (!ctx.comesBack) {
@@ -656,6 +670,7 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
       const failed = await visitBank();
       if (failed) return failed;
       if (!canCast(player, bolt)) return done(`${kills} kills. ${noRunes()}`);
+      isAuto = await castByItself(player, bolt);
       continue;
     }
     const free = (n: NpcSeen) =>
@@ -697,10 +712,22 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     // Whoever stands there waits for somebody to shoot at, but not for ever.
     const isPatient = at !== undefined && !isHeld(s) && s.tick < stood!.at + LURE_TICKS;
     const isAimable = (n: NpcSeen) => !isPatient || isInSight(player, n, range);
+    // Whoever was begun with is fought to the end, unless somebody else has to be dealt with first.
+    const isBegun = (n: NpcSeen) =>
+      n.id === round?.id && fruitless < MOST_IDLE_BLOWS && (!isBeset || n.target === 'me');
+    // For that one it is enough to see it, if it can be hit from here.
+    const isShootable = (n: NpcSeen) =>
+      (at ?? (isAfar && isBegun(n))) && isInSight(player, n, range);
+    const first = (a: NpcSeen, b: NpcSeen, is: (n: NpcSeen) => boolean) =>
+      Number(is(b)) - Number(is(a));
+    const away = ({ steps }: NpcSeen) => steps ?? Infinity;
     const inReach = s.npcs
       .filter((n) => (free(n) && distance(n, base) <= AREA) || isRival(n))
-      .filter((n) => (at && isInSight(player, n, range)) || (n.steps !== null && isAimable(n)))
-      .sort((a, b) => Number(b.target === 'me') - Number(a.target === 'me') || a.steps! - b.steps!);
+      .filter((n) => isShootable(n) || (n.steps !== null && isAimable(n)))
+      .sort(
+        (a, b) =>
+          first(a, b, isBegun) || first(a, b, (n) => n.target === 'me') || away(a) - away(b) || 0,
+      );
     const prey = args.flinch
       ? inReach.find((n) => !isPrey(n) || postsFor(n).length > 0)
       : inReach[0];
@@ -791,7 +818,8 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     const isFaded = (now: Snapshot) =>
       now.npcs.some((n) => n.id === prey.id && !n.options.includes('Attack'));
     // The runes are for whom it was sent to fight, not for whoever comes between.
-    const spell = isSought ? (casts ?? spells[0]) : undefined;
+    const spell = isSought && !isAuto ? (casts ?? spells[0]) : undefined;
+    const magic = (now: Snapshot) => now.stats['magic']?.xp ?? 0;
     let castAt = Infinity;
     // To draw it near, the character may have to go after it first.
     const isLured = at !== undefined && !isInSight(player, prey, range);
@@ -838,6 +866,9 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
             if (at && isSought && !isPost(at, now) && !isHeld(now) && (!isLured || isTooNear)) {
               return 'That led away from the place.';
             }
+            // Without runes, the character would go on with the staff itself.
+            if (isAuto && !canCast(player, bolt!)) castAt = Math.min(castAt, now.tick);
+            if (isAuto) return now.tick >= castAt + SPELL_TICKS ? 'The runes are used up.' : null;
             if (!spell) return null;
             takeTurn(now);
             if (casts && !turn.cast.includes(casts)) return 'Another spell is needed now.';
@@ -849,6 +880,10 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     isBeset = outcome.events.some((e) => e.type === 'message' && BESET.test(e.text));
     if (isBeset || isFaded(player.now!)) continue;
     if (isDead(player.now!) && !isSought) continue;
+    // Something has made the game forget the spell, such as another weapon in between.
+    if (isAuto && learned(player.now!) > before && magic(player.now!) === magic(s)) {
+      isAuto = ++failures <= MOST_VAIN && (await castByItself(player, bolt!));
+    }
     if (spell) {
       const hurt = (at: Snapshot) => at.stats['hitpoints']?.xp ?? 0;
       const rest = casts ? spells : spells.slice(1);
@@ -863,6 +898,8 @@ async function fightOn(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
     ctx.flinches = false;
     if (isDead(player.now!) && learned(player.now!) > since) {
       kills++;
+      // Whoever comes back in its place may have the same number.
+      round = null;
       opened.clear();
       fruitless = waited = trips = 0;
       last = await whenGone(player, last);
@@ -914,6 +951,11 @@ export const fight: Skill<FightArgs> = {
       const level = s.stats['magic']?.now ?? 1;
       const least = world.spells[name]!.level;
       if (level < least) return `${name} needs level ${least} magic; it is ${level} now.`;
+    }
+    const known = world && spellCalled(world, spell);
+    const wants = known && world.spells[known]!.held;
+    if (style === 'magic' && wants && !s.worn.some((w) => w.name === wants)) {
+      return `${known} only goes with ${wants} in the hand. Put it on with equip first.`;
     }
     if (style === 'ranged' && !args.forGuide && !s.worn.some(isShooter)) {
       return 'There is no bow in the hand, nor anything to throw. Put one on with equip first, and arrows.';

@@ -1,4 +1,4 @@
-import type { Guard, Wearable } from './combat.ts';
+import type { Autocast, BattleSpell, Guard, Wearable } from './combat.ts';
 import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
@@ -214,8 +214,9 @@ export interface World {
   readonly foes: Record<string, Record<number, { hitpoints: number; hit: number; guard: Guard }>>;
   /** Everything that can be worn, by its name. */
   readonly wearables: Record<string, Wearable>;
-  /** The spells for fighting: the level that each takes, and the runes for one cast. */
-  readonly spells: Record<string, { level: number; runes: Record<string, number> }>;
+  /** The spells for fighting, by their names in the spell book. */
+  readonly spells: Record<string, BattleSpell>;
+  readonly autocast: Autocast | null;
   /** All other spells. */
   readonly magic: Spell[];
   /** Everything that can be stolen from. */

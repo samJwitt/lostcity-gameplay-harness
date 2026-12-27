@@ -136,7 +136,9 @@ export const operatorTools = [
       spell: z
         .string()
         .nullable()
-        .describe('For style magic: the spell to fight with, such as "Wind strike". Else null'),
+        .describe(
+          'For style magic: the spell to fight with, such as "Wind strike". A staff in the hand saves its runes and casts by itself. Else null',
+        ),
       food: z
         .string()
         .nullable()
@@ -211,8 +213,12 @@ export const operatorTools = [
     },
   ),
   job('reclaim', 'Go back to where the character died and pick up what is listed under LOST.', {}),
-  job('equip', 'Wear or wield items from the inventory.', {
-    items: z.array(z.string()).min(1).describe('Item names, or "best for melee"'),
+  job('equip', 'Wear or wield items from the inventory, or take off what is worn.', {
+    items: z.array(z.string()).describe('Item names, or "best for melee"'),
+    take_off: z
+      .array(z.string())
+      .nullable()
+      .describe('Worn things that go into the bag, and stay off. Mostly null'),
   }),
   job('loot', 'Pick up items from the ground nearby.', {
     items: z.array(z.string()).min(1),

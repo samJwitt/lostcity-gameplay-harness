@@ -27,7 +27,39 @@ export interface Wearable {
   rate?: number;
   /** For a weapon, by the number that the button for it sets. */
   ways?: Way[];
+  /** A staff: with one in the hand, the game casts a chosen spell again and again by itself. */
+  isStaff?: true;
+  /** The runes that it stands for in any number, while it is held. */
+  gives?: string[];
 }
+
+/** A spell that hurts. */
+export interface BattleSpell {
+  level: number;
+  /** How many of each rune one cast takes. */
+  runes: Record<string, number>;
+  /** The most damage that it does. */
+  most: number;
+  /** What a cast gives, even if it misses. */
+  xp: number;
+  /** What has to be in the hand for it. */
+  held?: string;
+  /** The button that chooses it for casting by itself. Not all spells have one. */
+  button?: number;
+}
+
+/** The buttons for casting by itself, in the tab for fighting with a staff in the hand. */
+export interface Autocast {
+  /** Shows the spells to choose from. */
+  choose: number;
+  /** Goes back from there without choosing one. */
+  cancel: number;
+  /** Turns it on and off, once a spell is chosen. */
+  toggle: number;
+}
+
+/** Ticks from one spell to the next. */
+export const SPELL_RATE = 5;
 
 /** With nothing in the hand. */
 export const UNARMED: readonly Way[] = [
