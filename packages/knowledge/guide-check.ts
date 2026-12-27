@@ -367,9 +367,10 @@ export function checkGuides(
       keys.push(...things.flatMap((t) => [t.type.key, `_${t.type.category}`]));
       if (isItem) keys.push(...itemKeys(about));
     }
-    if (d.choose) {
+    const answers = [...(d.choose ?? []), ...(d.decide ?? [])];
+    if (answers.length > 0) {
       const said = talk([...keys, ...company]);
-      for (const choice of d.choose) {
+      for (const choice of answers) {
         if (!said.includes(plain(choice))) wrong.push(`nobody offers "${choice}"`);
       }
     }

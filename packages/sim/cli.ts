@@ -238,6 +238,8 @@ async function events(seed: number): Promise<void> {
 
 /** How often a guide may stop for something that can be mended by asking again. */
 const GOES = 6;
+/** The answers that a guide leaves to the model are no failed goes, but they come to an end too. */
+const MOST_ANSWERS = 40;
 /** With --broken, a guide is broken off so often, each time after so many ticks at most. */
 const BREAKS = 12;
 const LONGEST_GO = 250;
@@ -318,7 +320,9 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
   /** Whether the character is about to put its weapon and armour on, or has done so. */
   let arming = 'not yet' as 'not yet' | 'now' | 'done';
   let friend: ((game: Game) => void) | undefined;
-  for (let i = 0; i < breaks + GOES && !game.scripted.quests.done.includes(guide.name); i++) {
+  let answers = 0;
+  const goes = () => breaks + GOES + Math.min(answers, MOST_ANSWERS);
+  for (let i = 0; i < goes() && !game.scripted.quests.done.includes(guide.name); i++) {
     const until = i < breaks ? game.tick + 10 + random() * LONGEST_GO : Infinity;
     end = await runSkill(
       player,
@@ -367,7 +371,10 @@ async function quest(guide: Guide, seed: number): Promise<boolean> {
     const theirs = guide.steps.find((s) => s.id === end!.step)?.do.flatMap((d) => d.decide ?? []);
     const choices = player.now!.dialogue?.choices ?? [];
     const answer = 1 + Math.floor(random() * choices.length);
-    if (theirs?.includes(choices[answer - 1]!)) await player.do({ do: 'choose', option: answer });
+    if (theirs?.includes(choices[answer - 1]!)) {
+      answers++;
+      await player.do({ do: 'choose', option: answer });
+    }
     // The owner does their part, and hands back with what it brings.
     const own = end.waits && guide.steps.find((s) => s.id === end!.step);
     if (own) friend = FRIENDS[`${guide.id} ${own.id}`];

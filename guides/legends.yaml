@@ -1047,11 +1047,28 @@ steps:
     do: { talk: Radimus Erkle, at: *radimus }
   - id: training
     note: >-
-      He gives 76500 experience four times, each time in attack, defence, strength, hitpoints,
-      prayer, magic, woodcutting, crafting, smithing, herblore, agility or thieving, as he is told.
-      Here he is told attack. For another skill he has to be talked to without the guide
+      He gives 76500 experience four times, each time in the skill that he is told. His four menus
+      have attack, defence, strength, hitpoints, prayer, magic, woodcutting, crafting, smithing,
+      herblore, agility and thieving
     when: { stage: [50, 55, 60, 65, 70] }
     do:
       talk: Radimus Erkle
       at: '2724,3378,0'
-      choose: ["Yes, I'll train now.", '* Attack *']
+      choose: ["Yes, I'll train now."]
+      decide:
+        - '* Attack *'
+        - '* Defence *'
+        - '* Strength *'
+        - '--- Go to Skill Menu 2 ----'
+        - '* Hitpoints *'
+        - '* Prayer *'
+        - '* Magic *'
+        - '--- Go to Skill Menu 3 ----'
+        - '* Woodcutting *'
+        - '* Crafting *'
+        - '* Smithing *'
+        - '--- Go to Skill Menu 4 ----'
+        - '* Herblore *'
+        - '* Agility *'
+        - '* Thieving *'
+        - '--- Go to Skill Menu 1 ----'
