@@ -1,5 +1,14 @@
 import { chanceOf, inWilderness, oddsAt } from '@harness/protocol';
-import type { Course, Recipe, Resource, Snapshot, Spell, Theft, World } from '@harness/protocol';
+import type {
+  Course,
+  Recipe,
+  Resource,
+  Snapshot,
+  Spell,
+  Spot,
+  Theft,
+  World,
+} from '@harness/protocol';
 import { findResource, named, serves } from './facts.ts';
 import { bagOf, questsFirst, stationsFor, together, type Holdings } from './recipes.ts';
 import type { Player } from './player.ts';
@@ -343,6 +352,8 @@ export const findMethod = (world: World, skill: string, text: string): TrainingM
 export const namesOf = (all: readonly { name: string }[]): string =>
   [...new Set(all.map((a) => a.name))].join(', ');
 
+/** What can be given as an area. */
+const numbers = ({ x, z, level }: Spot) => `${x},${z}${level > 0 ? `,${level}` : ''}`;
 const amount = ({ item, count }: { item: string; count: number }) =>
   count === 1 ? item : `${count < 1 ? 'some' : count} ${item}`;
 const round = (n: number) => (n >= 100 ? Math.round(n / 10) * 10 : Math.round(n * 10) / 10);
@@ -427,7 +438,7 @@ function placeOf(player: Player, m: TrainingMethod): string | null {
   const { world, now } = player;
   const s = now!;
   const at = (w: { x: number; z: number; level: number; way: number } | undefined) =>
-    w ? `${callSpot(world!, w)}, ${w.way} steps away` : null;
+    w ? `${numbers(w)} (${callSpot(world!, w)}, ${w.way} steps away)` : null;
   if (m.tool === 'gather') {
     const r = world!.resources.find((q) => q.item === m.name);
     return r ? at(workplacesFor(world!, s, r)[0]) : null;
@@ -443,7 +454,7 @@ function placeOf(player: Player, m: TrainingMethod): string | null {
     const { obstacles, entry } = findCourse(world!, m.name)!;
     const from = (entry[0] ?? obstacles[0]!).from;
     const way = world!.route(s.me, from, traveller(s));
-    return way ? `${callSpot(world!, from)}, ${way.cost} steps away` : null;
+    return way ? `${numbers(from)} (${callSpot(world!, from)}, ${way.cost} steps away)` : null;
   }
   return 'anywhere';
 }

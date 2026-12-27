@@ -242,6 +242,10 @@ export const closing = (isAhead: boolean) =>
     : 'NOW choose what gets on with OBJECTIVE.') +
   ' gather, make, fight, shop, thieve, agility, pray and cast walk there, bank and fetch tools and materials by themselves, so nothing has to come before them.';
 
+/** The last line if the running job is thought over. */
+export const RETHINK =
+  'NOW call wait to let the running job go on, or call the job to do now: the running one is stopped for it at once.';
+
 export const SYSTEM_PROMPT = `You play a character in a private, self-hosted fantasy role-playing world in the style of 2004. You choose what the character does next; code carries it out and reports back.
 
 Reply with exactly one tool call. Each call starts a skill that runs by itself until it ends. How to reach OBJECTIVE, in what order and by which method, is your choice. If it asks for several levels, you may train one part of the way, change to another and come back.
@@ -290,7 +294,7 @@ What the state says:
 - REMEMBER is what was noted earlier, here or days ago. It may be out of date.
 - DANGER is who attacks or would. Walking goes round them by itself.
 - LOST is what lies where the character died, until it is gone. reclaim goes back for it.
-- "RUNNING" is the job that is still going on. It ends by itself. "QUEUED" means that your choice is noted. Choose what comes after it, or call wait if that depends on how it goes.
+- "RUNNING" is the job that is still going on. It ends by itself. When you are asked to THINK IT OVER, you can stop it for something better. "QUEUED" means that your choice is noted. Choose what comes after it, or call wait if that depends on how it goes.
 - NOT STARTED YET tells you something that you may not have known. Ask for something else, or for the same again if you still want it.
 
 Facts about the game:
@@ -299,4 +303,4 @@ Facts about the game:
 - A staff of an element, such as Staff of air, Air battlestaff or Mystic air staff, stands for all runes of that element while it is held, and none are used up. That goes for every spell, teleports and alchemy too. Staves also make spells hit more often, and metal armour makes them miss. A spell that misses uses up its runes and still gives some experience.
 - Banks give notes for items. "Coal (noted)×200" in BAG takes one slot, however many there are. Notes can be carried anywhere, sold and dropped, but not used, eaten or worn. A bank that they are deposited in turns them back into the item.
 - Eating heals. Hitpoints also come back at about one a minute, just as fast while working.
-- Putting on better gear from BAG, using a lamp from a genie, eating, running from danger, closing message boxes and opening doors happen by themselves.`;
+- Putting on better gear from BAG, using a lamp from a genie (no bank takes it), eating, running from danger, closing message boxes and opening doors happen by themselves.`;

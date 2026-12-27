@@ -38,6 +38,14 @@ const about = ({ tool, args }: Call) => {
   return `${tool} ${String(args[key ?? ''] ?? '')}`;
 };
 
+/** Whether a job is the same work as another, however long and with whatever food. */
+export function isSameWork(a: Call, b: Call): boolean {
+  const how = ({ args }: Call) => [args['style'], args['spell'], args['skill']].join();
+  const [here, there] = [a.args['area'] ?? null, b.args['area'] ?? null];
+  const isThere = here === null || there === null || here === there;
+  return about(a).toLowerCase() === about(b).toLowerCase() && how(a) === how(b) && isThere;
+}
+
 /** The level that a job is to reach, if any. */
 const levelOf = ({ args }: Call) =>
   (args['until'] as { level?: number | null } | undefined)?.level ??

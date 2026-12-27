@@ -102,8 +102,10 @@ export class Player {
   readonly plants = new Map<string, { since: number; asked: number }>();
   /** What the model was warned of. If it asks for the same again, it gets it. */
   told = new Set<string>();
-  /** What a bank has refused to take. */
-  readonly unbankable = new Set<string>();
+  /** What no bank takes, as far as it is known. */
+  readonly unbankable = new Set(['Lamp']);
+  /** What a genie's lamp in the bag is to train, or null if nobody has said so. */
+  lampFor: string | null = null;
   /** What the bank held when it was last open, or null if that is not known. */
   bank: Record<string, number> | null = null;
   /** What the rest of the objective still takes, as far as that can be reckoned. */

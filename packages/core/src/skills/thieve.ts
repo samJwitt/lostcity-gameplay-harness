@@ -121,6 +121,14 @@ function hungry({ world, now, bank }: Player, t: Theft, food: string | null): st
   return `${caught}% of the tries at ${t.name} fail and take ${t.hurts} hitpoints each, there is nothing to eat in the bag, and food was not set. ${describeFood(world, now!, bank)}.`;
 }
 
+/** Said once: nothing of the kind is known where the model wants to go, but somewhere else. */
+function elsewhere(world: World, s: Snapshot, t: Theft, asked: Spot, best?: Spot): string | null {
+  const isNear = (at: Spot) => at.level === asked.level && distance(at, asked) <= AREA + ROAM;
+  if (!best || targets(s, t, asked).length > 0 || marksFor(world, s, t).some(isNear)) return null;
+  const { x, z, level } = best;
+  return `There is no ${t.name} near ${asked.x},${asked.z}. The best place for it is ${x},${z}${level > 0 ? `,${level}` : ''} (${callSpot(world, best)}), which area null takes.`;
+}
+
 async function run(ctx: Ctx, args: ThieveArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const { until } = args;
@@ -132,6 +140,12 @@ async function run(ctx: Ctx, args: ThieveArgs): Promise<SkillEnd> {
 
   const asked = args.area ? locate(world, start.s, args.area)! : null;
   const [best] = marksFor(world, start.s, t, args.when_full === 'bank');
+  const astray = warnOnce(
+    player,
+    `steal from ${t.name} at ${args.area}`,
+    asked && elsewhere(world, start.s, t, asked, best),
+  );
+  if (astray) return astray;
   const site = asked ?? (best && { ...best, name: callSpot(world, best) });
   if (!site && targets(start.s, t, start.s.me).length === 0) {
     return blocked(`No ${t.name} that can be got to is known.`);

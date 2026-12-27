@@ -17,6 +17,8 @@ const BRIEF = new Set([
   ...['bank', 'shop', 'equip', 'loot'],
 ]);
 
+export const isBrief = (tool: string): boolean => BRIEF.has(tool);
+
 /** What the model has chosen to do after the job that is running, in order. */
 export class Ahead {
   jobs: Call[] = [];

@@ -23,20 +23,22 @@ import { traceGoal } from '../trace.ts';
 import { locate, traveller } from '../whereabouts.ts';
 import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
 import { callText, type Objective, type Question, type Store, type StoryKind } from '../store.ts';
-import { Ahead, marksNear, type Call } from './ahead.ts';
+import { Ahead, isBrief, marksNear, type Call } from './ahead.ts';
 import { parseCondition, unmet } from './conditions.ts';
 import { Conversation } from './conversation.ts';
 import {
+  bySuiting,
   describeGoals,
   fighting,
   findMethod,
   lookUpMethods,
   measuredRates,
+  methodsFor,
   openMethods,
 } from '../methods.ts';
 import { accountOf } from './account.ts';
-import { closing, describe, describeReport, duration } from './describe.ts';
-import { Memory } from './memory.ts';
+import { closing, describe, describeReport, duration, RETHINK } from './describe.ts';
+import { isSameWork, Memory } from './memory.ts';
 import { windowChoices } from '../skills/skill.ts';
 import {
   hasOne,
@@ -86,6 +88,8 @@ const RECKONED_RUNS = 60;
 const MOST_LOOKUPS = 4;
 /** What may be asked about what comes later, while one job runs. */
 const MOST_ASKED_AHEAD = 6;
+/** A job is thought over when a skill has got so many levels further since it was chosen. */
+const MANY_LEVELS = 5;
 const MOST_MARKS = 12;
 const LOOK_TOKENS = 200;
 /** The owner should not come back to a long list. */
@@ -116,6 +120,8 @@ const REPEATED: Record<string, 'until' | 'amount'> = {
   ...{ gather: 'until', fight: 'until', thieve: 'until', agility: 'until' },
   ...{ make: 'amount', pray: 'amount' },
 };
+/** Work that goes on for long, and that something else may do better. */
+const isWork = (tool: string) => tool in REPEATED || tool === 'train' || tool === 'cast';
 /** What was measured in these last days says how fast a method goes. */
 const RATES_MS = 7 * 24 * 60 * MINUTE;
 /** A skill that got further within this time is left to go on, at the first step. */
@@ -137,19 +143,28 @@ const HEED_MS = 24 * 60 * MINUTE;
 const MOST_HEEDED = 5;
 /** So often the model is sent back to answer the owner before anything else. */
 const MOST_REMINDERS = 2;
-const ANSWER_ONLY = 'Only answer the owner now.';
+const ANSWER_ONLY =
+  'Only answer the owner now. Right after that you are asked whether this job is to go on or something else is to be done at once.';
 /** What it may do before it answers, such as to look something up for that. */
 const BEFORE_ANSWER = new Set(['lookup', 'ways', 'look', 'remember', 'request_replan']);
 /** If a lamp could not be used, that is tried again after so long. */
 const LAMP_APART_MS = 10 * MINUTE;
 /** The same random event seen again after so long is another one. */
 const SAME_EVENT_TICKS = 500;
+/** A running job is thought over after so long, whatever has happened. */
+const RETHINK_MS = 30 * MINUTE;
+/** Low levels rise by the minute, which is no reason to ask as often. */
+const RETHINK_APART_MS = 5 * MINUTE;
 const CHECK_MODEL_MS = MINUTE;
 /** How often experience and quests are noted, to see later how it went. */
 const MILESTONE_MS = 10 * MINUTE;
 const WILDERNESS = /\b(wilderness|wildy)\b/i;
 
 const ANSWERS = 'THE OWNER ANSWERS';
+/** What ends the question whether the running job is to go on. */
+const STILL_BEST = 'Is it still the best way to go about OBJECTIVE?';
+/** Why a job was stopped, if the model has thought better of it. */
+const REPLACED = 'You chose something else instead.';
 
 const advice = [
   'no experience, no new items, nowhere new. What you do does not work, so do something different.',
@@ -194,6 +209,13 @@ export class Operator {
   readonly #memory: Memory;
   /** The skill that is running. */
   #current: Call | null = null;
+  /** What speaks for thinking the running job over: what has changed since it was chosen. */
+  #doubts: string[] = [];
+  /** How things stood when the running job was chosen or last thought over. */
+  #weighed: { at: number; by: number; stats: Snapshot['stats']; best: Map<string, string> } | null =
+    null;
+  /** What the model wants done in place of the running job. */
+  #instead: Call | null = null;
   #deaths = 0;
   /** How many questions were asked since something was last done. */
   #lookups = 0;
@@ -540,6 +562,7 @@ export class Operator {
     let objective = this.#objective;
     /** The goal is reached, and what is left in the bag has been taken to the bank. */
     let stored = false;
+    let isResumed = false;
     /** Nothing may be told to the model while it still thinks about what comes later. */
     const settle = async () => {
       while (ahead.asking) await this.#whilePlaying(player, ahead.asking);
@@ -578,6 +601,7 @@ export class Operator {
       if (before && objective) {
         const why = 'Going on with what was stopped.';
         ahead.jobs.push(this.#byCode(objective, before.tool, before.args, why));
+        isResumed = true;
       }
       for (;;) {
         if (objective !== this.#objective) {
@@ -732,6 +756,14 @@ export class Operator {
         const from = this.#now();
         const running = objective;
         this.#current = call;
+        this.#instead = null;
+        // Whoever has just chosen it knew all that there was to know.
+        if (!planned) this.#doubts = [];
+        if (isWork(call.tool)) this.#weigh(player);
+        else this.#weighed = null;
+        // Nobody has looked at it since play was stopped, which may be long ago.
+        if (isResumed && this.#weighed) this.#weighed.by = this.#weighed.at + RETHINK_APART_MS;
+        isResumed = false;
         this.#furthest = 0;
         this.#leg = '';
         this.#lookups = 0;
@@ -751,11 +783,19 @@ export class Operator {
             if (this.#isSwayed && !ahead.asking) this.#thinkAgain(player, signal);
             const isTime = share !== null && share >= DECIDE_AHEAD_AT && share < 1;
             if (this.#objective !== running || this.#modelAwaySince !== null) return;
+            if (this.#instead) return;
             const isLast = call.tool === 'wait' || this.#completes(call, player);
             const isOpen = isTime && ahead.hasRoom && !isLast;
             // The owner gets an answer in the middle of any job, also if nothing is to follow it.
             const isAsked = this.#o.store.hasMessages && !ahead.asking;
-            if (!isOpen && !isAsked) return;
+            const isDoubted = !ahead.asking && !isAsked && this.#isDoubted(call, player);
+            if (!isOpen && !isAsked && !isDoubted) return;
+            if (isDoubted) {
+              ahead.asking = this.#rethink(ahead, call, player, signal)
+                .catch(() => {})
+                .then(() => void (ahead.asking = null));
+              return;
+            }
             // A failure here only means that the next skill is chosen later.
             ahead.asking = this.#planAhead(ahead, player, signal, isOpen)
               .catch(() => {})
@@ -771,6 +811,9 @@ export class Operator {
         this.#o.store.addRun(call.id, running.id, call.tool, call.args, report);
         this.#saveQuests(player);
         this.#learnFix(call, report);
+        // It is chosen before anything else that may have come up in the meantime.
+        const instead = this.#instead;
+        if (instead) this.#replace(ahead, instead);
         if (this.#objective !== running) {
           this.#o.store.endDecision(call.id, report.status, describeReport(report));
           continue;
@@ -780,8 +823,10 @@ export class Operator {
         if (call.tool === 'reclaim' && ['done', 'blocked'].includes(report.status)) {
           this.#lost = null;
         }
-        this.#memory.ended(call, report);
-        const good = report.status === 'done';
+        const isReplaced = instead !== null && report.reason.startsWith(REPLACED);
+        // What was given up for something better is not left to be done.
+        this.#memory.ended(call, isReplaced ? { ...report, status: 'done' } : report);
+        const good = report.status === 'done' || isReplaced;
         const result = `LAST ${callText(call.tool, call.args)} → ${describeReport(report)}`;
         this.#o.store.endDecision(call.id, report.status, result);
         if (good) {
@@ -829,8 +874,11 @@ export class Operator {
   }
 
   /** Called with every new state. */
-  #look(s: Snapshot, { bank, quests }: Player): void {
+  #look(s: Snapshot, player: Player): void {
+    const { bank, quests } = player;
     this.#seen = s;
+    // Also in the middle of a job, which may last for hours.
+    player.lampFor = this.#objective && findLamp(s) ? this.#lampSkill(s) : null;
     const name = eventNow(s);
     if (name) {
       const passed = s.tick - (this.#event?.tick ?? -Infinity);
@@ -870,6 +918,7 @@ export class Operator {
   #interrupt(running: Objective): string | null {
     if (this.#objective !== running) return 'The goal has changed.';
     if (this.#hasRested()) return 'The time for it is over.';
+    if (this.#instead) return REPLACED;
     if (this.#due() <= this.#step) return null;
     return `There was no progress for ${Math.floor(this.#progress.quietMs / MINUTE)} minutes.`;
   }
@@ -928,7 +977,10 @@ export class Operator {
       if (!objective || this.#objective !== objective) return;
       if (verdict === 'put off') this.#putOff('Put off for something else in the plan.', false);
       const saved = this.#o.store.objective();
-      if (saved?.id === objective.id) objective.steps = saved.steps;
+      if (saved?.id === objective.id && saved.steps.join() !== objective.steps.join()) {
+        objective.steps = saved.steps;
+        this.#doubts.push('PLAN has new steps.');
+      }
     } catch (error) {
       if (signal.aborted) throw new NotPlaying('Stopped.');
       if (!(error instanceof ModelError)) throw error;
@@ -946,6 +998,7 @@ export class Operator {
     if (!steps || this.#objective !== objective) return;
     objective.steps = steps;
     this.#carry('THOUGHT OVER. PLAN has new steps.');
+    this.#doubts.push('PLAN has new steps.');
   }
 
   /** Think the plan over while the next job runs, if there is reason to. */
@@ -1077,6 +1130,7 @@ export class Operator {
       );
       this.#owed.push(text);
       this.#isSwayed = true;
+      this.#doubts.push(`The owner has said "${text}".`);
       this.#strategist?.ask(`The owner says: "${text}"`);
     }
   }
@@ -1160,6 +1214,138 @@ export class Operator {
       if (asked >= MOST_ASKED_AHEAD) return;
       call = await this.#decide(player, signal, question());
     }
+  }
+
+  /** Take note of how things stand, to see later what has changed. */
+  #weigh(player: Player): void {
+    const { stats } = player.now!;
+    const at = this.#now();
+    this.#weighed = { at, by: at + RETHINK_MS, stats, best: this.#bestNow(player) };
+  }
+
+  /** The skills that the running job and the objective are about. */
+  #watched(player: Player): string[] {
+    const own = this.#current && this.#trains(this.#current, player)?.skill;
+    const asked = missing(player.now!, this.#goal).map((l) => l.skill);
+    return [...new Set([...asked, ...(own ? [own] : [])])];
+  }
+
+  /** The method that suits each of these skills best now, by what code can tell. */
+  #bestNow(player: Player): Map<string, string> {
+    const { world, now } = player;
+    if (!world) return new Map();
+    const rates = measuredRates(this.#o.store, world, this.#now() - RATES_MS);
+    return new Map(
+      this.#watched(player).flatMap((skill) => {
+        const level = now!.stats[skill]?.level ?? 1;
+        const open = methodsFor(world, skill).filter((m) => m.level <= level && !m.isWild);
+        const [best] = open.length > 1 ? bySuiting(player, open, rates) : open;
+        return best ? [[skill, best.name] as const] : [];
+      }),
+    );
+  }
+
+  /**
+   * Whether there is reason to think the running job over. It may run for hours, and what it was
+   * chosen on does not stand still: levels rise, the plan changes and the owner has a say.
+   */
+  #isDoubted(call: Call, player: Player): boolean {
+    // Those that are over in a moment are not worth it. What the owner said is kept for the next.
+    if (call.tool !== 'travel' && isBrief(call.tool)) return false;
+    const before = this.#weighed;
+    const isLong = isWork(call.tool);
+    const ms = this.#now() - (before?.at ?? Infinity);
+    if (before && isLong && ms >= RETHINK_APART_MS) {
+      const { stats } = player.now!;
+      const levels = (s: Snapshot['stats'], skill: string) => s[skill]?.level ?? 1;
+      const risen = this.#watched(player).filter(
+        (skill) => levels(stats, skill) > levels(before.stats, skill),
+      );
+      const best = risen.length > 0 && this.#hasRisen(stats) ? this.#bestNow(player) : null;
+      for (const skill of risen) {
+        const [from, to] = [levels(before.stats, skill), levels(stats, skill)];
+        const now = best?.get(skill);
+        const isBetter = now !== undefined && now !== before.best.get(skill);
+        if (!isBetter && to - from < MANY_LEVELS) continue;
+        this.#doubts.push(
+          `${skill} has gone from ${from} to ${to}${isBetter ? `, and ${now} suits that better than what did before` : ''}.`,
+        );
+      }
+      if (this.#doubts.length === 0 && this.#now() >= before.by) {
+        const gains = Object.entries(stats).flatMap(([skill, { xp }]) => {
+          const more = xp - (before.stats[skill]?.xp ?? 0);
+          return more > 0 ? [`${more} ${skill} xp`] : [];
+        });
+        this.#doubts.push(
+          `It has gone on for ${duration(ms)}, which brought ${gains.join(', ') || 'no xp'}.`,
+        );
+      }
+    }
+    // New steps are for work, not for a quest that a guide leads through.
+    return this.#doubts.some((d) => isLong || d.startsWith('The owner'));
+  }
+
+  /** The levels that were last looked at. To weigh all methods takes a while. */
+  #levelsSeen = '';
+  #hasRisen(stats: Snapshot['stats']): boolean {
+    const levels = Object.values(stats)
+      .map((s) => s.level)
+      .join();
+    if (levels === this.#levelsSeen) return false;
+    this.#levelsSeen = levels;
+    return true;
+  }
+
+  /** Have the model say whether the running job is to go on, or what to do at once instead. */
+  async #rethink(ahead: Ahead, running: Call, player: Player, signal: AbortSignal): Promise<void> {
+    const objective = this.#objective;
+    // The plan may be thought over for the same reason, and then counts.
+    if (this.#thinking) await this.#thinking;
+    const doubts = [...new Set(this.#doubts)].join(' ');
+    this.#doubts = [];
+    this.#weigh(player);
+    // How the methods compare now has to be said again.
+    this.#methodsTold.clear();
+    const share = this.#share === null ? '' : `, ${Math.round(this.#share * 100)}% done`;
+    const then = ahead.text ? ` After it: ${ahead.text}.` : '';
+    const question = `RUNNING ${callText(running.tool, running.args)}${share}.${then} THINK IT OVER, because things have changed since it was chosen: ${doubts} ${STILL_BEST}`;
+    let call = await this.#decide(player, signal, question, true);
+    for (let asked = 1; call; asked++) {
+      const { store } = this.#o;
+      const isOver = () => signal.aborted || this.#objective !== objective;
+      if (isOver()) return store.endDecision(call.id, 'not run', 'It came too late.');
+      if (call.tool === 'wait' || isSameWork(call, running)) {
+        store.endDecision(call.id, 'done', 'The running job goes on.');
+        return;
+      }
+      const told = await this.#tellOnly(call, player, signal);
+      if (isOver()) return;
+      const no =
+        told?.text ??
+        (call.tool === 'finish_objective'
+          ? this.#finish(call, player)
+          : this.#astray(call, player));
+      if (this.#objective !== objective) return;
+      if (no === null) {
+        if (this.#current) this.#instead = call;
+        // The job has ended in the meantime.
+        else this.#replace(ahead, call);
+        return;
+      }
+      store.endDecision(call.id, told?.status ?? 'refused', no);
+      this.#carry(no);
+      if (asked >= MOST_ASKED_AHEAD) return;
+      call = await this.#decide(player, signal, question);
+    }
+  }
+
+  /** What was chosen in place of the job that has just ended comes next, and nothing else does. */
+  #replace(ahead: Ahead, instead: Call): void {
+    this.#instead = null;
+    for (const { id } of ahead.clear()) {
+      this.#o.store.endDecision(id, 'not run', 'Something else was chosen instead.');
+    }
+    ahead.jobs.push(instead);
   }
 
   /** What to say, once, if a job that comes before it buys the same thing. */
@@ -1547,18 +1733,23 @@ export class Operator {
   /** What a genie has given. The owner does not mind for which skill, as long as it is used. */
   async #useLamp(player: Player, objective: Objective): Promise<void> {
     this.#lampAt = this.#now();
-    const { stats } = player.now!;
-    const levelOf = (skill: string) => stats[skill]?.level ?? 1;
-    const asked = missing(player.now!, this.#goal).map((l) => l.skill);
-    const open = Object.keys(stats).filter((skill) => levelOf(skill) < 99);
-    // It gives more, the higher the level is.
-    const [skill] = (asked.length > 0 ? asked : open).sort((a, b) => levelOf(b) - levelOf(a));
+    const skill = this.#lampSkill(player.now!);
     if (!skill) return;
     const why = `The lamp of a genie is worth 10 xp for each level, here in ${skill}.`;
     const report = await this.#runByCode(player, objective, 'use_lamp', { skill }, why);
     if (report.status !== 'done') return;
     this.#lampAt = -Infinity;
     this.#carry(`A lamp of a genie was used: ${describeReport(report)}`);
+  }
+
+  #lampSkill(s: Snapshot): string | null {
+    const { stats } = s;
+    const levelOf = (skill: string) => stats[skill]?.level ?? 1;
+    const asked = missing(s, this.#goal).map((l) => l.skill);
+    const open = Object.keys(stats).filter((skill) => levelOf(skill) < 99);
+    // It gives more, the higher the level is.
+    const [skill] = (asked.length > 0 ? asked : open).sort((a, b) => levelOf(b) - levelOf(a));
+    return skill ?? null;
   }
 
   /** Without the knowledge pack, the model knows neither the way to anything nor the quests. */
@@ -1696,8 +1887,10 @@ export class Operator {
     const talk = this.#talk;
     // An open question of the game comes first, and it is still there if the model was away.
     const line = ahead?.endsWith(ANSWER_ONLY)
-      ? 'NOW call tell_owner. The next job is chosen later.'
-      : closing(ahead !== null);
+      ? 'NOW call tell_owner. What to do is chosen after that.'
+      : ahead?.endsWith(STILL_BEST)
+        ? RETHINK
+        : closing(ahead !== null);
     const { dialogue } = player.now!;
     const open = (dialogue?.choices ?? windowChoices(player.now!)).length;
     const isAsked = !ahead && open > 0;

@@ -15,10 +15,11 @@ import { retreat } from './fight.ts';
 import { flee } from './flee.ts';
 import { describePlace } from './gear.ts';
 import { treatPoison } from './poison.ts';
-import { visitors } from '../random-events.ts';
+import { findLamp, visitors } from '../random-events.ts';
 import { randomEvents } from './random-events.ts';
 import type { Guard } from '../player.ts';
 import { stand } from './stand.ts';
+import { rubLamp } from './use-lamp.ts';
 import { closeWindow, couldRun, Interrupted, Stuck, turnRunOn, words, type Ctx } from './skill.ts';
 
 const EAT_BELOW = 0.5;
@@ -36,6 +37,8 @@ const STUCK_TICKS = 33;
 const EAT_EVERY_TICKS = 3;
 const CLOSE_EVERY_TICKS = 10;
 const RUN_EVERY_TICKS = 20;
+/** If a lamp could not be used, such as in a fight, that is tried again after so long. */
+const LAMP_EVERY_TICKS = 100;
 /** An attacker that this many tries have not hurt is left alone. */
 const FIGHT_BACK_TRIES = 3;
 /** Whoever has got this far from where there was no way out may try to run again. */
@@ -67,6 +70,7 @@ export function reflexes(ctx: Ctx): Guard {
   let closedAt = -Infinity;
   let ranAt = -Infinity;
   let hurtAt = -Infinity;
+  let rubbedAt = -Infinity;
   const vainly = new Map<string, number>();
   /** Talks that ended with an attacker beside, since the last fight. A blow breaks them off. */
   let broken = 0;
@@ -254,6 +258,15 @@ export function reflexes(ctx: Ctx): Guard {
           turned(player.now!),
         );
       }
+      player.disturbed = true;
+    }
+
+    // No bank takes it, and a long job would carry it about for hours.
+    const isFree = !enemy && !visitor && !ctx.ownDialogue && !s.window && !s.dialogue;
+    if (player.lampFor && isFree && findLamp(s) && s.tick - rubbedAt >= LAMP_EVERY_TICKS) {
+      rubbedAt = s.tick;
+      await rubLamp(ctx, player.lampFor);
+      if (player.now!.window) await closeWindow(player);
       player.disturbed = true;
     }
 

@@ -1183,6 +1183,21 @@ if (huntnext = true) {
     expect(game.bag).toEqual([]);
   });
 
+  it('has a lamp used in the middle of a job, before a bank could refuse it', async () => {
+    const { game, player } = play({ items: ['Bronze pickaxe'] });
+    player.watch = () => (player.lampFor = 'cooking');
+    const until = { count: 40, level: null, minutes: 20 };
+    const args = { resource: 'pretty gem', area: null, when_full: 'bank', until };
+    let given = false;
+    const progress = () => {
+      if (!given) game.give('Lamp');
+      given = true;
+    };
+    const end = await runSkill(player, 'gather', args, { progress });
+    expect(end).toMatchObject({ status: 'done', xp: { cooking: 10 } });
+    expect(game.has('Lamp')).toBe(0);
+  });
+
   it('plays the same game for the same numbers', async () => {
     const same = async () => {
       let n = 7;

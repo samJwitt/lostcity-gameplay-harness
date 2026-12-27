@@ -231,6 +231,16 @@ describe('thieve', () => {
     expect(t.actions.filter((a) => a.do === 'interact')).toEqual([]);
   });
 
+  it('says where they are, if that is not where it is sent', async () => {
+    const { t, player } = play(stats({ thieving: 1 }), () => ({}));
+    const far = { ...args, area: '3300,3300', until: never };
+    const end = await runSkill(player, 'thieve', far);
+    expect(end.reason).toMatch(
+      /^NOT STARTED YET: There is no Man near 3300,3300\. The best place for it is \d+,\d+ \(/,
+    );
+    expect(t.actions).toEqual([]);
+  });
+
   it('says which level it takes, and what else there is', async () => {
     const { player } = play({}, () => ({}));
     const end = await runSkill(player, 'thieve', { ...args, target: 'King', until: never });

@@ -108,11 +108,14 @@ function setup(...replies: Reply[]) {
   const store = new Store(':memory:');
   // The bank is known to be empty, so nobody goes there for a tool.
   store.saveBank({});
+  let skipped = 0;
   const operator = new Operator({
     model: () => model.provider,
     store,
     sleep: () => new Promise((done) => setImmediate(done)),
+    now: () => Date.now() + skipped,
   });
+  const skip = (ms: number) => (skipped += ms);
   const t = world();
   const known: { current: World | null } = { current: null };
   let abort = new AbortController();
@@ -146,7 +149,7 @@ function setup(...replies: Reply[]) {
       }
     }
   };
-  return { ...model, store, operator, t, playUntil, decisions, wellFormed, world: known };
+  return { ...model, store, operator, t, skip, playUntil, decisions, wellFormed, world: known };
 }
 
 const last = (r: ChatRequest) => String(r.messages.at(-1)!.content);
@@ -295,24 +298,71 @@ describe('Operator', () => {
     expect(o.store.hasMessages).toBe(true);
   });
 
-  it('answers the owner in the middle of a job that nothing is to follow', async () => {
+  /** Chop until the owner has a word, and see what the model makes of it. */
+  async function spokenTo(then: Reply) {
     const o = setup(
       gather('logs', { level: 20 }),
       (r) => {
-        expect(last(r)).toMatch(/THE OWNER SAYS "Are you there\?"/);
+        expect(last(r)).toMatch(/THE OWNER SAYS "Is that still best\?"/);
         expect(last(r)).toMatch(/RUNNING gather logs[^]*NOW call tell_owner/);
-        return ['tell_owner', { text: 'I am.' }];
+        return ['tell_owner', { text: 'I will see.' }];
+      },
+      (r) => {
+        expect(last(r)).toMatch(
+          /RUNNING gather logs[^]*THINK IT OVER.*The owner has said "Is that still best\?"/,
+        );
+        expect(last(r)).toMatch(/NOW call wait to let the running job go on[^\n]*$/);
+        return then;
       },
       wait,
     );
-    o.operator.setGoal('get 20 woodcutting');
-    const playing = o.playUntil(() => o.operator.state.objective === null);
+    o.operator.setGoal('get 20 woodcutting and 5 mining');
+    const playing = o.playUntil(() => o.requests.length === 4);
     await until(() => (o.t.game.now.stats['woodcutting']?.level ?? 1) >= 3);
-    o.operator.tell('Are you there?');
+    o.operator.tell('Is that still best?');
     await playing;
-    expect(o.store.messages().map((m) => m.text)).toEqual(['Are you there?', 'I am.']);
-    expect(o.requests).toHaveLength(2);
     o.wellFormed();
+    return o;
+  }
+
+  it('answers the owner in the middle of a job, and may let that go on', async () => {
+    const o = await spokenTo(wait);
+    expect(o.store.messages().map((m) => m.text)).toEqual(['Is that still best?', 'I will see.']);
+    expect(o.decisions()[0]).toMatchObject({ title: 'gather logs to level 20', status: 'done' });
+  });
+
+  it('stops the running job for what the model would rather do now', async () => {
+    const o = await spokenTo(gather('copper_ore', { level: 5 }));
+    const [first] = o.decisions();
+    expect(first).toMatchObject({ title: 'gather logs to level 20', status: 'interrupted' });
+    expect(o.t.game.now.stats['woodcutting']!.level).toBeLessThan(20);
+    expect(o.t.game.now.stats['mining']!.level).toBe(5);
+    // It was given up for good, so it is no failure and nothing that is left to be done.
+    expect(last(o.requests[3]!)).toMatch(/LAST gather copper_ore[^\n]* → done/);
+    expect(last(o.requests[3]!)).not.toMatch(/UNFINISHED|NOT RUN/);
+  });
+
+  it('goes on if the same is asked for in other words', async () => {
+    const o = await spokenTo(gather('Logs', { level: 12 }));
+    expect(o.decisions()[0]).toMatchObject({ title: 'gather logs to level 20', status: 'done' });
+  });
+
+  it('thinks a long job over when the level has gone up a good deal', async () => {
+    const o = setup(
+      gather('logs', { level: 20 }),
+      (r) => {
+        expect(last(r)).toMatch(/THINK IT OVER.*woodcutting has gone from 1 to \d+/);
+        return gather('copper_ore', { level: 3 });
+      },
+      wait,
+    );
+    o.operator.setGoal('get 20 woodcutting and 3 mining');
+    const playing = o.playUntil(() => o.requests.length === 3);
+    await until(() => (o.t.game.now.stats['woodcutting']?.level ?? 1) >= 3);
+    o.skip(6 * 60_000);
+    await playing;
+    expect(o.decisions()[0]!.status).toBe('interrupted');
+    expect(o.t.game.now.stats['mining']!.level).toBe(3);
   });
 
   it('waits for the knowledge pack before it asks the model', async () => {
