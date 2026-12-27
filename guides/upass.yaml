@@ -18,17 +18,17 @@ requires:
 risks: >-
   Three demons of level 91, Kalrag of level 89 and three paladins of level 62 have to be killed. All
   of them fight with blows only, which Protect from Melee (Prayer 43) keeps off, for a point every 3
-  seconds. There are tiles near each demon where it cannot get at anybody, and Fire strike (Magic
-  13), which hits up to 8, kills the three in 80 to 110 casts. With both it goes well from combat
-  level 75, and with 6 doses of Prayer potion from 70. There are many traps and climbs: most falls
-  cost 3 to 5 hitpoints, some a quarter of what is left, and each wrong tile of the grid 15. How
-  often they fail goes by Agility. The rope swing works two times in five at Agility 1 and nearly
-  always at 50. The ledge works once in 25 tries at Agility 1, one time in four at 25, every second
-  time at 50. From where the ledge drops one it takes a few minutes to get back to it. There is no
-  bank inside, and no way out from most of it but to go on. Whoever dies has to go all the way in
-  again. Some food is given on the way: in a crate, and by Sir Jerro and Nilhoof. Inside, only robes
-  of Zamorak may be worn in the temple. There, bolts of 5 to 10 hitpoints rain on the floor before
-  the well for 5 of every 6 seconds, from when Iban raises his arms
+  seconds. There are tiles near each demon and near Kalrag where they cannot get at anybody, and
+  Fire strike (Magic 13), which hits up to 8, kills the four in 125 to 150 casts. With both it goes
+  well from combat level 75, and with 6 doses of Prayer potion from 70. There are many traps and
+  climbs: most falls cost 3 to 5 hitpoints, some a quarter of what is left, and each wrong tile of
+  the grid 15. How often they fail goes by Agility. The rope swing works two times in five at
+  Agility 1 and nearly always at 50. The ledge works once in 25 tries at Agility 1, one time in four
+  at 25, every second time at 50. From where the ledge drops one it takes a few minutes to get back
+  to it. There is no bank inside, and no way out from most of it but to go on. Whoever dies has to
+  go all the way in again. Some food is given on the way: in a crate, and by Sir Jerro and Nilhoof.
+  Inside, only robes of Zamorak may be worn in the temple. There, bolts of 5 to 10 hitpoints rain on
+  the floor before the well for 5 of every 6 seconds, from when Iban raises his arms
 items:
   - {
       item: Shortbow,
@@ -43,9 +43,9 @@ items:
     count: 6
     how: 'about 18 coins at general stores and in Draynor. Each try at the swing takes one'
   - { item: Spade, count: 1, how: 'a few coins at general stores' }
-  - { item: Mind rune, count: 120, how: 'about 3 coins each in rune shops, for Fire strike' }
-  - { item: Air rune, count: 240, how: 'about 4 coins each there' }
-  - { item: Fire rune, count: 360, how: 'about 4 coins each there' }
+  - { item: Mind rune, count: 160, how: 'about 3 coins each in rune shops, for Fire strike' }
+  - { item: Air rune, count: 320, how: 'about 4 coins each there' }
+  - { item: Fire rune, count: 480, how: 'about 4 coins each there' }
   - item: Prayer potion(3)
     count: 2
     how: >-
@@ -333,7 +333,15 @@ steps:
     done: { has: { Iban's ashes: 1 } }
   - id: kalrag
     when: { stage: 7, reach: [*cavern], unheard: [I killed the huge blood-drinking spider] }
-    do: { kill: Kalrag, pray: Protect from Melee, at: '2356,9911,0', wait: 10 }
+    do:
+      {
+        kill: Kalrag,
+        pray: Protect from Melee,
+        by: *strike,
+        from: ['2352,9900,0', '2351,9901,0'],
+        at: '2356,9911,0',
+        wait: 10,
+      }
   - id: dove
     note: One of the caged slaves has the bones of a dove. He bites, which costs 10 hitpoints
     when:
@@ -493,5 +501,5 @@ steps:
     when: { stage: *all, cut_off: [*entry, *knights, *cavern] }
     danger: true
     needs: { Shortbow: 1, Bronze arrow: 2, Tinderbox: 1, Rope: 2, Spade: 1 }
-    wants: { Mind rune: 120, Air rune: 240, Fire rune: 360, Prayer potion(3): 2 }
+    wants: { Mind rune: 160, Air rune: 320, Fire rune: 480, Prayer potion(3): 2 }
     do: { interact: Cave entrance, option: Enter, at: '2433,3313,0', wait: 8 }
