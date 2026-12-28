@@ -4,13 +4,13 @@ A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted
 
 **It is only for servers people host themselves.** It must never connect to the live game or any other public server. [Section 4.6](#46-choosing-a-server) says how the code enforces this.
 
-This file is written for the coding agent that builds the app in [samJwitt/lostcity-gameplay-harness](https://github.com/samJwitt/lostcity-gameplay-harness). It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow)**, which also says how far the work is.
+This file is written for the coding agent that builds the app in this repository. It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow)**, which also says how far the work is.
 
 The owner's own server address and machine details are in `LOCAL.md`, which stays out of git because the repository is public.
 
 ## 0. Repository and workflow
 
-All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is **public**. The license is MIT, chosen by the owner.
+All code is in this repository, which is **public**. The license is MIT, chosen by the owner.
 
 **Where things stand** (December 27, 2026)
 
@@ -66,7 +66,7 @@ The Hermes attempt failed for two reasons, and this design removes both.
 | Live game | **Prohibited in code.** Self-hosted servers only, with no override. |
 | Running | Live view, unattended 24/7, and the ability to steer or take over. |
 | Other players | Ignore everyone. **No trading support.** The owner does any quest step that needs a trade by hand, see [section 12](#12-steps-the-owner-does-by-hand). |
-| Model | `unsloth/Qwen3.8-Flash-Next-GGUF`, quant `UD-Q4_K_XL`, on a Framework Desktop, served by gufo as a systemd unit, on a different machine from the harness. |
+| Model | `unsloth/Qwen3.8-Flash-Next-GGUF`, quant `UD-Q4_K_XL`, served by gufo on a different machine from the harness. |
 
 ### What "max everything" means in time
 
@@ -111,7 +111,7 @@ This was tested before the app was built. [Section 13](#13-milestones) has the r
 │             │                                      │ local proxy           │
 └─────────────┼──────────────────────────────────────┼───────────────────────┘
               ▼                                      ▼
-     gufo on the Framework Desktop          Lost City server (unchanged)
+     gufo on the model server               Lost City server (unchanged)
 ```
 
 Four layers decide what the character does. Faster layers always win.
@@ -604,7 +604,7 @@ The default effort is not `xhigh`, as this plan first assumed: gufo adds no effo
 
 ### 8.2 Expected speed
 
-gufo publishes these figures for Flash-Next at `UD-Q4_K_XL`, with thinking off and its default draft model: about 1,600–1,700 tokens per second reading, and 48–59 writing new text for one user. They were measured on a newer chip than the Framework Desktop's Strix Halo, but gufo reports the two within about 5% of each other on the last build it measured on both.
+gufo publishes these figures for Flash-Next at `UD-Q4_K_XL`, with thinking off and its default draft model: about 1,600–1,700 tokens per second reading, and 48–59 writing new text for one user. They were measured on a newer chip than the one used here, but gufo reports the two within about 5% of each other on the last build it measured on both.
 
 A decision that adds 900 tokens and writes 120 should therefore take about 3–4 seconds, plus network time.
 
