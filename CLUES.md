@@ -9,7 +9,7 @@ Paths that begin with `scripts/` are in the pinned Content repository, which the
 | Part | What it brings                                                       | State     |
 | ---- | -------------------------------------------------------------------- | --------- |
 | 1    | This design                                                          | **Done**  |
-| 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | Not begun |
+| 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | **Done**  |
 | 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | Not begun |
 | 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | Not begun |
 | 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | Not begun |
@@ -24,7 +24,7 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 
 **Only one at a time.** No clue drops, and none can be picked up, while a clue or its casket is in the bag or in the bank (`trail_hasclue_all`). A scroll that is left in the bank therefore costs every later one.
 
-**Who leaves them.** `~trail_easycluedrop(128, …)` and the like stand in 31 scripts of drops. The first number is the chance: mostly 1 in 128, for two kinds of creature 1 in 64.
+**Who leaves them.** `~trail_easycluedrop(128, …)` and the like stand in 31 scripts of drops. The first number is the chance: 1 in 128 for 85 of the 89 kinds of creatures, 1 in 64 for two, and 1 in 129 and 1 in 138 for one each.
 
 **Telling them apart.** Every scroll is called "Clue scroll", whatever it asks. Only the number of the item says which it is.
 
@@ -32,16 +32,16 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 
 | Kind        | Easy   | Medium | Hard   | What it takes                                                                    |
 | ----------- | ------ | ------ | ------ | -------------------------------------------------------------------------------- |
-| Dig         | 6      | 4      | 11     | A Spade. Maps and some riddles.                                                  |
+| Dig         | 6      | 4      | 10     | A Spade. Maps and some riddles.                                                  |
 | Coordinates | none   | 20     | 31     | A Spade, Sextant, Watch and Chart. All but one of the hard ones have a guardian. |
 | Search      | 46     | 5      | 10     | Open or search one certain crate, chest, drawer or bookcase.                     |
 | Locked      | none   | 7      | none   | A key that a certain creature leaves.                                            |
 | Talk        | 14     | 14     | 4      | Talk to somebody.                                                                |
 | Challenge   | none   | 6      | none   | Talk, then answer a question with a number.                                      |
-| Puzzle box  | none   | none   | 8      | Talk, solve a sliding puzzle, talk again.                                        |
+| Puzzle box  | none   | none   | 9      | Talk, solve a sliding puzzle, talk again.                                        |
 | **All**     | **66** | **56** | **64** |                                                                                  |
 
-18 of the hard ones are in the Wilderness: 15 by coordinates, 2 to dig, 1 to search.
+18 of the hard ones are in the Wilderness: 15 by coordinates, 2 to dig, 1 to search. For `medium_riddle001` only the key comes from there: `isWild` counts it too.
 
 **The settings of the item** (`configs/trail_*.obj`) say most of it: `trail_desc` (what the scroll says), `trail_coord` (the tile), `trail_casket` (what digging gives: this is a dig), `trail_loc` (search what stands on the tile), `trail_sextant` and `trail_guardian`. The rest is in scripts:
 
@@ -51,21 +51,22 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 - **Locked:** `medium_riddle001` to `005`, `007` and `008`. Which creature leaves which key is in `trail_checkmediumdrop` (`scripts/medium/trail_clue_medium.rs2`), by type, by category or by name. The key only drops while its clue is in the bag and there is no such key yet. The places are in `drawers.rs2` and `chests.rs2`. The key is used up.
 - **Talk:** no setting says whom. Follow every `[opnpc1,…]` script to `~progress_clue_<tier>(<clue>, …)`. This finds somebody for all 46 that are solved by talking. One is found by a category (`_sailor`), of which only one person will do. One of the glider pilots will do only at one of the places where they stand (`hard_riddle021`).
 - **Challenge:** `medium_anagram001`, `002`, `003`, `006`, `007`, `008`. The first talk gives a "Challenge scroll", the second asks for a number. The answer is the scroll's setting `trail_challenge_answer`.
-- **Puzzle box:** `hard_riddle016` to `021`, `025`, `026`. A window of 5 by 5 with 24 pieces named "Sliding piece", in one of three pictures. **The window stays open when the puzzle is solved.**
+- **Puzzle box:** `hard_riddle014`, `016` to `021`, `025`, `026`. A window of 5 by 5 with 24 pieces named "Sliding piece", in one of three pictures. **The window stays open when the puzzle is solved.**
 - **Guardian:** the first dig calls a Zamorak Wizard (level 65) or a Saradomin Wizard (level 108), and gives no casket. Once he is dead, dig again. He is gone if the character gets more than 17 tiles away, and the next dig calls him anew. Both fight with spells as soon as they are kept at a distance.
 
 **The three instruments** come from a round that starts with a coordinate clue in the bag: the Observatory professor (the choice about Treasure Trails), Murphy at Port Khazard (Sextant), Brother Kojo at the Clock Tower (Watch), and the professor again (Chart). They are kept for good, and whoever gave one gives it again if it is lost. The professor only talks about this before the Observatory Quest is begun or after it is complete. How far the round is, the client is not told.
 
-**What can be reached.** Every place was tried from Lumbridge with the pack's router, except those of the ten clues whose place is only in a script. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, eight are left that the router knows no way to:
+**What can be reached.** `pnpm knowledge` tries every place from Lumbridge with the pack's router. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, nine are left that the router knows no way to (`CUT_OFF` in `packages/knowledge/clue-check.ts`):
 
-| Clue                            | Where                           | What is in the way                                                                                                                                  |
-| ------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `medium_sextant006`             | 2512,3467                       | The island at Baxtorian Falls: a raft, then a rope. The guide `waterfall` does it.                                                                  |
-| `medium_sextant008`             | 2848,3296                       | Crandor. The guide `dragon` goes there.                                                                                                             |
-| `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: an axe, a machete and the Radimus notes. The guide `legends` cuts a way in.                                                     |
-| `hard_sextant024`               | 2542,3031                       | Gu'Tanoth, behind the rocks that are jumped over.                                                                                                   |
-| `hard_riddle011`                | 3161,9905                       | Underground near Varrock. **Not found out yet.**                                                                                                    |
-| `hard_sextant028`               | 3374,3250                       | **Inside a ring of the Duel Arena**, which only two players in a duel get into. The harness leaves other players alone, so this one cannot be done. |
+| Clue                            | Where                           | What is in the way                                                                                                                                                          |
+| ------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `medium_sextant006`             | 2512,3467                       | The island at Baxtorian Falls: a raft, then a rope. The guide `waterfall` does it.                                                                                          |
+| `medium_sextant008`             | 2848,3296                       | Crandor. The guide `dragon` goes there.                                                                                                                                     |
+| `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: an axe, a machete and the Radimus notes. The guide `legends` cuts a way in.                                                                             |
+| `hard_sextant020`               | 2961,3024                       | The shipyard on Karamja. The worker at the gate asks for a password, also after The Grand Tree, until Monkey Madness has got past its start. The guide `grandtree` says it. |
+| `hard_sextant024`               | 2542,3031                       | Gu'Tanoth, behind the rocks that are jumped over.                                                                                                                           |
+| `hard_riddle011`                | 3161,9905                       | The sewers of Varrock, behind the web at 3210,9898. Any blade that slashes, or a knife, cuts it, at the second try on average.                                              |
+| `hard_sextant028`               | 3374,3250                       | **Inside a ring of the Duel Arena**, which only two players in a duel get into. The harness leaves other players alone, so this one cannot be done.                         |
 
 ## How it is built
 
@@ -77,21 +78,22 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 
 - The pieces of the three puzzles become `Sliding piece (1)` to `(24)`, as the buttons of Monkey Madness are already.
 - Caskets, challenge scrolls and puzzle boxes stay as they are: nothing needs to know which one it is.
-- `loot` with "Clue scroll" has to take every one of them, and `lookup` has to have one entry for all, not 188.
+- `loot` with "Clue scroll" takes every one of them, and `lookup` has one entry for all, not 188. A meal gives way to one in a full bag, as its price says nothing of what it is worth.
 
 ### In the pack
 
-A new `packages/knowledge/src/clues.ts` works out every clue in play from the content, and `World` gets a way to look one up by the name of the item:
+`packages/knowledge/src/clues.ts` works out every clue in play from the content. It runs the scripts of whoever and whatever might solve a clue, with the scroll in the bag, and sees which of them hands out the next one. What a script asks for on the way is put in the bag too, and becomes a need of the step. `World.clues` has them by the name of the scroll:
 
 ```ts
 interface Clue {
   item: string; // Clue scroll (2677)
+  key: string; // what the scripts call it
   tier: 'easy' | 'medium' | 'hard';
   kind: 'dig' | 'coordinates' | 'search' | 'locked' | 'talk' | 'challenge' | 'puzzle';
   text: string; // what the scroll says, without marks for colour
   steps: GuideStep[]; // how it is solved
   at: Spot | null; // where, or null if it depends on who is found
-  isWild: boolean;
+  isWild: boolean; // some step of it is in the Wilderness
   guardian: { name: string; level: number } | null;
 }
 ```
@@ -104,7 +106,7 @@ One tool, `clue`, with only `food` (nullable, as in `quest_step`). There is neve
 
 1. Find the clue or casket in the bag, or else in the bank. Open a casket.
 2. Look the clue up, fetch what its steps take, and do them.
-3. The clue is solved when the scroll is gone, or another one is there. Go on with that.
+3. The clue is solved when the scroll is gone, or another one is there. Go on with that. The next clue is drawn from all of its tier, so once in about 60 times it is the same one again: what the game says has to count as well.
 4. Before the last clues, make room for the reward. End when it is there, and say what it was.
 
 It ends early, with what there is to know, if:
@@ -118,7 +120,7 @@ A step of a clue needs what a step of a quest needs: fetching, food, room, gear,
 ### What the model is told
 
 - A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, and the danger. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
-- `FIGHT` names clue scrolls among what a creature leaves, with their share. The pack does not know this yet: `leavings()` in `knowledge/src/facts.ts` only sees `obj_add`, and clues drop through a procedure.
+- `FIGHT` names clue scrolls among what a creature leaves, under "seldom", since part 2. It leaves out the share, as `describeLeaving` does with all that is below 1 in 10; `lookup` says it.
 - One sentence on the tool in the system prompt and one on the `CLUE` line. The tool goes to the end of the list. Both cost the prompt cache once, so they go in complete with part 3.
 
 ### In the simulator
@@ -136,11 +138,17 @@ The clue scripts run as they are. These gaps in `packages/sim/src/scripted.ts` h
 ### Part 2: the knowledge pack
 
 - The names by number, in `namesakes.ts` and `content.ts`.
-- `clues.ts`, its table (raise `SCHEMA`), and `World`: also in the fakes in `core/test` and `knowledge/test`.
+- `clues.ts`, its table, and `World.clues`: also in the fakes in `core/test` and `knowledge/test`.
 - Clue scrolls in `leavings()`, with the share from the call.
 - `pnpm knowledge` checks that every clue in play has steps, that whom and what they name is there, and that there is a way for somebody with all quests. What has no way is listed by name with a reason, and the check fails if that list is not exactly right.
 
-**Done when** all 186 clues have a kind and steps, the counts are those of the table above, and the list has nothing but the eight.
+**Done:** all 186 clues have a kind and steps, the counts are those of the table above, and the list has the nine above. What the next parts should know of the steps:
+
+- They leave a casket shut. The skill opens it.
+- A closed chest gives the clue as it is opened, and an open one as it is searched, so both parts of that step are `maybe`. Look for the end of the clue after each part, or the second is done for the next clue, in vain.
+- A step has no `done` unless it fetches something. The end of the scroll is the end of the step.
+- The guardian is a step of its own, `when` he is seen. It is before the step that digs, and so comes first once he is there.
+- A step says no place where somebody lives in several places and anyone of that name will do.
 
 ### Part 3: easy clues
 
@@ -166,7 +174,7 @@ The clue scripts run as they are. These gaps in `packages/sim/src/scripted.ts` h
 - Puzzle boxes: `slide` in `core/src/quests/perform.ts` counts the closing of the window as success, and says "The tiles do not move." when there is nothing left to move. Here the window stays open, so it has to see that the puzzle is solved, and close it. `solveSliding` takes any width.
 - Guardians: dig, fight with food and prayers, dig again, all without going more than 17 tiles away. If the character has to flee, it says so, and whether to come back is the model's choice.
 - The Wilderness: the warning with its level, and only what is needed in the bag, because of what a death there costs.
-- The Kharazi Jungle, Gu'Tanoth, and the place near Varrock that is still to be found out.
+- The Kharazi Jungle, Gu'Tanoth, the shipyard on Karamja and the web in the sewers of Varrock.
 - What a trail of each tier brings on average, from the scripts of the rewards, so that the model can weigh it.
 
 **Done when** all hard clues but the one in the Duel Arena are solved on three seeds, that one ends with a clear reason, and `pnpm sim clues` runs in CI.

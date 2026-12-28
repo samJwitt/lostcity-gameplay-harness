@@ -850,12 +850,32 @@ describe('lookup', () => {
     const npcs = [...readWorld(content).npcs.values()];
     const left = leavings(content, new Map(npcs.map((c) => [c.key, c])));
     // Its script says nothing of bones. The ogre has no script, and so it leaves them.
-    expect(left.get('druid')).toEqual([{ item: 'Herb', count: 1, share: 0.25 }]);
+    expect(left.get('druid')).toEqual([
+      { item: 'Herb', count: 1, share: 0.25 },
+      { item: 'Clue scroll', count: 1, share: 1 / 64 },
+    ]);
     expect(atlas.lairs(at(5, 5), who)).toMatchObject([
       { name: 'Ogre', leaves: [{ item: 'Bones', count: 1, share: 1 }] },
     ]);
     const [bones, horn] = ['Bones', 'Horn'].map((item) => ({ item, count: 1, share: 1 }));
     expect(shared([[bones!, horn!], [bones!]])).toEqual([bones, { ...horn, share: 0.5 }]);
+  });
+
+  it('has one entry for all clue scrolls, and knows each by its number', () => {
+    const all = atlas.lookup('clue scroll', at(5, 5), who);
+    expect(all).toMatch(
+      /^Clue scroll \(item\): A step of a treasure trail\..*Druid level 13 \(1 in 64\)/,
+    );
+    expect(all).not.toMatch(/Clue scroll \(\d/);
+    expect(atlas.leftBy('Clue scroll')).toBe('Druid level 13 (1 in 64)');
+    expect(atlas.called('clue scroll')).toBe('Clue scroll');
+    expect(['Clue scroll', 'Clue scroll (27)'].map((n) => atlas.value(n))).toEqual([1, 2]);
+    // The other one is never handed out.
+    expect(Object.keys(atlas.clues)).toEqual(['Clue scroll (27)']);
+    expect(atlas.clues['Clue scroll (27)']).toMatchObject({
+      kind: 'talk',
+      text: 'Ask the monk.',
+    });
   });
 
   it('knows who leaves herbs behind, and what they may turn out to be', () => {

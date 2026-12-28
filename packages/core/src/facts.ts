@@ -1,4 +1,4 @@
-import { unnoted } from '@harness/protocol';
+import { unnoted, withoutNumber } from '@harness/protocol';
 import type { NpcSeen, Recipe, Resource, Scenery, Snapshot, Tile } from '@harness/protocol';
 import { isTrap } from './random-events.ts';
 
@@ -222,7 +222,9 @@ export function nameIn(names: string[], asked: string): string | null {
   return doses.sort((a, b) => b.localeCompare(a))[0] ?? null;
 }
 
+/** Whether something is called so. "Clue scroll" means every one of them, whatever its number. */
 export const named = (name: string) => {
   const wanted = plain(name).replace(/s$/, '');
-  return (thing: { name: string }) => plain(thing.name).replace(/s$/, '') === wanted;
+  const isIt = (called: string) => plain(called).replace(/s$/, '') === wanted;
+  return (thing: { name: string }) => isIt(thing.name) || isIt(withoutNumber(thing.name));
 };

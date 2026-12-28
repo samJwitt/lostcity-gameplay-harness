@@ -1,6 +1,7 @@
 export * from './atlas.ts';
 export * from './build.ts';
 export * from './chase.ts';
+export { cluesInPlay, readClues } from './clues.ts';
 export * from './collision.ts';
 export * from './content.ts';
 export { attackRange, maxRange, sizeOf, wander, type Creature } from './creatures.ts';

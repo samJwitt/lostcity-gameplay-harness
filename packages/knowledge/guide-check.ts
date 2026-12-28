@@ -24,6 +24,7 @@ import {
   type Library,
   type readWorld,
 } from './src/index.ts';
+import { param } from './src/content.ts';
 import { parseCoord } from './src/script.ts';
 
 /** Characters walk about, and big things have a middle of their own. */
@@ -99,13 +100,20 @@ function changed(library: Library, types: Things, scenery: readonly Piece[]): Pi
     const all = known.get(first.key) ?? [first];
     if (known.has(first.key)) return all;
     // It may turn into something that turns into something else.
-    for (const { key, category } of all) {
+    for (const { key, category, config } of all) {
       const names = [key, `_${category}`].flatMap((k) => triggers.get(k) ?? []);
       for (const name of new Set(names.flatMap((n) => [...library.reach(n)]))) {
         // Its own script may hand on what it becomes, such as the chest that is open.
         const word = names.includes(name) ? /[(,] *(\w+)/g : /\bloc_change\((\w+)/g;
-        for (const [, next] of library.source(name).matchAll(word)) {
-          const type = types.get(next!);
+        const text = library.source(name);
+        // Many have it as a setting: every closed chest names the open one that belongs to it.
+        const set = names.includes(name) ? [...text.matchAll(/\bloc_param\((\w+)\)/g)] : [];
+        const nexts = [
+          ...[...text.matchAll(word)].map(([, next]) => next),
+          ...set.map(([, setting]) => param(config, setting!)),
+        ];
+        for (const next of nexts) {
+          const type = types.get(next ?? '');
           if (type?.name && !all.includes(type)) all.push(type);
         }
       }
@@ -495,6 +503,16 @@ export function checkGuides(
       }
     }
     stages(guide, quest, tell);
+  }
+  // They have the steps of guides. What ways lead to them is looked at elsewhere.
+  for (const { key, steps } of Object.values(atlas.clues)) {
+    for (const { id, needs, done, do: parts } of steps) {
+      const tell = (what: string) => problems.push(`${key}: ${id}: ${what}`);
+      for (const item of Object.keys({ ...needs, ...done?.has })) {
+        if (!items.has(plain(item))) tell(`there is no item "${item}"`);
+      }
+      for (const d of parts) doing(d, false, false, [], expert, []).forEach(tell);
+    }
   }
   return { problems, alike };
 

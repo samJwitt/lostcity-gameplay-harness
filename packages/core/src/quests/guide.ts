@@ -166,9 +166,12 @@ export const belowAdvice = ({ requires }: Guide, s: Snapshot): string =>
     .map(({ skill, level, now }) => `${skill} ${level} (now ${now})`)
     .join(' and ');
 
-/** Whether something is the same with as many doses as asked for, "Serum 207 (1)", or with more. */
+/**
+ * Whether something is the same with as many doses as asked for, "Serum 207 (1)", or with more.
+ * Longer numbers count nothing, but tell one clue scroll from another.
+ */
 export const hasDoses = (asked: string) => {
-  const parts = (name: string) => /^(.+?) ?\((\d+)\)$/.exec(name);
+  const parts = (name: string) => /^(.+?) ?\((\d)\)$/.exec(name);
   const [, what, least] = parts(asked) ?? [];
   return (name: string) => {
     const [, its, doses] = parts(name) ?? [];

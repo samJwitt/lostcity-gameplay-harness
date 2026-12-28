@@ -1,3 +1,4 @@
+import type { Clue } from './clues.ts';
 import type { Autocast, BattleSpell, Guard, Wearable } from './combat.ts';
 import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
@@ -253,6 +254,8 @@ export interface World {
   readonly quests: readonly QuestFacts[];
   /** How to do them, for those that have been written down. */
   readonly guides: readonly Guide[];
+  /** All clues of treasure trails, by the names of their scrolls. */
+  readonly clues: Readonly<Record<string, Clue>>;
   /** What the game's scripts do for a quest when this character or thing is used, or null. */
   script(quest: string, name: string): string | null;
   /**

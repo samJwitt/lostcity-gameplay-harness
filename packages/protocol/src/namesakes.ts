@@ -157,6 +157,20 @@ const all: [id: number, key: string, name: string][] = [
       `Sliding button (${n})`,
     ];
   }),
+  // The pieces of the puzzle boxes of clue scrolls, in the same way. There are three pictures.
+  ...(
+    [
+      [2749, 'b'],
+      [3619, 'c'],
+      [3643, 'd'],
+    ] as const
+  ).flatMap(([first, picture]) =>
+    Array.from({ length: 24 }, (_, i): [number, string, string] => [
+      first + i,
+      `trail_slidingpuzzle${picture}${String(i + 1).padStart(2, '0')}`,
+      `Sliding piece (${i + 1})`,
+    ]),
+  ),
   [4022, 'mm_amulet_of_monkey_speak_without_string', "M'speak amulet (unstrung)"],
   [4024, 'mm_monkey_greegree_for_small_ninja_monkey', 'Monkey greegree (small ninja monkey)'],
   [4025, 'mm_monkey_greegree_for_medium_ninja_monkey', 'Monkey greegree (medium ninja monkey)'],
@@ -169,10 +183,20 @@ const all: [id: number, key: string, name: string][] = [
   [4084, 'trollromance_toboggon_waxed', 'Sled (waxed)'],
 ];
 
+/**
+ * What every clue scroll is called, whatever it asks for. Only its number says which one it is, so
+ * that becomes a part of its name: "Clue scroll (2677)".
+ */
+export const CLUE_SCROLL = 'Clue scroll';
+export const isClueScroll = (name: string): boolean => name.startsWith(`${CLUE_SCROLL} (`);
+/** What clue scrolls are called together, and everything else by its own name. */
+export const withoutNumber = (name: string): string => (isClueScroll(name) ? CLUE_SCROLL : name);
+
 const byId = new Map(all.map(([id, , name]) => [id, name]));
 
 /** What to call an item, by the number that the client knows it by. */
 export function callItem(id: number, name: string): string {
+  if (name === CLUE_SCROLL) return `${CLUE_SCROLL} (${id})`;
   const own = byId.get(id);
   // Numbers may differ in another version of the game.
   return own?.startsWith(`${name} (`) ? own : name;

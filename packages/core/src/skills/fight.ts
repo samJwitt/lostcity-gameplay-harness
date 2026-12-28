@@ -1,3 +1,4 @@
+import { isClueScroll } from '@harness/protocol';
 import type { FoundPlace, Leaving, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
 import {
   blowsWith,
@@ -425,12 +426,15 @@ async function loot(
   const isMeal = (g: { name: string }) => world?.foods[g.name] !== undefined;
   const worth = (g: { name: string; count: number }) =>
     world && !forGuide ? worthOf(world, g.name) * g.count : 0;
-  /** A guide needs what it names. Else a meal only gives way to what is worth more than it. */
+  /**
+   * A guide needs what it names. Else a meal only gives way to what is worth more than it. What a
+   * clue scroll is worth, its price does not say.
+   */
   const isWorthMeal = (g: { name: string; count: number }) => {
     const prices = player
       .now!.inventory.filter(player.isMeal)
       .map((i) => world?.value(i.name) ?? 0);
-    return forGuide || worth(g) > Math.min(...prices);
+    return forGuide || isClueScroll(g.name) || worth(g) > Math.min(...prices);
   };
   const passed = new Set<string>();
   let isNews = false;

@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import type { Spot } from '@harness/protocol';
+import { cluesInPlay, readClues } from '../src/clues.ts';
+import { filesFrom, openContent } from '../src/content.ts';
+import { creatures } from '../src/creatures.ts';
+import { Library } from '../src/runescript.ts';
+import { sceneryTypes } from '../src/scenery.ts';
+import { Scripts } from '../src/script.ts';
+
+const clue = (key: string, ...lines: string[]) =>
+  [`[trail_clue_${key}]`, 'name=Clue scroll', 'desc=A clue.', ...lines].join('\n');
+const list = (tier: string, ...keys: string[]) =>
+  [`[trail_${tier}_enum]`, ...keys.map((k, i) => `val=${i},trail_clue_${k}`)].join('\n');
+const thing = (key: string, name: string, ...more: string[]) =>
+  [`[${key}]`, `name=${name}`, ...more].join('\n');
+
+const objs = [
+  clue(
+    'easy_1',
+    'param=trail_desc,Dig by|the @red@old@bla@ well.',
+    'param=trail_coord,0_50_50_5_5',
+  ),
+  clue('easy_2', 'param=trail_loc,yes', 'param=trail_coord,0_50_50_9_9'),
+  clue('easy_3'),
+  clue('medium_1'),
+  clue('medium_2'),
+  clue('hard_1', 'param=trail_coord,0_50_58_1_1', 'param=trail_sextant,yes'),
+  clue('hard_2'),
+  thing('casket', 'Casket'),
+  thing('watch', 'Watch'),
+  thing('sum', 'Challenge scroll', 'param=trail_challenge_answer,42'),
+  thing('pieces', 'Puzzle box', 'iop1=Open'),
+  thing('box_key', 'Box key'),
+]
+  .join('\n')
+  .replace(/(param=trail_coord,0_50_(?:50_5_5|58_1_1))/g, '$1\nparam=trail_casket,casket')
+  .replace(/param=trail_sextant,yes/, '$&\nparam=trail_guardian,sage');
+
+/** A few clues that no game has, solved by scripts like those of the game. */
+const content = openContent(
+  filesFrom(
+    new Map(
+      Object.entries({
+        'pack/obj.pack': [
+          ...['easy_1', 'easy_2', 'easy_3', 'medium_1', 'medium_2', 'hard_1', 'hard_2'].map(
+            (key, i) => `${i + 1}=trail_clue_${key}`,
+          ),
+          ...['casket', 'watch', 'sum', 'pieces', 'box_key', 'spade'].map(
+            (k, i) => `${i + 8}=${k}`,
+          ),
+        ].join('\n'),
+        'pack/npc.pack': '1=baker\n2=other_baker\n3=teacher\n4=rat\n5=sage\n6=riddler',
+        'pack/loc.pack': '1=box_shut\n2=box_open\n3=safe',
+        'scripts/minigames/game_trail/all.enum': [
+          list('easy', 'easy_1', 'easy_2', 'easy_3'),
+          list('medium', 'medium_1', 'medium_2'),
+          list('hard', 'hard_1', 'hard_2'),
+        ].join('\n'),
+        'scripts/minigames/game_trail/all.obj': objs,
+        'scripts/all.obj': thing('spade', 'Spade', 'iop1=Dig'),
+        'scripts/all.npc': [
+          thing('baker', 'Baker', 'op1=Talk-to'),
+          thing('other_baker', 'Baker', 'op1=Talk-to'),
+          thing('teacher', 'Teacher', 'op1=Talk-to'),
+          thing('riddler', 'Riddler', 'op1=Talk-to'),
+          thing('rat', 'Rat', 'op2=Attack', 'vislevel=2'),
+          thing('sage', 'Angry sage', 'op2=Attack', 'vislevel=70'),
+        ].join('\n'),
+        'scripts/all.loc': [
+          thing('box_shut', 'Closed box', 'op1=Open'),
+          thing('box_open', 'Open box', 'op1=Search'),
+          thing('safe', 'Safe', 'op1=Open'),
+        ].join('\n'),
+        'scripts/all.constant': '^false = 0',
+        'scripts/all.rs2': `
+[opheld1,spade]
+def_obj $clue = inv_getobj(inv, 0);
+if (distance(coord, oc_param($clue, trail_coord)) > 1) return;
+if (oc_param($clue, trail_sextant) = true & inv_total(inv, watch) = 0) return;
+if (oc_param($clue, trail_guardian) ! null & testbit(%trail_status, 4) = ^false) {
+  npc_add(coord, oc_param($clue, trail_guardian), 500);
+  return;
+}
+inv_add(inv, oc_param($clue, trail_casket), 1);
+
+[oploc1,box_shut] loc_change(box_open, 100);
+[oploc1,box_open]
+if (inv_total(inv, trail_clue_easy_2) > 0) ~progress_clue_easy(trail_clue_easy_2, "Well.");
+
+[opnpc1,baker]
+if (inv_total(inv, trail_clue_easy_3) > 0) ~progress_clue_easy(trail_clue_easy_3, "Well.");
+[opnpc1,other_baker] ~chatnpc("Bread?");
+
+[opnpc1,teacher]
+if (inv_total(inv, trail_clue_medium_1) = 0) return;
+if (inv_total(inv, sum) = 0) {
+  inv_add(inv, sum, 1);
+  return;
+}
+p_countdialog;
+if (last_int = oc_param(sum, trail_challenge_answer)) {
+  ~progress_clue_medium(trail_clue_medium_1, "Right.");
+}
+
+[ai_queue3,rat]
+if (inv_total(inv, trail_clue_medium_2) > 0) obj_add(npc_coord, box_key, 1, 200);
+[oploc1,safe]
+if (inv_total(inv, trail_clue_medium_2) > 0 & inv_total(inv, box_key) > 0) {
+  ~progress_clue_medium(trail_clue_medium_2, "Well.");
+}
+
+[opnpc1,riddler]
+if (inv_total(inv, trail_clue_hard_2) = 0) return;
+if (inv_total(inv, pieces) = 0) {
+  inv_add(inv, pieces, 1);
+  return;
+}
+if (~trail_puzzle_complete = true) ~progress_clue_hard(trail_clue_hard_2, "Well.");
+[proc,trail_puzzle_complete]()(boolean) return (false);
+`,
+      }),
+    ),
+  ),
+);
+
+const scripts = new Scripts(content);
+const npcs = creatures(content, scripts);
+const byId = sceneryTypes(content);
+const types = new Map([...byId.values()].map((t) => [t.key, t]));
+const spot = (x: number, z: number): Spot => ({ x: 3200 + x, z: 3200 + z, level: 0 });
+const lives = (id: number, x: number, z: number) => ({ creature: npcs.get(id)!, ...spot(x, z) });
+const stands = (id: number, x: number, z: number) => ({
+  ...{ type: byId.get(id)!, shape: 10, angle: 0 },
+  ...spot(x, z),
+});
+const world = {
+  ...{ npcs, types },
+  scenery: [stands(1, 9, 9), stands(1, 20, 9), stands(3, 30, 30)],
+  spawns: [
+    ...[lives(1, 40, 40), lives(2, 5, 40), lives(3, 50, 5), lives(6, 55, 55)],
+    ...[lives(4, 28, 30), lives(4, 60, 60)],
+  ],
+};
+const clues = new Map(readClues(content, new Library(content), world).map((c) => [c.key, c]));
+const of = (key: string) => clues.get(`trail_clue_${key}`);
+
+describe('clues', () => {
+  it('are all known, by a name with the number of the scroll', () => {
+    expect([...clues.keys()]).toEqual(cluesInPlay(content).map((c) => c.key));
+    expect(of('medium_1')).toMatchObject({ item: 'Clue scroll (4)', tier: 'medium' });
+  });
+
+  it('say what the scroll says, without marks for colours and lines', () => {
+    expect(of('easy_1')!.text).toBe('Dig by the old well.');
+  });
+
+  it('are dug up with a spade, and with instruments and after a fight if the script says so', () => {
+    const dig = { interact: 'Spade', option: 'Dig' };
+    expect(of('easy_1')).toMatchObject({
+      ...{ kind: 'dig', at: spot(5, 5), isWild: false, guardian: null },
+      steps: [{ needs: { Spade: 1 }, do: [{ go: true, at: spot(5, 5), within: 1 }, dig] }],
+    });
+    expect(of('hard_1')).toMatchObject({
+      ...{ kind: 'coordinates', isWild: true, guardian: { name: 'Angry sage', level: 70 } },
+      steps: [
+        { id: 'guardian', do: [{ kill: 'Angry sage', level: 70 }] },
+        { id: 'dig', needs: { Spade: 1, Watch: 1 }, danger: true },
+      ],
+    });
+  });
+
+  it('are found in what stands at one place, which is opened first', () => {
+    const there = { at: spot(9, 9), exact: true };
+    expect(of('easy_2')).toMatchObject({
+      kind: 'search',
+      steps: [
+        {
+          do: [
+            { interact: 'Closed box', option: 'Open', maybe: true, ...there },
+            { interact: 'Open box', option: 'Search', ...there },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('are solved by one of those with the same name, and so it is said where they live', () => {
+    expect(of('easy_3')).toMatchObject({
+      ...{ kind: 'talk', at: spot(40, 40) },
+      steps: [{ do: [{ talk: 'Baker', at: spot(40, 40) }] }],
+    });
+  });
+
+  it('take an answer, or a puzzle that is solved', () => {
+    const teacher = { talk: 'Teacher', at: spot(50, 5) };
+    const had = { 'Challenge scroll': 1 };
+    expect(of('medium_1')).toMatchObject({
+      kind: 'challenge',
+      steps: [
+        { do: [teacher], when: { lacks: ['Challenge scroll'] }, done: { has: had } },
+        { do: [teacher, { enter: 42 }], needs: had },
+      ],
+    });
+    expect(of('hard_2')).toMatchObject({
+      kind: 'puzzle',
+      steps: [
+        { done: { has: { 'Puzzle box': 1 } } },
+        {
+          do: [
+            { interact: 'Puzzle box', option: 'Open' },
+            { slide: 'Sliding piece' },
+            { talk: 'Riddler' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('are behind a lock, with the key from whoever lives nearest', () => {
+    expect(of('medium_2')).toMatchObject({
+      ...{ kind: 'locked', at: spot(30, 30) },
+      steps: [
+        { do: [{ kill: 'Rat', loot: ['Box key'], at: spot(28, 30) }], danger: true },
+        { do: [{ interact: 'Safe', option: 'Open' }], needs: { 'Box key': 1 } },
+      ],
+    });
+  });
+
+  it('are left out if nothing solves them, which the check then says', () => {
+    const none = readClues(content, new Library(content), { ...world, spawns: [], scenery: [] });
+    expect(none.map((c) => c.kind)).toEqual(['dig', 'coordinates']);
+  });
+});

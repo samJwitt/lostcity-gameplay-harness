@@ -14,6 +14,7 @@ import {
   findQuest,
   forget,
   freshMemory,
+  hasDoses,
   holds,
   itemsToGet,
   leftOf,
@@ -1983,8 +1984,22 @@ describe('what a quest needs', () => {
     expect([callItem(594, 'Torch'), callItem(596, 'Torch')]).toEqual([
       ...['Torch (lit)', 'Torch (unlit)'],
     ]);
+    expect([callItem(2677, 'Clue scroll'), callItem(2678, 'Clue scroll')]).toEqual([
+      ...['Clue scroll (2677)', 'Clue scroll (2678)'],
+    ]);
+    expect([2749, 3642, 3666].map((id) => callItem(id, 'Sliding piece'))).toEqual([
+      ...['Sliding piece (1)', 'Sliding piece (24)', 'Sliding piece (24)'],
+    ]);
     // In another version of the game the number may stand for something else.
     expect([callItem(275, 'Pot'), callItem(1, 'Pot')]).toEqual(['Pot', 'Pot']);
+  });
+
+  it('may have more doses than asked for, but no other number', () => {
+    expect(['Serum 207 (3)', 'Serum 207 (1)'].map(hasDoses('Serum 207 (2)'))).toEqual([
+      true,
+      false,
+    ]);
+    expect(hasDoses('Clue scroll (2677)')('Clue scroll (2678)')).toBe(false);
   });
 
   it('is not eaten', () => {

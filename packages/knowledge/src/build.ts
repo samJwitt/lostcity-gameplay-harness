@@ -1,7 +1,8 @@
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type { Spot, Traveller } from '@harness/protocol';
+import { withoutNumber, type Spot, type Traveller } from '@harness/protocol';
 import { Collision, TILES, STEPS } from './collision.ts';
+import { readClues } from './clues.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
 import { facts, leavings, shared, shownAs } from './facts.ts';
@@ -39,7 +40,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 29;
+export const SCHEMA = 30;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -56,6 +57,7 @@ const TABLES = `
   CREATE TABLE site (json TEXT NOT NULL) STRICT;
   CREATE TABLE recipe (json TEXT NOT NULL) STRICT;
   CREATE TABLE quest (json TEXT NOT NULL) STRICT;
+  CREATE TABLE clue (json TEXT NOT NULL) STRICT;
   CREATE TABLE excerpt (quest TEXT, name TEXT, text TEXT) STRICT;
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
@@ -447,6 +449,8 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const library = new Library(content);
   const quests = readQuests(content, library);
   for (const quest of quests) put('quest', JSON.stringify(quest));
+  const setting = { scenery, spawns, npcs, types: made.types };
+  for (const clue of readClues(content, library, setting)) put('clue', JSON.stringify(clue));
   const called = new Map([
     ...[...made.types.values()].map((t) => [t.key, t.name] as const),
     ...[...npcs.values()].map((c) => [c.key, c.name] as const),
@@ -466,7 +470,9 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     const read = (key: string) => lines.find(([k]) => k === key)?.[1];
     const name = read('name');
     // Of things with the same name, the cheapest: it is better not to die for a mistake.
-    if (name) values.set(name, Math.min(values.get(name) ?? Infinity, Number(read('cost') ?? 1)));
+    for (const own of name ? new Set([name, withoutNumber(name)]) : []) {
+      values.set(own, Math.min(values.get(own) ?? Infinity, Number(read('cost') ?? 1)));
+    }
     if (name && read('stackable') === 'yes') stacks.add(name);
   }
   const wearables = readWearables(content);

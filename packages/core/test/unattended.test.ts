@@ -52,7 +52,14 @@ const world = (steps = 50): World => ({
   hits: {},
   resources: [],
   ...{ magic: [], thefts: [], marks: () => [], courses: [], bones: {} },
-  ...{ workplaces: () => [], sources: () => [], quests: [], guides: [], script: () => null },
+  ...{
+    workplaces: () => [],
+    sources: () => [],
+    quests: [],
+    guides: [],
+    clues: {},
+    script: () => null,
+  },
 });
 
 describe('poison', () => {

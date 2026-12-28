@@ -101,7 +101,7 @@ export const files = filesFrom(
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker\n9=druid\n10=cow',
       'pack/obj.pack':
-        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow\n23=grain\n24=bucket\n25=milk\n26=bones',
+        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow\n23=grain\n24=bucket\n25=milk\n26=bones\n27=trail_clue_easy_old\n28=trail_clue_easy_new',
       'pack/varp.pack': '95=prayer12\n97=prayer14',
       'pack/model.pack': '41=track_curve\n42=track_straight',
       'pack/interface.pack':
@@ -468,6 +468,13 @@ name=Prayer potion(1)
 iop1=Drink
 [vial]
 name=Vial
+[trail_clue_easy_old]
+name=Clue scroll
+desc=Ask the monk.
+cost=2
+[trail_clue_easy_new]
+name=Clue scroll
+desc=Nobody hands this out.
 [bow]
 name=Shortbow
 weight=1kg
@@ -483,6 +490,10 @@ stackable=yes
 iop2=Wield
 wearpos=quiver
 param=rangebonus,7
+`,
+      'scripts/all.enum': `
+[trail_easy_enum]
+val=1,trail_clue_easy_old
 `,
       'scripts/all.struct': `
 [smithing_bronze_bar]
@@ -505,6 +516,7 @@ def_int $random = random(128);
 if ($random < 32) {
   obj_add(npc_coord, ~randomherb, ^lootdrop_duration);
 }
+~trail_easycluedrop(64, npc_coord);
 
 [proc,randomherb]()(namedobj, int)
 def_int $random = random(4);
@@ -598,6 +610,9 @@ stat_sub(prayer, 1, 0);
 if (stat(prayer) = 0) {
   %prayer14 = 0;
 }
+
+[opnpc1,shipmonk]
+if (inv_total(inv, trail_clue_easy_old) > 0) ~progress_clue_easy(trail_clue_easy_old, "Well.");
 
 [oploc1,cave]
 ~mesbox("It is dark in there.");

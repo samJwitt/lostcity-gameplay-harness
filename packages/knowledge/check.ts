@@ -28,6 +28,7 @@ import {
   readWorld,
 } from './src/index.ts';
 import { teleports } from '../core/src/skills/teleport.ts';
+import { checkClues } from './clue-check.ts';
 import { checkGuides } from './guide-check.ts';
 import { parseCoord } from './src/script.ts';
 import { mixes } from './src/recipes.ts';
@@ -353,10 +354,13 @@ for (const question of ['iron ore', 'Cook', 'air rune', 'furnace', "Bob's Brilli
     problems.push(`Nothing is known about ${question}`);
   }
 }
+const clues = Object.values(atlas.clues);
 const guides = readGuides(`${root}guides`);
 const checked = checkGuides(guides, { atlas, content, world, library: new Library(content) });
-problems.push(...checked.problems);
-console.log(`${guides.length} guides for ${atlas.quests.length} quests.`);
+problems.push(...checked.problems, ...checkClues({ atlas, content, world }));
+console.log(
+  `${guides.length} guides for ${atlas.quests.length} quests, and ${clues.length} clues.`,
+);
 if (checked.alike.length > 0) {
   console.log(`Stages with the same journal: ${[...new Set(checked.alike)].join(', ')}`);
 }

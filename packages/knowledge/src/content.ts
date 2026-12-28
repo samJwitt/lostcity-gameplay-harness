@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { namesakes } from '@harness/protocol';
+import { callItem, CLUE_SCROLL, namesakes } from '@harness/protocol';
 
 /** One `[name]` block of a config file: its settings in order, because some may repeat. */
 export interface Config {
@@ -91,20 +91,30 @@ export function openContent({ list, read }: Files): Content {
       .filter((n) => n.endsWith(`.${extension}`) && !NOT_GAME.test(n))
       .sort()
       .map((file) => ({ file, text: read('scripts', file) }));
+  const pack = (kind: string) =>
+    new Map(
+      read('pack', `${kind}.pack`)
+        .split('\n')
+        .filter((line) => line.includes('='))
+        .map((line) => [Number(line.slice(0, line.indexOf('='))), line.trim().split('=')[1]!]),
+    );
+  /** The numbers of the items, which are only looked at if there are clue scrolls. */
+  let numbers: Map<string, number> | undefined;
+  const numberOf = (key: string) =>
+    (numbers ??= new Map([...pack('obj')].map(([id, name]) => [name, id]))).get(key);
+  /** What an item goes by here, if the game calls others the same. */
+  const ownName = (c: Config): string | undefined => {
+    const id = get(c, 'name') === CLUE_SCROLL ? numberOf(c.name) : undefined;
+    return id === undefined ? namesakes.get(c.name)?.name : callItem(id, CLUE_SCROLL);
+  };
   return {
     files,
-    pack: (kind) =>
-      new Map(
-        read('pack', `${kind}.pack`)
-          .split('\n')
-          .filter((line) => line.includes('='))
-          .map((line) => [Number(line.slice(0, line.indexOf('='))), line.trim().split('=')[1]!]),
-      ),
+    pack,
     configs: (extension) =>
       new Map(
         files(extension).flatMap(({ file, text }) =>
           parseConfigs(text, file).map((c) => {
-            const own = extension === 'obj' ? namesakes.get(c.name)?.name : undefined;
+            const own = extension === 'obj' ? ownName(c) : undefined;
             if (own) c.lines = c.lines.map(([k, v]) => [k, k === 'name' ? own : v]);
             return [c.name, c] as const;
           }),

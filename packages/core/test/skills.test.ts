@@ -688,18 +688,29 @@ describe('fight', () => {
   });
 
   /** One goblin is killed, which leaves these. Says what was picked up. */
-  const looting = async (left: string[], args: object, world: World | null = null) => {
+  const looting = async (
+    left: string[],
+    args: object,
+    world: World | null = null,
+    inventory: Snapshot['inventory'] = [],
+  ) => {
     const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: 1 });
-    const t = fakeBridge(snapshot({ npcs: [goblin], openTabs: ['inventory'] }), (a, s) => {
-      if (a.do !== 'interact') return {};
-      const it = s.ground.find((g) => g.id === a.target);
-      if (it) {
-        const ground = s.ground.filter((g) => g !== it);
-        return { ground, inventory: [...s.inventory, item(`i${it.id}`, it.name, [], 1)] };
-      }
-      const ground = left.map((name, i) => ({ ...thing(`g${i}`, name, ['Take']), count: 1 }));
-      return { npcs: [], ground, ...gained(s, 'strength', 20) };
-    });
+    const t = fakeBridge(
+      snapshot({ npcs: [goblin], openTabs: ['inventory'], inventory }),
+      (a, s) => {
+        if (a.do !== 'interact') return {};
+        if (s.inventory.some((i) => i.id === a.target)) {
+          return { inventory: s.inventory.filter((i) => i.id !== a.target) };
+        }
+        const it = s.ground.find((g) => g.id === a.target);
+        if (it) {
+          const ground = s.ground.filter((g) => g !== it);
+          return { ground, inventory: [...s.inventory, item(`i${it.id}`, it.name, [], 1)] };
+        }
+        const ground = left.map((name, i) => ({ ...thing(`g${i}`, name, ['Take']), count: 1 }));
+        return { npcs: [], ground, ...gained(s, 'strength', 20) };
+      },
+    );
     const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
     const report = await runSkill(one, 'fight', {
       ...{ npc: 'Goblin', area: null, style: 'strength', until: { ...never, count: 1 } },
@@ -719,25 +730,40 @@ describe('fight', () => {
     expect(guided.bag).toEqual(['Fire rune', 'Coins', 'Chaos rune', 'Bronze arrow']);
   });
 
+  const leaving = (...items: string[]) =>
+    ({
+      ...{ hits: {}, foods: { Trout: 7 }, bones: {}, wearables: {}, foes: {}, spells: {} },
+      ...{ value: () => 1, stacks: () => false, around: () => null, nearestBank: () => null },
+      ...{ shops: () => [], near: () => null, recipes: [], quests: [], prayers: {} },
+      ...{ guides: [], shelved: () => null, route: () => null, missing: () => null },
+      leftBy: (item: string) => (item === 'Gem' ? null : 'Unicorn level 15'),
+      lairs: () => [
+        { name: 'Goblin', leaves: items.map((name) => ({ item: name, count: 1, share: 1 })) },
+      ],
+    }) as unknown as World;
+
+  it('takes every clue scroll, though each has a name of its own', async () => {
+    const scroll = 'Clue scroll (2677)';
+    const left = ['Ashes', scroll];
+    expect((await looting(left, { loot: ['Clue scroll'] })).bag).toEqual([scroll]);
+    expect((await looting(left, { loot: ['Clue scroll (2678)'] })).bag).toEqual([]);
+    // Its price is next to nothing, but a meal gives way to it.
+    const world = leaving('Clue scroll');
+    const food = Array.from({ length: 28 }, (_, i) => item(`i${i}`, 'Trout', ['Eat', 'Drop']));
+    const { bag } = await looting(left, { loot: ['Clue scroll'] }, world, food);
+    expect(bag.filter((name) => name !== 'Trout')).toEqual([scroll]);
+    expect(bag).toHaveLength(28);
+  });
+
   it('knows Bones from other bones, and says what is never left there', async () => {
-    const world = (...items: string[]) =>
-      ({
-        ...{ hits: {}, foods: {}, bones: {}, wearables: {}, foes: {}, spells: {} },
-        ...{ value: () => 1, stacks: () => false, around: () => null, nearestBank: () => null },
-        ...{ shops: () => [], near: () => null, recipes: [], quests: [], prayers: {} },
-        leftBy: (item: string) => (item === 'Gem' ? null : 'Unicorn level 15'),
-        lairs: () => [
-          { name: 'Goblin', leaves: items.map((name) => ({ item: name, count: 1, share: 1 })) },
-        ],
-      }) as unknown as World;
     const args = { loot: ['Bones'] };
     const left = ['Big bones', 'Bones'];
-    expect((await looting(left, args, world(...left))).bag).toEqual(['Bones']);
-    expect((await looting(['Big bones'], args, world('Big bones'))).bag).toEqual(['Big bones']);
+    expect((await looting(left, args, leaving(...left))).bag).toEqual(['Bones']);
+    expect((await looting(['Big bones'], args, leaving('Big bones'))).bag).toEqual(['Big bones']);
     const { report } = await looting(
       [],
       { loot: ['Herb', 'Horn', 'Unidentified herb', 'Gem'] },
-      world('Herb'),
+      leaving('Herb'),
     );
     expect(report).toMatchObject({
       status: 'blocked',

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
   Autocast,
+  Clue,
   Course,
   Find,
   FoundPlace,
@@ -124,6 +125,7 @@ export class Atlas implements World {
   readonly foods: Record<string, number>;
   readonly quests: QuestFacts[];
   readonly guides: readonly Guide[];
+  readonly clues: World['clues'];
   readonly #sites: Site[];
   readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
@@ -155,6 +157,7 @@ export class Atlas implements World {
     this.#sites = json<Site>('site');
     this.recipes = json<Recipe>('recipe');
     this.quests = json<QuestFacts>('quest');
+    this.clues = Object.fromEntries(json<Clue>('clue').map((c) => [c.item, c]));
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
     this.#lairs = json('lair');

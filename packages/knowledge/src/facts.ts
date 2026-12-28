@@ -1,5 +1,5 @@
-import type { Leaving } from '@harness/protocol';
-import { col, cols, get, param, type Content } from './content.ts';
+import { CLUE_SCROLL, withoutNumber, type Leaving } from '@harness/protocol';
+import { col, cols, get, param, type Config, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
 import { shopOf } from './shops.ts';
 import { describeGuard, describeWearable, guardOf, readWearables } from './wearables.ts';
@@ -128,6 +128,7 @@ export class Notes {
 }
 
 const MOST_SOURCES = 4;
+const NOTHING: Config = { name: '', file: '', lines: [] };
 const COLOUR = /@\w{3}@/g;
 
 /**
@@ -141,7 +142,9 @@ export function facts(
 ): Notes {
   const notes = new Notes();
   const objs = content.configs('obj');
-  const itemName = (key: string) => get(objs.get(key) ?? { name: '', file: '', lines: [] }, 'name');
+  /** There is one entry for all clue scrolls. */
+  const itemName = (key: string) =>
+    key === CLUE_SCROLL ? key : withoutNumber(get(objs.get(key) ?? NOTHING, 'name') ?? '');
   const item = (key: string | undefined) => (key && itemName(key)) || key?.replace(/_/g, ' ') || '';
   const wearables = readWearables(content);
   /** Things without a name are not items that anyone sees. */
@@ -153,7 +156,10 @@ export function facts(
     const says = notes.on('item', name);
     if (says.length > 0) continue;
     says.push(
-      `${get(c, 'desc') ?? 'An item'}`.replace(/\.$/, ''),
+      // What one of them says is not true of the others.
+      name === CLUE_SCROLL
+        ? 'A step of a treasure trail'
+        : `${get(c, 'desc') ?? 'An item'}`.replace(/\.$/, ''),
       list([
         `worth ${get(c, 'cost') ?? 1} coins`,
         get(c, 'stackable') === 'yes' && 'stacks',
@@ -395,7 +401,7 @@ export function leavings(content: Content, npcs: Map<string, Creature>): Map<str
     if (all.has(npc.key)) return;
     const named = left.flatMap(({ item, ...how }) => {
       const obj = objs.get(item);
-      const name = obj && get(obj, 'name');
+      const name = item === CLUE_SCROLL ? item : obj && get(obj, 'name');
       return name ? [{ item: name, ...how }] : [];
     });
     all.set(npc.key, named);
@@ -418,6 +424,8 @@ export function shared(all: Leaving[][]): Leaving[] {
   return [...sums.values()].sort((a, b) => b.share - a.share);
 }
 
+/** Clue scrolls come on top of all else, by a procedure that is given how seldom that is. */
+const CLUE = /~trail_\w+cluedrop\(\s*(\d+)/;
 const DROP =
   /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|~randomherb|\w+),\s*(\d+|[^,]+)/g;
 
@@ -444,8 +452,13 @@ function drops(
   // The script of one creature goes before that of its whole category.
   deaths.sort(([a], [b]) => Number(a.startsWith('_')) - Number(b.startsWith('_')));
   for (const [who, body] of deaths) {
-    const label = /[@~](\w*drop\w*)/.exec(body)?.[1];
-    const text = body.includes('obj_add(') ? body : (labels.get(label ?? '') ?? '');
+    const [label] = [...body.matchAll(/[@~](\w*drop\w*)/g)]
+      .map(([, name]) => name!)
+      .filter((name) => !name.startsWith('trail_'));
+    // Some leave the usual things first, and hand on for the rest.
+    const text = [body, labels.get(label ?? '') ?? '']
+      .filter((t) => t.includes('obj_add('))
+      .join('\n');
     const kinds = who.startsWith('_')
       ? [...npcs.values()].filter((n) => `_${n.category}` === who)
       : [npcs.get(who)].filter((n) => n !== undefined);
@@ -475,6 +488,8 @@ function drops(
           share,
         });
       }
+      const [, seldom] = CLUE.exec(text) ?? [];
+      if (seldom) found.push({ item: CLUE_SCROLL, count: 1, share: 1 / Number(seldom) });
       if (found.length > 0) use(npc, merge(found));
     }
   }
