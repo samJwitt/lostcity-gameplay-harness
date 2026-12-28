@@ -41,9 +41,12 @@ steps:
     note: Take the portrait from the cupboard in Sir Vyvin's room, when he is not beside it.
     when: { stage: 5, lacks: [Portrait] }
     do:
+      # Whoever stands at the cupboard shuts him in the corner beside it, so let him out first.
+      - { go: true, at: '2983,3339,2', within: 0, wait: 10 }
       - { interact: Cupboard, option: Open, at: '2984,3336,2', maybe: true }
-      - { interact: Cupboard, option: Search, at: '2984,3336,2', times: 25, wait: 6 }
+      - { interact: Cupboard, option: Search, at: '2984,3336,2', times: 2, wait: 6 }
     done: { has: { Portrait: 1 } }
+    tries: 25
   - id: show
     when: { stage: 5 }
     needs: { Portrait: 1 }

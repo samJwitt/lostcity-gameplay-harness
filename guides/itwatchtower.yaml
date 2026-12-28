@@ -375,13 +375,16 @@ steps:
     light: true
     danger: endure
     room: 1
+    # They walk about, and come back after a minute. So one may be gone from its place already,
+    # and any six will do.
+    tries: 6
     do:
-      - { use: &potion Magic ogre potion, on: Ogre shaman, at: '2582,9437,0', wait: 2 }
-      - { use: *potion, on: Ogre shaman, at: '2577,9451,0', wait: 2 }
-      - { use: *potion, on: Ogre shaman, at: '2592,9436,0', wait: 2 }
-      - { use: *potion, on: Ogre shaman, at: '2606,9438,0', wait: 2 }
-      - { use: *potion, on: Ogre shaman, at: '2607,9451,0', wait: 2 }
-      - { use: *potion, on: Ogre shaman, at: '2599,9461,0', wait: 2 }
+      - { use: &potion Magic ogre potion, on: Ogre shaman, at: '2582,9437,0', wait: 2, maybe: true }
+      - { use: *potion, on: Ogre shaman, at: '2577,9451,0', wait: 2, maybe: true }
+      - { use: *potion, on: Ogre shaman, at: '2592,9436,0', wait: 2, maybe: true }
+      - { use: *potion, on: Ogre shaman, at: '2606,9438,0', wait: 2, maybe: true }
+      - { use: *potion, on: Ogre shaman, at: '2607,9451,0', wait: 2, maybe: true }
+      - { use: *potion, on: Ogre shaman, at: '2599,9461,0', wait: 2, maybe: true }
     done: { has: { Crystal (shamans): 1 } }
   - id: enter_again
     when: { stage: 10, lacks: &rock [Crystal (Rock of Dalgroth)], cut_off: [*enclave] }
