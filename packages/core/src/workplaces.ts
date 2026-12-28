@@ -150,7 +150,7 @@ const RARE = 0.1;
 const CHEAP = 10;
 
 /** What an item is worth in coins, herbs by what they may turn out to be. */
-function worthOf(world: World, item: string): number {
+export function worthOf(world: World, item: string): number {
   const own = world.recipes.filter((r) => r.how.own && r.materials[0]?.item === item);
   const found = own.reduce((sum, r) => sum + (r.share ?? 0) * (world.value(r.product) ?? 0), 0);
   return Math.max(found, world.value(item) ?? 0);

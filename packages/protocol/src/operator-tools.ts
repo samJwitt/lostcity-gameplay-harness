@@ -151,12 +151,12 @@ export const operatorTools = [
         .max(28)
         .nullable()
         .describe(
-          'How many of that food to carry: few, such as 5, against what hits little, so that the rest of the bag is room for loot. More is fetched when they are eaten up. null = fill the whole bag, for what hits hard',
+          'How many of that food to carry at most: few, such as 5, against what hits little, so that the rest of the bag is room for loot. More is fetched when they are eaten up, but no more than a load of loot has turned out to take. null = fill the whole bag, for what hits hard',
         ),
       loot: z
         .array(z.string())
         .describe(
-          'Names of all that is of use or worth coins, of what FIGHT says that it leaves, also seldom, or of a whole kind: "runes". The rest stays lying. In a full bag food is eaten or dropped for it',
+          'Names of all that is of use or worth coins, of what FIGHT says that it leaves, also seldom, or of a whole kind: "runes". The rest stays lying. A full bag is brought to the bank',
         ),
       bury: z
         .boolean()

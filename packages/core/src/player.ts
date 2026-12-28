@@ -110,6 +110,8 @@ export class Player {
   readonly plants = new Map<string, { since: number; asked: number }>();
   /** What the model was warned of. If it asks for the same again, it gets it. */
   told = new Set<string>();
+  /** What fights have cost in hitpoints that food had to make up for, and slots of loot, by who. */
+  readonly loads = new Map<string, { hitpoints: number; slots: number }>();
   /** What no bank takes, as far as it is known. */
   readonly unbankable = new Set(['Lamp']);
   /** What a genie's lamp in the bag is to train, or null if nobody has said so. */

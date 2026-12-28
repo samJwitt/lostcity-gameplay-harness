@@ -774,14 +774,15 @@ param=rangebonus,7`;
       expect(game.look().ground.map((g) => g.name)).not.toContain('Shrimps');
     });
 
-    it('drops food to make room for loot when it is not hurt', async () => {
+    it('brings food back to the bank for loot when it is not hurt', async () => {
       const items = Array<string>(28).fill('Shrimps');
       const { game, player, run } = fighter({ items });
       player.watch = () => void (game.hp = game.level('hitpoints'));
       const loot = ['Bones'];
       const report = await run('fight', { ...fight, loot, until: { ...until, count: 1 } });
       expect(report).toMatchObject({ status: 'done', items: { Bones: 1 } });
-      expect(game.look().ground.map((g) => g.name)).toContain('Shrimps');
+      expect(game.look().ground.map((g) => g.name)).not.toContain('Shrimps');
+      expect(game.has('Shrimps') + (game.bank.get('Shrimps') ?? 0)).toBe(28);
     });
 
     it('picks up no more than is wanted', async () => {
@@ -807,12 +808,12 @@ param=rangebonus,7`;
       expect(report.reason).not.toMatch(/Left lying.*Bones/);
     });
 
-    it('gives up one meal at most for all the bones that it buries', async () => {
+    it('gives up no meal for the bones that it buries', async () => {
       const { game, player, run } = fighter({ items: Array<string>(28).fill('Shrimps') });
       player.watch = () => void (game.hp = game.level('hitpoints'));
       const args = { ...fight, loot: [], bury: true, until: { ...until, count: 3 } };
       expect((await run('fight', args)).reason).toMatch(/Buried 3 bones/);
-      expect(game.has('Shrimps')).toBe(27);
+      expect(game.has('Shrimps') + (game.bank.get('Shrimps') ?? 0)).toBe(28);
     });
 
     it('leaves food where it is for the loot that nobody asked for', async () => {
@@ -828,8 +829,8 @@ param=rangebonus,7`;
       const meals: number[] = [];
       player.watch = (s) => {
         meals.push(s.inventory.filter((i) => i.name === 'Shrimps').length);
-        // Hurt a little, so that food is only eaten to make room.
-        game.hp = game.level('hitpoints') - 5;
+        // Hurt so little that to eat would waste food.
+        game.hp = game.level('hitpoints') - 1;
       };
       const report = await run('fight', {
         ...{ ...fight, food: 'Shrimps', loot: ['Bones'] },
@@ -839,9 +840,27 @@ param=rangebonus,7`;
         status: 'done',
         reason: expect.stringMatching(/^Got 20\. 20 kills\./),
       });
-      expect(game.bank.get('Bones')).toBe(28);
-      // All of the room is for food.
-      expect(Math.max(...meals)).toBe(28);
+      expect(game.bank.get('Bones')! + game.has('Bones')).toBeGreaterThanOrEqual(14 + 18);
+      expect(game.look().ground.map((g) => g.name)).not.toContain('Shrimps');
+      // It has learned how little a load takes.
+      expect(meals.at(-1)).toBeLessThan(10);
+      expect(game.deaths).toBe(0);
+    });
+
+    it('wastes no food on loot, and takes less of it once it knows what a load takes', async () => {
+      const { game, player, run } = fighter({ items: Array<string>(12).fill('Shrimps') });
+      game.bank.set('Shrimps', 200);
+      const args = { ...fight, food: 'Shrimps', meals: 12, loot: ['Bones'] };
+      const report = await run('fight', { ...args, until: { ...until, count: 40 } });
+      expect(report.reason).toMatch(/^Got 40\. 40 kills\./);
+      const heals = atlas.foods['Shrimps']!;
+      const lost = Object.values(game.damage).reduce((sum, n) => sum + n, 0);
+      const gone = 212 - game.has('Shrimps') - game.bank.get('Shrimps')!;
+      expect(gone).toBeLessThanOrEqual(Math.ceil(lost / heals));
+      // Little is left lying when the bag is just full.
+      expect(game.bank.get('Bones')! + game.has('Bones')).toBeGreaterThanOrEqual(36);
+      expect(player.loads.get(fight.npc.toLowerCase())!.slots).toBeGreaterThan(14);
+      expect(report.reason).toMatch(/\d+ Shrimps are enough until the bag is full of loot/);
       expect(game.deaths).toBe(0);
     });
 
