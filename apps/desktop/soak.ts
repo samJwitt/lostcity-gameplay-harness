@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { soakReport, type Beat } from '@harness/core';
 
-const servers = path.join(homedir(), 'Library/Application Support/lostcity-harness/servers');
+const servers = path.join(homedir(), 'Library/Application Support/qwen-game-harness/servers');
 const needed = Number(process.argv[2] ?? 30);
 const files = (existsSync(servers) ? readdirSync(servers) : [])
   .map((name) => path.join(servers, name, 'heartbeat.jsonl'))

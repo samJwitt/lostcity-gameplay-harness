@@ -83,7 +83,7 @@ export class MenuBar {
       ['stop', 'Stop safely'],
     ];
     this.#tray.setTitle(state.needsOwner ? '!' : '');
-    this.#tray.setToolTip(`Lost City Harness: ${lines[0]}`);
+    this.#tray.setToolTip(`Qwen Game Harness: ${lines[0]}`);
     this.#tray.setContextMenu(
       Menu.buildFromTemplate([
         ...lines.filter(Boolean).map((line) => ({ label: cut(line), enabled: false })),

@@ -6,11 +6,11 @@ A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted
 
 This file is written for the coding agent that builds the app in this repository. It names the source files it relies on, gives code that has already been run, and says what "done" means for each milestone. **Start with [section 0](#0-repository-and-workflow)**, which also says how far the work is.
 
-The owner's own server address and machine details are in `LOCAL.md`, which stays out of git because the repository is public.
+The owner's own server address and machine details are in `LOCAL.md`, which stays out of git.
 
 ## 0. Repository and workflow
 
-All code is in this repository, which is **public**. The license is MIT, chosen by the owner.
+All code is in this repository. The license is MIT, chosen by the owner.
 
 **Where things stand** (December 27, 2026)
 
@@ -726,7 +726,7 @@ Use a screenshot only when:
 
 ## 9. Memory and progress
 
-One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/Application Support/lostcity-harness/`. Beside it are `heartbeat.jsonl` (one line a minute), `journeys.jsonl`, `recordings/` and `screenshots/`.
+One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/Application Support/qwen-game-harness/`. Beside it are `heartbeat.jsonl` (one line a minute), `journeys.jsonl`, `recordings/` and `screenshots/`.
 
 | Table | Contents |
 | --- | --- |
@@ -953,7 +953,7 @@ Developing against a live world is slow for rare events and high levels. If that
 
 ## 16. Notes for the implementing agent
 
-- Follow section 0 for every commit. The repository is public.
+- Follow section 0 for every commit.
 - Read these first: `Client.ts` (`doAction`, `addWorldOptions`, `addComponentOptions`, `tryMove`, `gameLoop`, `login`), `MiniMenuAction.ts`, `IfType.ts`, and gufo's `docs/cache.md`, `docs/server/text.md` and `docs/server/tools.md`.
 - Never weaken, bypass or add an exception to the self-hosted server check in section 4.6, even for testing.
 - Never modify the game server or its repository.

@@ -1,4 +1,4 @@
-# Lost City gameplay harness
+# Qwen game harness
 
 A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted [Lost City](https://github.com/LostCityRS) (RuneScape, revision 289) world by itself.
 
@@ -46,7 +46,7 @@ On first start macOS asks whether Electron may find devices on your local networ
 
 On first start the app also gets the game content of the pinned commit from GitHub and builds its knowledge of the world from it: maps, routes, items, characters and shops. That takes less than a minute, happens once, and stays on your computer.
 
-Closing the window hides it and the game goes on. The icon in the menu bar shows what it does and has the same controls as the window: Run, Pause, Take over and Stop safely, which goes to a bank before it logs out. Quitting the app logs out at once. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`.
+Closing the window hides it and the game goes on. The icon in the menu bar shows what it does and has the same controls as the window: Run, Pause, Take over and Stop safely, which goes to a bank before it logs out. Quitting the app logs out at once. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/qwen-game-harness/`.
 
 In Run mode the character finishes Tutorial Island by a script, without the model. After that the model makes a plan of three to five goals by itself and works through it. In the Steer tab you can add your own goals, such as "get 15 Mining and 15 Woodcutting" or "do Cook's Assistant", change the order, or write to the model. Your goals come first; "Do it now" interrupts what it is doing. The Progress tab shows quests, levels, experience per hour and the time to the end. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
 

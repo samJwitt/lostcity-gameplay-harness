@@ -81,6 +81,6 @@ desktop    Electron main process, preload and React UI; wires it all together in
 - **The model server's prompt cache depends on an unchanging prefix.** Conversations are only appended to, changing data never goes into the system prompt, and any change to a tool's name, description or order has a cost. Strict schemas need every property, so optional ones are nullable.
 - **Never bend the simulator, the checks or the game's scripts so that a guide passes.** Where the simulator differs from the real game, fix it in `packages/sim/src` to do what the real game does.
 - Bugs found in live play become a test: a simulated game test, a recorded fixture, or, for a bad choice by the model, a situation in `fixtures/decisions/`.
-- **The repository is public.** Beyond what `.gitignore` covers, never commit account or player names, chat text, server addresses, or game data copied from Content. `pnpm fixture <recording> <fixture>` cleans recordings; read the result before committing it.
+- **Keep private details out of the repository.** Beyond what `.gitignore` covers, never commit account or player names, chat text, server addresses, or game data copied from Content. `pnpm fixture <recording> <fixture>` cleans recordings; read the result before committing it.
 
-Records of real play (database, recordings, screenshots) are in `~/Library/Application Support/lostcity-harness/` and may be read for debugging.
+Records of real play (database, recordings, screenshots) are in `~/Library/Application Support/qwen-game-harness/` and may be read for debugging.

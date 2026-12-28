@@ -32,7 +32,7 @@ import { MenuBar } from './tray.ts';
 import type { Bounds } from './preload.ts';
 
 if (!app.commandLine.hasSwitch('user-data-dir')) {
-  app.setPath('userData', path.join(app.getPath('appData'), 'lostcity-harness'));
+  app.setPath('userData', path.join(app.getPath('appData'), 'qwen-game-harness'));
 }
 // Keep the game at full speed when its window is closed, covered or on a locked screen.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -316,7 +316,7 @@ function createWindow(): void {
     height: 640,
     minWidth: 860,
     minHeight: 480,
-    title: 'Lost City Harness',
+    title: 'Qwen Game Harness',
     backgroundColor: '#16181b',
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
