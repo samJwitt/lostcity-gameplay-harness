@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -170,19 +170,13 @@ describe('Player', () => {
 });
 
 describe('Recorder', () => {
-  it('writes a line for each entry and removes old days only', async () => {
+  it('writes a line for each entry', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'harness-recordings-'));
-    await writeFile(path.join(dir, '2026-12-01.jsonl'), '{}\n');
-    await writeFile(path.join(dir, 'notes.txt'), 'mine');
-    const recorder = new Recorder(
-      dir,
-      () => 7,
-      () => Date.UTC(2026, 11, 24, 12),
-    );
+    const recorder = new Recorder(dir, () => Date.UTC(2026, 11, 24, 12));
     recorder.add({ action: { do: 'close' } });
     recorder.add({ events: [] });
     await recorder.done();
-    expect((await readdir(dir)).sort()).toEqual(['2026-12-24.jsonl', 'notes.txt']);
+    expect((await readdir(dir)).sort()).toEqual(['2026-12-24.jsonl']);
     const lines = (await readFile(path.join(dir, '2026-12-24.jsonl'), 'utf8')).trim().split('\n');
     expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject([
       { action: { do: 'close' } },

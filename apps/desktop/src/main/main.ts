@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Menu,
   Notification,
   powerSaveBlocker,
   session,
@@ -13,8 +14,17 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { cleanName, randomName, randomPassword, readConfig, toNextLevel } from '@harness/core';
-import { GufoProvider, suggestName } from '@harness/model';
+import {
+  cleanName,
+  cleanRecords,
+  randomName,
+  randomPassword,
+  readConfig,
+  readLoginKey,
+  toNextLevel,
+  type LoginKey,
+} from '@harness/core';
+import { OpenAiProvider, suggestName, type ModelInfo } from '@harness/model';
 import {
   defaultLimits,
   limitsProblem,
@@ -25,9 +35,10 @@ import {
   type Limits,
   type Mode,
 } from '@harness/protocol';
-import { Game } from './game.ts';
+import { Game, recordsDir } from './game.ts';
 import { Knowledge } from './knowledge.ts';
-import { Settings } from './settings.ts';
+import { setStartAtLogin, startsAtLogin } from './login-item.ts';
+import { encrypts, keepPasswordsWithoutKeyring, Settings } from './settings.ts';
 import { MenuBar } from './tray.ts';
 import type { Bounds } from './preload.ts';
 
@@ -39,6 +50,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const LOGOUT_WAIT_MS = 10_000;
+const MODEL_CHECK_MS = 60_000;
 const MAX_GOAL = 300;
 const MAX_ANSWER = 300;
 const modes: Mode[] = ['run', 'pause', 'owner', 'stop'];
@@ -52,6 +64,7 @@ let menuBar: MenuBar | null = null;
 let gameBounds: Bounds | null = null;
 let quitting = false;
 let opening = false;
+let modelInfo: ModelInfo | null = null;
 /** Why the saved server is not connected. */
 let connectProblem = '';
 
@@ -63,6 +76,12 @@ function appState(): AppState {
   return {
     server: game && { address: game.origin, checks: checks(game) },
     modelUrl: settings.modelUrl,
+    modelName: settings.model?.model ?? '',
+    hasModelKey: Boolean(settings.model?.apiKey),
+    modelInfo,
+    loginKey: game && settings.loginKey(game.origin),
+    startAtLogin: startsAtLogin(),
+    encrypts,
     fixed: {
       server: settings.config.server !== null,
       modelUrl: settings.config.modelUrl !== null,
@@ -149,7 +168,8 @@ function placeGame(): void {
   if (gameBounds) game.view.view.setBounds(gameBounds);
 }
 
-async function openServer(address: string): Promise<void> {
+/** Without a login key, the one saved for the server stays. Null is for the client's own. */
+async function openServer(address: string, key?: LoginKey | null): Promise<void> {
   if (opening) throw new Error('Still connecting. Try again in a moment.');
   opening = true;
   try {
@@ -162,6 +182,7 @@ async function openServer(address: string): Promise<void> {
       game = null;
       await old.close();
     }
+    if (key !== undefined) settings.setLoginKey(found.origin, key);
     game = await Game.open(found, settings, windowHidden, knowledge, notify);
     settings.set({ server: game.origin });
     attachGame();
@@ -182,9 +203,9 @@ async function stopPlaying(g: Game): Promise<void> {
 
 async function newName(): Promise<string> {
   if (settings.config.accountName) return settings.config.accountName;
-  if (settings.modelUrl) {
+  if (settings.model) {
     try {
-      const name = cleanName(await suggestName(new GufoProvider({ baseUrl: settings.modelUrl })));
+      const name = cleanName(await suggestName(new OpenAiProvider(settings.model)));
       if (name) return name;
     } catch (error) {
       console.error(`The model did not suggest a name: ${text(error)}`);
@@ -210,18 +231,26 @@ function wish(input: string): string {
 const commands: {
   [K in keyof AppCommands]: (...args: Parameters<AppCommands[K]>) => Promise<void>;
 } = {
-  async setServer(address) {
+  async setServer(address, modulus, exponent) {
     if (settings.config.server) throw new Error('The game server is set in .env.');
-    await openServer(String(address));
+    await openServer(String(address), readLoginKey(String(modulus), String(exponent)));
   },
-  async setModelUrl(url) {
+  async setModel(url, name, key) {
     if (settings.config.modelUrl) throw new Error('The model server is set in .env.');
     const clean = String(url).trim().replace(/\/+$/, '');
     if (clean && !/^https?:\/\/[^/]+.*\/v1$/.test(clean)) {
       throw new Error('Enter an address that ends in /v1, such as http://my-model-server:8080/v1');
     }
-    if (clean) await new GufoProvider({ baseUrl: clean }).ready();
-    settings.set({ modelUrl: clean });
+    const model = {
+      baseUrl: clean,
+      model: String(name).trim(),
+      // Never sent to another address than the one it was entered for.
+      apiKey:
+        String(key).trim() || (clean === settings.modelUrl ? settings.model?.apiKey : '') || '',
+    };
+    const info = clean ? await new OpenAiProvider(model).info() : null;
+    settings.setModel(clean, model.model, model.apiKey);
+    modelInfo = info;
   },
   async setAccount(name, password) {
     const g = current();
@@ -293,6 +322,9 @@ const commands: {
   async setOverlay(on) {
     settings.set({ overlay: on === true });
   },
+  async setStartAtLogin(on) {
+    setStartAtLogin(on === true);
+  },
 };
 
 const queries: AppQueries = {
@@ -303,8 +335,10 @@ const queries: AppQueries = {
 };
 
 function showWindow(): void {
-  if (window) window.show();
-  else if (app.isReady() && !quitting) {
+  if (window) {
+    if (window.isMinimized()) window.restore();
+    window.show();
+  } else if (app.isReady() && !quitting) {
     createWindow();
     attachGame();
   }
@@ -329,11 +363,13 @@ function createWindow(): void {
   window = created;
   created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   created.webContents.on('will-navigate', (event) => event.preventDefault());
-  // Closing the window only hides it; the game goes on.
+  // Closing the window only hides it; the game goes on. Many Linux desktops show no tray icons, so
+  // there it stays in the list of windows, or nothing could bring it back.
   created.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
-    created.hide();
+    if (process.platform === 'linux') created.minimize();
+    else created.hide();
   });
   created.on('closed', () => {
     window = null;
@@ -407,7 +443,11 @@ else {
 
 async function start(): Promise<void> {
   const file =
-    app.commandLine.getSwitchValue('config') || path.join(app.getAppPath(), '../../.env');
+    app.commandLine.getSwitchValue('config') ||
+    (app.isPackaged
+      ? path.join(app.getPath('userData'), '.env')
+      : path.join(app.getAppPath(), '../../.env'));
+  if (app.commandLine.getSwitchValue('password-store') === 'basic') keepPasswordsWithoutKeyring();
   settings = new Settings(app.getPath('userData'), readConfig(file));
   knowledge = new Knowledge(app.getPath('userData'));
   knowledge.start();
@@ -423,8 +463,31 @@ async function start(): Promise<void> {
     showWindow,
     quit: () => app.quit(),
   });
+  // Only macOS has a menu bar of its own. In the window it would only take up room.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   setInterval(sendState, 1000);
+  setInterval(() => void askModel(), MODEL_CHECK_MS);
+  void askModel();
+  setInterval(cleanUp, 24 * 3_600_000);
+  cleanUp();
   if (settings.server) await reopen();
+}
+
+/** Learn once what the model server is. The game does not wait for it. */
+async function askModel(): Promise<void> {
+  if (modelInfo) return;
+  try {
+    const { model } = settings;
+    if (model) modelInfo = await new OpenAiProvider(model).info();
+  } catch {
+    // It is away. The operator says so when it needs an answer.
+  }
+}
+
+function cleanUp(): void {
+  cleanRecords(recordsDir(), settings.limits).catch((error: unknown) =>
+    console.error(`Old records were not removed: ${text(error)}`),
+  );
 }
 
 /** Open the saved server, trying again until it answers. */

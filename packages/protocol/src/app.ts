@@ -72,6 +72,17 @@ export function limitsProblem(l: Limits): string | null {
 export interface AppState {
   server: { address: string; checks: Check[] } | null;
   modelUrl: string;
+  /** The model that was asked for. Empty for the first one that the server lists. */
+  modelName: string;
+  hasModelKey: boolean;
+  /** What answers there, or null as long as nothing does. */
+  modelInfo: { model: string; isTuned: boolean } | null;
+  /** The login key of this server, if it has one of its own. */
+  loginKey: { modulus: string; exponent: string } | null;
+  /** Whether the app starts when the user logs in. Null if it cannot. */
+  startAtLogin: boolean | null;
+  /** Passwords are encrypted. A Linux without a keyring cannot do that. */
+  encrypts: boolean;
   /** Set in .env, so not to be changed in the app. */
   fixed: { server: boolean; modelUrl: boolean; accountName: string | null };
   account: { name: string; generated: boolean } | null;
@@ -102,8 +113,10 @@ export interface AppState {
 
 /** What the window may ask the app to do. Each returns an error text, or null. */
 export interface AppCommands {
-  setServer(address: string): Promise<string | null>;
-  setModelUrl(url: string): Promise<string | null>;
+  /** The login key only for a server that has its own, or else empty. */
+  setServer(address: string, modulus: string, exponent: string): Promise<string | null>;
+  /** Without a key, the one saved for this address stays. */
+  setModel(url: string, name: string, key: string): Promise<string | null>;
   setAccount(name: string, password: string): Promise<string | null>;
   createAccount(): Promise<string | null>;
   copyPassword(): Promise<string | null>;
@@ -125,6 +138,7 @@ export interface AppCommands {
   answer(id: number, text: string): Promise<string | null>;
   setLimits(limits: Limits): Promise<string | null>;
   setOverlay(on: boolean): Promise<string | null>;
+  setStartAtLogin(on: boolean): Promise<string | null>;
 }
 
 /** What the window may ask to see. */

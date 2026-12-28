@@ -44,8 +44,11 @@ await Promise.all([
     tsconfig: `${client}/tsconfig.json`,
     define: {
       'process.env.SECURE_ORIGIN': '"false"',
-      'process.env.LOGIN_RSAE': key('LOGIN_RSAE'),
-      'process.env.LOGIN_RSAN': key('LOGIN_RSAN'),
+      // Set by the page's entry point, to the server's own key or else to the client's.
+      'process.env.LOGIN_RSAE': 'loginKey.exponent',
+      'process.env.LOGIN_RSAN': 'loginKey.modulus',
+      'process.env.LOGIN_EXPONENT': key('LOGIN_RSAE'),
+      'process.env.LOGIN_MODULUS': key('LOGIN_RSAN'),
       'process.env.BUILD_TIME': JSON.stringify(new Date().toISOString()),
     },
   }),

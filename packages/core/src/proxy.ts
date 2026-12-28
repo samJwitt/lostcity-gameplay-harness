@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
+import type { LoginKey } from './config.ts';
 import type { GameServer, ServerInfo } from './game-server.ts';
 
 const types: Record<string, string> = {
@@ -22,6 +23,8 @@ export interface ProxyOptions {
   server: GameServer;
   info: ServerInfo;
   clientDir: string;
+  /** Leave out to use the client's own. */
+  loginKey?: LoginKey | null;
 }
 
 export interface Proxy {
@@ -29,14 +32,17 @@ export interface Proxy {
   close(): Promise<void>;
 }
 
-const page = (info: ServerInfo) => `<!doctype html>
+const keyData = (key: LoginKey) =>
+  ` data-login-modulus="${key.modulus}" data-login-exponent="${key.exponent}"`;
+
+const page = (info: ServerInfo, key: LoginKey | null) => `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <title>Game</title>
 <link rel="stylesheet" href="/client/page.css">
 </head>
-<body data-node-id="${info.nodeId}" data-members="${info.members}">
+<body data-node-id="${info.nodeId}" data-members="${info.members}"${key ? keyData(key) : ''}>
 <canvas id="canvas" width="765" height="503"></canvas>
 <canvas id="overlay" width="765" height="503"></canvas>
 <div id="shield"></div>
@@ -47,7 +53,7 @@ const page = (info: ServerInfo) => `<!doctype html>
 
 /** Serve the harness's client on this computer, and pass everything else to the game server. */
 export async function startProxy(options: ProxyOptions): Promise<Proxy> {
-  const { server: game, info, clientDir } = options;
+  const { server: game, info, clientDir, loginKey = null } = options;
   const tunnels = new Set<Duplex>();
   let host = '';
 
@@ -91,7 +97,9 @@ export async function startProxy(options: ProxyOptions): Promise<Proxy> {
     }
     const url = request.url ?? '/';
     const { pathname } = new URL(url, `http://${host}`);
-    if (pathname === '/') return send(response, 200, 'text/html; charset=utf-8', page(info));
+    if (pathname === '/') {
+      return send(response, 200, 'text/html; charset=utf-8', page(info, loginKey));
+    }
     if (pathname.startsWith('/client/') && !serverClientFiles.includes(pathname)) {
       const name = pathname.slice('/client/'.length);
       if (!clientFiles.includes(name)) return send(response, 404, 'text/plain', 'Not found');

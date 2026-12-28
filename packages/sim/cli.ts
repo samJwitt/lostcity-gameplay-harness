@@ -57,7 +57,7 @@ import {
   readGuides,
   type Files,
 } from '@harness/knowledge';
-import { GufoProvider, type ModelProvider } from '@harness/model';
+import { modelFromEnv, type ModelProvider } from '@harness/model';
 import { askEach, summarise, type Decision } from '@harness/model/bench';
 import { operatorToolSchemas } from '@harness/protocol';
 import type { FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
@@ -460,12 +460,6 @@ async function questGuides(keys: string[], seed: number): Promise<void> {
   process.exitCode = bad === 0 && all.length > 0 ? 0 : 1;
 }
 
-function realModel(): GufoProvider {
-  const url = process.env['MODEL_BASE_URL'];
-  if (!url) throw new Error('Set MODEL_BASE_URL in .env.');
-  return new GufoProvider({ baseUrl: url });
-}
-
 /** What the model says to situations from real play, with the prompt and the tools of today. */
 async function decide(only: string): Promise<void> {
   const decisions = ['recorded', 'operator'].flatMap((name) => {
@@ -479,7 +473,7 @@ async function decide(only: string): Promise<void> {
       const isAhead = d.state.some((line) => line.startsWith('RUNNING'));
       return { ...d, state: [...d.state, closing(isAhead)] };
     });
-  const turns = await askEach(realModel(), prompt, chosen, (t) => {
+  const turns = await askEach(modelFromEnv(), prompt, chosen, (t) => {
     const mark = t.acceptable ? 'yes' : t.valid ? 'odd' : 'NO ';
     console.log(`${mark} ${(t.ms / 1000).toFixed(1)}s ${t.id}: ${t.outcome.slice(0, 260)}`);
   });
@@ -491,7 +485,7 @@ async function decide(only: string): Promise<void> {
 }
 
 async function play(goal: string | null, seed: number): Promise<void> {
-  const real = realModel();
+  const real = modelFromEnv();
   let thinking = 0;
   const model: ModelProvider = {
     ready: () => real.ready(),

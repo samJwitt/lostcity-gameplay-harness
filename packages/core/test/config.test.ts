@@ -18,11 +18,27 @@ describe('readConfig', () => {
       server: 'http://s:8888',
       modelUrl: 'http://m:8080/v1',
       accountName: 'mybot',
+      ...{ modelName: null, modelKey: null, loginKey: null },
     });
   });
 
+  it('reads what only some servers need', async () => {
+    const modulus = '7'.repeat(154);
+    const text = `MODEL_NAME=qwen3\nMODEL_API_KEY="k#1"\nLOGIN_RSAN=${modulus}\nLOGIN_RSAE=65537\n`;
+    expect(await config(text)).toMatchObject({
+      modelName: 'qwen3',
+      modelKey: 'k#1',
+      loginKey: { modulus, exponent: '65537' },
+    });
+    await expect(config(`LOGIN_RSAN=${modulus}\n`)).rejects.toThrow('login key');
+    await expect(config('LOGIN_RSAN=" onload="x\nLOGIN_RSAE=3\n')).rejects.toThrow('login key');
+  });
+
   it('leaves out what is missing or empty', async () => {
-    const nothing = { server: null, modelUrl: null, accountName: null };
+    const nothing = {
+      ...{ server: null, modelUrl: null, accountName: null },
+      ...{ modelName: null, modelKey: null, loginKey: null },
+    };
     expect(readConfig('/no/such/file')).toEqual(nothing);
     expect(await config('# only a comment\nACCOUNT_NAME=\n')).toEqual(nothing);
   });

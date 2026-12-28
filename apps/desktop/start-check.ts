@@ -1,13 +1,13 @@
 /**
  * Start the built app on its own, without a server or an account, and see whether it comes up:
- * `node start-check.ts [folder]`. Bundling can go well and the bundle still not run.
+ * `node start-check.ts [folder]`, or with the program itself for an app made by package.ts.
+ * Bundling can go well and the bundle still not run.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import electron from 'electron';
 
 const LONGEST_MS = 180_000;
 /** For the guides to be read, once there is a knowledge pack. */
@@ -15,16 +15,20 @@ const AFTER_MS = 5_000;
 const BAD = /threw an error|Uncaught|Unexpected error|Knowledge: /;
 
 const out = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, 'dist'));
+const isProgram = statSync(out).isFile();
+const program = isProgram ? out : ((await import('electron')).default as unknown as string);
 const data = mkdtempSync(path.join(tmpdir(), 'harness-start-'));
 const args = [
-  path.join(out, 'main.js'),
+  ...(isProgram ? [] : [path.join(out, 'main.js')]),
   `--user-data-dir=${data}`,
   // Never the owner's settings: the character may be playing already.
   `--config=${path.join(data, 'none.env')}`,
   '--remote-debugging-port=0',
   ...(process.env['CI'] ? ['--no-sandbox'] : []),
 ];
-const app = spawn(electron as unknown as string, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+const app = spawn(program, args, {
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
 let said = '';
 app.stdout.on('data', (text: Buffer) => (said += text.toString()));
 app.stderr.on('data', (text: Buffer) => (said += text.toString()));

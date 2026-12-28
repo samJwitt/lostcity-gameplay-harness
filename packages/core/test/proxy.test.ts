@@ -5,13 +5,21 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GameServer, readServerInfo, startProxy, type Proxy } from '../src/index.ts';
+import {
+  GameServer,
+  readServerInfo,
+  startProxy,
+  type Proxy,
+  type ProxyOptions,
+} from '../src/index.ts';
 
 const seen: http.IncomingMessage[] = [];
 let upstream: http.Server;
 let proxy: Proxy;
 let address = '127.0.0.1';
 let clientDir: string;
+
+let options: ProxyOptions;
 
 beforeAll(async () => {
   upstream = http.createServer((request, response) => {
@@ -37,7 +45,8 @@ beforeAll(async () => {
   const server = new GameServer(`game.test:${port}`, async () => [{ address, family: 4 }]);
   const info = await readServerInfo(server);
   expect(info).toEqual({ nodeId: 10, members: true, checksums: [10, -1] });
-  proxy = await startProxy({ port: 0, server, info, clientDir });
+  options = { port: 0, server, info, clientDir };
+  proxy = await startProxy(options);
 });
 
 afterAll(async () => {
@@ -85,6 +94,15 @@ describe('proxy', () => {
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain(`connect-src 'self' ws://${new URL(proxy.origin).host};`);
     expect(await (await fetch(`${proxy.origin}/client/harness.js`)).text()).toBe('// client');
+  });
+
+  it('tells the client the login key of a server that has its own', async () => {
+    const loginKey = { modulus: '7'.repeat(154), exponent: '65537' };
+    const own = await startProxy({ ...options, loginKey });
+    const text = await (await fetch(own.origin)).text();
+    await own.close();
+    expect(text).toContain(`data-login-modulus="${loginKey.modulus}" data-login-exponent="65537"`);
+    expect(await (await fetch(proxy.origin)).text()).not.toContain('data-login');
   });
 
   it.each(['/client/client.js', '/client/..%2fsecret', '/client/'])(

@@ -1,6 +1,6 @@
 # Qwen game harness: build plan
 
-A macOS desktop app that lets a locally hosted Qwen 3.8 model play a self-hosted Lost City (RuneScape, revision 289) world by itself, for months, without needing window focus.
+A desktop app for macOS and Linux that lets a locally hosted Qwen 3.8 model play a self-hosted Lost City (RuneScape, revision 289) world by itself, for months, without needing window focus.
 
 **It is only for servers people host themselves.** It must never connect to the live game or any other public server. [Section 4.6](#46-choosing-a-server) says how the code enforces this.
 
@@ -17,7 +17,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | Milestone | State |
 | --- | --- |
 | M0 to M7 | **Complete.** The owner decides when a milestone is complete, and has done so for all eight. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
-| M8 | Next. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
+| M8 | **Built,** but the run of 14 days is still to come. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -135,6 +135,7 @@ packages/protocol/     shared types for snapshots, actions and events
 packages/model/        OpenAI-compatible client, gufo specifics
 packages/knowledge/    build scripts and query API for the knowledge pack
 packages/sim/          a simulated game on the real map, for testing without a server
+docker/                start script, window manager and check of the Docker image
 vendor/webclient/      Client-TS at a pinned commit (git submodule)
 guides/                quest guides, one YAML file each
 fixtures/              recorded snapshots and model replies for tests
@@ -206,7 +207,7 @@ Bind to loopback only. Keep the port fixed, because the client's cache is stored
 ### 4.4 Running without focus
 
 - Create the game view with `backgroundThrottling: false`.
-- Closing the main window hides it. Only Quit stops the app.
+- Closing the main window hides it. Only Quit stops the app. On Linux it is minimized instead, because many desktops show no tray icon that could bring it back.
 - Hold `powerSaveBlocker.start('prevent-app-suspension')` while running. The display may sleep; the Mac may not. A laptop with its lid closed still sleeps, so tell the user to keep it open or use a desktop Mac.
 - Electron's `ready` event comes only after the main file has loaded, so never await `app.whenReady()` at its top level.
 - macOS asks once whether the app may use the local network. If refused, every connection to a private address fails with `EHOSTUNREACH`, although the same address works from a terminal. Say so in the error.
@@ -229,7 +230,7 @@ The server is a setting, with no default. `.env` in the project folder, which gi
 | Address | Entered by the user |
 | Node ID and members flag | Read from the `new Client(id, lowmem, members)` line in the server's `/rs2.cgi` |
 | Revision and source commits | 289 at first, from `game-version.json`. Other revisions need their own client build and knowledge pack. |
-| Login public key | The client's built-in key. A setting for servers with a different one is planned for M8. |
+| Login public key | The client's built-in key, unless the server has one of its own: `LOGIN_RSAN` and `LOGIN_RSAE` in `.env`, or two fields under the address in the app. The build makes the client read it from a global that `entry.ts` sets from the page. |
 | Account | Created by the app or entered by the user, stored encrypted per server |
 
 Keep the database, facts and progress separate for each server.
@@ -639,7 +640,14 @@ The first target was 5 seconds, without thinking. From December 27, 2026, the op
 
 Start a new conversation when an objective ends or the prompt passes 45,000 tokens (24,000 at first, which let a new one last for only a few decisions, since it opens with about 13,500). Open it with the system prompt, the current objective, and a short summary written by code from the database, not by the model: the last twelve jobs, each with the reason that was given for it and how it ended.
 
-Wrap this in a `ModelProvider` interface. Put gufo-specific fields in one adapter, so any OpenAI-compatible server can be used.
+This is wrapped in a `ModelProvider` interface, with one adapter (`packages/model/src/openai.ts`) for all servers:
+
+- `reasoning_budget_tokens`, `reasoning_effort`, `parallel_tool_calls` and `stream_options` are left out from then on when a server refuses a request and names them. Everything else has to be understood.
+- Only gufo has `/ready`. What other servers answer there is ignored, except that they are still loading.
+- `MODEL_NAME` chooses between several models, and `MODEL_API_KEY` is sent as a bearer token. Both can also be set in the app, which keeps the key encrypted and never sends it to another address than the one it was entered for.
+- The app says what answers, and warns if that is not Flash-Next on gufo (`isTuned`).
+
+On December 28, 2026 this was tried with gufo and with a stand-in that refuses fields and wants a key. No other real server has been tried.
 
 ### 8.4 Failure handling
 
@@ -746,7 +754,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 
 - Show Qwen only facts that match the current objective, place or NPC, at most ten.
 - Let facts expire or be contradicted. A wrong lesson must not last for months.
-- Keep detailed logs for 14 days and summaries for ever.
+- Keep detailed logs for 14 days and summaries for ever. `clean-up.ts` removes old screenshots and recordings and shortens the heartbeat to 60 days, at the start and once a day, for every server that was ever played on. The store clears old traces itself.
 - Save a full trace (snapshot, prompt, reply, result) for each decision in that window. It is needed for debugging and for test fixtures.
 
 ## 10. The app
@@ -917,6 +925,16 @@ The numbers for stealing at higher levels are guesses in the simulated game, whi
 Signed app, start at login, log clean-up, documentation for other users, including the self-hosted-only rule. Any OpenAI-compatible model server can be set, with a warning that speed and quality were tuned for Flash-Next on gufo.
 **Done when** it runs for 14 days with fewer than one request for help a day.
 
+**Built** on December 28, 2026:
+
+- **The app** (`apps/desktop/package.ts`, `pnpm package`): `release/` gets an app that needs no Node. On macOS it is signed for the computer it was made on, or with the certificate given by `--sign`, and notarized with `--notarize`. Neither of those two has been tried, as that needs a Developer ID certificate. It has the same name inside as the one run from the source, because the key for the saved passwords goes by that name.
+- **Start at login** is a setting of the packaged app only: from the source, macOS would start a bare Electron. On Linux it is a file in `~/.config/autostart`. The macOS side has not been tried.
+- **Login keys, other model servers and clean-up:** see sections 4.3, 8.3 and 9.
+- **Linux:** the app builds and runs there, and passwords go to the desktop's keyring. Without one they are only saved, unencrypted, when the app is started with `--password-store=basic`.
+- **Docker** (`Dockerfile`, `compose.yaml`, `docker/`): the app on a virtual screen (Xvnc), which noVNC shows in a browser. Chromium's sandbox is off there, because it needs rights that Docker does not give; the container has no capabilities and no root instead. On `docker stop` the app logs out before it quits. Without a graphics card and on an Apple chip, the loop ran at 48 to 49 Hz with about a quarter of one core, the same rate as on macOS.
+
+In a container and against a server built from the pinned commits, a new character was created, logged in, and played Tutorial Island by script across several restarts of the container. A server with a login key of its own was tried too. The 14 days have not begun.
+
 ## 14. Testing
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
@@ -937,7 +955,7 @@ It is a cleaned-up rewrite of the scripts that gave the results in M3 and M4.
 - **Start check:** `node apps/desktop/start-check.ts <folder>` starts a build by itself, without a server or an account, and waits for its window and its knowledge pack. It runs in CI after the build. Always run it after a change to the build or to a dependency of the app: M6 first came to `main` with an app that built well and did not start.
 - **Live checks:** `pnpm live-check` on the AI's own account: log in, walk to a place nearby, open the bank, talk to somebody, log out. It needs no model, takes a few minutes, prints each result and quits, with an error if a step failed. It passed on the owner's server on December 25, 2026.
 
-Developing against a live world is slow for rare events and high levels. If that becomes painful, the server image also runs locally with Docker, which would leave the live world untouched. It is not part of this plan.
+Developing against a live world is slow for rare events and high levels. If that becomes painful, a server built from the pinned commits also runs locally with Docker, which leaves the live world untouched. M8 was tried that way.
 
 ## 15. Risks
 

@@ -29,8 +29,9 @@ function icon() {
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const on = picture[Math.floor(y / scale)]![Math.floor(x / scale)] === '#';
-        // Black with an alpha channel, so that macOS can give it the colour of the menu bar.
-        pixels[(y * size + x) * 4 + 3] = on ? 255 : 0;
+        // macOS only looks at the alpha channel and gives it the colour of the menu bar. Elsewhere
+        // it is shown as it is, mostly on a dark panel, so it is white.
+        if (on) pixels.fill(255, (y * size + x) * 4, (y * size + x + 1) * 4);
       }
     }
     image.addRepresentation({

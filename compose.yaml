@@ -1,0 +1,31 @@
+# docker compose up -d --build, then open http://localhost:6080. See the README.
+services:
+  harness:
+    build: .
+    init: true
+    restart: unless-stopped
+    # Compose reads these from .env.
+    environment:
+      GAME_SERVER_URL: ${GAME_SERVER_URL:-}
+      ACCOUNT_NAME: ${ACCOUNT_NAME:-}
+      LOGIN_RSAN: ${LOGIN_RSAN:-}
+      LOGIN_RSAE: ${LOGIN_RSAE:-}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      VIEW_PASSWORD: ${VIEW_PASSWORD:-}
+    # Only this computer can watch. Whoever can watch can also play and change the settings.
+    ports: ['127.0.0.1:6080:6080']
+    # Settings, the game password (not encrypted), records and what the app knows about the game.
+    volumes: ['data:/data']
+    # The name of this computer for a server that runs on it. localhost would be the container.
+    extra_hosts: ['host.docker.internal:host-gateway']
+    shm_size: 512m
+    # Time to log out.
+    stop_grace_period: 45s
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: local
+volumes:
+  data:

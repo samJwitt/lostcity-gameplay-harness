@@ -23,7 +23,7 @@ const known: [RegExp, LoginProblem][] = [
   [
     /has been updated/i,
     {
-      text: "The server runs a different version of the game. The harness's pinned version must be updated.",
+      text: "The server runs a different version of the game. The harness's pinned version must be updated. Or, if it is the same version, the server has a login key of its own: enter it with the address under Settings.",
       retryMs: null,
     },
   ],

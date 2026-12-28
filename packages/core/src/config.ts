@@ -7,6 +7,27 @@ export interface Config {
   server: string | null;
   modelUrl: string | null;
   accountName: string | null;
+  /** Null for the first model that the server lists. */
+  modelName: string | null;
+  modelKey: string | null;
+  /** The game server's own login key. Null for the one that the client comes with. */
+  loginKey: LoginKey | null;
+}
+
+/** The public key that the game client encrypts logins with, as two decimal numbers. */
+export interface LoginKey {
+  modulus: string;
+  exponent: string;
+}
+
+/** Null for no key. Throws if it is not one. */
+export function readLoginKey(modulus: string, exponent: string): LoginKey | null {
+  const key = { modulus: modulus.trim(), exponent: exponent.trim() };
+  if (!key.modulus && !key.exponent) return null;
+  if (!/^\d{60,700}$/.test(key.modulus) || !/^\d{1,700}$/.test(key.exponent)) {
+    throw new Error('A login key is two whole numbers: the modulus and the exponent.');
+  }
+  return key;
 }
 
 export function readConfig(file: string): Config {
@@ -26,5 +47,8 @@ export function readConfig(file: string): Config {
     server: values['GAME_SERVER_URL']?.trim() || null,
     modelUrl: values['MODEL_BASE_URL']?.trim().replace(/\/+$/, '') || null,
     accountName: clean || null,
+    modelName: values['MODEL_NAME']?.trim() || null,
+    modelKey: values['MODEL_API_KEY']?.trim() || null,
+    loginKey: readLoginKey(values['LOGIN_RSAN'] ?? '', values['LOGIN_RSAE'] ?? ''),
   };
 }

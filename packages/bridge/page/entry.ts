@@ -10,7 +10,12 @@ import VarBitType from '#/config/VarBitType.js';
 import { canvas } from '#/graphics/Canvas.js';
 import { createHarness } from '../src/harness.ts';
 
-const { nodeId, members } = document.body.dataset;
+const { nodeId, members, loginModulus, loginExponent } = document.body.dataset;
+// The build has the client read its key from here, so that a server can have its own.
+(globalThis as any).loginKey = {
+  modulus: loginModulus ?? process.env.LOGIN_MODULUS,
+  exponent: loginExponent ?? process.env.LOGIN_EXPONENT,
+};
 // High-memory mode, so nothing is left out of the loaded area.
 const client = new (Client as any)(Number(nodeId), false, members === 'true');
 

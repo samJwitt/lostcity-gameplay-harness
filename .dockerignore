@@ -1,0 +1,15 @@
+# Only what the build needs, so that nothing private gets into an image.
+*
+!apps
+!docker
+!guides
+!packages
+!game-version.json
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+**/node_modules
+**/dist
+**/.DS_Store
+**/*.log

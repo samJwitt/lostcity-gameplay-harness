@@ -59,7 +59,7 @@ export function App() {
       </header>
       <main>
         <GameArea visible={state.server !== null}>
-          {!state.server && !state.fixed.server && <ServerForm intro />}
+          {!state.server && !state.fixed.server && <ServerForm loginKey={null} intro />}
         </GameArea>
         <aside>
           {state.stats && <Vitals stats={state.stats} />}
@@ -155,9 +155,11 @@ function Now({ state }: { state: AppState }) {
         </ul>
       )}
       {loaded && !state.account && !state.modelUrl && !state.fixed.accountName && (
-        <ModelForm url="" />
+        <ModelForm state={state} />
       )}
-      {loaded && !state.account && <AccountForm fixed={state.fixed.accountName} />}
+      {loaded && !state.account && (
+        <AccountForm fixed={state.fixed.accountName} encrypts={state.encrypts} />
+      )}
       <dl>
         <dt>Account</dt>
         <dd>{state.account?.name ?? 'None yet'}</dd>
@@ -715,15 +717,21 @@ function SettingsTab({ state }: { state: AppState }) {
       {state.fixed.server ? (
         <FromConfig title="Game server" value={state.server?.address ?? 'Not connected'} />
       ) : (
-        <ServerForm address={state.server?.address ?? ''} />
+        <ServerForm address={state.server?.address ?? ''} loginKey={state.loginKey} />
       )}
       {state.fixed.modelUrl ? (
         <FromConfig title="Model server" value={state.modelUrl} />
       ) : (
-        <ModelForm url={state.modelUrl} />
+        <ModelForm state={state} />
       )}
+      <ModelNote info={state.modelInfo} />
       {state.server && (
-        <AccountForm name={state.account?.name ?? ''} fixed={state.fixed.accountName} settings />
+        <AccountForm
+          name={state.account?.name ?? ''}
+          fixed={state.fixed.accountName}
+          encrypts={state.encrypts}
+          settings
+        />
       )}
       <label className="check">
         <input
@@ -733,6 +741,7 @@ function SettingsTab({ state }: { state: AppState }) {
         />
         Show the way and the target over the game
       </label>
+      {state.startAtLogin !== null && <StartAtLogin on={state.startAtLogin} />}
       <LimitsForm limits={state.limits} />
     </section>
   );
@@ -790,6 +799,40 @@ function LimitsForm({ limits }: { limits: Limits }) {
   ));
 }
 
+function StartAtLogin({ on }: { on: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(event) =>
+            void harness.command('setStartAtLogin', event.target.checked).then(setError)
+          }
+        />
+        Start when I log in to this computer
+      </label>
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function ModelNote({ info }: { info: AppState['modelInfo'] }) {
+  if (!info) return null;
+  return (
+    <p className={info.isTuned ? 'quiet' : 'notice'}>
+      Answers with {info.model}.
+      {!info.isTuned &&
+        ' The app was tuned for Qwen 3.8 Flash-Next on gufo. Others can play too, but may be slower, choose worse or send calls that cannot be used. The Model tab shows how it does.'}
+    </p>
+  );
+}
+
 function FromConfig({ title, value }: { title: string; value: string }) {
   return (
     <div className="fixed">
@@ -799,13 +842,28 @@ function FromConfig({ title, value }: { title: string; value: string }) {
   );
 }
 
-function ServerForm({ address = '', intro = false }: { address?: string; intro?: boolean }) {
+function ServerForm({
+  address = '',
+  loginKey,
+  intro = false,
+}: {
+  address?: string;
+  loginKey: AppState['loginKey'];
+  intro?: boolean;
+}) {
   return (
     <CommandForm
       title={intro ? 'Connect to your Lost City server' : 'Game server'}
       button="Connect"
       busy="Checking the server"
-      run={(form) => harness.command('setServer', form.get('server') as string)}
+      run={(form) =>
+        harness.command(
+          'setServer',
+          form.get('server') as string,
+          form.get('modulus') as string,
+          form.get('exponent') as string,
+        )
+      }
     >
       <label>
         Server address
@@ -818,25 +876,64 @@ function ServerForm({ address = '', intro = false }: { address?: string; intro?:
         />
       </label>
       <p className="quiet">{RULE}</p>
+      <details open={loginKey !== null}>
+        <summary>The server has a login key of its own</summary>
+        <p className="quiet">
+          Few do. It is the public key that belongs to the server's private.pem, as decimal numbers.
+        </p>
+        <label>
+          Modulus
+          <input name="modulus" defaultValue={loginKey?.modulus} spellCheck={false} />
+        </label>
+        <label>
+          Exponent
+          <input name="exponent" defaultValue={loginKey?.exponent} spellCheck={false} />
+        </label>
+      </details>
     </CommandForm>
   );
 }
 
-function ModelForm({ url }: { url: string }) {
+function ModelForm({ state }: { state: AppState }) {
   return (
     <CommandForm
       title="Model server"
       button="Save"
       busy="Checking the model"
-      run={(form) => harness.command('setModelUrl', form.get('url') as string)}
+      run={(form) =>
+        harness.command(
+          'setModel',
+          form.get('url') as string,
+          form.get('model') as string,
+          form.get('key') as string,
+        )
+      }
     >
       <label>
         Address, ending in /v1
         <input
           name="url"
-          defaultValue={url}
+          defaultValue={state.modelUrl}
           placeholder="http://mymodel:8080/v1"
           spellCheck={false}
+        />
+      </label>
+      <label>
+        Model, if it offers several
+        <input
+          name="model"
+          defaultValue={state.modelName}
+          placeholder="The first one it lists"
+          spellCheck={false}
+        />
+      </label>
+      <label>
+        API key, if it needs one
+        <input
+          name="key"
+          type="password"
+          placeholder={state.hasModelKey ? 'Saved' : ''}
+          autoComplete="off"
         />
       </label>
     </CommandForm>
@@ -846,11 +943,13 @@ function ModelForm({ url }: { url: string }) {
 function AccountForm({
   name = '',
   fixed,
+  encrypts,
   settings = false,
 }: {
   name?: string;
   /** The name set in .env, if any. */
   fixed: string | null;
+  encrypts: boolean;
   settings?: boolean;
 }) {
   return (
@@ -866,7 +965,8 @@ function AccountForm({
             {fixed
               ? 'The AI will always play this account. '
               : 'The model picks a name if a model server is set. '}
-            The app makes a random password and keeps it encrypted on this Mac.
+            The app makes a random password and keeps it on this computer
+            {encrypts ? ', encrypted.' : '. It cannot be encrypted here.'}
           </p>
         </CommandForm>
       )}
