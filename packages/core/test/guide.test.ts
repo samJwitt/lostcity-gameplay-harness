@@ -27,7 +27,7 @@ import { clear, finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { makeRoom } from '../src/skills/fight.ts';
-import { keepFor } from '../src/skills/quest-step.ts';
+import { keepFor } from '../src/skills/step.ts';
 import type { Ctx } from '../src/skills/skill.ts';
 import { Player } from '../src/index.ts';
 import { bankNear, traveller } from '../src/whereabouts.ts';
