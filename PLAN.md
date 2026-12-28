@@ -18,6 +18,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | --- | --- |
 | M0 to M7 | **Complete.** The owner decides when a milestone is complete, and has done so for all eight. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
 | M8 | **Built,** but the run of 14 days is still to come. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
+| Clue scrolls | **Designed, not built.** Planned in five parts, with the state of each, in [CLUES.md](CLUES.md). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -458,6 +459,8 @@ Shared behaviour, written once in the runner:
 **Throwing away** what is of no use, also by the owner's wish. Before a skill that needs no window, and on each visit to a bank, the character drops such things from the bag and out of the bank, and the reason at the end of the skill says so. Only two sorts count. The first is good for nothing at all: no script and no table of the game does anything with it but hand it out, and it can only be dropped, such as Rotten food and most burnt food (Burnt meat, which a quest takes, is kept). The second is what a guide lists as `spent`, once the journal shows that quest as done. It is kept as long as the goal still asks for it, or the guide of a quest that is not done names it, and whatever `guardrails.ts` protects stays too. When in doubt, a thing is kept: what opens a door or a chest, is the way back to a place (such as a greegree), can be worn, or has not been looked at is not in the lists.
 
 `quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it, how it is come by, and the quickest ways to get it and bring it there (section 7.4). With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). What the quest has no use for goes into the bank first, if a step would find no room, or if it is a lot and a bank is close by. A step that only the owner can do ends the skill with `waits` (section 12).
+
+**Clue scrolls** are to become a skill of their own, `clue`, which solves a trail up to its reward. Its design is in [CLUES.md](CLUES.md), and none of it is built yet.
 
 ### Reflexes
 

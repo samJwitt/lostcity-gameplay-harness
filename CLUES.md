@@ -1,0 +1,178 @@
+# Clue scrolls: design and build plan
+
+How the harness will come to do Treasure Trails, and in what order that is built. It belongs to [PLAN.md](PLAN.md), whose rules hold here too. It is a file of its own because the work goes over several sessions: each part below can be begun from this file, without reading the game's scripts again.
+
+Paths that begin with `scripts/` are in the pinned Content repository, which the simulator keeps in `cache/content-<commit>/`. Numbers here were counted there, at the commit in `game-version.json`, on December 28, 2026.
+
+## State
+
+| Part | What it brings                                                       | State     |
+| ---- | -------------------------------------------------------------------- | --------- |
+| 1    | This design                                                          | **Done**  |
+| 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | Not begun |
+| 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | Not begun |
+| 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | Not begun |
+| 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | Not begun |
+
+The parts build on each other, so do them in this order, one session each. Every part ends with a tested commit on `main` and brings this table and the text below up to date. After parts 2 to 4, a clue that cannot be done yet ends the skill with a reason, so `main` can be played with at any time.
+
+## How clue scrolls work in this version
+
+All of it is in `scripts/minigames/game_trail/`, unless another place is named.
+
+**One trail.** A creature leaves a clue scroll. Each solved clue is replaced by a random one of the same tier, or by the reward. A trail has at most 4, 5 or 6 clues (easy, medium, hard). Once two or fewer are left to that, each solved clue has an even chance of being the last. The reward has 2 to 4, 3 to 5 or 4 to 6 rolls, shows itself in the window `trail_reward`, and says "Well done you've completed the Treasure Trail!". The items go straight to the bag, so as many slots should be free as there can be rolls.
+
+**Only one at a time.** No clue drops, and none can be picked up, while a clue or its casket is in the bag or in the bank (`trail_hasclue_all`). A scroll that is left in the bank therefore costs every later one.
+
+**Who leaves them.** `~trail_easycluedrop(128, …)` and the like stand in 31 scripts of drops. The first number is the chance: mostly 1 in 128, for two kinds of creature 1 in 64.
+
+**Telling them apart.** Every scroll is called "Clue scroll", whatever it asks. Only the number of the item says which it is.
+
+**The clues in play** are those in `configs/trail_<tier>.enum`. Two more have a configuration but are never handed out (`trail_clue_medium_map002`, `trail_clue_hard_sextant026`).
+
+| Kind        | Easy   | Medium | Hard   | What it takes                                                                    |
+| ----------- | ------ | ------ | ------ | -------------------------------------------------------------------------------- |
+| Dig         | 6      | 4      | 11     | A Spade. Maps and some riddles.                                                  |
+| Coordinates | none   | 20     | 31     | A Spade, Sextant, Watch and Chart. All but one of the hard ones have a guardian. |
+| Search      | 46     | 5      | 10     | Open or search one certain crate, chest, drawer or bookcase.                     |
+| Locked      | none   | 7      | none   | A key that a certain creature leaves.                                            |
+| Talk        | 14     | 14     | 4      | Talk to somebody.                                                                |
+| Challenge   | none   | 6      | none   | Talk, then answer a question with a number.                                      |
+| Puzzle box  | none   | none   | 8      | Talk, solve a sliding puzzle, talk again.                                        |
+| **All**     | **66** | **56** | **64** |                                                                                  |
+
+18 of the hard ones are in the Wilderness: 15 by coordinates, 2 to dig, 1 to search.
+
+**The settings of the item** (`configs/trail_*.obj`) say most of it: `trail_desc` (what the scroll says), `trail_coord` (the tile), `trail_casket` (what digging gives: this is a dig), `trail_loc` (search what stands on the tile), `trail_sextant` and `trail_guardian`. The rest is in scripts:
+
+- **Dig:** `[opheld1,spade]` in `scripts/general_use/scripts/spade.rs2`. Works on the tile or one next to it, and gives a casket, which is then opened. A coordinate clue does nothing without all three instruments in the bag.
+- **Search:** always solves the _first_ clue in the bag. Closed drawers are opened first and then searched. A closed chest gives the clue as it is opened, one that is open as it is searched.
+- **Three are written into the script of the scenery** instead of having `trail_loc`: `easy_vague003` (`general_use/scripts/drawers.rs2`), `hard_riddle022` (`general_use/scripts/bookcases.rs2`) and `hard_map001` (`quests/quest_fluffs/scripts/quest_fluffs.rs2`).
+- **Locked:** `medium_riddle001` to `005`, `007` and `008`. Which creature leaves which key is in `trail_checkmediumdrop` (`scripts/medium/trail_clue_medium.rs2`), by type, by category or by name. The key only drops while its clue is in the bag and there is no such key yet. The places are in `drawers.rs2` and `chests.rs2`. The key is used up.
+- **Talk:** no setting says whom. Follow every `[opnpc1,…]` script to `~progress_clue_<tier>(<clue>, …)`. This finds somebody for all 46 that are solved by talking. One is found by a category (`_sailor`), of which only one person will do. One of the glider pilots will do only at one of the places where they stand (`hard_riddle021`).
+- **Challenge:** `medium_anagram001`, `002`, `003`, `006`, `007`, `008`. The first talk gives a "Challenge scroll", the second asks for a number. The answer is the scroll's setting `trail_challenge_answer`.
+- **Puzzle box:** `hard_riddle016` to `021`, `025`, `026`. A window of 5 by 5 with 24 pieces named "Sliding piece", in one of three pictures. **The window stays open when the puzzle is solved.**
+- **Guardian:** the first dig calls a Zamorak Wizard (level 65) or a Saradomin Wizard (level 108), and gives no casket. Once he is dead, dig again. He is gone if the character gets more than 17 tiles away, and the next dig calls him anew. Both fight with spells as soon as they are kept at a distance.
+
+**The three instruments** come from a round that starts with a coordinate clue in the bag: the Observatory professor (the choice about Treasure Trails), Murphy at Port Khazard (Sextant), Brother Kojo at the Clock Tower (Watch), and the professor again (Chart). They are kept for good, and whoever gave one gives it again if it is lost. The professor only talks about this before the Observatory Quest is begun or after it is complete. How far the round is, the client is not told.
+
+**What can be reached.** Every place was tried from Lumbridge with the pack's router, except those of the ten clues whose place is only in a script. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, eight are left that the router knows no way to:
+
+| Clue                            | Where                           | What is in the way                                                                                                                                  |
+| ------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `medium_sextant006`             | 2512,3467                       | The island at Baxtorian Falls: a raft, then a rope. The guide `waterfall` does it.                                                                  |
+| `medium_sextant008`             | 2848,3296                       | Crandor. The guide `dragon` goes there.                                                                                                             |
+| `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: an axe, a machete and the Radimus notes. The guide `legends` cuts a way in.                                                     |
+| `hard_sextant024`               | 2542,3031                       | Gu'Tanoth, behind the rocks that are jumped over.                                                                                                   |
+| `hard_riddle011`                | 3161,9905                       | Underground near Varrock. **Not found out yet.**                                                                                                    |
+| `hard_sextant028`               | 3374,3250                       | **Inside a ring of the Duel Arena**, which only two players in a duel get into. The harness leaves other players alone, so this one cannot be done. |
+
+## How it is built
+
+**The model decides whether to do a clue, the harness knows how.** A scroll's riddle is not given to the model to solve: the answer is a fact, like the way to a town. What the model weighs is time, danger, what is missing and what there is to gain.
+
+### Which clue it is
+
+`packages/protocol/src/namesakes.ts` already gives items of the same name names of their own, in the bridge, the pack and the simulator alike. Clue scrolls get theirs by a rule instead of a table: `Clue scroll (<number>)`, both in `callItem` and where `knowledge/src/content.ts` renames items. The snapshot needs no new field, and the bank's list tells clues apart as well.
+
+- The pieces of the three puzzles become `Sliding piece (1)` to `(24)`, as the buttons of Monkey Madness are already.
+- Caskets, challenge scrolls and puzzle boxes stay as they are: nothing needs to know which one it is.
+- `loot` with "Clue scroll" has to take every one of them, and `lookup` has to have one entry for all, not 188.
+
+### In the pack
+
+A new `packages/knowledge/src/clues.ts` works out every clue in play from the content, and `World` gets a way to look one up by the name of the item:
+
+```ts
+interface Clue {
+  item: string; // Clue scroll (2677)
+  tier: 'easy' | 'medium' | 'hard';
+  kind: 'dig' | 'coordinates' | 'search' | 'locked' | 'talk' | 'challenge' | 'puzzle';
+  text: string; // what the scroll says, without marks for colour
+  steps: GuideStep[]; // how it is solved
+  at: Spot | null; // where, or null if it depends on who is found
+  isWild: boolean;
+  guardian: { name: string; level: number } | null;
+}
+```
+
+The steps have the format of quest guides, so that `perform` carries them out and `pnpm knowledge` checks them with the code for guides. **No clue is written down in the repository:** neither its text nor its answer, as that is game data. What a script says in a way of its own (the three odd searches, the keys) is read from that script, not copied into a table.
+
+### The skill
+
+One tool, `clue`, with only `food` (nullable, as in `quest_step`). There is never more than one clue, so it need not be named. One call goes on until the reward, over all clues of the trail:
+
+1. Find the clue or casket in the bag, or else in the bank. Open a casket.
+2. Look the clue up, fetch what its steps take, and do them.
+3. The clue is solved when the scroll is gone, or another one is there. Go on with that.
+4. Before the last clues, make room for the reward. End when it is there, and say what it was.
+
+It ends early, with what there is to know, if:
+
+- something is missing: who sells a Spade, that the instruments are not there yet, which quest or item the way takes;
+- the clue is in the Wilderness, or has a guardian: once as a warning, with how deep, or his level and hardest hit. Asking again means yes, as with every `NOT STARTED YET`;
+- it cannot be done at all.
+
+A step of a clue needs what a step of a quest needs: fetching, food, room, gear, the leave to enter the Wilderness for that step only. In `core/src/skills/quest-step.ts` this is inside `follow`, together with the reading of the journal. **Take the part that does one step out of `follow`** so that both use it, and leave the journal to quests. Do that as a commit of its own, and play the quest guides before and after.
+
+### What the model is told
+
+- A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, and the danger. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
+- `FIGHT` names clue scrolls among what a creature leaves, with their share. The pack does not know this yet: `leavings()` in `knowledge/src/facts.ts` only sees `obj_add`, and clues drop through a procedure.
+- One sentence on the tool in the system prompt and one on the `CLUE` line. The tool goes to the end of the list. Both cost the prompt cache once, so they go in complete with part 3.
+
+### In the simulator
+
+The clue scripts run as they are. These gaps in `packages/sim/src/scripted.ts` have to be closed by doing what the real game does:
+
+- `trail_checkmediumdrop` and `trail_checkeasydrop` always say no, so no key drops.
+- `inv_totalcat` counts nothing in the bank, so a second clue could drop.
+- `inv_size` and `inv_getnum` do not know other stores such as `trail_rewardinv`, and `inv_movefromslot` is missing, so no reward arrives.
+
+`pnpm sim clues [name...]` plays every clue, or these, each from the scroll in the bag until it is solved, with what it takes in the bank. It takes `--tier` and `--part 1/5`, and `--trail` plays whole trails up to the reward.
+
+## The parts
+
+### Part 2: the knowledge pack
+
+- The names by number, in `namesakes.ts` and `content.ts`.
+- `clues.ts`, its table (raise `SCHEMA`), and `World`: also in the fakes in `core/test` and `knowledge/test`.
+- Clue scrolls in `leavings()`, with the share from the call.
+- `pnpm knowledge` checks that every clue in play has steps, that whom and what they name is there, and that there is a way for somebody with all quests. What has no way is listed by name with a reason, and the check fails if that list is not exactly right.
+
+**Done when** all 186 clues have a kind and steps, the counts are those of the table above, and the list has nothing but the eight.
+
+### Part 3: easy clues
+
+- The step taken out of `follow`, as its own commit.
+- The skill, the tool, the `CLUE` line and the prompt, all with their final wording.
+- Dig, search and talk, caskets, the reward, and what goes wrong: a full bag, no spade, the clue in the bank, a death with the clue in the bag.
+- The simulator's store for the reward and the count in the bank; `pnpm sim clues`.
+- Situations in `fixtures/decisions/`: a clue just picked up, one that lies in the bank while fighting, one that is not worth the way now.
+
+**Done when** all 66 easy clues are solved in the simulated game on three seeds, ten whole trails end with a reward in the bag, and the quest guides still pass, plain and with `--broken`. Medium and hard clues of the same three kinds should work by then as well, outside the Wilderness.
+
+### Part 4: medium clues
+
+- Locked: kill until the key drops, then open. The simulator lets the keys drop.
+- Challenge: the answer goes into the prompt for a number.
+- The instruments as steps of their own, done when a coordinate clue is there and one is missing. As the client is not told how far the round is, each talk is tried in order, and what is said tells the rest. If the Observatory Quest is under way, the skill ends and says so.
+- The ways to Crandor and to the island at Baxtorian Falls. If the router can learn them as links, everybody gains; otherwise they are steps of the clue, taken from the guides.
+
+**Done when** all 56 medium clues are solved on three seeds, among them one that begins without instruments.
+
+### Part 5: hard clues
+
+- Puzzle boxes: `slide` in `core/src/quests/perform.ts` counts the closing of the window as success, and says "The tiles do not move." when there is nothing left to move. Here the window stays open, so it has to see that the puzzle is solved, and close it. `solveSliding` takes any width.
+- Guardians: dig, fight with food and prayers, dig again, all without going more than 17 tiles away. If the character has to flee, it says so, and whether to come back is the model's choice.
+- The Wilderness: the warning with its level, and only what is needed in the bag, because of what a death there costs.
+- The Kharazi Jungle, Gu'Tanoth, and the place near Varrock that is still to be found out.
+- What a trail of each tier brings on average, from the scripts of the rewards, so that the model can weigh it.
+
+**Done when** all hard clues but the one in the Duel Arena are solved on three seeds, that one ends with a clear reason, and `pnpm sim clues` runs in CI.
+
+## Still open
+
+- **What to do with a clue that cannot be done.** It keeps every other from dropping. The skill says so, and names dropping it as a possibility. It does not drop it by itself.
+- **Clues as an objective,** such as "finish five hard trails", are not counted by `goal.ts`. Not planned until the owner asks for it.
+- **Nobody has done a clue on a real server with this.** The first ones there should be watched, and what goes wrong becomes a test.
