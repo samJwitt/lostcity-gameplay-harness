@@ -109,7 +109,7 @@ pnpm sim quests --broken         # all, broken off a dozen times on the way
 pnpm sim train                   # five levels in each of the 19 skills
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm sim play --seconds 600      # the same, but it makes its own plans
-pnpm sim decide                  # the real model answers 50 situations, scored
+pnpm sim decide                  # the real model answers 52 situations, scored
 pnpm bench:model                 # 20 decisions, thinking off and on
 pnpm bench:model --mode clock    # what a changing system prompt costs
 pnpm bench:image                 # what a screenshot costs

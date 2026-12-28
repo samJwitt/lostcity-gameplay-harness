@@ -1,4 +1,4 @@
-import type { FoundPlace, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
+import type { FoundPlace, Leaving, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
 import {
   blowsWith,
   guardOf,
@@ -15,13 +15,14 @@ import { bagOf, together } from '../recipes.ts';
 import { health } from '../threats.ts';
 import { doorTowards } from '../tutorial.ts';
 import { bankNear, locate, traveller } from '../whereabouts.ts';
-import { callSpot, lairsOf } from '../workplaces.ts';
+import { callSpot, describeLeaving, lairsOf } from '../workplaces.ts';
 import { canCastNow, describeRunes, gives, runesToBring, standsFor } from '../spells.ts';
 import { betterForSpells, describeSwap, holdStaff, staffAmong } from '../staves.ts';
 import { castByItself, stopCasting } from './autocast.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
 import { betterGear, describeGear } from './gear.ts';
+import { buryOne } from './pray.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
@@ -51,8 +52,10 @@ export interface FightArgs {
   food?: string | null;
   /** How many meals to have in the bag, which leaves room for loot. Without it, all that fit. */
   meals?: number | null;
-  /** What to pick up. */
+  /** What to pick up: names, or kinds such as "runes". Without it, a guide's fight takes USUAL. */
   loot?: string[] | null;
+  /** Bury the bones that are left, there and then. */
+  bury?: boolean;
   /** With so many of them in the bag, no more is picked up. */
   most?: Record<string, number>;
   /** With magic: the spells, each until it has hit. Without them, whatever is set to be cast. */
@@ -92,6 +95,7 @@ export interface FightArgs {
 interface Toll {
   lost: number;
   left: Record<string, number>;
+  buried: number;
 }
 
 const AREA = 25;
@@ -114,7 +118,8 @@ const MOST_VAIN = 3;
 const LOOT_REACH = 2;
 /** Turns for one heap of loot, those that make room for it too. */
 const MOST_LOOT = 8;
-const LOOT = /^(coins|.* rune|.* arrow|uncut .*)$/i;
+/** What a quest's fight picks up where the guide does not say. */
+const USUAL = /^(coins|.* rune|.* arrow|uncut .*)$/i;
 /** With fewer meals than this, a fight does not begin if the bank has more. */
 const FEW_MEALS = 5;
 /** With a bank this near, half a load is few. */
@@ -299,16 +304,66 @@ async function gather(player: Player, last: string | null) {
   return isLast;
 }
 
+/** All that creatures of a name are known to leave. */
+const leftBy = ({ world, now }: Player, npc: string): Leaving[] => {
+  const all = (world?.lairs(now!.me, traveller(now!)) ?? []).filter(named(npc));
+  const leaves = all.flatMap((lair) => lair.leaves ?? []);
+  return leaves.filter((l, i) => leaves.findIndex(({ item }) => item === l.item) === i);
+};
+
+const lastWord = (name: string) => name.slice(name.lastIndexOf(' ') + 1);
+
+/**
+ * What is meant by an entry of the list: what is called so, or else all of a kind by its last word.
+ * "Bones" are only these where there are any, and big ones from whoever leaves no others.
+ */
+function meantBy(entry: string, known: string[]): (thing: { name: string }) => boolean {
+  const isIt = named(entry);
+  if (known.some((name) => isIt({ name }))) return isIt;
+  return (thing) => isIt(thing) || isIt({ name: lastWord(thing.name) });
+}
+
+/**
+ * Said once: what is on the list and not left there, if it may only have another name. That is so
+ * if nobody at all leaves it, or if it is "Unidentified herb" where a "Herb" is left. What only
+ * somebody else leaves does no harm on the list.
+ */
+function misnamed(player: Player, { npc, loot }: FightArgs, leaves: Leaving[]): string | null {
+  const { world } = player;
+  if (!world || leaves.length === 0) return null;
+  const names = leaves.map((l) => l.item);
+  const isLeft = (is: (thing: { name: string }) => boolean) => names.some((name) => is({ name }));
+  const wrong = (loot ?? []).filter((entry) => {
+    if (isLeft(meantBy(entry, names))) return false;
+    return world.leftBy(entry) === null || isLeft(named(lastWord(entry)));
+  });
+  if (wrong.length === 0) return null;
+  return `${npc} is not known to leave ${wrong.join(', ')}. What it does: ${describeLeaving(world, { leaves })}.`;
+}
+
 /** Pick up what is wanted. Returns whether the bag is full of loot now, without any food in it. */
 async function loot(
-  { player }: Ctx,
+  ctx: Ctx,
   at: { x: number; z: number },
-  { loot: wanted, most = {} }: FightArgs,
+  { loot: wanted, most = {}, bury, forGuide }: FightArgs,
+  /** The names of all that is known to be left there. */
+  known: string[],
+  toll: Toll,
 ): Promise<boolean> {
+  const { player } = ctx;
   const { world } = player;
   const isEnough = (name: string) => count(player.now!, name) >= (most[name] ?? Infinity);
-  const isWanted = (g: { name: string }) =>
-    wanted ? wanted.some((name) => named(name)(g) && !isEnough(name)) : LOOT.test(g.name);
+  const list = (wanted ?? []).map((name) => ({
+    name,
+    // A guide writes names as they are.
+    isMeant: forGuide ? named(name) : meantBy(name, known),
+  }));
+  const isListed = (g: { name: string }) =>
+    wanted || !forGuide
+      ? list.some(({ name, isMeant }) => isMeant(g) && !isEnough(name))
+      : USUAL.test(g.name);
+  const isToBury = (g: { name: string }) => !!bury && world?.bones[g.name] !== undefined;
+  const isWanted = (g: { name: string }) => isToBury(g) || isListed(g);
   const isMeal = (g: { name: string }) => world?.foods[g.name] !== undefined;
   let isNews = false;
   for (let i = 0; i < MOST_LOOT; i++) {
@@ -319,11 +374,23 @@ async function loot(
     const item = s.ground
       .filter((g) => isWanted(g) && g.steps !== null && distance(g, at) <= LOOT_REACH)
       .filter((g) => fits(g) || !isMeal(g))
-      .sort((a, b) => Number(isMeal(a)) - Number(isMeal(b)))[0];
+      // What is buried gives its place in the bag back to the rest.
+      .sort(
+        (a, b) =>
+          Number(isToBury(b)) - Number(isToBury(a)) || Number(isMeal(a)) - Number(isMeal(b)),
+      )[0];
     if (!item) break;
     isNews = true;
-    if (fits(item)) await player.do({ do: 'interact', target: item.id, option: 'Take' });
-    else if (!(await makeRoom(player))) break;
+    if (!fits(item)) {
+      if (await makeRoom(player)) continue;
+      break;
+    }
+    const before = count(s, item.name);
+    await player.do({ do: 'interact', target: item.id, option: 'Take' });
+    const bones = player.now!.inventory.find((i) => i.name === item.name);
+    if (isToBury(item) && bones && count(player.now!, item.name) > before) {
+      if ((await buryOne(ctx, bones)) === true) toll.buried++;
+    }
   }
   return isNews && isFull(player.now!) && mealsIn(player.now!) === 0;
 }
@@ -482,7 +549,7 @@ function noSnag({ world, now, mayEnterWilderness }: Player, foe: NpcSeen): strin
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
   const before = await player.state();
-  const toll: Toll = { lost: 0, left: {} };
+  const toll: Toll = { lost: 0, left: {}, buried: 0 };
   try {
     const end = await fightOn(ctx, args, toll);
     // A guide goes by the words with which a fight ends.
@@ -506,7 +573,11 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
 const MOST_LEFT = 4;
 
 /** What the model may want to know for the next time: how much food it takes, and what for. */
-function describeToll({ world }: Player, { food }: FightArgs, { lost, left }: Toll): string {
+function describeToll(
+  { world }: Player,
+  { food }: FightArgs,
+  { lost, left, buried }: Toll,
+): string {
   const meal = food && Object.keys(world?.foods ?? {}).find((name) => named(food)({ name }));
   const as = meal ? `, as much as ${Math.ceil(lost / healsOf(world, meal))} ${meal} heal` : '';
   const value = (item: string) => world?.value(item) ?? 0;
@@ -515,6 +586,7 @@ function describeToll({ world }: Player, { food }: FightArgs, { lost, left }: To
     .slice(0, MOST_LEFT)
     .map(([item, n]) => `${item}×${n}${value(item) > 1 ? ` (worth ${value(item)} each)` : ''}`);
   return [
+    buried > 0 ? ` Buried ${buried} bones.` : '',
     lost > 0 ? ` Hits took ${lost} hitpoints in all${as}.` : '',
     all.length > 0 ? ` Left lying there: ${all.join(', ')}.` : '',
   ].join('');
@@ -542,6 +614,15 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
     asked && doubts(player.world, start.s, npc, asked),
   );
   if (doubt) return doubt;
+  // To look this up takes a while, so it is done once.
+  const leaves = args.forGuide ? [] : leftBy(player, npc);
+  const known = leaves.map(({ item }) => item);
+  const unknown = warnOnce(
+    player,
+    `fight ${npc} for ${args.loot?.join()}`,
+    misnamed(player, args, leaves),
+  );
+  if (unknown) return unknown;
   const unfed = args.flinch
     ? null
     : warnOnce(player, `fight without food`, hungry(player, npc, args.food));
@@ -1001,7 +1082,7 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
       last = await whenGone(player, last);
       // To pick something up would close what it says at its end.
       if (args.talks && player.now!.dialogue) return done(TALKS);
-      isLaden = await loot(ctx, last, args);
+      isLaden = await loot(ctx, last, args, known, toll);
       const before = lying(s, last);
       for (const [item, n] of Object.entries(lying(player.now!, last))) {
         const more = n - (before[item] ?? 0);

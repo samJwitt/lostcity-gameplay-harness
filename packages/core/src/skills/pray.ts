@@ -1,4 +1,4 @@
-import type { Snapshot, World } from '@harness/protocol';
+import type { ItemSlot, Snapshot, World } from '@harness/protocol';
 import { isFood, named } from '../facts.ts';
 import { DISTURBED } from '../player.ts';
 import { originOf } from '../recipes.ts';
@@ -32,6 +32,23 @@ export const kindsOfBones = ({ bones }: World, text: string): string[] =>
   Object.keys(bones)
     .filter((name) => isAll(text) || named(text)({ name }))
     .sort((a, b) => bones[b]! - bones[a]!);
+
+/** Bury one of these out of the bag. Returns whether it is gone, and else why it is not. */
+export async function buryOne(ctx: Ctx, { id, name }: ItemSlot): Promise<true | string> {
+  const { player } = ctx;
+  const before = count(player.now!, name);
+  const isGone = (s: Snapshot) => count(s, name) < before;
+  const outcome = await player.do({ do: 'interact', target: id, option: 'Bury' }, (s) =>
+    isGone(s) ? 'Buried.' : null,
+  );
+  if (!isGone(player.now!)) return outcome.reason;
+  // The next click counts only when the character has got up again.
+  const { patient } = ctx;
+  ctx.patient = true;
+  await player.next();
+  ctx.patient = patient;
+  return true;
+}
 
 async function run(ctx: Ctx, { bones, amount, level }: PrayArgs): Promise<SkillEnd> {
   const { player } = ctx;
@@ -85,19 +102,12 @@ async function run(ctx: Ctx, { bones, amount, level }: PrayArgs): Promise<SkillE
       if (held(player.now!) === 0) return blocked(`No bones came out of the bank. ${result()}`);
       continue;
     }
-    const before = held(s);
-    const outcome = await player.do({ do: 'interact', target: next.id, option: 'Bury' }, (now) =>
-      held(now) < before ? 'Buried.' : null,
-    );
-    if (held(player.now!) < before) {
+    const isBuried = await buryOne(ctx, next);
+    if (isBuried === true) {
       buried++;
       vain = 0;
-      // The next click counts only when the character has got up again.
-      ctx.patient = true;
-      await player.next();
-      ctx.patient = false;
-    } else if (outcome.reason !== DISTURBED && ++vain >= FRUITLESS) {
-      return { status: 'stuck', reason: `${next.name} cannot be buried: ${outcome.reason}` };
+    } else if (isBuried !== DISTURBED && ++vain >= FRUITLESS) {
+      return { status: 'stuck', reason: `${next.name} cannot be buried: ${isBuried}` };
     }
   }
 }

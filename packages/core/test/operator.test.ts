@@ -365,6 +365,8 @@ describe('Operator', () => {
     expect(lootsOtherwise(fight({ food: 'Trout', loot: ['Unicorn horn'] }), running)).toBe(true);
     expect(lootsOtherwise(fight({ food: 'Trout', meals: 5, loot: null }), running)).toBe(true);
     expect(lootsOtherwise(fight({ food: 'Cod', meals: null, loot: [] }), running)).toBe(false);
+    expect(lootsOtherwise(fight({ loot: [], bury: false }), running)).toBe(false);
+    expect(lootsOtherwise(fight({ loot: [], bury: true }), running)).toBe(true);
     const both = [
       ['Bones', 'Unicorn horn'],
       ['unicorn horn', 'bones'],

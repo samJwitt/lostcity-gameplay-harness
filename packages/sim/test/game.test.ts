@@ -794,6 +794,27 @@ param=rangebonus,7`;
       expect(game.has('Bones')).toBe(2);
     });
 
+    it('buries bones where they fall if it is told to, and no others', async () => {
+      const { game, run } = fighter({ items: ['Bones', 'Bones'] });
+      const args = { ...fight, loot: [], bury: true, until: { ...until, count: 3 } };
+      const report = await run('fight', args);
+      expect(report).toMatchObject({
+        status: 'done',
+        reason: expect.stringMatching(/^Got 3\. 3 kills\. Buried 3 bones\./),
+      });
+      expect(report.xp['prayer']).toBeGreaterThan(0);
+      expect(game.has('Bones')).toBe(2);
+      expect(report.reason).not.toMatch(/Left lying.*Bones/);
+    });
+
+    it('gives up one meal at most for all the bones that it buries', async () => {
+      const { game, player, run } = fighter({ items: Array<string>(28).fill('Shrimps') });
+      player.watch = () => void (game.hp = game.level('hitpoints'));
+      const args = { ...fight, loot: [], bury: true, until: { ...until, count: 3 } };
+      expect((await run('fight', args)).reason).toMatch(/Buried 3 bones/);
+      expect(game.has('Shrimps')).toBe(27);
+    });
+
     it('leaves food where it is for the loot that nobody asked for', async () => {
       const { run } = fighter({ items: Array<string>(28).fill('Shrimps') });
       const report = await run('fight', { ...fight, until: { ...until, count: 1 } });

@@ -155,9 +155,13 @@ export const operatorTools = [
         ),
       loot: z
         .array(z.string())
-        .nullable()
         .describe(
-          'Names of all items to pick up, of what FIGHT says that it leaves; null = only coins, runes, arrows and gems. In a full bag food is eaten or dropped for it',
+          'Names of all that is of use or worth coins, of what FIGHT says that it leaves, also seldom, or of a whole kind: "runes". The rest stays lying. In a full bag food is eaten or dropped for it',
+        ),
+      bury: z
+        .boolean()
+        .describe(
+          'true = bury its bones at once for prayer xp, which takes no room. false = leave them, or keep them if loot names them',
         ),
       flinch: z
         .boolean()
@@ -239,7 +243,7 @@ export const operatorTools = [
   ),
   job(
     'train',
-    'Train a skill to a level by a method that you choose from METHODS. Does the same as gather, make, fight, thieve, agility, pray or cast.',
+    'Train a skill to a level by a method that you choose from METHODS. Does the same as gather, make, fight, thieve, agility, pray or cast, but its fights pick nothing up.',
     {
       skill: skillName,
       level: z.int().min(2).max(99),

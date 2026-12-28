@@ -46,11 +46,11 @@ export function isSameWork(a: Call, b: Call): boolean {
   return about(a).toLowerCase() === about(b).toLowerCase() && how(a) === how(b) && isThere;
 }
 
-/** Whether one fight is to pick up other things than another, or to leave more room for them. */
+/** Whether one fight is to do otherwise with what is left lying, or to leave more room for it. */
 export function lootsOtherwise(a: Call, b: Call): boolean {
   const how = ({ args }: Call) => {
     const loot = (args['loot'] ?? []) as string[];
-    return `${args['meals'] ?? ''} ${loot.map((item) => item.toLowerCase()).sort()}`;
+    return `${args['meals'] ?? ''} ${args['bury'] ?? false} ${loot.map((item) => item.toLowerCase()).sort()}`;
   };
   return a.tool === 'fight' && b.tool === 'fight' && how(a) !== how(b);
 }

@@ -10,6 +10,8 @@ import {
 export interface Accept {
   tool: string;
   args?: Record<string, unknown>;
+  /** What none of these lists may have in it. */
+  without?: Record<string, string[]>;
 }
 
 export interface Decision {
@@ -63,7 +65,11 @@ export function checkReply(reply: ChatReply) {
 }
 
 export function isAcceptable(accept: Accept[], name: string, args: Record<string, unknown>) {
-  return accept.some((a) => a.tool === name && fits(a.args ?? {}, args));
+  const isFree = ([key, names]: [string, string[]]) => !names.some((n) => fits([n], args[key]));
+  return accept.some(
+    (a) =>
+      a.tool === name && fits(a.args ?? {}, args) && Object.entries(a.without ?? {}).every(isFree),
+  );
 }
 
 const plain = (text: string) => text.toLowerCase().replace(/_/g, ' ');

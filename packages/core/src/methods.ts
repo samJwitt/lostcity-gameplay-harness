@@ -650,7 +650,8 @@ export function describeMethods(
     .filter((m, i, them) => them.findIndex((o) => o.level === m.level) === i)
     .slice(0, most.later)
     .map(facts);
-  const fights = withFights && fighting.has(skill) ? describeFights(world, now!).slice(0, 3) : [];
+  const fights =
+    withFights && fighting.has(skill) ? describeFights(world, now!, { trained: 3, looted: 2 }) : [];
   const first = questsFirst(world, now!, skill);
   return [
     `METHODS for ${skill}, level ${level} now, up to ${goal}:`,

@@ -16,7 +16,7 @@ import { findPlace, findResource, oreIn, places, roadTo } from '../src/facts.ts'
 import { learnHits, Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
 import { parseGoal } from '../src/operator/goal.ts';
-import { describeWork, quietWork } from '../src/workplaces.ts';
+import { describeFights, describeWork, quietWork } from '../src/workplaces.ts';
 import { questsFirst, timesFrom, workUp } from '../src/recipes.ts';
 import { describeGear } from '../src/skills/gear.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
@@ -653,7 +653,7 @@ describe('talk', () => {
 });
 
 describe('fight', () => {
-  it('counts kills and takes what is worth taking', async () => {
+  it('counts kills and takes what it was told to', async () => {
     const goblin = (id: string) => npc(id, 'Goblin', ['Attack'], { level: 2, steps: 1 });
     let alive = 1;
     const t = fakeBridge(snapshot({ npcs: [goblin('n1')], openTabs: ['inventory'] }), (a, s) => {
@@ -675,10 +675,74 @@ describe('fight', () => {
       npc: 'goblins',
       area: null,
       style: 'strength',
+      loot: ['Coins'],
       until: { ...never, count: 2 },
     });
-    expect(report).toMatchObject({ status: 'done', reason: 'Got 2. 2 kills.' });
+    expect(report).toMatchObject({
+      status: 'done',
+      reason: expect.stringMatching(/^Got 2\. 2 kills\./),
+    });
     expect(t.actions.map((a) => 'target' in a && a.target)).toEqual(['n1', 'g1', 'n2', 'g1']);
+  });
+
+  /** One goblin is killed, which leaves these. Says what was picked up. */
+  const looting = async (left: string[], args: object, world: World | null = null) => {
+    const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: 1 });
+    const t = fakeBridge(snapshot({ npcs: [goblin], openTabs: ['inventory'] }), (a, s) => {
+      if (a.do !== 'interact') return {};
+      const it = s.ground.find((g) => g.id === a.target);
+      if (it) {
+        const ground = s.ground.filter((g) => g !== it);
+        return { ground, inventory: [...s.inventory, item(`i${it.id}`, it.name, [], 1)] };
+      }
+      const ground = left.map((name, i) => ({ ...thing(`g${i}`, name, ['Take']), count: 1 }));
+      return { npcs: [], ground, ...gained(s, 'strength', 20) };
+    });
+    const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    const report = await runSkill(one, 'fight', {
+      ...{ npc: 'Goblin', area: null, style: 'strength', until: { ...never, count: 1 } },
+      ...args,
+    });
+    return { report, bag: one.now!.inventory.map((i) => i.name) };
+  };
+
+  it('takes all of a kind, and nothing that is not on the list', async () => {
+    const left = ['Ashes', 'Fire rune', 'Coins', 'Chaos rune', 'Bronze arrow'];
+    const some = await looting(left, { loot: ['runes'] });
+    expect(some.bag).toEqual(['Fire rune', 'Chaos rune']);
+    expect(some.report.reason).toMatch(/Left lying there: .*Ashes/);
+    expect((await looting(left, { loot: [] })).bag).toEqual([]);
+    // A guide's fight goes on as before where the guide does not say.
+    const guided = await looting(left, { loot: null, forGuide: true });
+    expect(guided.bag).toEqual(['Fire rune', 'Coins', 'Chaos rune', 'Bronze arrow']);
+  });
+
+  it('knows Bones from other bones, and says what is never left there', async () => {
+    const world = (...items: string[]) =>
+      ({
+        ...{ hits: {}, foods: {}, bones: {}, wearables: {}, foes: {}, spells: {} },
+        ...{ value: () => 1, stacks: () => false, around: () => null, nearestBank: () => null },
+        ...{ shops: () => [], near: () => null, recipes: [], quests: [], prayers: {} },
+        leftBy: (item: string) => (item === 'Gem' ? null : 'Unicorn level 15'),
+        lairs: () => [
+          { name: 'Goblin', leaves: items.map((name) => ({ item: name, count: 1, share: 1 })) },
+        ],
+      }) as unknown as World;
+    const args = { loot: ['Bones'] };
+    const left = ['Big bones', 'Bones'];
+    expect((await looting(left, args, world(...left))).bag).toEqual(['Bones']);
+    expect((await looting(['Big bones'], args, world('Big bones'))).bag).toEqual(['Big bones']);
+    const { report } = await looting(
+      [],
+      { loot: ['Herb', 'Horn', 'Unidentified herb', 'Gem'] },
+      world('Herb'),
+    );
+    expect(report).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringMatching(
+        /^NOT STARTED YET: Goblin is not known to leave Unidentified herb, Gem\. What it does: leaves Herb\./,
+      ),
+    });
   });
 
   it('waits on its tile for somebody who has faded away', async () => {
@@ -1578,6 +1642,8 @@ describe('describe', () => {
         lair('Bear', 25, 5, 10),
       ],
       value: (item: string) => ({ Horn: 20, Bones: 0, Coins: 1 })[item] ?? null,
+      bones: { Bones: 3 },
+      recipes: [],
     } as unknown as World;
     const text = describeWork(world, snapshot());
     expect(text).toMatch(
@@ -1587,10 +1653,38 @@ describe('describe', () => {
     expect(text).toContain('LATER Iron ore from mining 15 (35 xp)');
     expect(text).not.toContain('Coal');
     expect(text).toMatch(
-      /FIGHT.*\n- Rat.*, leaves Bones, Horn \(worth 20 coins\), Coins×5 \(1 in 3\): .*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/,
+      /FIGHT.*\n- Rat.*, leaves Bones \(3 prayer xp if buried\), Horn \(worth 20 coins\), Coins×5 \(1 in 3\), seldom Rare thing; its drops are worth about 22 coins a kill: .*\n- Goblin lvl5, 5 hitpoints, hits up to 1: 3200,3300/,
     );
     expect(text).not.toContain('Bear');
   });
+});
+
+it('names those with the best drops besides those that train best', () => {
+  const lair = (name: string, hitpoints: number, item?: string): Lair => ({
+    ...{ name, fights: 5, hitpoints, hit: 0, x: 3200, z: 3300, level: 0, count: 5 },
+    ...{ bank: { name: 'Some bank', steps: 50 }, way: 10, attackers: [] },
+    leaves: item ? [{ item, count: 1, share: 0.5 }] : [],
+  });
+  const identify = (product: string, share: number) => ({
+    ...{ product, share, materials: [{ item: 'Herb', count: 1 }], how: { own: 'Identify' } },
+  });
+  const world = {
+    ...{ near: () => null, foes: {}, wearables: {}, bones: {} },
+    lairs: () => [
+      ...['Ox', 'Elk', 'Yak'].map((name, i) => lair(name, 30 - i)),
+      lair('Bat', 9, 'Coins'),
+      ...[lair('Red snail', 8, 'Shell'), lair('Blue snail', 7, 'Shell'), lair('Thug', 9, 'Herb')],
+    ],
+    recipes: [identify('Guam leaf', 0.5), identify('Ranarr weed', 0.5)],
+    value: (item: string) => ({ Shell: 150, 'Guam leaf': 3, 'Ranarr weed': 25 })[item] ?? 1,
+  } as unknown as World;
+  // The blue snail is killed sooner than the red one, and one of a sort is enough.
+  const all = describeFights(world, snapshot(), { trained: 2, looted: 2 });
+  expect(all.map((line) => /- (.*) lvl/.exec(line)![1])).toEqual([
+    ...['Ox', 'Elk', 'Blue snail', 'Thug'],
+  ]);
+  // A herb is worth what it may turn out to be.
+  expect(all[3]).toMatch(/leaves Herb \(1 in 2\); its drops are worth about 7 coins a kill: /);
 });
 
 it('makes room for what the owner gets for a quest before it hands over', async () => {

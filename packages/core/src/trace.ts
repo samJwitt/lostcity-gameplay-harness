@@ -356,17 +356,17 @@ function traceLevel(player: Player, tracer: Tracer, skill: string, goal: number,
     [...open, ...shut].flatMap((r) => (r.about ? [r.about] : [])),
     ({ note }) => note,
   );
-  const [foe] = open.some(
+  const foes = open.some(
     (r) => /^fight/.test(r.text) || r.about?.note.startsWith('cast on a creature'),
   )
-    ? describeFights(world, s)
+    ? describeFights(world, s, { trained: 1, looted: 1 })
     : [];
   return [
     `WAYS from ${skill} ${level} to ${goal}, which takes ${whole(left)} xp, the quickest first. ${GUESS} One may follow another.`,
     ...open.map((r, i) => `${i + 1}. ${r.text}`),
     ...shut.map((r) => `- NOT YET, needs ${strictest(r.shut).join(' and ')}: ${r.text}`),
     ...[...notes].map(([note, all]) => `- ${all.map((a) => a.name).join(', ')}: ${note}`),
-    ...(foe ? [`- Whom to fight or curse: ${foe.replace(/^- /, '')}`] : []),
+    ...foes.map((foe) => `- Whom to fight or curse: ${foe.replace(/^- /, '')}`),
     // Where nothing can be done yet, even a little may open the first of the methods.
     ...questRows(tracer, skill, open.length > 0 ? SOME * left : 0),
     ...(rows.length === 0 ? ['No work that trains it is known at this level.'] : []),

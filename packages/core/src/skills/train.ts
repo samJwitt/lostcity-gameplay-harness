@@ -44,7 +44,7 @@ export function jobFor(
     };
     return {
       tool: 'fight',
-      args: { npc: foe, area, style, food, meals: null, loot: null, flinch: false, until, ...more },
+      args: { npc: foe, area, style, food, meals: null, loot: [], flinch: false, until, ...more },
     };
   }
   const m = findMethod(world, skill, spell && !isSpell(spell) ? spell : method);

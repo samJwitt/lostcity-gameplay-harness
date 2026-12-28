@@ -3,6 +3,7 @@ import type {
   Attacker,
   FoundPlace,
   Lair,
+  Leaving,
   Resource,
   Snapshot,
   Spot,
@@ -121,6 +122,8 @@ const FOOD_TRIPS = 2;
 /** A hit of more than this share of all hitpoints is too much to train on. */
 const HARD_HIT = 0.25;
 const MOST_LAIRS = 5;
+/** So many more are named for what they leave. */
+const MOST_LOOTED = 3;
 
 /** Where the others who live there attack too, it is worse. */
 const lairCost = (s: Snapshot, l: Lair) =>
@@ -141,27 +144,40 @@ export const lairsOf = (world: World, s: Snapshot, npc: string, wild = false): L
     .sort((a, b) => a.cost - b.cost)
     .map(({ l }) => l);
 
-const MOST_LEFT = 4;
-/** What is left less often than this is no reason to go there. */
+/** What is left less often than this is only named: it is no reason to go there. */
 const RARE = 0.1;
 /** What is worth less than this many coins is not worth the words. */
 const CHEAP = 10;
 
-/** What somebody leaves behind, as far as that can be counted on. */
-function describeLeaving(world: World, { leaves = [] }: Lair): string {
-  const all = leaves
-    .filter((d) => d.share >= RARE)
-    .slice(0, MOST_LEFT)
-    .map(({ item, count, share }) => {
-      const value = world.value(item) ?? 0;
-      const often = Math.round(1 / share);
-      const notes = [
-        often > 1 ? `1 in ${often}` : '',
-        value >= CHEAP && item !== 'Coins' ? `worth ${value} coins` : '',
-      ].filter(Boolean);
-      return `${item}${count > 1 ? `×${count}` : ''}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
-    });
-  return all.length > 0 ? `, leaves ${all.join(', ')}` : '';
+/** What an item is worth in coins, herbs by what they may turn out to be. */
+function worthOf(world: World, item: string): number {
+  const own = world.recipes.filter((r) => r.how.own && r.materials[0]?.item === item);
+  const found = own.reduce((sum, r) => sum + (r.share ?? 0) * (world.value(r.product) ?? 0), 0);
+  return Math.max(found, world.value(item) ?? 0);
+}
+
+/** What one kill brings on average, in coins, if all that is left is picked up. */
+const dropsWorth = (world: World, { leaves = [] }: Lair): number =>
+  leaves.reduce((sum, { item, count, share }) => sum + share * count * worthOf(world, item), 0);
+
+/** All that somebody leaves behind, as only what the model has read of can be picked up. */
+export function describeLeaving(world: World, { leaves = [] }: Pick<Lair, 'leaves'>): string {
+  const list = (some: Leaving[]) =>
+    some
+      .map(({ item, count, share }) => {
+        const value = world.value(item) ?? 0;
+        const often = Math.round(1 / share);
+        const notes = [
+          often > 1 && share >= RARE ? `1 in ${often}` : '',
+          value >= CHEAP && item !== 'Coins' ? `worth ${value} coins` : '',
+          world.bones[item] ? `${world.bones[item]} prayer xp if buried` : '',
+        ].filter(Boolean);
+        return `${item}${count > 1 ? `×${count}` : ''}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+      })
+      .join(', ');
+  const often = list(leaves.filter((d) => d.share >= RARE));
+  const seldom = list(leaves.filter((d) => d.share < RARE));
+  return [often && `leaves ${often}`, seldom && `seldom ${seldom}`].filter(Boolean).join(', ');
 }
 
 export function describeLair(world: World, s: Snapshot, l: Lair): string {
@@ -169,7 +185,10 @@ export function describeLair(world: World, s: Snapshot, l: Lair): string {
   const others = attackers.filter((a) => a.name !== name);
   const where = describeWorkplace(world, { ...at, attackers: others, item: name });
   const blows = describeBlows(world, s, name, fights);
-  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}${describeLeaving(world, l)}: ${where}`;
+  const drops = Math.round(dropsWorth(world, l));
+  const left = describeLeaving(world, l);
+  const worth = drops > 0 ? `; its drops are worth about ${drops} coins a kill` : '';
+  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}${left && `, ${left}${worth}`}: ${where}`;
 }
 
 /** Between two kills this much time goes by, as hitpoints that could have been hit instead. */
@@ -193,20 +212,38 @@ function gain(world: World, s: Snapshot, lair: Lair, most: number): number {
   return hitpoints / (hitpoints + BETWEEN) / missed / eaten;
 }
 
-/** Whom the character could train on, by what they give for the time and the way. */
-export function describeFights(world: World, s: Snapshot): string[] {
-  const most = s.stats['hitpoints']?.level ?? 10;
+/** "Guard" for "Market Guard". */
+const sortOf = ({ name }: Lair) => name.slice(name.lastIndexOf(' ') + 1);
+
+/**
+ * Whom the character could train on, by the experience that they give for the time and the way, and
+ * then those of the others that leave the most for it.
+ */
+export function describeFights(
+  world: World,
+  s: Snapshot,
+  most = { trained: MOST_LAIRS, looted: MOST_LOOTED },
+): string[] {
+  const health = s.stats['hitpoints']?.level ?? 10;
   const best = new Map<string, { l: Lair; worth: number }>();
   for (const l of world.lairs(s.me, traveller(s))) {
-    if (inWilderness(l) || isStrong(s, { level: l.fights }) || l.hit > most * HARD_HIT) continue;
-    const worth = gain(world, s, l, most) / (LONG + lairCost(s, l));
+    if (inWilderness(l) || isStrong(s, { level: l.fights }) || l.hit > health * HARD_HIT) continue;
+    const worth = gain(world, s, l, health) / (LONG + lairCost(s, l));
     const key = `${l.name} ${l.fights}`;
     if (worth > (best.get(key)?.worth ?? 0)) best.set(key, { l, worth });
   }
-  return [...best.values()]
+  const all = [...best.values()].sort((a, b) => b.worth - a.worth);
+  // As many are killed in the same time as they give experience for each hitpoint.
+  const looted = all
+    .slice(most.trained)
+    .map(({ l, worth }) => ({ l, worth: (worth / l.hitpoints) * dropsWorth(world, l) }))
+    .filter(({ worth }) => worth > 0)
     .sort((a, b) => b.worth - a.worth)
-    .slice(0, MOST_LAIRS)
-    .map(({ l }) => `- ${describeLair(world, s, l)}`);
+    // Several sorts of a snail, say, leave much the same.
+    .filter(({ l }, i, them) => them.findIndex((other) => sortOf(other.l) === sortOf(l)) === i);
+  return [...all.slice(0, most.trained), ...looted.slice(0, most.looted)].map(
+    ({ l }) => `- ${describeLair(world, s, l)}`,
+  );
 }
 
 /** What the character can gather and where, and what it will be able to gather next. */
@@ -242,7 +279,7 @@ export function describeWork(world: World, s: Snapshot): string {
     ...(later.length > 0 ? [`- LATER ${later.join(', ')}`] : []),
     ...(fights.length > 0
       ? [
-          'FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. Each of their hitpoints gives 4 xp:',
+          'FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. The last ones are there for what they leave. Of those that train about as fast, the one with the better drops is the better choice, by their use and their worth. For loot name all of them that are of use or worth coins, what comes seldom too, and no junk. Each of their hitpoints gives 4 xp:',
           ...fights,
         ]
       : []),

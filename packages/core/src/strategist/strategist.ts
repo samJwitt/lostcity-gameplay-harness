@@ -55,6 +55,7 @@ How to choose:
 - What opens several other things is worth more than what opens nothing.
 - What THE OWNER SAID comes before your own ideas, and the last word before earlier ones: put order and steps so that they fit it, and leave out what it speaks against. What it asks for once and is done already needs nothing more.
 - METHODS are the ways to train what the goals ask for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Which to use, and up to which level, is your choice: let the steps say it, with the level at which one ends and the next begins, and with a step that gets what is missing or earns the coins for it.
+- A step that says whom to fight goes by what they leave as well as by experience: drops that a goal or a skill can use, or that are worth a lot, are had along the way.
 - Before a goal with fights, a step gets the weapon and armour that GEAR names, if that is worth its price.
 - Months of one skill are dull: mix quick and slow goals.
 - Do not plan again at once what RECENT says led nowhere, unless what was in the way is gone.`;
