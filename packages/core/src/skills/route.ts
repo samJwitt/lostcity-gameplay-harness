@@ -145,6 +145,8 @@ async function follow(
   let furthest = 0;
   let failures = 0;
   let heldUp = 0;
+  /** The game did not move the character, though the client knew a way. */
+  let isStopped = false;
 
   for (;;) {
     const s = player.now!;
@@ -198,8 +200,11 @@ async function follow(
       if (reached === null || to - reached > lead) return false;
       return lead > 0 || sameSpot(target, now.me);
     };
-    const walked = await stride(ctx, target, isThere, trouble.dodges);
+    // A few characters stand in the way for good, such as crates that can be searched.
+    const beside = isStopped ? s.npcs.filter((n) => distance(n, s.me) === 1) : [];
+    const walked = await stride(ctx, target, isThere, trouble.dodges, beside);
     const now = player.now!;
+    isStopped = walked.status === 'timeout' && sameSpot(now.me, s.me);
     const reached = whereOn(steps, now.me);
     if (reached !== null && reached > furthest) {
       furthest = reached;
@@ -223,6 +228,21 @@ async function follow(
     );
     if (door && tried(door.id) < PASSAGE_TRIES) {
       await player.do({ do: 'interact', target: door.id, option: 'Open' });
+      continue;
+    }
+    // The leaf of an open door is a wall too, on the side to which it has swung.
+    const leaf = now.scenery.find(
+      (l) =>
+        /door|gate/i.test(l.name) &&
+        l.options.includes('Close') &&
+        l.steps !== null &&
+        [now.me, wall].some((at) => l.x === at.x && l.z === at.z),
+    );
+    if (leaf && tried(`close ${leaf.x},${leaf.z}`) === 1) {
+      const { id } = leaf;
+      await player.do({ do: 'interact', target: id, option: 'Close' }, ({ scenery }) =>
+        scenery.some((l) => l.id === id && l.options.includes('Close')) ? null : 'Closed.',
+      );
       continue;
     }
     player.markShut(spotKey(wall));

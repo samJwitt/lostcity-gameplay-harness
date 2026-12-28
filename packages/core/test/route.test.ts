@@ -128,6 +128,35 @@ describe('travel with a known world', () => {
     expect(interactions(t)).toEqual([]);
   });
 
+  it('closes a door that stands open in the way', async () => {
+    const { world } = atlas(at(3220), (from) => line(from.x, 3220));
+    let shut = false;
+    const leaf = (option: string) => [thing('l1', 'Door', [option], { ...at(3209), steps: 0 })];
+    const t = fakeBridge(
+      snapshot({ ...me(snapshot(), at(3209)), scenery: leaf('Close') }),
+      (a, s) => {
+        if (a.do === 'walk') return walk(a, s, shut ? Infinity : 3209);
+        if (a.do !== 'interact') return {};
+        shut = true;
+        return { scenery: leaf('Open') };
+      },
+    );
+    expect(await go(t, world)).toMatchObject({ status: 'done' });
+    expect(interactions(t)).toEqual(['Close l1']);
+  });
+
+  it('walks round a crate through which the client knows a way', async () => {
+    const { world } = atlas(at(3220), (from) => line(from.x, 3220));
+    const crate = npc('n1', 'Crate', ['Search'], { ...at(3201), steps: 0 });
+    const t = fakeBridge(snapshot({ ...me(snapshot(), at(3200)), npcs: [crate] }), (a, s) => {
+      if (a.do !== 'walk') return {};
+      const isAround = a.avoid?.some((o) => o.x === 3201 && o.z === 3218 && o.radius === 0);
+      return s.me.x > 3201 || isAround ? walk(a, s) : {};
+    });
+    expect(await go(t, world)).toMatchObject({ status: 'done' });
+    expect(t.actions.filter((a) => a.do === 'walk' && a.avoid)).toHaveLength(1);
+  });
+
   it('opens a trapdoor before climbing down, and goes on below', async () => {
     const down = passage({ ...at(3205), name: 'Trapdoor', option: 'Climb-down', moves: true });
     const below = (x: number): Spot => ({ x, z: 9618, level: 0 });

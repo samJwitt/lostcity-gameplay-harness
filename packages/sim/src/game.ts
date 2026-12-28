@@ -117,6 +117,9 @@ export interface GameOptions {
   random?: () => number;
 }
 
+/** Whoever is not spoken to calls every ten ticks, and after this long does harm. */
+const VISIT_TICKS = 40;
+
 export const mishaps = [
   ...(['Genie', 'Swarm', 'Guardian', 'Strange plant', 'Strange box', 'Mime', 'Maze'] as const),
   ...(['Lost head', 'Gas', 'Ent', 'Whirlpool', 'Big fish'] as const),
@@ -1828,6 +1831,10 @@ export class Game implements GameBridge {
   #events(): void {
     for (const b of this.#beings) {
       if (this.tick > b.until) b.back = Infinity;
+      if (b.name === 'Genie' && b.back <= this.tick && this.tick - b.since >= VISIT_TICKS) {
+        b.back = Infinity;
+        this.#count('harmed', 'Genie');
+      }
       if (b.kind !== kinds.plant.ids[0] || this.tick - b.since < 2 * PLANT_TICKS) continue;
       Object.assign(b, { kind: b.kind + 1, options: ['Attack'], angry: true, wander: 3 });
       // It gets no farther than three tiles, and dies if nobody is there.

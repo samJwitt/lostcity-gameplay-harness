@@ -896,11 +896,12 @@ function comeTo(player: Player, { do: parts }: GuideStep): number {
 }
 
 /** A blow ends any talk, so whoever hits the character is beaten before a longer one. */
-async function shakeOff(ctx: Ctx): Promise<void> {
-  const { player, hurry, ownDialogue } = ctx;
+export async function shakeOff(ctx: Ctx): Promise<void> {
+  const { player, hurry, ownDialogue, windows } = ctx;
   const isBeatable = (s: Snapshot, n: NpcSeen) =>
     n.level > 0 && n.health !== 0 && n.options.includes('Attack') && !isStrong(s, n);
-  ctx.hurry = ctx.ownDialogue = false;
+  // With windows open, nobody hits back.
+  ctx.hurry = ctx.ownDialogue = ctx.windows = false;
   try {
     for (let i = 0; i < MOST_BEATEN; i++) {
       const s = player.now!;
@@ -910,7 +911,7 @@ async function shakeOff(ctx: Ctx): Promise<void> {
       await player.next();
     }
   } finally {
-    Object.assign(ctx, { hurry, ownDialogue });
+    Object.assign(ctx, { hurry, ownDialogue, windows });
   }
 }
 

@@ -47,6 +47,12 @@ const CORNER = 8;
 const ONWARD_TICKS = 15;
 /** Whoever has not been hurt for so long can be left alone. */
 const LEFT_ALONE_TICKS = 8;
+/** A visitor that has just come does not listen yet, so it is asked again after so long. */
+const ASK_EVERY_TICKS = 5;
+/** Whoever does not answer after so many tries never will. */
+const MOST_ASKED = 8;
+/** A visitor calls every ten ticks, and waits this long for the end of a talk or of other work. */
+const VISITOR_WAITS = 10;
 /** After so many talks that ended next to an attacker, that one has to go first. */
 const MOST_BROKEN = 2;
 
@@ -55,6 +61,8 @@ function isLow(s: Snapshot, share: number): boolean {
   const now = s.stats['hitpoints']?.now ?? 0;
   return health(s) < share || (now <= BLOWS * nextBlows(s) && health(s) < AT_MOST);
 }
+
+const NO_ANSWER = 'It does not answer.';
 
 /** The page has gone. The character may be busy with a long job, so do not wait for that. */
 const turned = (before: Snapshot) => (now: Snapshot) =>
@@ -80,7 +88,8 @@ export function reflexes(ctx: Ctx): Guard {
   const harmless = new Set<string>();
   let same = 0;
   let before = '';
-  const visited = new Set<string>();
+  /** Visitors: since when they are there, and when and how often they were spoken to. */
+  const visits = new Map<string, { since: number; at: number; asked: number }>();
   // A question that was open already is known. To walk off or do something else leaves it.
   let known = player.now?.dialogue ? JSON.stringify(player.now.dialogue) : null;
   const event = randomEvents(ctx);
@@ -246,11 +255,19 @@ export function reflexes(ctx: Ctx): Guard {
         visitors.has(n.name) &&
         n.target === 'me' &&
         n.options.includes('Talk-to') &&
-        !visited.has(n.id),
+        (visits.get(n.id)?.asked ?? 0) < MOST_ASKED,
     );
-    if (visitor && !ctx.ownDialogue && !enemy) {
-      visited.add(visitor.id);
-      await player.do({ do: 'interact', target: visitor.id, option: 'Talk-to' });
+    if (visitor && isTimeFor(visitor, s, enemy !== undefined)) {
+      const visit = visits.get(visitor.id)!;
+      visit.at = s.tick;
+      visit.asked++;
+      // A click that the game has dropped changes nothing, and the job goes on meanwhile.
+      const outcome = await player.do(
+        { do: 'interact', target: visitor.id, option: 'Talk-to' },
+        ({ tick, me, dialogue }) =>
+          !dialogue && !me.moving && tick >= s.tick + ASK_EVERY_TICKS ? NO_ANSWER : null,
+      );
+      if (outcome.reason !== NO_ANSWER && player.now!.dialogue) visit.asked = MOST_ASKED;
       for (let i = 0; i < 10 && player.now!.dialogue; i++) {
         const { canContinue } = player.now!.dialogue;
         await player.do(
@@ -288,6 +305,18 @@ export function reflexes(ctx: Ctx): Guard {
       throw new Stuck('Nothing has changed for 20 seconds.');
     }
   };
+
+  /**
+   * Whether to answer a visitor now. Whoever is ignored does harm, even in the middle of a fight or
+   * of work at a furnace. It gives what it has at the first word, so a blow may end the talk.
+   */
+  function isTimeFor({ id }: NpcSeen, s: Snapshot, isFought: boolean): boolean {
+    const visit = visits.get(id) ?? { since: s.tick, at: -Infinity, asked: 0 };
+    visits.set(id, visit);
+    if (s.tick - visit.at < ASK_EVERY_TICKS || s.dialogue || s.window || s.asksAmount) return false;
+    if (ctx.ownDialogue && s.tick - visit.since < VISITOR_WAITS) return false;
+    return !isFought || !isLow(s, EAT_BELOW);
+  }
 
   /** Whether whoever was too strong could be kept off, which the model may not think of. */
   function couldFlinch({ name, x, z, size }: NpcSeen): string {

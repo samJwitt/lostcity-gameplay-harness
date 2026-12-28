@@ -7,7 +7,7 @@ import {
   type Shop,
   type Snapshot,
 } from '@harness/protocol';
-import { distance, isFood, isTool, named, serves } from '../facts.ts';
+import { distance, isFood, isTool, named, nameIn, serves } from '../facts.ts';
 import { carried, type Player } from '../player.ts';
 import { affordable, costOf, proceeds } from '../prices.ts';
 import { together } from '../recipes.ts';
@@ -439,8 +439,9 @@ export const shop: Skill<Deal & { shop: string }> = {
         : sell.some(({ item }) => isKind(item)({ name: COINS }))
           ? 'Coins cannot be sold.'
           : null,
-  async run(ctx, { shop: text, buy, sell }) {
+  async run(ctx, { shop: text, buy: asked, sell }) {
     const { player } = ctx;
+    let buy = asked;
     // Without a look into the bank nobody knows whether there are coins enough.
     if (buy.length > 0 && player.bank === null) {
       const seen = await useBank(ctx, () => false);
@@ -449,6 +450,13 @@ export const shop: Skill<Deal & { shop: string }> = {
     }
     const shops = shopsFor(player);
     const found = findShop(shops, text);
+    // As the shop itself calls it, or else the nearest one that has it.
+    buy = buy.map(({ item, amount }) => {
+      const all = [...(found ? [found] : []), ...shops].map((p) => p.sells.map((g) => g.item));
+      const names = all.map((sold) => nameIn(sold, unnoted(item)));
+      const name = names.find((n) => n !== null);
+      return { item: name ?? item, amount };
+    });
     const sellers = (item: string) => shops.filter((p) => priceAt(p, item)?.count);
     /** Where to get what is wanted, and whether there are coins for it. */
     const where = () => {

@@ -717,6 +717,8 @@ describe('places', () => {
     expect(atlas.called('oak log')).toBe('Oak logs');
     expect(atlas.called('SHRIMPS')).toBe('Shrimps');
     expect(atlas.called('dragon')).toBeNull();
+    // Nothing is called just that.
+    expect(atlas.called('prayer potion')).toBe('Prayer potion(2)');
   });
 
   it('say what can be made, and where', () => {

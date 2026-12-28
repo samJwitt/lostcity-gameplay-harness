@@ -21,7 +21,7 @@ import { betterForSpells, describeSwap, holdStaff, staffAmong } from '../staves.
 import { castByItself, stopCasting } from './autocast.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
-import { describeGear } from './gear.ts';
+import { betterGear, describeGear } from './gear.ts';
 import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
 import {
   blocked,
@@ -369,6 +369,10 @@ export async function recover(player: Player, enough = RECOVERED): Promise<boole
   }
 }
 
+/** What is in the bag and better than what is worn, which may be on for the sake of a quest. */
+const betterInBag = ({ world, now, passed }: Player): string[] =>
+  betterGear(world, now!, undefined, passed).map((i) => i.name);
+
 /**
  * Leave the loot in the bank, get food out of it, and what the spell takes: a staff that is there,
  * and the runes that it does not give. Eat until the character is well enough to go on.
@@ -380,12 +384,14 @@ async function resupply(
   spell: string | null = null,
 ): Promise<SkillEnd> {
   const { player } = ctx;
+  const better = betterInBag(player);
   const { fighting } = ctx;
   // Not every rat on the way to the bank is worth turning round for.
   ctx.fighting = false;
   try {
     const needed = (name: string) =>
       isTool(name) ||
+      better.includes(name) ||
       (style === 'magic' && / rune$/i.test(name) && !gives(player.world, player.now!, name)) ||
       (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
     const most = meals ?? INVENTORY_SIZE;
@@ -550,10 +556,12 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
           guard ? { guard, trains: style as Training } : undefined,
         )
       : null;
+  const inBag = betterInBag(player).join(', ');
   const unarmed = warnOnce(
     player,
-    // Another weapon may be the best one against who is weak to another way of fighting.
-    `fight in poor gear, ${(guard && weakestTo(guard)) ?? 'any'}`,
+    // Another weapon may be the best one against who is weak to another way of fighting. And what
+    // was told before is no news, but that it is in the bag now and not worn is.
+    `fight in poor gear, ${(guard && weakestTo(guard)) ?? 'any'}${inBag && `, with ${inBag}`}`,
     gear &&
       `Fights go better, and with fewer hits taken, in better gear that can be had now. ${gear}.`,
   );

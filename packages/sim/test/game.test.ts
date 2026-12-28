@@ -902,6 +902,17 @@ param=rangebonus,7`;
       expect(game.has('Raw shrimps') + (game.bank.get('Raw shrimps') ?? 0)).toBe(0);
     });
 
+    it('answers a visitor in the middle of the work, and goes on with it', async () => {
+      const { game, player, run } = play({ start: at(3248, 3248), items: ['Pot'], random });
+      game.bank.set('Raw shrimps', 28);
+      player.watch = () => {
+        if (game.has('Shrimps') === 3 && !game.events.came.Genie) game.befall('Genie');
+      };
+      const report = await run('make', make('Shrimps'));
+      expect(game.events).toMatchObject({ solved: { Genie: 1 }, harmed: {} });
+      expect(report).toMatchObject({ status: 'done', xp: { cooking: 840 } });
+    });
+
     it('puts the next one on as soon as the last one is done', async () => {
       const items = ['Raw shrimps', 'Raw shrimps', 'Raw shrimps', 'Raw shrimps', 'Raw shrimps'];
       const { game, run } = play({ start: at(3248, 3248), items, random });

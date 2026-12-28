@@ -795,6 +795,91 @@ it('says once, before a fight, which better gear there is', async () => {
   expect(describeGear(world, { ...s, inventory: [] }, {})).toBeNull();
 });
 
+it('buys by the bare name what a shop only has in doses', async () => {
+  const shop = {
+    ...{ name: "Jim's Jungle Store", x: 3104, z: 3095, level: 0, way: 2, keepers: ['Jim'] },
+    ...{ option: 'Trade', answers: [], general: false, asks: 1, pays: 0.6, delta: 0 },
+    sells: [{ item: 'Antipoison(3)', price: 432, count: 10, every: 0 }],
+  };
+  const world = {
+    ...{ shops: () => [shop], foods: {}, value: () => 288, called: () => null },
+    ...{ route: () => null, spells: {}, wearables: {} },
+  } as unknown as World;
+  const t = fakeBridge(
+    snapshot({
+      npcs: [npc('n1', 'Jim', ['Trade'], { steps: 1 })],
+      inventory: [item('i0', 'Coins', [], 1000)],
+    }),
+    (a) => {
+      if (a.do === 'close') return { window: null };
+      if (a.do !== 'interact') return {};
+      if (a.option === 'Trade') {
+        const items = [item('b0', 'Antipoison(3)', ['Value', 'Buy 1'])];
+        return { window: { ...{ items, text: [], buttons: [] }, design: false } } as never;
+      }
+      return { inventory: [item('i0', 'Coins', [], 568), item('i1', 'Antipoison(3)')] };
+    },
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  one.bank = {};
+  const buy = [{ item: 'Antipoison', amount: 1 }];
+  const end = await runSkill(one, 'shop', { shop: "Jim's Jungle Store", buy, sell: [] });
+  expect(end).toMatchObject({
+    status: 'done',
+    reason: 'Bought Antipoison(3)×1 for 432 coins. There are 568 coins now.',
+  });
+});
+
+it('tells of a better weapon in the bag, and does not put it into the bank', async () => {
+  const world = {
+    ...nowhere,
+    ...{ foods: { Trout: 7 }, hits: {}, foes: {}, spells: {}, value: () => 1, shops: () => [] },
+    ...{ nearestBank: () => null, route: () => null, wearables },
+    ...{ around: () => null, isArms: () => false, called: () => null },
+  } as unknown as World;
+  const bag = ['Rune longsword', 'Bones'];
+  const window = {
+    ...{ component: 1, design: false, text: ['The Bank of RuneScape'], buttons: [] },
+    items: [item('b0', 'Trout', ['Withdraw 1', 'Withdraw All'])],
+  };
+  const side = (names: string[]) => ({
+    ...{ component: 2, design: false, text: [], buttons: [] },
+    items: names.map((n) => item(`s ${n}`, n, ['Deposit 1', 'Deposit All'])),
+  });
+  const attack = { level: 40, now: 40, xp: 37_224 };
+  const t = fakeBridge(
+    snapshot({
+      stats: { ...snapshot().stats, attack },
+      worn: [item('w3', 'Prod', ['Remove'])],
+      inventory: bag.map((n) => item(`i ${n}`, n, n === 'Bones' ? ['Bury'] : ['Wield'])),
+      scenery: [thing('l1', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 })],
+      npcs: [npc('n1', 'Rat', ['Attack'], { level: 1 })],
+    }),
+    (a, s) => {
+      if (a.do === 'close') return { window: null, side: null };
+      if (a.do !== 'interact') return {};
+      if (a.target === 'l1') return { window, side: side(s.inventory.map((i) => i.name)) };
+      if (a.option !== 'Deposit All') return {};
+      const inventory = s.inventory.filter((i) => a.target !== `s ${i.name}`);
+      return { inventory, side: side(inventory.map((i) => i.name)) };
+    },
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  one.bank = { Trout: 20 };
+  // A quest that is not over yet has had this put on.
+  one.meant.add('Prod');
+  const until = { ...never, minutes: 0.005 };
+  const args = { npc: 'rat', area: null, style: 'attack', food: 'Trout', loot: null, until };
+  one.told.add('fight in poor gear, any');
+  const first = await runSkill(one, 'fight', args);
+  expect(first.reason).toMatch(/^NOT STARTED YET: .*Rune longsword from BAG with equip/);
+  await runSkill(one, 'fight', args);
+  expect(actions(t, 'interact')).toContainEqual({
+    ...{ do: 'interact', target: 's Bones', option: 'Deposit All' },
+  });
+  expect(t.game.now.inventory.map((i) => i.name)).toContain('Rune longsword');
+});
+
 it('takes only what it was told to take from a kill', async () => {
   const goblin = npc('n1', 'Goblin', ['Attack'], { level: 2, steps: 1 });
   const t = fakeBridge(snapshot({ npcs: [goblin], openTabs: ['inventory'] }), (a, s) => {
@@ -1087,10 +1172,58 @@ describe('reflexes', () => {
   });
 
   it('does not run from a visitor, which shows no level either', async () => {
-    const dwarf = npc('n1', 'Drunken Dwarf', ['Talk-to'], { target: 'me', steps: 1 });
-    const t = fakeBridge(snapshot({ npcs: [dwarf] }), () => ({}));
+    const t = fakeBridge(snapshot({ npcs: [dwarf] }), () => ({ npcs: [] }));
     await runSkill(player(t), 'wait', wait);
     expect(t.actions).toEqual([{ do: 'interact', target: 'n1', option: 'Talk-to' }]);
+  });
+
+  const dwarf = npc('n1', 'Drunken Dwarf', ['Talk-to'], { target: 'me', steps: 1 });
+  const cheers = { text: ["'Ere you are!"], choices: [], canContinue: true };
+  /** At which ticks it was spoken to. */
+  const talksTo = (start: Partial<Snapshot>, hears: (tick: number) => boolean) => {
+    const talks: number[] = [];
+    let isGone = false;
+    let n = 0;
+    const t = fakeBridge(
+      snapshot({ npcs: [dwarf], ...start }),
+      (a, s) => {
+        if (a.do === 'continue') return { dialogue: null };
+        if (a.do !== 'interact' || a.target !== 'n1') return {};
+        talks.push(s.tick);
+        isGone = hears(s.tick);
+        return isGone ? { npcs: s.npcs.filter((o) => o.id !== 'n1'), dialogue: cheers } : {};
+      },
+      // Something happens all the time, as when fish are caught.
+      (s) => ({ messages: [...s.messages, { seq: ++n, text: 'You catch a fish.' }].slice(-5) }),
+    );
+    return { t, talks, isGone: () => isGone };
+  };
+
+  it('asks a visitor again that did not hear it yet, though the work goes on', async () => {
+    const o = talksTo({}, (tick) => tick > 6);
+    await runSkill(player(o.t), 'wait', wait);
+    expect(o.isGone()).toBe(true);
+    expect(o.talks).toHaveLength(2);
+    expect(o.talks[1]! - o.talks[0]!).toBeLessThan(10);
+  });
+
+  it('leaves a visitor alone that never answers', async () => {
+    const o = talksTo({}, () => false);
+    await runSkill(player(o.t), 'wait', wait);
+    expect(o.talks).toHaveLength(8);
+  });
+
+  it('answers a visitor in the middle of a fight, unless it is about to be lost', async () => {
+    const rat = npc('n2', 'Rat', ['Attack'], { level: 1, target: 'me', steps: 1 });
+    const until = { ...never, minutes: 0.005 };
+    const args = { npc: 'rat', area: null, style: 'attack', food: null, loot: null, until };
+    const fight = async (hp: number) => {
+      const o = talksTo({ npcs: [dwarf, rat], ...hurt(hp) }, () => true);
+      await runSkill(player(o.t), 'fight', args);
+      return o.isGone();
+    };
+    expect(await fight(9)).toBe(true);
+    expect(await fight(4)).toBe(false);
   });
 
   it('does not run from one danger into another', async () => {
@@ -1508,6 +1641,81 @@ it('hears what is said after a quest step was broken off', async () => {
   await one.do({ do: 'close' }, () => 'Closed.');
   await one.next();
   expect(one.quests.get('pete')?.heard).toEqual(['off it goes']);
+});
+
+it('wears what a quest had put on for no longer than that takes', async () => {
+  const name = 'Pete and the Sheep dog';
+  const world = {
+    ...{ foods: {}, value: () => 1, script: () => null, wearables },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'prod', when: {}, do: { wear: 'Prod' } }],
+      }),
+    ],
+  } as unknown as World;
+  const t = fakeBridge(
+    snapshot({
+      ...{ quests: { started: [], done: [name] }, worn: [item('w3', 'Prod', ['Remove'])] },
+      inventory: [item('i1', 'Bronze sword', ['Wield'])],
+    }),
+    (a) => (a.do === 'interact' ? { inventory: [], worn: [item('w3', 'Bronze sword')] } : {}),
+  );
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  for (const thing of ['Prod', 'Monkey charm']) one.meant.add(thing);
+  const end = await runSkill(one, 'quest_step', { quest: name, food: null });
+  expect(end.reason).toMatch(/is complete/);
+  expect([...one.meant]).toEqual(['Monkey charm']);
+  await runSkill(one, 'wait', { limit_seconds: 0, condition: '' });
+  expect(t.game.now.worn.map((i) => i.name)).toEqual(['Bronze sword']);
+});
+
+it('beats whoever keeps it from reading the journal, and else says who that is', async () => {
+  const name = 'Pete and the Orb';
+  const text = 'Pete wants his orb back from the thieves in the north.';
+  const world = {
+    ...nowhere,
+    ...{ foods: {}, value: () => 1, script: () => null, hits: {}, foes: {}, wearables: {} },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false },
+    quests: [
+      {
+        ...{ key: 'pete', name, complete: 2, items: {}, xp: {} },
+        stages: [{ at: 1, texts: [text] }],
+      },
+    ],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'orb', when: { stage: 1 }, do: { owner: 'Get the orb.' } }],
+      }),
+    ],
+  } as unknown as World;
+  const go = async (isBeatable: boolean) => {
+    const thief = npc('n1', 'Thief', ['Attack'], { level: 3, target: 'me', steps: 1 });
+    const button = { component: 7, kind: 'press' as const, text: name, sets: null };
+    const page = { component: 9, design: false, text: [text], buttons: [], items: [] };
+    const t = fakeBridge(
+      snapshot({
+        ...{ quests: { started: [name], done: [] }, npcs: [thief] },
+        side: { component: 3, design: false, text: [], buttons: [button], items: [] },
+      }),
+      (a, s) => {
+        if (a.do === 'close') return { window: null };
+        // Every blow closes it at once.
+        if (a.do === 'press') return s.npcs.length > 0 ? {} : { window: page };
+        if (a.do !== 'interact' || !isBeatable) return {};
+        return { npcs: [], ...gained(s, 'attack', 9) };
+      },
+      ({ tick, stats }) => ({
+        stats: { ...stats, hitpoints: { level: 10, now: 9, xp: 1154 + tick } },
+      }),
+    );
+    const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    return runSkill(one, 'quest_step', { quest: name, food: null });
+  };
+  expect((await go(true)).waits).toMatchObject({ step: 'orb' });
+  expect((await go(false)).reason).toMatch(/because Thief, level 3, attacks/);
 });
 
 /** A world in which nothing can be had anywhere. */

@@ -1,5 +1,5 @@
 import type { Snapshot } from '@harness/protocol';
-import { carried, Died, type Player } from '../player.ts';
+import { carried, Died, NotPlaying, STOPPED, type Player } from '../player.ts';
 import { together } from '../recipes.ts';
 import { agility } from './agility.ts';
 import { bank } from './bank.ts';
@@ -172,6 +172,10 @@ export async function runSkill(
       if (end.status !== 'done' && attempt === 1 && isCaught(player.now!)) continue;
       return report(end);
     } catch (error) {
+      if (error instanceof NotPlaying) {
+        error.report = report({ status: 'interrupted', reason: STOPPED });
+        throw error;
+      }
       if (error instanceof Died) {
         player.guard = null;
         const { x, z, by } = player.death!;

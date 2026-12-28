@@ -12,6 +12,7 @@ import { eventsBetween } from './events.ts';
 import { isFood } from './facts.ts';
 import { forbidden } from './guardrails.ts';
 import type { QuestMemory } from './quests/guide.ts';
+import type { SkillReport } from './skills/runner.ts';
 import { isAttacker } from './threats.ts';
 
 export interface Outcome {
@@ -38,6 +39,8 @@ const STILL_TICKS = 3;
 const LONGEST_TICKS = 100;
 /** Recording the whole state at every action would fill the disk during long jobs. */
 const SNAPSHOT_EVERY_TICKS = 50;
+/** Whoever has not attacked for longer than this has not killed the character either. */
+const KILLER_TICKS = 10;
 
 /** What the bridge says while the owner has the character. */
 const OWNER_PLAYS = 'The owner is playing.';
@@ -54,7 +57,12 @@ const LOADING_MS = 20_000;
 /** A door or ladder that did not work is left alone for five minutes. */
 const SHUT_TICKS = 500;
 
-export class NotPlaying extends Error {}
+export const STOPPED = 'Play was stopped or handed over.';
+
+/** `report` is what had come of the skill that this ended. */
+export class NotPlaying extends Error {
+  report: SkillReport | null = null;
+}
 
 /** Ends whatever goes on, however deep inside a reflex. */
 export class Died extends Error {}
@@ -64,7 +72,7 @@ export interface Death {
   z: number;
   level: number;
   at: number;
-  /** Who attacked last. */
+  /** Who attacked last, or null if that was too long ago to be the cause, as with poison. */
   by: { name: string; level: number } | null;
   /** Everything carried and worn at the time. */
   had: Record<string, number>;
@@ -127,7 +135,7 @@ export class Player {
   #target: { id: string; name: string; x: number; z: number } | null = null;
   /** What did not work on the way somewhere, by `spotKey`, and until which tick to remember it. */
   readonly #shut = new Map<string, number>();
-  #attacker: Death['by'] = null;
+  #attacker: { name: string; level: number; tick: number } | null = null;
   readonly #bridge: GameBridge;
   readonly #record: (entry: PlayerRecord) => void;
   readonly #signal: AbortSignal;
@@ -198,10 +206,13 @@ export class Player {
     if (events.length > 0) this.#record({ events });
     const attackers = after.npcs.filter(isAttacker);
     const worst = attackers.sort((a, b) => b.level - a.level)[0];
-    if (worst) this.#attacker = { name: worst.name, level: worst.level };
+    if (worst) this.#attacker = { name: worst.name, level: worst.level, tick: after.tick };
     if (before && events.some((e) => e.type === 'died')) {
       const { x, z, level } = before.me;
-      this.death = { x, z, level, at: Date.now(), by: this.#attacker, had: carried(before) };
+      const last = this.#attacker;
+      const isKiller = last !== null && after.tick - last.tick <= KILLER_TICKS;
+      const by = isKiller ? { name: last.name, level: last.level } : null;
+      this.death = { x, z, level, at: Date.now(), by, had: carried(before) };
       this.#attacker = null;
       this.poisoned = null;
       if (this.guard) throw new Died('The character died.');

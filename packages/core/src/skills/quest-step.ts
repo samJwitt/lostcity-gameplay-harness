@@ -32,10 +32,10 @@ import {
   willDo,
   type QuestMemory,
 } from '../quests/guide.ts';
-import { clear, finishTalk, perform } from '../quests/perform.ts';
+import { clear, finishTalk, perform, shakeOff } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import { carried, type Player } from '../player.ts';
-import { health } from '../threats.ts';
+import { health, isAttacker } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { waysToGet } from '../trace.ts';
@@ -125,6 +125,21 @@ function handOver(world: World, quest: QuestFacts, step: GuideStep, why: string)
   ].join('\n');
 }
 
+/** Whoever strikes the character right now. */
+const attackerOf = ({ now }: Player) =>
+  now!.npcs.find((n) => isAttacker(n) && distance(n, now!.me) <= 2);
+
+/** The same as `lookUp`, but whoever keeps the character from reading is beaten first. */
+async function readOn(ctx: Ctx, quest: QuestFacts): ReturnType<typeof lookUp> {
+  const { player } = ctx;
+  let found = await lookUp(player, quest);
+  for (let i = 0; !found && attackerOf(player) && i < READINGS; i++) {
+    await shakeOff(ctx);
+    found = await lookUp(player, quest);
+  }
+  return found;
+}
+
 /** How far a quest is, with what is remembered of it. */
 async function lookUp(
   player: Player,
@@ -133,6 +148,8 @@ async function lookUp(
   let stage = await stageOf(player, quest);
   // At the end of a quest the game is busy with its own window for a moment.
   for (let i = 0; !stage && i < READINGS; i++) {
+    // A blow closes the page, so whoever strikes has to be dealt with first.
+    if (attackerOf(player)) return null;
     for (let tick = 0; tick < PAUSE_TICKS; tick++) await player.next();
     stage = await stageOf(player, quest);
   }
@@ -624,11 +641,17 @@ async function follow(
   const guide = guideFor(world, quest)!;
   const taken: string[] = [];
   const told = () => (taken.length > 0 ? ` Done now: ${taken.join('; ')}.` : '');
-  let found = await lookUp(player, quest);
+  let found = await readOn(ctx, quest);
   let isPacked = false;
   for (let i = 0; i < MOST_STEPS; i++) {
     // Whoever is carried off while reading reads it again.
-    found ??= await lookUp(player, quest);
+    found ??= await readOn(ctx, quest);
+    const attacker = attackerOf(player);
+    if (!found && attacker) {
+      return blocked(
+        `The journal could not be read for ${quest.name}, because ${attacker.name}, level ${attacker.level}, attacks and every blow closes it.${told()}`,
+      );
+    }
     if (!found) return blocked(`The journal does not say how far ${quest.name} is.${told()}`);
     const { stage, memory } = found;
     // Food that an earlier step asked for is only food now.
@@ -636,6 +659,11 @@ async function follow(
     player.kept = new Set(keepFor(left, stage.at));
     if (stage.isDone) {
       next(null);
+      // What it had the character wear is worn for no reason from now on.
+      const worn = guide.steps.flatMap((step) => step.do.flatMap(({ wear }) => wear ?? []));
+      for (const name of player.meant) {
+        if (worn.some((wear) => willDo(wear)(name))) player.meant.delete(name);
+      }
       // The game shows what was won.
       await closeWindow(player);
       const { laid } = memory;
@@ -780,7 +808,7 @@ async function follow(
     }
     if (!memory.after.includes(step.id) && problem === null) memory.after.push(step.id);
     if (problem === null) forget(step, player.now!, memory);
-    const now = await lookUp(player, quest);
+    const now = await readOn(ctx, quest);
     found = now;
     const isOver =
       now &&

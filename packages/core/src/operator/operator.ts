@@ -12,7 +12,7 @@ import {
   type World,
 } from '@harness/protocol';
 import { findResource, isGathered, recipes, resources } from '../facts.ts';
-import { carried, NotPlaying, type Death, type Player } from '../player.ts';
+import { carried, NotPlaying, STOPPED, type Death, type Player } from '../player.ts';
 import { eventNow, findLamp } from '../random-events.ts';
 import { feeds, findRecipe, howToMake, together } from '../recipes.ts';
 import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
@@ -802,6 +802,11 @@ export class Operator {
               .then(() => void (ahead.asking = null));
           },
           interrupt: () => this.#interrupt(running),
+        }).catch((error: unknown) => {
+          // What it has done until then counts as well, such as for how fast it goes.
+          const ended = error instanceof NotPlaying ? error.report : null;
+          if (ended) this.#o.store.addRun(call.id, running.id, call.tool, call.args, ended);
+          throw error;
         });
         this.#current = null;
         // Waiting on purpose is idle time too.
@@ -862,7 +867,7 @@ export class Operator {
     } catch (error) {
       this.#o.store.closeDecisions();
       this.#saveQuests(player);
-      if (this.#current) this.#memory.stopped(this.#current, 'Play was stopped or handed over.');
+      if (this.#current) this.#memory.stopped(this.#current, STOPPED);
       this.#memory.leave(this.#current);
       this.#current = null;
       this.#doing = this.#share = null;

@@ -325,7 +325,20 @@ export class Atlas implements World {
       this.#db.prepare('SELECT name FROM item WHERE name = ? COLLATE NOCASE').get(name) as
         { name: string } | undefined;
     const text = item.trim();
-    return (find(text) ?? find(text.replace(/s$/i, '')) ?? find(`${text}s`))?.name ?? null;
+    const found = find(text) ?? find(text.replace(/s$/i, '')) ?? find(`${text}s`);
+    return found?.name ?? this.#dosed(text);
+  }
+
+  /** A potion or a charged jewel by its bare name: as it is sold, or made, or else the fullest. */
+  #dosed(text: string): string | null {
+    const all = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${text}(${n})`.toLowerCase());
+    const rows = this.#db
+      .prepare(`SELECT name FROM item WHERE lower(name) IN (${all.map(() => '?').join(', ')})`)
+      .all(...all) as { name: string }[];
+    const names = rows.map((r) => r.name).sort((a, b) => b.localeCompare(a));
+    const isSold = (name: string) => this.#shops.some((s) => s.sells.some((g) => g.item === name));
+    const isMade = (name: string) => this.recipes.some((r) => r.product === name);
+    return names.find(isSold) ?? names.find(isMade) ?? names[0] ?? null;
   }
 
   shops(from: Spot, who: Traveller): Shop[] {

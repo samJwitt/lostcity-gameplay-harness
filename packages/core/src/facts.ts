@@ -207,6 +207,21 @@ export const ENOUGH_POINTS = 0.7;
 export const isFood = (i: { name: string; options: string[] }) =>
   i.options.includes('Eat') && i.name !== 'Strange fruit';
 
+/** What is left of the name of a potion, or of jewellery with charges, without how many it has. */
+const withoutDoses = (name: string) => name.replace(/\s*\(\d\)$/, '');
+
+/**
+ * The name in a list that is meant by a name. "Antipoison" also means "Antipoison(3)", as nothing
+ * is called just that. Of several such, the one with the most doses.
+ */
+export function nameIn(names: string[], asked: string): string | null {
+  const isIt = named(asked);
+  const exact = names.find((name) => isIt({ name }));
+  if (exact !== undefined) return exact;
+  const doses = names.filter((n) => withoutDoses(n) !== n && isIt({ name: withoutDoses(n) }));
+  return doses.sort((a, b) => b.localeCompare(a))[0] ?? null;
+}
+
 export const named = (name: string) => {
   const wanted = plain(name).replace(/s$/, '');
   return (thing: { name: string }) => plain(thing.name).replace(/s$/, '') === wanted;

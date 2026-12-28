@@ -119,6 +119,26 @@ describe('Player', () => {
     expect(outcome).toMatchObject({ status: 'timeout', reason: 'Nothing happened.' });
   });
 
+  it('blames a death only on whoever has attacked just before', async () => {
+    const rat = npc('n1', 'Rat', ['Attack'], { level: 1, target: 'me' });
+    const killer = async (left: number) => {
+      const t = fakeBridge(
+        snapshot({ npcs: [rat] }),
+        () => ({}),
+        (s) => ({
+          ...(s.tick >= left && { npcs: [] }),
+          ...(s.tick === 40 && { messages: [{ seq: 1, text: 'Oh dear, you are dead!' }] }),
+        }),
+      );
+      const player = new Player(t.bridge, running());
+      while (!player.death) await player.next();
+      return player.death.by;
+    };
+    expect(await killer(38)).toEqual({ name: 'Rat', level: 1 });
+    // It was poison, long after.
+    expect(await killer(10)).toBeNull();
+  });
+
   it('returns as soon as the game wants an answer', async () => {
     const t = fakeBridge(snapshot(), () => ({
       dialogue: { text: ['Hello.'], canContinue: true, choices: [] },

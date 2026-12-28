@@ -171,6 +171,18 @@ describe('Operator', () => {
     );
   });
 
+  it('keeps what a job has brought until play was stopped', async () => {
+    const o = setup(gather('logs', { count: 1000 }));
+    o.operator.setGoal('cut 1000 logs');
+    const logs = () => o.t.game.now.inventory.filter((i) => i.name === 'Logs').length;
+    await o.playUntil(() => logs() >= 3);
+    const [run, ...more] = o.store.lastRuns(null, 9);
+    expect(more).toEqual([]);
+    const report = { status: 'interrupted', reason: 'Play was stopped or handed over.' };
+    expect(run).toMatchObject({ tool: 'gather', report });
+    expect(run!.report.items['Logs']).toBeGreaterThanOrEqual(3);
+  });
+
   it('says nothing if the goal names the thing, or no levels', async () => {
     for (const goal of ['cut 50 logs, then 9 mining', 'get rich']) {
       const o = setup(gather('logs', { count: 1 }), wait);

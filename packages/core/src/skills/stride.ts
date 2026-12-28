@@ -13,12 +13,14 @@ export function stride(
   goal: Tile,
   enough: (s: Snapshot) => boolean,
   dodges = true,
+  /** Tiles that nobody gets through, which the map does not show. */
+  blocked: Tile[] = [],
 ): Promise<Outcome> {
   const s = player.now!;
   const watch = (now: Snapshot) => (dodges ? inTheWay(now) : []);
   const before = watch(s);
   const known = new Set(before.map((n) => n.id));
-  const avoid = toAvoid(before);
+  const avoid = [...toAvoid(before), ...blocked.map(({ x, z }) => ({ x, z, radius: 0 }))];
   return player.do(
     { do: 'walk', x: goal.x, z: goal.z, near: true, ...(avoid.length > 0 && { avoid }) },
     // Go on before standing still, so that the walk does not pause at every stretch.
