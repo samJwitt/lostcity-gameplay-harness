@@ -297,6 +297,11 @@ export const operatorTools = [
   tool('ask_owner', 'Ask the owner a question, then carry on with something else.', {
     question: z.string(),
   }),
+  job(
+    'clue',
+    'Follow the treasure trail of the clue scroll in BAG or BANK, clue after clue, up to the reward. Says what is missing if a clue cannot be done.',
+    { food: z.string().nullable().describe('Food from the bank for a dangerous way, or null') },
+  ),
 ] as const;
 
 export type OperatorToolName = (typeof operatorTools)[number]['name'];

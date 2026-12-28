@@ -28,6 +28,7 @@ docker build -t harness . && bash docker/check.sh harness   # the image, and whe
 pnpm knowledge                   # build the knowledge pack, check every route link and quest guide (minutes)
 pnpm sim quests <key> --seed 1   # play one guide in the simulated game; key = file name in guides/
 pnpm sim quests --part 1/5       # a fifth of all guides, as CI does; also with --broken
+pnpm sim clues [name] --tier easy   # solve clue scrolls; --trail plays ten whole trails
 pnpm sim train --seed 9 --xp-rate 1 --seconds 900
 pnpm sim decide                  # score the real model on recorded situations; needs MODEL_BASE_URL in .env
 ```

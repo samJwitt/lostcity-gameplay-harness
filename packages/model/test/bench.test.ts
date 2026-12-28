@@ -53,10 +53,10 @@ function fakeModel(name = 'choose', args = '{"why":"x","option":1}') {
 }
 
 describe('decision set', () => {
-  it('has 52 decisions with unique IDs that accept existing tools', () => {
+  it('has 55 decisions with unique IDs that accept existing tools', () => {
     const all = [...set.decisions, ...recorded.decisions];
     expect(set.decisions).toHaveLength(20);
-    expect(new Set(all.map((d) => d.id)).size).toBe(52);
+    expect(new Set(all.map((d) => d.id)).size).toBe(55);
     const names = new Set<string>(operatorTools.map((t) => t.name));
     for (const d of all) {
       expect(d.accept.length, d.id).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ describe('askEach', () => {
   it('asks each situation by itself', async () => {
     const { provider, sent } = fakeModel('lookup', '{"why":"x","query":"y"}');
     const turns = await askEach(provider, { system: 's', tools: [] }, recorded.decisions);
-    expect(turns).toHaveLength(32);
+    expect(turns).toHaveLength(35);
     expect(turns.every((t) => t.valid)).toBe(true);
     for (const [i, messages] of sent.entries()) {
       const content = recorded.decisions[i]!.state.join('\n');

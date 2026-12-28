@@ -1,4 +1,5 @@
 export * from './clean-up.ts';
+export { needsOfClue, whyNotYet } from './clues.ts';
 export * from './config.ts';
 export * from './events.ts';
 export {

@@ -5,6 +5,7 @@ import { agility } from './agility.ts';
 import { bank } from './bank.ts';
 import { discard } from './tidy.ts';
 import { cast } from './cast.ts';
+import { clue } from './clue.ts';
 import { fight } from './fight.ts';
 import { gather } from './gather.ts';
 import { wearBest } from './gear.ts';
@@ -54,6 +55,7 @@ export const skills: Record<string, Skill<never>> = {
   equip,
   loot,
   quest_step: questStep,
+  clue,
   wait,
 };
 

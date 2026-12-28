@@ -22,9 +22,9 @@ const RUNNING = 'running';
 /** Work towards a level, which ends in the right place however often it was stopped. */
 const TRAINS = ['gather', 'make', 'fight', 'thieve', 'agility', 'pray', 'train'];
 /** What is worth coming back to. Single steps only make sense at the time. */
-const LASTING = new Set([...TRAINS, 'bank', 'cast', 'travel', 'quest_step']);
+const LASTING = new Set([...TRAINS, 'bank', 'cast', 'travel', 'quest_step', 'clue']);
 /** Going somewhere is only a means, so doing one of these settles it. */
-const PURPOSES = new Set([...TRAINS, 'bank', 'cast', 'quest_step']);
+const PURPOSES = new Set([...TRAINS, 'bank', 'cast', 'quest_step', 'clue']);
 const MOST_UNFINISHED = 3;
 const MOST_FACTS = 10;
 const NEARBY = 120;
@@ -124,13 +124,13 @@ export class Memory {
   }
 
   /**
-   * What to go straight on with when play begins again, once. Only work towards a level or a
-   * quest: it ends in the right place however often it was stopped.
+   * What to go straight on with when play begins again, once. Only work towards a level, a quest
+   * or the end of a treasure trail: it ends in the right place however often it was stopped.
    */
   resume(): Call | null {
     const call = JSON.parse(this.#store.recall(RUNNING) ?? 'null') as Call | null;
     this.leave(null);
-    if (call?.tool === 'quest_step') return call;
+    if (call?.tool === 'quest_step' || call?.tool === 'clue') return call;
     if (!call || !TRAINS.includes(call.tool)) return null;
     return levelOf(call) === null ? null : call;
   }

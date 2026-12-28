@@ -455,6 +455,49 @@ describe('a script about scenery', () => {
     }
   });
 
+  it('keeps a reward in a store of its own, and moves it from there into the bag', () => {
+    const bag: string[] = [];
+    const more = { give: (item: string, n: number) => bag.push(`${n} ${item}`) };
+    const facts = { slotsOf: () => 3, stacksAll: (store: string) => store === 'prize' };
+    const game = scripted(
+      `
+      [opheld1,box]
+      inv_add(prize, sword, 1);
+      inv_add(prize, sword, 1);
+      inv_add(prize, coins, 50);
+      inv_add(shelf, sword, 2);
+      %size = inv_size(prize);
+      %swords = inv_total(prize, sword);
+      %arms = inv_totalcat(shelf, weapon);
+      %pile = inv_getnum(prize, 0);
+      def_int $slot = 0;
+      while ($slot < inv_size(prize)) {
+        if (inv_getobj(prize, $slot) ! null) {
+          inv_movefromslot(prize, inv, $slot);
+        }
+        $slot = add($slot, 1);
+      }
+      %left = inv_freespace(prize);`,
+      more,
+      facts,
+    );
+    game.start('opheld1,box', {});
+    expect(['size', 'swords', 'arms', 'pile', 'left'].map((v) => game.get(v))).toEqual([
+      ...[3, 2, 2, 2, 3],
+    ]);
+    expect(bag).toEqual(['2 sword', '50 coins']);
+  });
+
+  it('counts what lies in the bank, by kind', () => {
+    const banked = () => [
+      { key: 'sword', count: 2 },
+      { key: 'coins', count: 90 },
+    ];
+    const game = scripted('[oplocu,tomb]\n%cake = inv_totalcat(bank, weapon);', { banked });
+    game.start('oplocu,tomb', {});
+    expect(game.get('cake')).toBe(2);
+  });
+
   it('counts what is worn, by kind', () => {
     const game = scripted(`
       [oplocu,tomb]

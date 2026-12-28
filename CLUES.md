@@ -10,7 +10,7 @@ Paths that begin with `scripts/` are in the pinned Content repository, which the
 | ---- | -------------------------------------------------------------------- | --------- |
 | 1    | This design                                                          | **Done**  |
 | 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | **Done**  |
-| 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | Not begun |
+| 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | **Done**  |
 | 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | Not begun |
 | 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | Not begun |
 
@@ -115,21 +115,17 @@ It ends early, with what there is to know, if:
 - the clue is in the Wilderness, or has a guardian: once as a warning, with how deep, or his level and hardest hit. Asking again means yes, as with every `NOT STARTED YET`;
 - it cannot be done at all.
 
-A step of a clue needs what a step of a quest needs: fetching, food, room, gear, the leave to enter the Wilderness for that step only. In `core/src/skills/quest-step.ts` this is inside `follow`, together with the reading of the journal. **Take the part that does one step out of `follow`** so that both use it, and leave the journal to quests. Do that as a commit of its own, and play the quest guides before and after.
+A step of a clue needs what a step of a quest needs: fetching, food, room, gear, the leave to enter the Wilderness for that step only. Quests and clues share that part, `carryOut` in `core/src/skills/step.ts`; the journal is only for quests. What is known of a clue is in `core/src/clues.ts`, the skill in `core/src/skills/clue.ts`.
 
 ### What the model is told
 
 - A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, and the danger. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
 - `FIGHT` names clue scrolls among what a creature leaves, under "seldom", since part 2. It leaves out the share, as `describeLeaving` does with all that is below 1 in 10; `lookup` says it.
-- One sentence on the tool in the system prompt and one on the `CLUE` line. The tool goes to the end of the list. Both cost the prompt cache once, so they go in complete with part 3.
+- One sentence on the tool in the system prompt and one on the `CLUE` line. The tool goes to the end of the list. Both cost the prompt cache once, so they went in complete with part 3. They need no change when parts 4 and 5 let more kinds through.
 
 ### In the simulator
 
-The clue scripts run as they are. These gaps in `packages/sim/src/scripted.ts` have to be closed by doing what the real game does:
-
-- `trail_checkmediumdrop` and `trail_checkeasydrop` always say no, so no key drops.
-- `inv_totalcat` counts nothing in the bank, so a second clue could drop.
-- `inv_size` and `inv_getnum` do not know other stores such as `trail_rewardinv`, and `inv_movefromslot` is missing, so no reward arrives.
+The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank counts, and the reward goes through its own store into the bag, as notes and onto the ground where the real game does that. Sailors who are otherwise only a way across the sea talk by their own script while a clue scroll is carried.
 
 `pnpm sim clues [name...]` plays every clue, or these, each from the scroll in the bag until it is solved, with what it takes in the bank. It takes `--tier` and `--part 1/5`, and `--trail` plays whole trails up to the reward.
 
@@ -156,9 +152,17 @@ The clue scripts run as they are. These gaps in `packages/sim/src/scripted.ts` h
 - The skill, the tool, the `CLUE` line and the prompt, all with their final wording.
 - Dig, search and talk, caskets, the reward, and what goes wrong: a full bag, no spade, the clue in the bank, a death with the clue in the bag.
 - The simulator's store for the reward and the count in the bank; `pnpm sim clues`.
-- Situations in `fixtures/decisions/`: a clue just picked up, one that lies in the bank while fighting, one that is not worth the way now.
+- Three situations in `fixtures/decisions/`: a clue just picked up, one that lies in the bank while fighting, one that is not worth the way now.
 
-**Done when** all 66 easy clues are solved in the simulated game on three seeds, ten whole trails end with a reward in the bag, and the quest guides still pass, plain and with `--broken`. Medium and hard clues of the same three kinds should work by then as well, outside the Wilderness.
+**Done:** all 66 easy clues are solved on three seeds, ten whole trails end with a reward in the bag, and so do the medium and hard clues of the same three kinds outside the Wilderness, but for the one behind the web in the sewers of Varrock, which is left to part 5. What the next parts should know:
+
+- **To let a kind through,** take it out of `NOT_YET` in `clues.ts`. `whyNotYet` also holds back whatever leads into the Wilderness or has a guardian. `pnpm sim clues` only plays what it lets through, so its count grows with it.
+- **How the skill knows that a clue is solved:** the scroll is gone, or the game says "another clue" or "next clue", or the reward is shown. The reward only comes into the bag once its window is closed.
+- **`maybe` parts become steps of their own** (`guideOfClue`), each only before the next one is done, so that the end of the clue is seen between them.
+- **What is missing is said without walking** if the bank is known. Otherwise the skill goes to the bank first. One visit fetches the scroll, what the clue takes and room for the reward.
+- **Where nobody gets with weapons and armour,** as on Entrana, they go into the bank for that clue and are fetched back for the next. After the last one they stay there, and the skill says so.
+- **Something right behind a wall:** if the game says that it cannot be reached, `perform.ts` tries the other sides of it. Quests have that too.
+- **`pnpm sim clues` begins with the scroll in the bag.** A creature's own script decides what it leaves, clue scrolls too, but so seldom that no run waits for one.
 
 ### Part 4: medium clues
 

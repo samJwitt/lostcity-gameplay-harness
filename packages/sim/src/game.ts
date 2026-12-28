@@ -1,4 +1,14 @@
-import { chanceOf, noted, shopPrice, spotKey, STYLES, UNARMED, unnoted } from '@harness/protocol';
+import {
+  chanceOf,
+  isClueScroll,
+  isNoted,
+  noted,
+  shopPrice,
+  spotKey,
+  STYLES,
+  UNARMED,
+  unnoted,
+} from '@harness/protocol';
 import type {
   Action,
   ActResult,
@@ -585,7 +595,7 @@ export class Game implements GameBridge {
     this.#say('Oh dear you are dead!');
     const worn = this.worn.map((name) => ({ name, count: this.#wornCount(name) }));
     const worth = ({ name }: Slot) => this.#land.item(name).value;
-    const all = [...this.bag, ...worn].sort((a, b) => worth(b) - worth(a));
+    const all: Slot[] = [...this.bag, ...worn].sort((a, b) => worth(b) - worth(a));
     this.scripted.stop();
     this.#swayed.clear();
     for (const { key } of this.#land.prayers) this.scripted.set(key, 0);
@@ -595,7 +605,7 @@ export class Game implements GameBridge {
       // Of a pile, only so many are kept.
       const n = Math.min(it.count, keeps - kept.reduce((sum, k) => sum + k.count, 0));
       if (n > 0) kept.push({ ...it, count: n });
-      if (it.count > n) this.drop(it.name, it.count - n);
+      if (it.count > n) this.drop(it.name, it.count - n, this.me, it.key);
     }
     this.bag = kept;
     this.worn = [];
@@ -693,9 +703,12 @@ export class Game implements GameBridge {
       },
       give: (item, count) => {
         const name = land.nameOf(item);
-        if (land.item(name).stacks) return void this.give(name, count, item);
-        for (let i = 0; i < count; i++)
-          if (!this.give(name, 1, item)) this.drop(name, 1, this.me, item);
+        // Notes have no key: their name says all.
+        const key = isNoted(name) ? undefined : item;
+        const { stacks } = land.item(name);
+        const [piles, size] = stacks ? [1, count] : [count, 1];
+        for (let i = 0; i < piles; i++)
+          if (!this.give(name, size, key)) this.drop(name, size, this.me, key);
       },
       take: (item, count) => {
         for (const b of this.bag.filter(this.#isKind(item))) {
@@ -708,6 +721,8 @@ export class Game implements GameBridge {
       store: (item, count) => {
         this.#store(land.nameOf(item), count, item);
       },
+      banked: () =>
+        this.#vault().flatMap((it) => (it ? [{ key: this.#keyOf(it), count: it.count }] : [])),
       free: () => BAG - this.bag.length,
       weight: () => this.#weight,
       worn: (slot) => {
@@ -751,7 +766,10 @@ export class Game implements GameBridge {
       animate: () => {
         this.#animates = this.tick + ANIMATION_TICKS;
       },
-      drop: (item, count, at, ticks) => this.drop(land.nameOf(item), count, at, item, ticks),
+      drop: (item, count, at, ticks) => {
+        const name = land.nameOf(item);
+        this.drop(name, count, at, isNoted(name) ? undefined : item, ticks);
+      },
       actors: (at) => {
         const isAway = at !== undefined && far(at, this.me) > SIZE / 2;
         const all = isAway ? this.#all.filter((b) => far(b, at) <= SIGHT) : this.#beings;
@@ -2242,7 +2260,9 @@ export class Game implements GameBridge {
     }
     const links = b.crew.filter((l) => this.#mayUse(l));
     const script = b.type ? this.#scriptFor('npc', b.type, option) : null;
-    if (links.length === 0 && this.#scripts(script, { npc: b })) return;
+    // The talk about a trip below only stands in for the script, in which a clue comes first.
+    const isAsked = links.length === 0 || this.bag.some((it) => isClueScroll(it.name));
+    if (isAsked && this.#scripts(script, { npc: b })) return;
     const caught = this.#resource({ ...b, id: '', steps: 0 }, option);
     if (caught) return this.#gather(caught, null);
     this.#job = null;

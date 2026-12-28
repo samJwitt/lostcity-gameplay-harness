@@ -51,6 +51,14 @@ function play(options: Partial<GameOptions> = {}) {
 }
 
 describe('the simulated game', () => {
+  it('leaves what looks alike as what it is where somebody dies', () => {
+    const { game } = play();
+    for (let i = 0; i < 4; i++) game.give('Herb', 1, 'unidentified_tarromin');
+    game.die(1);
+    expect(game.bag.map((b) => b.key)).toEqual(['unidentified_tarromin']);
+    expect(game.loot.map((b) => b.key)).toEqual(Array(3).fill('unidentified_tarromin'));
+  });
+
   it('identifies the herbs that the level is high enough for', async () => {
     const { game, player, run } = play({ levels: { herblore: 5 } });
     for (const key of ['unidentified_tarromin', 'unidentified_guam', 'unidentified_guam']) {

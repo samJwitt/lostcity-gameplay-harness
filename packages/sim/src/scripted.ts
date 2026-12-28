@@ -51,6 +51,8 @@ export interface World {
   take(item: string, count: number): void;
   /** Puts something into the bank, wherever that is. */
   store(item: string, count: number): void;
+  /** All that lies in the bank. */
+  banked(): { key: string; count: number }[];
   free(): number;
   /** What all that is carried and worn weighs, in grams. */
   weight(): number;
@@ -478,6 +480,21 @@ export class Scripted implements Host {
     return made;
   }
 
+  /** Put things into a store that is none of the character's own, as far as there is room. */
+  #put(name: string, item: string, count: number): void {
+    const slots = this.#store(name);
+    const { stacks } = this.#land.item(this.#land.nameOf(item));
+    if (stacks || this.#land.stacksAll(name)) {
+      const pile = slots.find((it) => it?.key === item);
+      if (pile) pile.count += count;
+      else if (slots.includes(null)) slots[slots.indexOf(null)] = { key: item, count };
+      return;
+    }
+    for (let i = 0; i < count && slots.includes(null); i++) {
+      slots[slots.indexOf(null)] = { key: item, count: 1 };
+    }
+  }
+
   /** The player presses a button in the open window. */
   press(component: number): boolean {
     const part = this.parts?.buttons.find((p) => p.id === component);
@@ -766,9 +783,6 @@ export class Scripted implements Host {
       case 'proc,headicon_add':
       case 'proc,headicon_del':
         return nothing();
-      case 'proc,trail_checkmediumdrop':
-      case 'proc,trail_checkeasydrop':
-        return nothing(false);
       // Whether somebody else fights there is looked at before each blow.
       case 'proc,npc_check_notcombat':
       case 'proc,npc_check_notcombat_self':
@@ -1025,7 +1039,9 @@ export class Scripted implements Host {
         return null;
       }
       case 'inv_total':
-        return a === 'inv' || a === 'bank' || a === 'worn' ? world.count(a, String(b)) : 0;
+        return a === 'inv' || a === 'bank' || a === 'worn'
+          ? world.count(a, String(b))
+          : this.#store(a).reduce((n, it) => n + (it && it.key === b ? it.count : 0), 0);
       case 'inv_freespace':
         if (!ITS_OWN.test(key)) return this.#store(a).filter((it) => it === null).length;
         return a === 'worn' ? world.bare() : world.free();
@@ -1033,6 +1049,7 @@ export class Scripted implements Host {
         return world.weight();
       case 'inv_add':
         if (a === 'inv') world.give(String(b), Number(c));
+        else if (!ITS_OWN.test(key)) this.#put(key, String(b), Number(c));
         return null;
       case 'inv_del':
         if (a === 'inv') world.take(String(b), Number(c));
@@ -1068,8 +1085,21 @@ export class Scripted implements Host {
       case 'inv_changeslot':
         return null;
       case 'inv_size':
+        if (!ITS_OWN.test(key)) return this.#store(a).length;
         return a === 'worn' ? WORN_SLOTS : 28;
+      // Whatever does not fit into the bag falls to the ground.
+      case 'inv_movefromslot': {
+        if (ITS_OWN.test(key)) return this.#unknown(name);
+        const it = this.#store(a)[Number(c)];
+        if (!it) return null;
+        this.#store(a)[Number(c)] = null;
+        if (b === 'inv') world.give(it.key, it.count);
+        else if (b === 'bank') world.store(it.key, it.count);
+        else this.#put(String(b), it.key, it.count);
+        return null;
+      }
       case 'inv_getnum':
+        if (!ITS_OWN.test(key)) return this.#store(a)[Number(b)]?.count ?? 0;
         if (a === 'worn') {
           const item = world.worn(Number(b));
           return item === null ? 0 : world.count('worn', item);
@@ -1096,11 +1126,13 @@ export class Scripted implements Host {
           item && this.#land.itemParam(item, 'category') === b;
         const slots = Array.from({ length: 28 }, (_, i) => i);
         if (a === 'worn') return slots.filter((i) => isOfKind(world.worn(i))).length;
-        if (a !== 'inv') return 0;
-        return slots
-          .map((i) => world.slot(i))
-          .filter((s) => isOfKind(s?.key))
-          .reduce((n, s) => n + s!.count, 0);
+        const all =
+          a === 'inv'
+            ? slots.map((i) => world.slot(i))
+            : a === 'bank'
+              ? world.banked()
+              : this.#store(a);
+        return all.reduce((n, s) => n + (s && isOfKind(s.key) ? s.count : 0), 0);
       }
       case 'oc_category':
         return this.#land.itemParam(key, 'category') ?? null;

@@ -291,6 +291,28 @@ function wayRound({ now, world }: Player, name: string, { x, z }: Entity) {
   return way && way.short <= BESIDE ? { to, steps: way.steps.length } : null;
 }
 
+/** What the game says of something that is behind a wall. */
+const OUT_OF_REACH = /can('|no)t reach/i;
+
+/** The other sides of a thing, for one that is right behind a wall from here. The nearest first. */
+function otherSides({ now, world }: Player, name: string, { x, z }: Entity) {
+  const { level } = now!.me;
+  const who = traveller(now!);
+  return [
+    { x: x - 1, z },
+    { x: x + 1, z },
+    { x, z: z - 1 },
+    { x, z: z + 1 },
+  ]
+    .map((side) => ({
+      to: { name, ...side, level },
+      way: world?.route(now!.me, { ...side, level }, who),
+    }))
+    .filter(({ way }) => way && way.short === 0 && way.steps.length > BESIDE)
+    .sort((a, b) => a.way!.cost - b.way!.cost)
+    .map(({ to }) => to);
+}
+
 /** Do something to a character or a thing, and open the doors on the way to it. */
 async function act(
   ctx: Ctx,
@@ -307,6 +329,7 @@ async function act(
   const { player } = ctx;
   let problem = `${name} is not in view.`;
   let shutOff: string | null = null;
+  let sides: (Spot & { name: string })[] | null = null;
   for (let i = 0; i < TRIES; i++) {
     const s = player.now!;
     // One thing is used on another in the bag, though there may be the like of it in the room.
@@ -331,6 +354,11 @@ async function act(
       problem = `There is no way to ${name}.`;
       shutOff = found.id;
       continue;
+    }
+    if (isShutOff && OUT_OF_REACH.test(problem)) {
+      sides ??= otherSides(player, name, found);
+      const side = sides.shift();
+      if (side) await travelTo(ctx, side, 0);
     }
     shutOff = null;
     used.set(found.id, s.tick);

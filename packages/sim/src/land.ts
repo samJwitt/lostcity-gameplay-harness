@@ -1,5 +1,6 @@
 import {
   isNoted,
+  noted,
   spotKey,
   unnoted,
   type Button,
@@ -89,6 +90,9 @@ export interface GroundSpawn extends Spot {
 
 const zoneOf = (level: number, x: number, z: number) => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
 const linkKey = ({ x, z, level }: Spot, option: string) => `${x},${z},${level},${option}`;
+
+/** What the scripts put before the key of an item for notes of it. */
+const NOTE = 'cert_';
 
 const GRAMS: Record<string, number> = { g: 1, oz: 28.3495, lb: 453.592, kg: 1000 };
 
@@ -257,9 +261,10 @@ export class Land {
     return this.#items.get(name) ?? { key: '', options: ['Drop'], stacks: false, value: 1 };
   }
 
-  /** The name that players see of an item in the scripts. */
+  /** The name that players see of an item in the scripts. Notes for it go by a name of their own. */
   nameOf = (key: string): string => {
     const config = this.#objs.get(key);
+    if (!config && key.startsWith(NOTE)) return noted(this.nameOf(key.slice(NOTE.length)));
     return (config && get(config, 'name')) ?? key;
   };
 
@@ -288,6 +293,12 @@ export class Land {
   slotsOf = (store: string): number => {
     const config = this.#stores.get(store);
     return Number((config && get(config, 'size')) ?? 28);
+  };
+
+  /** Whether something holds any number of a kind in one slot, also of what does not stack. */
+  stacksAll = (store: string): boolean => {
+    const config = this.#stores.get(store);
+    return config !== undefined && get(config, 'stackall') === 'yes';
   };
 
   /** What a table of the scripts has for a key. */
