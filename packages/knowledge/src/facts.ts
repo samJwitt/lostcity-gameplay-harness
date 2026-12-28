@@ -101,7 +101,8 @@ export class Notes {
     }
     for (const [item, all] of this.#drops) {
       const names = new Set<string>();
-      const best = all
+      const often = all.filter(({ share }) => share >= SELDOM);
+      const best = (often.length > 0 ? often : all)
         // Weak creatures first, of those that leave it often enough.
         .sort((a, b) => b.share / (b.npc.level + 5) - a.share / (a.npc.level + 5))
         .filter(({ npc }) => !names.has(npc.name) && names.add(npc.name))
@@ -128,6 +129,8 @@ export class Notes {
 }
 
 const MOST_SOURCES = 4;
+/** Whoever leaves something more seldom than this is only named if nobody leaves it more often. */
+const SELDOM = 1 / 200;
 const NOTHING: Config = { name: '', file: '', lines: [] };
 const COLOUR = /@\w{3}@/g;
 
@@ -363,7 +366,6 @@ export function facts(
       `Drops ${sayings.map((d) => `${item(d.item)}${d.count > 1 ? `×${d.count}` : ''}${d.share < 1 ? ` (1 in ${Math.round(1 / d.share)})` : ''}`).join(', ')}`,
     );
     for (const d of sayings) {
-      if (d.share < 1 / 200) continue;
       const name = itemName(d.item);
       if (name) notes.drop(name, npc, d.share);
     }
@@ -426,6 +428,11 @@ export function shared(all: Leaving[][]): Leaving[] {
 
 /** Clue scrolls come on top of all else, by a procedure that is given how seldom that is. */
 const CLUE = /~trail_\w+cluedrop\(\s*(\d+)/;
+/**
+ * A roll of its own for something rare, beside the one that decides about all else. It may end the
+ * script, which makes the rest more seldom by so little that it is not reckoned with.
+ */
+const RARE = /if\s*\(random\((\d+)\) = 0\)\s*\{([^{}]*)\}/g;
 const DROP =
   /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|~randomherb|\w+),\s*(\d+|[^,]+)/g;
 
@@ -462,21 +469,13 @@ function drops(
     const kinds = who.startsWith('_')
       ? [...npcs.values()].filter((n) => `_${n.category}` === who)
       : [npcs.get(who)].filter((n) => n !== undefined);
+    const rolls = [...text.matchAll(RARE)].map(([, sides, block]) => ({
+      text: block!,
+      share: 1 / Number(sides),
+    }));
     for (const npc of kinds) {
       const found: Leaving[] = [];
-      let of = 0;
-      let before = 0;
-      /** The share that the latest comparison gives to what follows it. */
-      let next = 1;
-      for (const [, sides, below, key, amount] of text.matchAll(DROP)) {
-        if (sides) [of, before] = [Number(sides), 0];
-        if (below) {
-          next = (Number(below) - before) / (of || 1);
-          before = Number(below);
-          continue;
-        }
-        if (!key) continue;
-        const share = of > 0 ? next : 1;
+      const add = (key: string, amount: string | undefined, share: number) =>
         found.push({
           // All herbs look alike until they are identified, so any of them will do.
           item: key.startsWith('npc_param')
@@ -487,6 +486,23 @@ function drops(
           count: Number(amount) || 1,
           share,
         });
+      for (const roll of rolls) {
+        for (const [, , , key, amount] of roll.text.matchAll(DROP)) {
+          if (key) add(key, amount, roll.share);
+        }
+      }
+      let of = 0;
+      let before = 0;
+      /** The share that the latest comparison gives to what follows it. */
+      let next = 1;
+      for (const [, sides, below, key, amount] of text.replace(RARE, '').matchAll(DROP)) {
+        if (sides) [of, before] = [Number(sides), 0];
+        if (below) {
+          next = (Number(below) - before) / (of || 1);
+          before = Number(below);
+          continue;
+        }
+        if (key) add(key, amount, of > 0 ? next : 1);
       }
       const [, seldom] = CLUE.exec(text) ?? [];
       if (seldom) found.push({ item: CLUE_SCROLL, count: 1, share: 1 / Number(seldom) });

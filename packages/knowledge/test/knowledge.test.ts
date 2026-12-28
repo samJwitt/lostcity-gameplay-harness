@@ -18,7 +18,7 @@ import { chase, touches, type Body, type Tile } from '../src/chase.ts';
 import { Collision } from '../src/collision.ts';
 import { filesFrom, get, parseConfigs } from '../src/content.ts';
 import { creatures, type Creature } from '../src/creatures.ts';
-import { leavings, shared } from '../src/facts.ts';
+import { facts, leavings, shared } from '../src/facts.ts';
 import { attackersAt } from '../src/gathering.ts';
 import { canUse } from '../src/router.ts';
 import { judge } from '../src/safe-spots.ts';
@@ -859,6 +859,38 @@ describe('lookup', () => {
     ]);
     const [bones, horn] = ['Bones', 'Horn'].map((item) => ({ item, count: 1, share: 1 }));
     expect(shared([[bones!, horn!], [bones!]])).toEqual([bones, { ...horn, share: 0.5 }]);
+  });
+
+  it('knows a rare thing with a roll of its own from what is always left', () => {
+    const script = `
+[ai_queue3,ogre]
+def_int $random = random(100);
+obj_add(npc_coord, npc_param(death_drop), 1, ^lootdrop_duration);
+if (random(500) = 0) {
+  obj_add(npc_coord, gem, 1, ^lootdrop_duration);
+  return;
+}
+if ($random < 20) {
+  obj_add(npc_coord, knife, 1, ^lootdrop_duration);
+} else if ($random < 50) {
+  obj_add(npc_coord, logs, calc(random(3) + 1), ^lootdrop_duration);
+}`;
+    const content = openContent({
+      list: (folder) => [...files.list(folder), ...(folder === 'scripts' ? ['ogre.rs2'] : [])],
+      read: (folder, file) => (file === 'ogre.rs2' ? script : files.read(folder, file)),
+    });
+    const npcs = new Map([...readWorld(content).npcs.values()].map((c) => [c.key, c]));
+    // Nobody leaves gems more often.
+    const [gem] = facts(content, readWorld(content).npcs, new Map())
+      .subjects()
+      .filter((s) => s.name === 'Pretty gem');
+    expect(gem!.text).toContain('Dropped by Ogre level 53 (1 in 500).');
+    expect(leavings(content, npcs).get('ogre')).toEqual([
+      { item: 'Bones', count: 1, share: 1 },
+      { item: 'Oak logs', count: 1, share: 0.3 },
+      { item: 'Knife', count: 1, share: 0.2 },
+      { item: 'Pretty gem', count: 1, share: 1 / 500 },
+    ]);
   });
 
   it('has one entry for all clue scrolls, and knows each by its number', () => {

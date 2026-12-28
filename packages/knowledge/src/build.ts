@@ -40,7 +40,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 30;
+export const SCHEMA = 31;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
