@@ -48,6 +48,10 @@ items:
   - { item: Water rune, count: 12, how: 'at the same shops' }
   - { item: Earth rune, count: 16, how: 'at the same shops' }
   - { item: Fire rune, count: 20, how: 'at the same shops' }
+spent:
+  - "Crest part (Caleb's)"
+  - "Crest part (Avan's)"
+  - "Crest part (Johnathon's)"
 steps:
   - id: start
     when: { stage: 0 }

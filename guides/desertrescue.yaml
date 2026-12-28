@@ -54,6 +54,10 @@ items:
       how: '1 coin from Shantay at 3304,3123, or at 3214,3246',
       later: true,
     }
+spent:
+  - Technical plans
+  - Bedobin key
+  - Prototype dart
 steps:
   # Out of the cell in the camp, over the rocks behind it.
   - id: cell

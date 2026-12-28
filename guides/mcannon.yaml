@@ -7,6 +7,11 @@ risks: >-
   often at low crafting. Goblins (level 2 to 13) stand around, and giant bats (level 27, 32
   hitpoints, hit up to 3) and dungeon rats (level 12) attack in the goblins' cave and north of the
   camp
+spent:
+  - Dwarf remains
+  - Railing
+  - Tool kit
+  - "Nulodion's notes."
 steps:
   - id: start
     when: { stage: 0 }

@@ -481,6 +481,27 @@ npc_say("Ha!");
     ]);
   });
 
+  it('has a place in the bank for each thing: coins, arms by style, then the rest', () => {
+    const of = (name: string) => atlas.shelved(name);
+    const names = [
+      ...['Coins', 'Bronze arrow', 'Shrimps', 'Shortbow', 'Hammer', 'Raw shrimps', 'Burnt shrimp'],
+    ];
+    const places = names.map((name) => of(name)!.place);
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
+    expect(of('Shortbow')).toMatchObject({ shelf: 'ranged' });
+    expect(of('Oak logs (noted)')).toEqual(of('Oak logs'));
+    expect(of('Moon')).toBeNull();
+  });
+
+  it('takes for useless only what no script does anything with', () => {
+    const isUseless = (name: string) => atlas.shelved(name)?.shelf === 'useless';
+    expect(isUseless('Burnt shrimp')).toBe(true);
+    // An animal is milked into it, it can be buried, it is worn, and it is made into something.
+    for (const name of ['Bucket', 'Bones', 'Shortbow', 'Oak logs']) {
+      expect(isUseless(name)).toBe(false);
+    }
+  });
+
   it('is only built again for other content', () => {
     const file = path.join(dir, 'knowledge.sqlite');
     expect(isCurrent(file, 'abc')).toBe(true);

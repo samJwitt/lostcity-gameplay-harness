@@ -9,6 +9,7 @@ One file for each quest, written from the game's own scripts at the pinned commi
 3. Write the steps in the order of the quest. The first step whose `when` holds and whose `done` does not is the next one, so a guide has to find its way back in after a death, a full bag or a lost item.
 4. `items` lists what to bring and how anyone can come by it. Say it as facts, with prices, levels and places. The model chooses how to get them.
    What the game gives nobody a second time is in `once`, with how it was come by. If a step needs it and it is gone, the model hears that the quest cannot be finished.
+   `spent` lists what is left over in the bag or the bank and is good for nothing once the quest is done. The harness throws it away then. Read every script that names it first: a key that still opens a door, or something that can be handed in or shown later, is not `spent`. When in doubt, leave it out. `pnpm knowledge` refuses what can be worn, is worth 1000 coins or more, is used by a script outside the quest's own folder, or is named by another guide.
 5. `requires` has what the scripts ask for. `combat` is the combat level, as the game shows it, at which its fights go well.
 6. What takes a second player is an `owner` step: the harness neither trades nor chats.
 7. What differs from player to player, such as who the murderer is, is told apart with `heard`. A question that is a matter of taste, such as which skill a reward goes to, is left to the model with `decide`.

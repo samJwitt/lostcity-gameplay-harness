@@ -8,6 +8,7 @@ import {
   type Stat,
 } from '@harness/protocol';
 import type { ClientParts } from './client-access.ts';
+import { createDrag } from './drag.ts';
 import { detour, distances, nearestTile, SIZE } from './paths.ts';
 import { createWindows, itemMenu, nameOf, plain, type MenuEntry } from './windows.ts';
 import { createWorld, type Target } from './world.ts';
@@ -34,6 +35,8 @@ const NEXT_TICK_MS = 1500;
 const ACTIONS_PER_TICK = 2;
 const TICK_MS = 600;
 const KEEP_MESSAGES = 50;
+/** The client works off a drag in its next round, of which there are 50 a second. */
+const DRAG_MS = 1000;
 
 /** The levels and experience of the skills that are in the game. */
 export function readStats({ client, skillNames, skillUsed }: ClientParts): Record<string, Stat> {
@@ -67,6 +70,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
   const { client, IfType, ObjType } = parts;
   const windows = createWindows(parts);
   const world = createWorld(parts);
+  const drag = createDrag(parts);
 
   let tick = 0;
   let burst = 0;
@@ -355,7 +359,23 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
     send(press[button.kind], [0, 0, component]);
   }
 
-  function perform(action: Action): void {
+  /** The client moves the item in its own list too, so the next drag can follow at once. */
+  async function move(id: string, onto: string): Promise<void> {
+    const [item, other] = [findItem(id), findItem(onto)];
+    const [[, from, grid], [, to, into]] = [item.params, other.params];
+    const com = IfType.list[grid];
+    if (from === to) return;
+    if (grid !== into || !com || !drag.start(com, from, to)) {
+      throw new Refused({ reason: 'not_allowed', detail: `${item.name} cannot be moved there.` });
+    }
+    const since = clock.now();
+    while (drag.isGoingOn() && clock.now() - since < DRAG_MS) await clock.sleep(10);
+    const isLate = drag.isGoingOn();
+    drag.end();
+    if (isLate) throw new Refused({ reason: 'stale', detail: `${item.name} was not moved.` });
+  }
+
+  function perform(action: Action): void | Promise<void> {
     switch (action.do) {
       case 'walk': {
         const { routeX, routeZ } = client.localPlayer!;
@@ -401,6 +421,8 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
         send(USE_ITEM, item.params);
         return send(target.use, target.params);
       }
+      case 'move':
+        return move(action.item, action.onto);
       case 'cast':
         return cast(action.spell, action.target === null ? null : find(action.target));
       case 'continue': {
@@ -465,7 +487,7 @@ export function createGame(parts: ClientParts, clock: Clock, inCharge: () => boo
       if (!inCharge()) return refuse('The owner is playing.');
       if (!ready()) return { ok: false, reason: 'not_open', detail: 'The world is not loaded.' };
       try {
-        perform(action);
+        await perform(action);
         return { ok: true };
       } catch (error) {
         if (error instanceof Refused) return error.result;

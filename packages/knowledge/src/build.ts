@@ -32,13 +32,14 @@ import { readFoods, readRecipes, readStations } from './recipes.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
 import { isScreen, sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
+import { readShelves } from './shelves.ts';
 import { readShops, shopOf } from './shops.ts';
 import { readAimed, readAutocast } from './spells.ts';
 import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 28;
+export const SCHEMA = 29;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -70,7 +71,7 @@ const TABLES = `
   CREATE TABLE bone (name TEXT PRIMARY KEY, xp REAL NOT NULL) STRICT;
   CREATE TABLE food (name TEXT PRIMARY KEY, heals INTEGER NOT NULL) STRICT;
   CREATE TABLE place (name TEXT, x INTEGER, z INTEGER, level INTEGER, bank INTEGER, town INTEGER, outside INTEGER) STRICT;
-  CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL) STRICT;
+  CREATE TABLE item (name TEXT PRIMARY KEY, value INTEGER NOT NULL, stacks INTEGER NOT NULL, arms INTEGER NOT NULL, shelf TEXT, place INTEGER) STRICT;
   CREATE TABLE subject (id INTEGER PRIMARY KEY, kind TEXT, name TEXT, text TEXT, see TEXT) STRICT;
   CREATE TABLE find (json TEXT NOT NULL) STRICT;
   CREATE TABLE spawn (subject INTEGER, x INTEGER, z INTEGER, level INTEGER) STRICT;
@@ -345,7 +346,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   const db = new DatabaseSync(part);
   db.exec(TABLES);
   db.exec('BEGIN');
-  const put = (table: string, ...values: (string | number | Uint8Array)[]) =>
+  const put = (table: string, ...values: (string | number | Uint8Array | null)[]) =>
     statement(db, `INSERT INTO ${table} VALUES (${values.map(() => '?').join(', ')})`).run(
       ...values,
     );
@@ -438,7 +439,8 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     put('station', JSON.stringify({ kind, ...site }));
   for (const kind of made.stationKinds) put('station_kind', JSON.stringify(kind));
   for (const recipe of made.recipes) put('recipe', JSON.stringify(recipe));
-  for (const [food, heals] of Object.entries(readFoods(content))) put('food', food, heals);
+  const foods = readFoods(content);
+  for (const [food, heals] of Object.entries(foods)) put('food', food, heals);
   for (const spell of readAimed(content)) if (spell.most) put('spell', JSON.stringify(spell));
   for (const prayer of readPrayers(content)) put('prayer', JSON.stringify(prayer));
 
@@ -467,11 +469,16 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     if (name) values.set(name, Math.min(values.get(name) ?? Infinity, Number(read('cost') ?? 1)));
     if (name && read('stackable') === 'yes') stacks.add(name);
   }
+  const wearables = readWearables(content);
+  const { recipes } = made;
+  const shelves = readShelves(content, { wearables, foods, recipes, gathered: resources });
   for (const [name, value] of values) {
-    put('item', name, value, stacks.has(name) ? 1 : 0, data.arms.has(name) ? 1 : 0);
+    const { shelf = null, place = null } = shelves.get(name) ?? {};
+    const [isStack, isArms] = [stacks, data.arms].map((all) => (all.has(name) ? 1 : 0));
+    put('item', name, value, isStack!, isArms!, shelf, place);
   }
 
-  for (const [name, one] of Object.entries(readWearables(content))) {
+  for (const [name, one] of Object.entries(wearables)) {
     put('wearable', name, JSON.stringify(one));
   }
 

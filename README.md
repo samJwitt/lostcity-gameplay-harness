@@ -135,6 +135,8 @@ In Run mode the character finishes Tutorial Island by a script, without the mode
 
 **Left alone,** the character eats, runs from danger, deals with random events, and logs in again after a lost connection. When a goal makes no progress for 30 minutes, it rests for a day, and the model goes on with the next one in its plan. What to do after a death is also up to the model: it is told what was lost, what that is worth and how dangerous the way back is. When the model server is away for 30 minutes, the character goes to a bank and logs out until it is back. Once a day it logs out for a moment to load the game page afresh. macOS shows a notification for a death, for no progress, for a model that stays away, and when the app needs you; allow them for Electron when asked.
 
+**The bank** is kept in order at every visit: coins, runes, arrows, potions and food, then armour and weapons for melee, ranged and magic, supplies, quest items, what clues need, and the rest. What is of no use any more, such as rotten food or what a finished quest has left behind, is dropped. Whatever may still be of use is kept.
+
 **The unattended test,** on a Mac. Plug it in, keep a laptop's lid open, close the window, lock the screen and leave it for a little over 30 minutes. Then run `pnpm soak:report`, or `pnpm soak:report 480` after a night.
 
 `bench:model` exits with an error if the thinking-off run misses the M0 targets in [PLAN.md](PLAN.md). Run the benchmarks one at a time while nothing else uses the model server. Results are saved in `results/`, which git ignores.

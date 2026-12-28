@@ -147,6 +147,8 @@ const MIMED = ['Cry', 'Think', 'Laugh', 'Dance', 'Climb Rope', 'Lean on air', 'G
 const COLOURS = ['Red', 'Blue', 'Yellow'];
 /** What the bank gives: items or notes. */
 const NOTES = { variable: 115, components: [5387, 5386] };
+/** What a drag in the bank does: swap two items, or put one in between. */
+const ARRANGE = { variable: 304, components: [8130, 8131] };
 const BOX_BUTTONS = [6560, 6561, 6562];
 /** The window of a genie's lamp. The buttons for the skills follow the first. */
 const LAMP = { window: 2808, first: 2812, confirm: 2831 };
@@ -342,6 +344,8 @@ export class Game implements GameBridge {
   readonly bank = new Map<string, number>([['Coins', 25]]);
   /** What of the bank looks like something else, such as herbs of several kinds. */
   readonly #lookalikes: Slot[] = [];
+  /** What lies in which slot of the bank. A slot stays empty until the bank is opened again. */
+  #shelf: (string | null)[] = [];
   readonly loot: (Spot & Slot & { id: string; until: number })[] = [];
   /** The game's own scripts, for quests. */
   readonly scripted: Scripted;
@@ -386,6 +390,8 @@ export class Game implements GameBridge {
   #wish: string | null = null;
   /** Whether the bank gives notes. */
   #asNotes = false;
+  /** Whether a drag in the bank puts something in between. */
+  #inserts = false;
   #making: Making | null = null;
   /** What the anvil shows. */
   #smithy: Recipe[] = [];
@@ -625,13 +631,41 @@ export class Game implements GameBridge {
   /** Whether something is not what its name alone stands for. */
   #isOdd = (name: string, key: string) => key !== this.#land.item(unnoted(name)).key;
 
-  /** What lies in the bank, each kind by itself. */
-  #vault(): Slot[] {
-    return [...this.bank].flatMap(([name, all]) => {
+  /** What lies in the slots of the bank, each kind by itself. */
+  #vault(): (Slot | null)[] {
+    const all = new Map<string, Slot>();
+    for (const [name, total] of this.bank) {
       const odd = this.#lookalikes.filter((s) => s.name === name && s.count > 0);
-      const rest = all - odd.reduce((n, s) => n + s.count, 0);
-      return [...(rest > 0 ? [{ name, count: rest }] : []), ...odd];
-    });
+      const rest = total - odd.reduce((n, s) => n + s.count, 0);
+      if (rest > 0) all.set(name, { name, count: rest });
+      for (const slot of odd) all.set(`${name}/${slot.key}`, slot);
+    }
+    this.#shelf = this.#shelf.map((id) => (id !== null && all.has(id) ? id : null));
+    // The game closes the gaps when the bank is opened, and when it is closed.
+    if (this.#window !== 'bank') this.#shelf = this.#shelf.filter((id) => id !== null);
+    const known = new Set(this.#shelf);
+    for (const id of all.keys()) {
+      if (known.has(id)) continue;
+      const free = this.#shelf.indexOf(null);
+      this.#shelf[free < 0 ? this.#shelf.length : free] = id;
+    }
+    return this.#shelf.map((id) => (id === null ? null : all.get(id)!));
+  }
+
+  /** Drag something in the bank from one slot to another, as the game's own script does it. */
+  #drag(item: string, onto: string): ActResult {
+    if (this.#window !== 'bank') return refuse('not_open', 'The bank is not open.');
+    const all = this.#vault();
+    const [from, to] = [item, onto].map((id) => Number(/^b(\d+)$/.exec(id)?.[1] ?? -1)) as [
+      number,
+      number,
+    ];
+    if (!all[from] || !all[to]) return refuse('stale', 'It is gone.');
+    const swap = (a: number, b: number) =>
+      ([this.#shelf[a], this.#shelf[b]] = [this.#shelf[b]!, this.#shelf[a]!]);
+    if (!this.#inserts) swap(from, to);
+    else for (let at = from; at !== to; at += Math.sign(to - at)) swap(at, at + Math.sign(to - at));
+    return ok;
   }
 
   #store(name: string, count: number, key: string): void {
@@ -2480,10 +2514,14 @@ export class Game implements GameBridge {
       ...{ component, text: [], buttons: [], items: [], design: false },
       ...change,
     });
-    const inBank = this.#vault().map(({ name, count }, i) => ({
-      ...{ id: `b${i}`, name, count },
-      options: ['1', '5', '10', 'All', 'X'].map((n) => `Withdraw ${n}`),
-    }));
+    const inBank = this.#vault().flatMap((slot, i) =>
+      slot
+        ? {
+            ...{ id: `b${i}`, name: slot.name, count: slot.count },
+            options: ['1', '5', '10', 'All', 'X'].map((n) => `Withdraw ${n}`),
+          }
+        : [],
+    );
     const stats = Object.keys(this.#xp).map((name): [string, Stat] => {
       const level = this.level(name);
       const now = this.levelNow(name);
@@ -2558,10 +2596,16 @@ export class Game implements GameBridge {
           ? window(5292, {
               text: ['The Bank of RuneScape'],
               items: inBank,
-              buttons: NOTES.components.map((component, value) => ({
-                ...{ component, kind: 'select' as const, text: '' },
-                sets: { variable: NOTES.variable, value },
-              })),
+              buttons: [
+                { ...NOTES, now: this.#asNotes },
+                { ...ARRANGE, now: this.#inserts },
+              ].flatMap(({ variable, components, now }) =>
+                components.map((component, value) => ({
+                  ...{ component, kind: 'select' as const, text: '' },
+                  sets: { variable, value },
+                  ...(value === Number(now) && { on: true as const }),
+                })),
+              ),
             })
           : this.#window === 'box'
             ? window(6554, {
@@ -2671,7 +2715,12 @@ export class Game implements GameBridge {
           this.#style = a.component - STYLE.first;
           this.#arm();
         } else if (this.#window === 'bank') {
-          this.#asNotes = NOTES.components.indexOf(a.component) === 1;
+          if (NOTES.components.includes(a.component)) {
+            this.#asNotes = a.component === NOTES.components[1];
+          }
+          if (ARRANGE.components.includes(a.component)) {
+            this.#inserts = a.component === ARRANGE.components[1];
+          }
         } else if (this.#window === 'box') this.#answer(BOX_BUTTONS.indexOf(a.component));
         else if (this.#window === 'lamp') {
           if (a.component !== LAMP.confirm) {
@@ -2708,6 +2757,8 @@ export class Game implements GameBridge {
         return this.#set(a);
       case 'use':
         return this.#useItem(a.item, a.target);
+      case 'move':
+        return this.#drag(a.item, a.onto);
       case 'interact':
         return this.#interact(a.target, a.option);
       case 'cast':

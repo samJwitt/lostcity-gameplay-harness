@@ -31,6 +31,15 @@ items:
   - { item: Bronze pickaxe, count: 1, how: any pickaxe will do, later: true }
 skips:
   '13': the quest is complete, and the Spell scroll teaches the Watchtower Teleport to its reader
+spent:
+  - Relic part 1
+  - Relic part 2
+  - Relic part 3
+  - Finger nails
+  - Old robe
+  - Unusual armour
+  - Damaged dagger
+  - Tattered eye patch
 steps:
   - id: start
     when: { stage: 0 }

@@ -14,6 +14,8 @@ items:
   - item: Spade
     count: 1
     how: one lies in Falador at 2981,3369, and one north of Draynor Manor at 3120,3359
+spent:
+  - Pirate message
 steps:
   - id: start
     when: { stage: 0 }

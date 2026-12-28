@@ -25,6 +25,8 @@ items:
       later: true,
     }
 skips: { 1: no script ever sets it }
+spent:
+  - Seasoned chompy
 steps:
   - id: start
     when: { stage: 0 }

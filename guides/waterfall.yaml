@@ -28,6 +28,8 @@ items:
       count: 6,
       how: 'the rune shops in Varrock and Port Sarim sell it, for about 4 coins',
     }
+spent:
+  - "Glarial's urn"
 steps:
   - id: start
     when: { stage: 0 }

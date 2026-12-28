@@ -14,6 +14,10 @@ items:
     count: 1
     how: 'both parts cost about 5 coins each at the clothes shop near the square of Varrock, and at the fancy dress shop in the south-east of it'
   - { item: Priest gown (bottom), count: 1, how: 'sold in the same places' }
+spent:
+  - Touch paper
+  - Bird feed
+  - Pigeon cage (empty)
 steps:
   - id: start
     when: { stage: 0 }

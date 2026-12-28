@@ -184,6 +184,105 @@ param=rangebonus,7`;
     expect(Object.fromEntries(game.bank)).toEqual({ Coins: 18, Pot: 2, Bucket: 1 });
   });
 
+  describe('a tidy bank', () => {
+    const [MESS, TIDY] = [
+      ['Raw shrimps', 'Oak logs', 'Shrimps', 'Hammer', 'Bronze arrow', 'Law rune', 'Shortbow'],
+      ['Coins', 'Bronze arrow', 'Shrimps', 'Shortbow', 'Hammer', 'Raw shrimps'],
+    ];
+    const nothing = { deposit: 'none', withdraw: [] };
+    /** Counts the drags, and what the bank shows from slot to slot. */
+    function banker(options: Partial<GameOptions> = {}) {
+      const t = play({ start: at(3248, 3248), ...options });
+      const act = t.game.act.bind(t.game);
+      let drags = 0;
+      t.game.act = (a) => {
+        if (a.do === 'move') drags++;
+        return act(a);
+      };
+      const order = async () => {
+        await act({ do: 'interact', target: t.game.look().scenery[0]!.id, option: 'Use-quickly' });
+        return t.game.look().window?.items.map((i) => i.name) ?? [];
+      };
+      return { ...t, order, drags: () => drags };
+    }
+    const places = (names: string[]) => names.map((name) => atlas.shelved(name)!.place);
+
+    it('is put in order on the first visit, and costs nothing after that', async () => {
+      const t = banker();
+      for (const name of MESS!) t.game.bank.set(name, 3);
+      let shown: string[] = [];
+      const look = t.game.look.bind(t.game);
+      t.game.look = () => {
+        const s = look();
+        if (s.window) shown = s.window.items.map((i) => i.name);
+        return s;
+      };
+      expect(await t.run('bank', nothing)).toMatchObject({ status: 'done' });
+      expect(shown).toHaveLength(8);
+      expect(places(shown)).toEqual(places(shown).toSorted((a, b) => a - b));
+      expect(shown.filter((name) => TIDY!.includes(name))).toEqual(TIDY);
+      const first = t.drags();
+      expect(first).toBeGreaterThan(0);
+      await t.run('bank', nothing);
+      expect(t.drags()).toBe(first);
+      // What is new comes last, and takes one drag to its place. What was taken out is no trouble.
+      await t.run('bank', { deposit: 'none', withdraw: [{ item: 'Shrimps', amount: null }] });
+      await t.run('bank', { deposit: 'all', withdraw: [] });
+      expect(t.drags()).toBe(first + 1);
+      expect(places(shown)).toEqual(places(shown).toSorted((a, b) => a - b));
+      expect(Object.fromEntries(t.game.bank)).toMatchObject({ Coins: 25, Shrimps: 3, Hammer: 3 });
+    });
+
+    it('has nothing in it that nobody needs, nor has the bag', async () => {
+      const t = banker({ items: ['Burnt shrimp', 'Hammer', 'Burnt shrimp'] });
+      t.game.bank.set('Burnt shrimp', 40);
+      t.game.bank.set('Bones', 2);
+      const report = await t.run('bank', {
+        deposit: 'all',
+        withdraw: [{ item: 'Bones', amount: 1 }],
+      });
+      expect(report.status).toBe('done');
+      expect(report.reason).toContain('Threw away what is of no use any more: 42 Burnt shrimp.');
+      expect(Object.fromEntries(t.game.bank)).toEqual({ Coins: 25, Hammer: 1, Bones: 1 });
+      // It came as an item, though the bank had given notes before.
+      expect(t.game.bag.map((i) => i.name)).toEqual(['Bones']);
+    });
+
+    it('drops it before other work too, but not what is still asked for', async () => {
+      const t = play({ items: ['Burnt shrimp', 'Hammer'] });
+      const go = { place: '3207,3205,0' };
+      t.player.needs = { 'Burnt shrimp': 1 };
+      await t.run('travel', go);
+      expect(t.game.has('Burnt shrimp')).toBe(1);
+      t.player.needs = {};
+      await t.run('travel', { place: '3205,3205,0' });
+      expect([t.game.has('Burnt shrimp'), t.game.has('Hammer')]).toEqual([0, 1]);
+    });
+
+    it('keeps what a quest leaves behind until it is done, and until no other needs it', async () => {
+      const [quest] = atlas.quests;
+      const guide = (id: string, name: string, more: object) =>
+        guideSchema.parse({
+          ...{ id, name, minutes: 1, requires: {} },
+          steps: [{ id: 'go', when: {}, do: { go: true, at: '3210,3210,0' } }],
+          ...more,
+        });
+      const own = guide(quest!.key, quest!.name, { spent: ['Statue', 'Hammer'] });
+      const other = guide('other', 'Another Tale', {
+        items: [{ item: 'Hammer', count: 1, how: 'x' }],
+      });
+      const world = new Atlas(path.join(dir, 'knowledge.sqlite'), [own, other]);
+      for (const quests of [[], [quest!.name]]) {
+        const { game } = play({ start: at(3248, 3248), items: ['Statue', 'Hammer'], quests });
+        const player = new Player(game, new AbortController().signal, undefined, () => world);
+        await runSkill(player, 'bank', { deposit: 'all', withdraw: [] });
+        expect(game.bank.get('Statue')).toBe(quests.length > 0 ? undefined : 1);
+        expect(game.bank.get('Hammer')).toBe(1);
+      }
+      world.close();
+    });
+  });
+
   it('puts all herbs in the bank and gets them back, though they are of several kinds', async () => {
     const { game, player, run } = play({ start: at(3248, 3248), levels: { herblore: 20 } });
     for (const n of [1, 2, 3, 4, 5]) {

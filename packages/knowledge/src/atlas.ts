@@ -12,6 +12,8 @@ import type {
   Recipe,
   Resource,
   Route,
+  Shelf,
+  Shelved,
   Shop,
   Spell,
   Spot,
@@ -424,6 +426,13 @@ export class Atlas implements World {
 
   isArms(item: string): boolean {
     return this.#arms.has(item);
+  }
+
+  shelved(item: string): Shelved | null {
+    const row = this.#db
+      .prepare('SELECT shelf, place FROM item WHERE name = ?')
+      .get(unnoted(item)) as { shelf: Shelf | null; place: number | null } | undefined;
+    return row?.shelf ? { shelf: row.shelf, place: row.place! } : null;
   }
 
   lairs(from: Spot, who: Traveller): Lair[] {

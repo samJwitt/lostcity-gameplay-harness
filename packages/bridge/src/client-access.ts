@@ -144,6 +144,20 @@ export interface GameClient {
   keyQueue: number[];
   keyQueueWritePos: number;
 
+  mouseX: number;
+  mouseY: number;
+  /** Which button is held down, or 0. */
+  mouseButton: number;
+  /** Where something is being dragged: 1 is the big window. It is 0 again once it has been let go. */
+  objDragArea: number;
+  objDragComId: number;
+  objDragSlot: number;
+  objDragCycle: number;
+  /** Where the mouse took hold of it, and whether it has moved away from there. */
+  objGrabX: number;
+  objGrabY: number;
+  objGrabThreshold: boolean;
+
   menuAction: WritableNumbers;
   menuParamA: WritableNumbers;
   menuParamB: WritableNumbers;
@@ -185,6 +199,25 @@ export interface InterfaceType {
   buttonType: number;
   hide: boolean;
   children: Numbers | null;
+  /** Where it is, besides where the layer around it puts it. */
+  x: number;
+  y: number;
+  /** In pixels, but for a grid of items in slots. */
+  width: number;
+  height: number;
+  /** Where a layer puts its children. */
+  childX: Numbers | null;
+  childY: Numbers | null;
+  scrollPos: number;
+  scrollHeight: number;
+  /** The gaps between the slots of a grid. */
+  marginX: number;
+  marginY: number;
+  /** By how much the first slots are moved. */
+  invBackgroundX: Numbers | null;
+  invBackgroundY: Numbers | null;
+  /** Whether the items of a grid can be dragged. */
+  objSwap: boolean;
   linkObjType: Numbers | null;
   linkObjNumber: Numbers | null;
   objOps: boolean;
@@ -283,6 +316,16 @@ const instanceFields: (keyof GameClient)[] = [
   'redrawIcons',
   'keyQueue',
   'keyQueueWritePos',
+  'mouseX',
+  'mouseY',
+  'mouseButton',
+  'objDragArea',
+  'objDragComId',
+  'objDragSlot',
+  'objDragCycle',
+  'objGrabX',
+  'objGrabY',
+  'objGrabThreshold',
   'menuAction',
   'menuParamA',
   'menuParamB',

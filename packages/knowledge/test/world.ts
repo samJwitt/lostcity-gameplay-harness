@@ -245,7 +245,10 @@ length=3
 [oploc2,wheat] ~pickup_loc_floor(loc_coord, grain, 20, true);
 `,
       'scripts/cow/cow_milking.rs2': `
-[opnpcu,cow] inv_add(inv, milk, 1);
+[opnpcu,cow]
+if (last_useitem = bucket) {
+  inv_add(inv, milk, 1);
+}
 `,
       'scripts/all.npc': `
 [cow]

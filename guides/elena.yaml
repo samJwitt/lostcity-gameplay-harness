@@ -12,6 +12,11 @@ items:
     count: 1
     how: '2 coins at the shops of the Grand Tree, or a chocolate bar ground with a pestle and mortar'
   - { item: Snape grass, count: 1, how: 'lies west of the Crafting Guild, 2906,3297' }
+spent:
+  - A scruffy note
+  - Picture
+  - Warrant
+  - A small key
 steps:
   - id: start
     when: { stage: 0 }

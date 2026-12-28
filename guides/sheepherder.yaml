@@ -11,6 +11,12 @@ items:
       count: 100,
       how: 'for the protective suit. They come back with the reward of 3000',
     }
+spent:
+  - Feed
+  - Bones (sheep 1)
+  - Bones (sheep 2)
+  - Bones (sheep 3)
+  - Bones (sheep 4)
 steps:
   - id: start
     when: { stage: 0 }

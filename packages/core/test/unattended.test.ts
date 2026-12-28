@@ -47,6 +47,7 @@ const world = (steps = 50): World => ({
   foods: {},
   stacks: () => false,
   isArms: () => false,
+  shelved: () => null,
   lairs: () => [],
   hits: {},
   resources: [],

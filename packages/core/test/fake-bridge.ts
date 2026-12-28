@@ -107,3 +107,6 @@ export function fakeBridge(
   };
   return { bridge, actions, game };
 }
+
+/** For a world in which nothing is known of the items: none has a place in the bank, or is no use. */
+export const unshelved = { shelved: () => null, guides: [] };

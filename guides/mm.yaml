@@ -51,6 +51,8 @@ items:
     }
   - { item: Air rune, count: 9, how: 'for the same' }
   - { item: Fire rune, count: 3, how: 'for the same' }
+spent:
+  - "Narnode's orders"
 steps:
   # What the others are up to is shown on the way. To walk goes on with it if it was broken off.
   - id: caranock_scene

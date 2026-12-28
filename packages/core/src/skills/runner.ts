@@ -3,6 +3,7 @@ import { carried, Died, NotPlaying, STOPPED, type Player } from '../player.ts';
 import { together } from '../recipes.ts';
 import { agility } from './agility.ts';
 import { bank } from './bank.ts';
+import { discard } from './tidy.ts';
 import { cast } from './cast.ts';
 import { fight } from './fight.ts';
 import { gather } from './gather.ts';
@@ -100,10 +101,15 @@ export async function runSkill(
   const start = await player.state();
   const met: Ctx['met'] = new Map();
   const trapped: Ctx['trapped'] = new Set();
+  const discarded: Ctx['discarded'] = new Map();
+  const thrown = () => {
+    const all = [...discarded].map(([item, n]) => `${n} ${item}`).join(', ');
+    return all && `Threw away what is of no use any more: ${all}.`;
+  };
   const bankAtFirst = player.bank && { ...player.bank };
   const report = (end: SkillEnd): SkillReport => ({
     ...end,
-    reason: [end.reason, ...trapped].filter(Boolean).join(' '),
+    reason: [end.reason, thrown(), ...trapped].filter(Boolean).join(' '),
     ...(met.size > 0 && { met: [...met.values()] }),
     ms: Date.now() - at,
     xp: changes(xpOf(start), xpOf(player.now!)),
@@ -133,6 +139,7 @@ export async function runSkill(
       comesBack: false,
       cornered: null,
       trapped,
+      discarded,
       hurry: false,
       goal: null,
       met,
@@ -167,6 +174,7 @@ export async function runSkill(
       // Before going to the bank too, or it would be put away.
       const busy = player.now!.window ?? player.now!.dialogue;
       if ((!ctx.windows || name === 'bank') && !busy) await wearBest(player);
+      if (!ctx.windows && !busy && !isFought) await discard(ctx);
       const end = await skill.run(ctx, args as never);
       // A random event took the character away while it was busy with a reflex.
       if (end.status !== 'done' && attempt === 1 && isCaught(player.now!)) continue;

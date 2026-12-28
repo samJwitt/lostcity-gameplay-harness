@@ -11,7 +11,6 @@ import { bagOf } from '../recipes.ts';
 import { bankNear } from '../whereabouts.ts';
 import {
   blocked,
-  count,
   done,
   INVENTORY_SIZE,
   warnOnce,
@@ -20,6 +19,7 @@ import {
   type Skill,
   type SkillEnd,
 } from './skill.ts';
+import { discard, isUnneeded, sortBank } from './tidy.ts';
 import { travelTo } from './travel.ts';
 
 const isOpen = (s: Snapshot) => s.window?.text.some((t) => /bank of runescape/i.test(t)) ?? false;
@@ -134,6 +134,28 @@ async function withdraw(ctx: Ctx, name: string, amount: number | null): Promise<
   return null;
 }
 
+/**
+ * Take out what lies in the open bank and nobody needs, drop it, and open the bank again. As notes
+ * even many of a kind are dropped at once. Returns what went wrong, or whether it was opened again.
+ */
+async function clearOut(ctx: Ctx): Promise<SkillEnd | boolean> {
+  const { player } = ctx;
+  const inside = player.now!.window?.items ?? [];
+  const names = [...new Set(inside.map((i) => i.name))].filter((name) => isUnneeded(player, name));
+  const isFull = () => player.now!.inventory.length >= INVENTORY_SIZE;
+  if (names.length === 0 || isFull()) return false;
+  await giveNotes(ctx, true);
+  for (const name of names) if (!isFull() && isOpen(player.now!)) await withdraw(ctx, name, null);
+  await player.do({ do: 'close' }, (s) => (s.window ? null : 'Closed.'));
+  await discard(ctx);
+  const failed = await open(ctx);
+  if (failed) return failed;
+  await player.next();
+  // What could not be dropped goes back.
+  await deposit(ctx, (i) => names.includes(unnoted(i.name)));
+  return true;
+}
+
 /** How often to open the bank again if something closes it. */
 const VISITS = 3;
 
@@ -155,7 +177,10 @@ export async function useBank(
   try {
     let stacks = 0;
     const taken = new Set<string>();
+    let isCleared = false;
     const inside = () => ctx.player.now!.window?.items ?? [];
+    const { window, dialogue, npcs } = await ctx.player.state();
+    if (!window && !dialogue && !npcs.some((n) => n.target === 'me')) await discard(ctx);
     for (let visit = 0; visit < VISITS; visit++) {
       // Every time that the bank opens, it gives items. If it was open, nobody knows.
       let asNotes = isOpen(await ctx.player.state()) ? null : false;
@@ -165,6 +190,13 @@ export async function useBank(
       // The contents arrive just after the window.
       await ctx.player.next();
       stacks += await deposit(ctx, which);
+      if (!isCleared && isOpen(ctx.player.now!)) {
+        isCleared = true;
+        const isAgain = await clearOut(ctx);
+        if (typeof isAgain === 'object') return isAgain;
+        if (isAgain) asNotes = false;
+      }
+      await sortBank(ctx, isOpen);
       const problems: string[] = [];
       const remarks: string[] = [];
       const wanted = typeof take === 'function' ? take(inside().map((i) => i.name)) : take;
@@ -239,17 +271,3 @@ export const bank: Skill<{
     );
   },
 };
-
-/** Drop every item of these names, two a tick. */
-export async function drop({ player }: Ctx, names: string[]): Promise<void> {
-  const left = () => names.reduce((n, name) => n + count(player.now!, name), 0);
-  for (let round = 0; round < 3 && left() > 0; round++) {
-    const slots = player.now!.inventory.filter((i) => names.includes(i.name));
-    for (const [index, slot] of slots.entries()) {
-      await player.send({ do: 'interact', target: slot.id, option: 'Drop' });
-      if (index % 2 === 1) await player.next();
-    }
-    await player.next();
-    await player.next();
-  }
-}

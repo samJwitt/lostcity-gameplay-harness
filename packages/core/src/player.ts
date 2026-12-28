@@ -114,6 +114,8 @@ export class Player {
   readonly loads = new Map<string, { hitpoints: number; slots: number }>();
   /** What no bank takes, as far as it is known. */
   readonly unbankable = new Set(['Lamp']);
+  /** What nobody needs and yet could not be dropped, so that it is not tried forever. */
+  readonly undroppable = new Set<string>();
   /** What a genie's lamp in the bag is to train, or null if nobody has said so. */
   lampFor: string | null = null;
   /** What the bank held when it was last open, or null if that is not known. */

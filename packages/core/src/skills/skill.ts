@@ -49,6 +49,8 @@ export interface Ctx {
   cornered: (Tile & { since: number }) | null;
   /** What the model is told about that at the end. */
   trapped: Set<string>;
+  /** What was thrown away because nobody needs it, and how many. The model is told at the end. */
+  discarded: Map<string, number>;
   /** Going somewhere: go on past danger while there is health for it. */
   hurry: boolean;
   /** Where the character is going. */

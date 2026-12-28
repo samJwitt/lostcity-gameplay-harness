@@ -24,6 +24,10 @@ items:
       crafting shops in Al Kharid and Rimmington sell for about 10 coins
 once:
   Druid pouch (empty): Filliman gives it when he blesses the sickle. A filled one does as well
+spent:
+  - Journal (Filliman)
+  - A used spell
+  - Washing bowl
 steps:
   # Drezel first says that the barrier may be passed, and may have a new Wolfbane to give.
   - id: drezel

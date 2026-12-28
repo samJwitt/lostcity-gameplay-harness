@@ -4,7 +4,7 @@ import { describeBlows } from '../src/arms.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { gives, runesToBring } from '../src/spells.ts';
 import { betterForSpells, holdStaff, stavesFor } from '../src/staves.ts';
-import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, unshelved } from './fake-bridge.ts';
 
 const staff = (gives: string[], levels = {}) => ({
   ...{ slot: 3, levels, bonuses: { magicattack: 10 }, isStaff: true, gives },
@@ -13,6 +13,7 @@ const guard: Guard = {
   ...{ defence: 40, wits: 40, stab: 0, slash: 0, crush: 0, range: 0, magic: 0 },
 };
 const world = {
+  ...unshelved,
   wearables: {
     'Staff of air': staff(['Air rune']),
     'Lava battlestaff': staff(['Earth rune', 'Fire rune'], { magic: 30, attack: 30 }),

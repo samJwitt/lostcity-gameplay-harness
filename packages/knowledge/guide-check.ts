@@ -16,6 +16,8 @@ import {
   maxRange,
   parseConfigs,
   readTeleports,
+  readUses,
+  usesOf,
   type Atlas,
   type Content,
   type Creature,
@@ -33,6 +35,8 @@ const BOW_RANGE = 7;
 const BESIDE = 3;
 /** Stands for a name or a number that a script fills in. */
 const FILLED = 'filledin';
+/** In coins. The harness never throws away what is worth as much, so no guide should say so. */
+const PRECIOUS = 1000;
 const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
 
 const plains = new Map<string, string>();
@@ -377,6 +381,22 @@ export function checkGuides(
     return wrong;
   }
 
+  const uses = readUses(content);
+  /** Why something is not safe to throw away once a quest is done, or null. */
+  function isStillGood(guide: Guide, item: string): string | null {
+    const all = [...objs.values()].filter((c) => get(c, 'name') === item && !get(c, 'certlink'));
+    if (all.length === 0) return 'there is no such item';
+    if (all.some((c) => get(c, 'wearpos'))) return 'it can be worn';
+    if (all.some((c) => Number(get(c, 'cost') ?? 1) >= PRECIOUS)) return 'it is worth much';
+    const own = `quests/quest_${guide.id}/`;
+    const used = usesOf(uses, all).filter((file) => !file.startsWith(own));
+    if (used.length > 0) return `it is used in ${used.join(' and ')}`;
+    const other = guides.find(
+      (g) => g !== guide && JSON.stringify(g).includes(JSON.stringify(item)),
+    );
+    return other ? `the guide ${other.id} has it too` : null;
+  }
+
   for (const guide of guides) {
     const tell = (what: string) => problems.push(`${guide.id}: ${what}`);
     const quest = atlas.quests.find((q) => q.key === guide.id);
@@ -443,6 +463,10 @@ export function checkGuides(
     }
     for (const item of Object.keys(guide.once)) {
       if (!guide.steps.some((s) => s.needs?.[item])) tell(`no step needs ${item}`);
+    }
+    for (const item of guide.spent) {
+      const why = isStillGood(guide, item);
+      if (why) tell(`"${item}" is no use any more, it says, but ${why}`);
     }
     for (const { item } of guide.items) {
       if (!items.has(plain(item))) tell(`there is no item "${item}" to bring`);

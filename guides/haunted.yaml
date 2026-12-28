@@ -6,6 +6,9 @@ requires: { combat: 15 }
 risks: a skeleton and a witch of level 25 and ghosts of level 19 live in the manor
 items:
   - { item: Spade, count: 1, how: '3 coins at a shop; one lies in Draynor Manor, 3120,3359' }
+spent:
+  - Fish food
+  - Poisoned fish food
 steps:
   - id: start
     when: { stage: 0 }

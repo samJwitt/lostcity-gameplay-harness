@@ -29,6 +29,11 @@ items:
   - { item: Ranarr weed, count: 1, how: 'an identified herb, which takes herblore 25 to identify' }
   - { item: Vial of water, count: 1, how: '2 coins at 2613,3294; or an empty vial, filled' }
   - { item: Pestle and mortar, count: 1, how: "4 coins at Jatix's in Taverley, 2899,3427" }
+spent:
+  - Drunk parrot
+  - Fake man
+  - Storeroom key
+  - Alco-chunks
 steps:
   - id: chunks
     note: >-

@@ -32,6 +32,21 @@ items:
     how: fished with a harpoon from Fishing 76, or sold by Rufus in Canifis for 390 coins
 skips:
   '9': there are only seven votes to win, and Brundt ends the quest with the seventh
+spent:
+  - Promissory note
+  - Exotic flower
+  - Fremennik ballad
+  - Sturdy boots
+  - Hunters map
+  - Custom bow string
+  - Unusual fish
+  - Sea fishing map
+  - Weather forecast
+  - Champions token
+  - Legendary cocktail
+  - Fiscal statement
+  - "Warriors' contract"
+  - "Hunters' talisman"
 steps:
   - id: start
     when: { stage: 0 }

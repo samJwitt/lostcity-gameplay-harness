@@ -16,6 +16,8 @@ items:
     how: >-
       about 10 coins at the fishing shop in Port Sarim, or caught at fishing level 5 with a fishing
       rod and bait
+spent:
+  - Seasoned sardine
 steps:
   - id: start
     when: { stage: 0 }

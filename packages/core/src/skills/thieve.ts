@@ -7,7 +7,8 @@ import { findTheft, namesOf } from '../methods.ts';
 import { isSafe } from '../threats.ts';
 import { locate } from '../whereabouts.ts';
 import { AREA, callSpot, marksFor } from '../workplaces.ts';
-import { drop, useBank } from './bank.ts';
+import { useBank } from './bank.ts';
+import { drop } from './tidy.ts';
 import { whereToBuy } from './shop.ts';
 import {
   blocked,

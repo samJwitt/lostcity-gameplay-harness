@@ -5,6 +5,8 @@ requires: { skills: { thieving: 21 }, combat: 28 }
 risks: spiders, snakes and monkeys of up to level 24 live beside the road to Brimhaven
 items:
   - { item: Coins, count: 90, how: 'three trips by ship, for 30 coins each' }
+spent:
+  - Address label
 steps:
   - id: start
     when: { stage: 0 }

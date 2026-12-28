@@ -3,7 +3,7 @@ import type { Guard, World } from '@harness/protocol';
 import { blowsWith, describeBlows, weakestTo } from '../src/arms.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { betterGear, describeGear } from '../src/skills/gear.ts';
-import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, unshelved } from './fake-bridge.ts';
 import { wearables } from './wearables.ts';
 
 const guard = (change: Partial<Guard> = {}): Guard => ({
@@ -12,6 +12,7 @@ const guard = (change: Partial<Guard> = {}): Guard => ({
 });
 const foe = (against: Guard) => ({ 80: { hitpoints: 60, hit: 8, guard: against } });
 const world = {
+  ...unshelved,
   wearables,
   shops: () => [],
   hits: {},

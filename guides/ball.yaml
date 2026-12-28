@@ -9,6 +9,8 @@ risks: >-
 items:
   - { item: Cheese, count: 1, how: '4 coins at the Food Store in Port Sarim, 3014,3204' }
   - { item: Leather gloves, count: 1, how: "6 coins at Thessalia's in Varrock, 3204,3417" }
+spent:
+  - Key (witch shed)
 steps:
   - id: start
     when: { stage: 0 }

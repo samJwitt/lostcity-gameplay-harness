@@ -81,6 +81,17 @@ items:
     count: 6
     how: 'made at herblore 38 from a Ranarr weed and Snape grass. The quest can be done without them. The blessing of the bowl fails 3 times out of 5 and takes 5 prayer points each time, and it asks for 42. A dose gives them back on the spot, and the way to the altar of Ardougne takes half an hour there and back'
     later: true
+spent:
+  - Scrawled note
+  - A scribbled note
+  - Scrumpled note
+  - Sketch
+  - Shamans tome
+  - Chunk of crystal
+  - Hunk of crystal
+  - Lump of crystal
+  - Radimus notes
+  - Radimus notes (complete)
 steps:
   - id: gate
     when: { stage: 0, cut_off: [&yard '2728,3352,0'] }

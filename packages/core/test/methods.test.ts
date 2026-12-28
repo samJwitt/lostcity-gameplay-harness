@@ -17,7 +17,7 @@ import {
 import { resources } from '../src/facts.ts';
 import { waysToGet } from '../src/trace.ts';
 import { jobFor } from '../src/skills/train.ts';
-import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing, unshelved } from './fake-bridge.ts';
 
 const man: Theft = {
   ...{ name: 'Man', kind: 'pocket', level: 1, xp: 8, option: 'Pickpocket', kinds: [1] },
@@ -46,6 +46,7 @@ const alchemy: Spell = {
   ...{ xp: 65, use: 'alchemy', turns: {}, pays: 0.6, ticks: 5 },
 };
 const world = {
+  ...unshelved,
   ...{ resources, recipes: [], foods: {}, hits: {}, foes: {}, spells: {}, quests: [], guides: [] },
   ...{ thefts: [man], courses: [course], magic: [alchemy], bones: { Bones: 4.5, 'Big bones': 15 } },
   shops: () => [

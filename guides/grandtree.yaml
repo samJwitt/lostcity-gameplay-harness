@@ -15,6 +15,14 @@ skips:
   3: the game never sets it
   4: the game never sets it
   5: the game never sets it
+spent:
+  - Lumber order
+  - "Glough's key"
+  - Invasion plans
+  - Twigs (T)
+  - Twigs (U)
+  - Twigs (Z)
+  - Twigs (O)
 steps:
   - id: start
     note: King Narnode leads down into the roots of the tree, and back up.

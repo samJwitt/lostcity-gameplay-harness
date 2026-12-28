@@ -26,7 +26,8 @@ import {
   isRare,
   workplacesFor,
 } from '../workplaces.ts';
-import { drop, useBank } from './bank.ts';
+import { useBank } from './bank.ts';
+import { drop } from './tidy.ts';
 import { bestTool } from './gear.ts';
 import { findsFor, isMeant, pick } from './pick.ts';
 import { whereToBuy } from './shop.ts';

@@ -299,6 +299,72 @@ describe('act', () => {
     expect(t.now() - start).toBeGreaterThanOrEqual(1200);
   });
 
+  describe('dragging in the bank', () => {
+    /** A bank of two columns in a layer that shows two rows, with what lies in its slots. */
+    function bank(...slots: number[]) {
+      const t = setup({ mainModalId: 40 });
+      const grid = com(42, {
+        ...{ type: 2, x: 10, width: 2, height: 4, marginX: 15, marginY: 6, objSwap: true },
+        linkObjType: slots,
+        linkObjNumber: slots.map(() => 1),
+      });
+      const list = com(41, {
+        ...{ type: 0, children: [42], childX: [28], childY: [3] },
+        ...{ width: 200, height: 80, scrollHeight: 160 },
+      });
+      const window = { type: 0, children: [41], childX: [20], childY: [50] };
+      t.show(com(40, { ...window, width: 512, height: 334 }), list, grid);
+      const drops: { from: number; at: [number, number]; scroll: number }[] = [];
+      /** What the client does in each of its rounds. */
+      const round = () => {
+        const c = t.client;
+        if (c.objDragArea === 0 || c.mouseButton !== 0) return;
+        c.objDragArea = 0;
+        if (!c.objGrabThreshold || c.objDragCycle < 5) return;
+        drops.push({ from: c.objDragSlot, at: [c.mouseX, c.mouseY], scroll: list.scrollPos });
+      };
+      return { ...t, drops, round, grid, list };
+    }
+
+    it('takes hold of an item and lets go over the slot of another one', async () => {
+      const t = bank(1, 2, 3, 4);
+      const moving = t.game.act({ do: 'move', item: 'c42_3', onto: 'c42_0' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(t.client).toMatchObject({ objDragArea: 1, objDragComId: 42, objDragSlot: 3 });
+      t.round();
+      expect(await moving).toEqual({ ok: true });
+      // The window is at 4,4, then come the list, the grid, and half a slot.
+      expect(t.drops).toEqual([
+        { from: 3, at: [4 + 20 + 28 + 10 + 16, 4 + 50 + 3 + 16], scroll: 0 },
+      ]);
+      expect([t.client.mouseX, t.client.objDragArea]).toEqual([-1, 0]);
+    });
+
+    it('scrolls to where it goes, as nobody can let go of it out of sight', async () => {
+      const t = bank(1, 2, 3, 4, 1, 2, 3);
+      const moving = t.game.act({ do: 'move', item: 'c42_0', onto: 'c42_6' });
+      await Promise.resolve();
+      await Promise.resolve();
+      t.round();
+      expect(await moving).toEqual({ ok: true });
+      const [drop] = t.drops;
+      expect(drop!.scroll).toBeGreaterThan(0);
+      // The lower edge of the slot is the lower edge of the list.
+      expect(drop!.at[1]).toBe(4 + 50 + 80 - 16);
+    });
+
+    it('says so when nothing can be dragged, or the client does not do it', async () => {
+      const t = bank(1, 2, 0, 4);
+      const onto = (id: string) => t.game.act({ do: 'move', item: 'c42_0', onto: id });
+      expect(await onto('c42_2')).toMatchObject({ ok: false, reason: 'stale' });
+      expect(await onto('c42_3')).toMatchObject({ ok: false, reason: 'stale' });
+      expect(t.client.objDragArea).toBe(0);
+      t.grid.objSwap = false;
+      expect(await onto('c42_3')).toMatchObject({ ok: false, reason: 'not_allowed' });
+    });
+  });
+
   it('does nothing while the owner plays', async () => {
     const t = setup();
     t.owner();

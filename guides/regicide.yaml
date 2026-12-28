@@ -61,6 +61,8 @@ items:
       druids drop a herb in one of three kills, and one herb in twelve is a Ranarr. Three Snape
       grass grow at 2907,3295,0, and one tribesman in seven drops it. A dose gives back 7 prayer
       points and a quarter of the level
+spent:
+  - "King's message"
 steps:
   - id: messenger
     note: >-

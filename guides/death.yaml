@@ -17,6 +17,10 @@ items:
       how: '30 coins at the Blurberry Bar in the Grand Tree of the gnomes, 2482,3489,1',
     }
   - { item: Coins, count: 101, how: 'to bet. They come back with 100 more' }
+spent:
+  - Combination
+  - Iou
+  - Secret way map
 steps:
   - id: start
     when: { stage: 0 }

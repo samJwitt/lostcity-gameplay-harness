@@ -186,6 +186,8 @@ export type Action =
   /** Choose a menu option of an NPC, scenery or an item. */
   | { do: 'interact'; target: string; option: string }
   | { do: 'use'; item: string; target: string }
+  /** Drag an item in a window, such as the bank, onto another one there. */
+  | { do: 'move'; item: string; onto: string }
   | { do: 'cast'; spell: string; target: string | null }
   | { do: 'continue' }
   /** Counted from 1. */

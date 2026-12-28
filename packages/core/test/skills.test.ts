@@ -20,7 +20,7 @@ import { describeFights, describeWork, quietWork } from '../src/workplaces.ts';
 import { questsFirst, timesFrom, workUp } from '../src/recipes.ts';
 import { describeGear } from '../src/skills/gear.ts';
 import { tally, xpForLevel } from '../src/skills/until.ts';
-import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing, unshelved } from './fake-bridge.ts';
 import { somethingToMake } from './resources.ts';
 import { wearables } from './wearables.ts';
 
@@ -338,6 +338,7 @@ describe('gather', () => {
       ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], shops: () => [] },
     };
     const world = {
+      ...unshelved,
       ...nobody,
       ...{ find: () => null, places: () => [], hunters: {}, shops: () => [] },
       workplaces: () => sites,
@@ -361,6 +362,7 @@ describe('gather', () => {
         return { ...at(s, a.x, a.z), scenery: isNear ? [rock] : [] };
       });
       const world = {
+        ...unshelved,
         ...{ nearestBank: () => null, near: () => null, missing: () => null, reaches: () => true },
         ...{ find: () => null, places: () => [], hunters: {}, workplaces: () => [] },
         around: () => ({ here: 1, nearest: null }),
@@ -896,6 +898,7 @@ it('buys by the bare name what a shop only has in doses', async () => {
 
 it('tells of a better weapon in the bag, and does not put it into the bank', async () => {
   const world = {
+    ...unshelved,
     ...nowhere,
     ...{ foods: { Trout: 7 }, hits: {}, foes: {}, spells: {}, value: () => 1, shops: () => [] },
     ...{ nearestBank: () => null, route: () => null, wearables },
@@ -1385,7 +1388,7 @@ describe('reflexes', () => {
         return { inventory: s.inventory.filter((i) => i !== slot), worn: [...s.worn, worn] };
       },
     );
-    const world = { wearables } as unknown as World;
+    const world = { ...unshelved, wearables } as unknown as World;
     const p = new Player(
       t.bridge,
       new AbortController().signal,
@@ -2029,6 +2032,7 @@ it('puts what is of no use for the quest into the bank if the bag is too full fo
   const name = 'Pete and the Sheep';
   let isOverseas = false;
   const world = {
+    ...unshelved,
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
     // Overseas, only who can pay the fare gets to it.
     nearestBank: (_: Spot, { items }: Traveller) =>
@@ -2109,6 +2113,7 @@ it('leaves weapons and armour in the bank, but not the clothes that the step tak
   const name = 'Pete in the Mine';
   let bank: object | null = { name: 'Bank', x: 3100, z: 3100, level: 0 };
   const world = {
+    ...unshelved,
     ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, foes: {} },
     ...{ nearestBank: () => bank, route: () => null, stacks: () => false, around: () => null },
     isArms: () => true,

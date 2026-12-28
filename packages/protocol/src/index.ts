@@ -13,3 +13,4 @@ export * from './finds.ts';
 export * from './guides.ts';
 export * from './goal-tool.ts';
 export * from './strategist-tools.ts';
+export * from './shelves.ts';

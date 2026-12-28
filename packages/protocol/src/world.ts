@@ -3,6 +3,7 @@ import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
 import type { Recipe, Station, StationKind } from './recipes.ts';
+import type { Shelved } from './shelves.ts';
 import type { Tile } from './snapshot.ts';
 import type { Course, Spell, Theft } from './training.ts';
 
@@ -220,6 +221,8 @@ export interface World {
   stacks(item: string): boolean;
   /** Whether it is a weapon or armour, which nobody may bring to some places. */
   isArms(item: string): boolean;
+  /** Where an item belongs in a tidy bank, or null if it is not known. */
+  shelved(item: string): Shelved | null;
   /** Where there is somebody to fight that can be got to. */
   lairs(from: Spot, who: Traveller): Lair[];
   /** The most that one attack takes, by the name and level of who attacks. */
