@@ -55,8 +55,6 @@ items:
       later: true,
     }
 spent:
-  - Technical plans
-  - Bedobin key
   - Prototype dart
 steps:
   # Out of the cell in the camp, over the rocks behind it.

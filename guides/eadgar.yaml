@@ -32,7 +32,6 @@ items:
 spent:
   - Drunk parrot
   - Fake man
-  - Storeroom key
   - Alco-chunks
 steps:
   - id: chunks

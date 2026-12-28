@@ -29,7 +29,6 @@ items:
     count: 390
     how: about 4 coins each there
 spent:
-  - Khazard cell keys
   - Khali brew
 steps:
   # In the arena. Its doors stay shut until the fights are over, so no food can be fetched.

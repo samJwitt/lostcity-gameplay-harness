@@ -259,6 +259,23 @@ param=rangebonus,7`;
       expect([t.game.has('Burnt shrimp'), t.game.has('Hammer')]).toEqual([0, 1]);
     });
 
+    it('keeps what a finished quest has used, unless its guide says that it is spent', async () => {
+      // Such as a greegree, which is still the way back to where it was used.
+      const [quest] = atlas.quests;
+      const own = guideSchema.parse({
+        ...{ id: quest!.key, name: quest!.name, minutes: 1, requires: {} },
+        items: [{ item: 'Statue', count: 1, how: 'x' }],
+        steps: [{ id: 'go', when: {}, do: { go: true, at: '3210,3210,0' } }],
+      });
+      const world = new Atlas(path.join(dir, 'knowledge.sqlite'), [own]);
+      const quests = [quest!.name];
+      const { game } = play({ start: at(3248, 3248), items: ['Statue'], quests });
+      const player = new Player(game, new AbortController().signal, undefined, () => world);
+      await runSkill(player, 'bank', { deposit: 'all', withdraw: [] });
+      expect(game.bank.get('Statue')).toBe(1);
+      world.close();
+    });
+
     it('keeps what a quest leaves behind until it is done, and until no other needs it', async () => {
       const [quest] = atlas.quests;
       const guide = (id: string, name: string, more: object) =>

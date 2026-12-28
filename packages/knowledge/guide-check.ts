@@ -37,6 +37,8 @@ const BESIDE = 3;
 const FILLED = 'filledin';
 /** In coins. The harness never throws away what is worth as much, so no guide should say so. */
 const PRECIOUS = 1000;
+/** What a script does when it opens a door or a chest, or lets somebody through. */
+const OPENS = /~open_and_close|~open_chest|loc_change\(\w*(open|door)|p_tele(port|jump)/;
 const LUMBRIDGE: Spot = { x: 3222, z: 3218, level: 0 };
 
 const plains = new Map<string, string>();
@@ -382,12 +384,30 @@ export function checkGuides(
   }
 
   const uses = readUses(content);
+  /**
+   * What an item opens or lets one through, or undefined. Whether it still does so after the quest
+   * is not looked at: to keep something for nothing costs a slot of the bank, no more.
+   */
+  function opens(keys: string[]): string | undefined {
+    const key = `(?:${keys.join('|')})`;
+    const asked = new RegExp(
+      `last_useitem\\s*=\\s*${key}\\b|\\bcase ${key}\\b|@\\w+\\(${key}\\)|inv_total\\(inv, ${key}\\) > 0`,
+    );
+    return triggers.find((name) => {
+      const body = name.startsWith('oploc') ? library.source(name) : '';
+      if (!asked.test(body)) return false;
+      const jumps = [...library.reach(name)].filter((n) => body.includes(`@${n.split(',')[1]}`));
+      return OPENS.test([body, ...jumps.map((n) => library.source(n))].join('\n'));
+    });
+  }
   /** Why something is not safe to throw away once a quest is done, or null. */
   function isStillGood(guide: Guide, item: string): string | null {
     const all = [...objs.values()].filter((c) => get(c, 'name') === item && !get(c, 'certlink'));
     if (all.length === 0) return 'there is no such item';
     if (all.some((c) => get(c, 'wearpos'))) return 'it can be worn';
     if (all.some((c) => Number(get(c, 'cost') ?? 1) >= PRECIOUS)) return 'it is worth much';
+    const door = opens(all.map((c) => c.name));
+    if (door) return `it opens something: ${door}`;
     const own = `quests/quest_${guide.id}/`;
     const used = usesOf(uses, all).filter((file) => !file.startsWith(own));
     if (used.length > 0) return `it is used in ${used.join(' and ')}`;

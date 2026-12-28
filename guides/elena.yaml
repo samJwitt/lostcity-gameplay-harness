@@ -16,7 +16,6 @@ spent:
   - A scruffy note
   - Picture
   - Warrant
-  - A small key
 steps:
   - id: start
     when: { stage: 0 }

@@ -10,7 +10,6 @@ skips:
   5: only those who join the cult come to it, and this guide helps the family
 spent:
   - Scroll of hazeel
-  - Key (Carnillean chest)
 steps:
   - id: start
     when: { stage: 0 }

@@ -46,12 +46,6 @@ items:
 spent:
   - "Map part (Melzar's Maze)"
   - Map part (Dwarven Mine)
-  - Key (red)
-  - Key (orange)
-  - Key (yellow)
-  - Key (blue)
-  - Key (magenta)
-  - Key (green)
 steps:
   # In places that only the quest leads out of.
   - id: leave_guild
