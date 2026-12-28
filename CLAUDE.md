@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A macOS Electron app that lets a locally hosted Qwen model play a self-hosted Lost City (RuneScape revision 289) world by itself, unattended. [PLAN.md](PLAN.md) is the authoritative design document: section 0 has the workflow and current state, section 13 the milestones. When the plan and the pinned sources disagree, trust the sources and update the plan.
+An Electron app for macOS and Linux, also in Docker, that lets a locally hosted Qwen model play a self-hosted Lost City (RuneScape revision 289) world by itself, unattended. [PLAN.md](PLAN.md) is the authoritative design document: section 0 has the workflow and current state, section 13 the milestones. When the plan and the pinned sources disagree, trust the sources and update the plan.
 
 ## Before starting
 
@@ -23,6 +23,8 @@ pnpm format
 pnpm vitest run packages/core/test/goal.test.ts                 # one file
 pnpm vitest run packages/core/test/goal.test.ts -t "test name"  # one test
 pnpm app                         # build and start the app
+pnpm package --out <folder>      # the signed app; release/ by default
+docker build -t harness . && bash docker/check.sh harness   # the image, and whether it works
 pnpm knowledge                   # build the knowledge pack, check every route link and quest guide (minutes)
 pnpm sim quests <key> --seed 1   # play one guide in the simulated game; key = file name in guides/
 pnpm sim quests --part 1/5       # a fifth of all guides, as CI does; also with --broken
@@ -32,8 +34,8 @@ pnpm sim decide                  # score the real model on recorded situations; 
 
 - All `pnpm sim` commands and their options are at the top of `packages/sim/cli.ts`. `--seconds` is the real time after which `journeys`, `soak`, `train` and `play` stop, 55 by default; `quests` ignores it. `--trace` prints every action, `--story` how each go at a quest ended.
 - The simulator downloads the pinned game content from GitHub into `cache/` once, and rebuilds its knowledge pack there whenever a file in `packages/knowledge/src` is newer. Another checkout's copy can be used with `--content <folder>` (`pnpm knowledge <folder>` takes one too).
-- After changing the build or a dependency of the app, also run `node apps/desktop/start-check.ts <folder>` on a build: it may bundle well and still not start.
-- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, all quest guides (plain and `--broken`), and `sim train`.
+- After changing the build or a dependency of the app, also run `node apps/desktop/start-check.ts <folder>` on a build: it may bundle well and still not start. It also takes the program inside a packaged app.
+- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, the packaged macOS app, the Docker image, all quest guides (plain and `--broken`), and `sim train`.
 
 What to run for a change: a skill or reflex, the `sim` command that exercises it; a guide, `pnpm knowledge` plus `sim quests <key>` plain and with `--broken` on several seeds (see [guides/README.md](guides/README.md)); a prompt, tool or model setting, `pnpm sim decide` and watch the score.
 
@@ -44,7 +46,7 @@ pnpm workspace. TypeScript runs directly in Node by type stripping: imports carr
 ```
 protocol   shared types, Zod tool schemas, guide format, combat formulas
 bridge     runs inside the game page: reads client memory, performs actions, makes no decisions
-model      ModelProvider and its gufo adapter (OpenAI-compatible), benchmarks
+model      ModelProvider and its adapter for OpenAI-compatible servers, gufo first; benchmarks
 knowledge  turns the game's content into a SQLite pack; Atlas queries it, Router finds ways
 core       skills, reflexes, operator, strategist, supervisor, proxy, store; never imports Electron
 sim        a simulated game on the real map, which implements the same bridge

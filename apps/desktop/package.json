@@ -6,7 +6,8 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.ts",
-    "start": "node build.ts && electron ."
+    "start": "node build.ts && electron .",
+    "package": "node package.ts"
   },
   "dependencies": {
     "@harness/bridge": "workspace:*",
@@ -17,6 +18,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "electron": "45.8.2",

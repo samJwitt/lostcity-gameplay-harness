@@ -198,7 +198,17 @@ export class Supervisor {
       return;
     }
 
-    const account = this.#o.account();
+    let account: Account | null;
+    try {
+      account = this.#o.account();
+    } catch {
+      // For example when the owner did not let a new build use the key in the keychain.
+      this.needsOwner = true;
+      return this.#set(
+        'logged_out',
+        'The saved password cannot be read. Start the app again and allow it to use its key, or enter the password again under Settings.',
+      );
+    }
     if (!account) {
       this.needsOwner = true;
       return this.#set('logged_out', 'The AI needs a game account');

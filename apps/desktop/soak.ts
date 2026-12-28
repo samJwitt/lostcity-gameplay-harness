@@ -4,7 +4,11 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { soakReport, type Beat } from '@harness/core';
 
-const servers = path.join(homedir(), 'Library/Application Support/qwen-game-harness/servers');
+const settings =
+  process.platform === 'darwin'
+    ? path.join(homedir(), 'Library/Application Support')
+    : (process.env['XDG_CONFIG_HOME'] ?? path.join(homedir(), '.config'));
+const servers = path.join(settings, 'qwen-game-harness/servers');
 const needed = Number(process.argv[2] ?? 30);
 const files = (existsSync(servers) ? readdirSync(servers) : [])
   .map((name) => path.join(servers, name, 'heartbeat.jsonl'))

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GufoProvider, ModelError } from '../src/index.ts';
+import { OpenAiProvider, ModelError } from '../src/index.ts';
 import { sseData } from '../src/sse.ts';
 
 const encoder = new TextEncoder();
@@ -50,7 +50,7 @@ function provider(...answers: (Response | Error)[]) {
   });
   return {
     mock,
-    gufo: new GufoProvider({ baseUrl: 'http://model.test/v1/', model: 'm', fetch: mock }),
+    gufo: new OpenAiProvider({ baseUrl: 'http://model.test/v1/', model: 'm', fetch: mock }),
   };
 }
 
@@ -70,7 +70,7 @@ describe('sseData', () => {
   });
 });
 
-describe('GufoProvider', () => {
+describe('OpenAiProvider', () => {
   it('puts a streamed tool call, thinking and usage together', async () => {
     const { gufo } = provider(new Response(streamOf(callStream)));
     const reply = await gufo.chat(ask);
@@ -130,8 +130,70 @@ describe('GufoProvider', () => {
           ? Response.json({})
           : new Response(streamOf(callStream)),
     );
-    await new GufoProvider({ baseUrl: 'http://model.test/v1', fetch: mock }).chat(ask);
+    await new OpenAiProvider({ baseUrl: 'http://model.test/v1', fetch: mock }).chat(ask);
     expect(JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body)).model).toBe('served');
+  });
+
+  const listing = (models: object[], ready = new Response('no', { status: 404 })) =>
+    vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith('/models') ? Response.json({ data: models }) : ready.clone(),
+    );
+
+  it('knows the server and model that it was tuned for', async () => {
+    const info = (models: object[], model?: string) =>
+      new OpenAiProvider({
+        baseUrl: 'http://model.test/v1',
+        ...(model && { model }),
+        fetch: listing(models),
+      }).info();
+    const flash = 'qwen3.8-flash-next';
+    expect(await info([{ id: flash, owned_by: 'gufo' }])).toEqual({ model: flash, isTuned: true });
+    expect(await info([{ id: flash }])).toEqual({ model: flash, isTuned: false });
+    expect(await info([{ id: 'a' }, { id: 'b' }], 'b')).toMatchObject({ model: 'b' });
+    await expect(info([{ id: 'a' }, { id: 'b' }], 'c')).rejects.toThrow('It has: a, b');
+  });
+
+  it('waits for a server that is still loading', async () => {
+    const fetch = listing([{ id: 'a' }], new Response('loading', { status: 503 }));
+    const server = new OpenAiProvider({ baseUrl: 'http://model.test/v1', fetch });
+    await expect(server.info()).rejects.toMatchObject({ kind: 'loading' });
+  });
+
+  it('leaves out for good what the server refuses, and nothing else', async () => {
+    const no = (what: string) => new Response(`Unknown parameter: '${what}'`, { status: 400 });
+    const good = () => new Response(streamOf(callStream));
+    const t = provider(no('reasoning_budget_tokens'), no('stream_options'), good(), good());
+    const request = { ...ask, effort: 'medium' as const, thinkingBudget: 600, maxTokens: 100 };
+    await t.gufo.chat(request);
+    await t.gufo.chat(request);
+    expect(t.mock).toHaveBeenCalledTimes(4);
+    const sent = JSON.parse(String(t.mock.mock.calls.at(-1)?.[1]?.body)) as object;
+    expect(sent).toMatchObject({ reasoning_effort: 'medium', max_tokens: 700 });
+    expect(sent).not.toHaveProperty('reasoning_budget_tokens');
+    expect(sent).not.toHaveProperty('stream_options');
+    const other = provider(no('messages'));
+    await expect(other.gufo.chat(request)).rejects.toMatchObject({ kind: 'rejected' });
+  });
+
+  it('sends the key, if there is one', async () => {
+    const mock = vi.fn<typeof fetch>(async () => new Response(streamOf(callStream)));
+    const options = { baseUrl: 'http://model.test/v1', model: 'm', fetch: mock };
+    await new OpenAiProvider({ ...options, apiKey: 'secret' }).chat(ask);
+    await new OpenAiProvider({ ...options, apiKey: '' }).chat(ask);
+    const [first, second] = mock.mock.calls.map(([, init]) => new Headers(init?.headers));
+    expect(first?.get('authorization')).toBe('Bearer secret');
+    expect(first?.get('content-type')).toBe('application/json');
+    expect(second?.has('authorization')).toBe(false);
+  });
+
+  it('reads replies of servers that do things a little differently', async () => {
+    const text = events(
+      delta({ reasoning: 'Hm.' }),
+      delta({ tool_calls: [{ id: 'c', function: { name: 'choose', arguments: '{}' } }] }, 'stop'),
+    );
+    const reply = await provider(new Response(streamOf(text))).gufo.chat(ask);
+    expect(reply).toMatchObject({ thinking: 'Hm.', finishReason: 'stop' });
+    expect(reply.toolCalls[0]?.function.name).toBe('choose');
   });
 
   it('retries a reset connection once', async () => {
@@ -164,7 +226,7 @@ describe('GufoProvider', () => {
       new Promise((_resolve, reject) =>
         init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)),
       );
-    const gufo = new GufoProvider({ baseUrl: 'http://model.test/v1', model: 'm', fetch: hang });
+    const gufo = new OpenAiProvider({ baseUrl: 'http://model.test/v1', model: 'm', fetch: hang });
     await expect(gufo.chat(ask, { timeoutMs: 10 })).rejects.toMatchObject({ kind: 'timeout' });
     const cancel = new AbortController();
     const pending = gufo.chat(ask, { signal: cancel.signal });

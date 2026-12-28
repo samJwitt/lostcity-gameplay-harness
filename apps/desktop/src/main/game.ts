@@ -22,7 +22,7 @@ import {
   type NoticeKind,
   type ServerInfo,
 } from '@harness/core';
-import { GufoProvider, Meter } from '@harness/model';
+import { OpenAiProvider, Meter } from '@harness/model';
 import type { Check, ModelSummary } from '@harness/protocol';
 import pins from '../../../../game-version.json' with { type: 'json' };
 import { GameView } from './game-view.ts';
@@ -36,7 +36,8 @@ const text = (error: unknown) => (error instanceof Error ? error.message : Strin
 
 function serverProblem(origin: string, error: unknown): string {
   // macOS answers this at once, without trying, when an app may not use the local network.
-  if ((error as NodeJS.ErrnoException).code === 'EHOSTUNREACH') {
+  const { code } = error as NodeJS.ErrnoException;
+  if (process.platform === 'darwin' && code === 'EHOSTUNREACH') {
     return `Cannot reach ${origin}. If the server is running, macOS is probably blocking this app: open System Settings > Privacy & Security > Local Network and turn on Electron.`;
   }
   return `The server at ${origin} did not answer as expected: ${text(error)}.`;
@@ -50,6 +51,9 @@ export interface FoundServer {
   origin: string;
   info: ServerInfo;
 }
+
+/** One folder for each server. */
+export const recordsDir = () => path.join(app.getPath('userData'), 'servers');
 
 /** One server with its page, account, records and supervisor. */
 export class Game {
@@ -73,7 +77,7 @@ export class Game {
   #recording = false;
   readonly #check: LiveCheck | null;
   #checked = false;
-  #model: { url: string; provider: Meter } | null = null;
+  #model: { key: string; provider: Meter } | null = null;
   readonly #settings: Settings;
   #hasOverlay = false;
   #ownerPlayed = false;
@@ -111,7 +115,8 @@ export class Game {
       checks.push({ name: 'Game content', ok: false, optional: true, detail });
     }
     const clientDir = path.join(import.meta.dirname, 'client');
-    const proxy = await startProxy({ port: PORT, server, info, clientDir });
+    const loginKey = settings.loginKey(origin);
+    const proxy = await startProxy({ port: PORT, server, info, clientDir, loginKey });
     return new Game(origin, checks, proxy, settings, windowHidden, knowledge, notify);
   }
 
@@ -129,7 +134,7 @@ export class Game {
     this.#settings = settings;
     this.#proxy = proxy;
     const key = createHash('sha256').update(origin).digest('hex').slice(0, 12);
-    const dir = path.join(app.getPath('userData'), 'servers', key);
+    const dir = path.join(recordsDir(), key);
     this.screenshotDir = path.join(dir, 'screenshots');
 
     this.view = new GameView(proxy.origin, `persist:game-${key}`, () => {
@@ -155,10 +160,7 @@ export class Game {
       onLost: (why) => this.store.addEvent('disconnected', why),
       isSafe: () => this.pilot.safe,
     });
-    const recorder = new Recorder(
-      path.join(dir, 'recordings'),
-      () => settings.limits.keepRecordingDays,
-    );
+    const recorder = new Recorder(path.join(dir, 'recordings'));
     this.store = new Store(
       path.join(dir, 'harness.sqlite'),
       Date.now,
@@ -174,10 +176,11 @@ export class Game {
       isLearning: () => knowledge.isComing,
       limits: () => settings.limits,
       model: () => {
-        const url = settings.modelUrl;
-        if (!url) return null;
-        if (this.#model?.url !== url) {
-          this.#model = { url, provider: new Meter(new GufoProvider({ baseUrl: url })) };
+        const { model } = settings;
+        if (!model) return null;
+        const key = JSON.stringify(model);
+        if (this.#model?.key !== key) {
+          this.#model = { key, provider: new Meter(new OpenAiProvider(model)) };
         }
         return this.#model.provider;
       },
@@ -211,7 +214,6 @@ export class Game {
     this.screenshots = new Screenshots({
       bridge: this.view,
       dir: this.screenshotDir,
-      keepDays: () => settings.limits.keepScreenshotDays,
     });
     this.#heartbeat = new Heartbeat(path.join(dir, 'heartbeat.jsonl'));
 

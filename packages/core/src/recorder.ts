@@ -1,23 +1,19 @@
-import { appendFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { PlayerRecord } from './player.ts';
 
-const DAY_MS = 24 * 3_600_000;
-
 /**
  * Writes what the character saw and did, one JSON object a line and one file a day.
- * For making test fixtures. The files hold names, so they stay on this Mac.
+ * For making test fixtures. The files hold names, so they stay on this computer.
  */
 export class Recorder {
   readonly #dir: string;
-  readonly #keepDays: () => number;
   readonly #now: () => number;
   #writing: Promise<void> = Promise.resolve();
   #day = '';
 
-  constructor(dir: string, keepDays: () => number, now: () => number = Date.now) {
+  constructor(dir: string, now: () => number = Date.now) {
     this.#dir = dir;
-    this.#keepDays = keepDays;
     this.#now = now;
   }
 
@@ -38,12 +34,6 @@ export class Recorder {
     const day = new Date(at).toISOString().slice(0, 10);
     if (day !== this.#day) {
       await mkdir(this.#dir, { recursive: true });
-      const oldest = new Date(at - this.#keepDays() * DAY_MS).toISOString().slice(0, 10);
-      for (const name of await readdir(this.#dir)) {
-        if (/^\d{4}-\d\d-\d\d\.jsonl$/.test(name) && name.slice(0, 10) < oldest) {
-          await rm(path.join(this.#dir, name));
-        }
-      }
       this.#day = day;
     }
     await appendFile(path.join(this.#dir, `${day}.jsonl`), line);

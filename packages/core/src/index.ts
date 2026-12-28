@@ -1,3 +1,4 @@
+export * from './clean-up.ts';
 export * from './config.ts';
 export * from './events.ts';
 export {

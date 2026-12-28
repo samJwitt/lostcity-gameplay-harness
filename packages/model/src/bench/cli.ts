@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { GufoProvider } from '../gufo.ts';
+import { modelFromEnv } from '../openai.ts';
 import { failedTargets, runMode, summarise, type DecisionSet, type Mode } from './run.ts';
 
 const modes: Record<string, Mode> = {
@@ -41,7 +41,7 @@ if (!values.url) throw new Error('Set MODEL_BASE_URL in .env, or pass --url http
 
 const set = JSON.parse(await readFile(values.set, 'utf8')) as DecisionSet;
 set.decisions = set.decisions.slice(0, Number(values.limit));
-const provider = new GufoProvider({ baseUrl: values.url });
+const provider = modelFromEnv(values.url);
 const model = await provider.ready();
 const runId = randomUUID().slice(0, 8);
 const seconds = (ms: number | null) => (ms === null ? '-' : (ms / 1000).toFixed(2));

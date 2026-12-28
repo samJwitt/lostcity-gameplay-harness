@@ -8,7 +8,7 @@ import {
 } from './provider.ts';
 import { sseData } from './sse.ts';
 
-/** The parts of a gufo stream chunk that the harness reads. */
+/** The parts of a stream chunk that the harness reads, gufo's own ones included. */
 interface Chunk {
   error?: { message?: string };
   choices?: {
@@ -16,8 +16,11 @@ interface Chunk {
     delta?: {
       content?: string | null;
       reasoning_content?: string | null;
+      /** What Ollama and newer versions of vLLM call it. */
+      reasoning?: string | null;
       tool_calls?: {
-        index: number;
+        /** Some servers leave it out. */
+        index?: number;
         id?: string;
         function?: { name?: string; arguments?: string };
       }[];
@@ -33,46 +36,105 @@ interface Chunk {
   } | null;
 }
 
-export interface GufoOptions {
+export interface OpenAiOptions {
   /** OpenAI-style base address, ending in /v1. */
   baseUrl: string;
   /** Leave out to use the first model the server lists. */
   model?: string;
+  /** For a server that asks for one. */
+  apiKey?: string;
   fetch?: typeof fetch;
 }
 
-/** gufo's OpenAI-compatible Chat Completions API, including its own extra fields. */
-export class GufoProvider implements ModelProvider {
+/** The model server that .env names, for the command line. */
+export function modelFromEnv(url = process.env['MODEL_BASE_URL']): OpenAiProvider {
+  if (!url) throw new Error('Set MODEL_BASE_URL in .env.');
+  return new OpenAiProvider({
+    baseUrl: url,
+    model: process.env['MODEL_NAME'] ?? '',
+    apiKey: process.env['MODEL_API_KEY'] ?? '',
+  });
+}
+
+/** What the server and its model are, as far as it says. */
+export interface ModelInfo {
+  model: string;
+  /** The harness was tuned for this server and model. */
+  isTuned: boolean;
+}
+
+/**
+ * Fields that not every server knows. One that refuses a request because of such a field gets it
+ * without from then on.
+ */
+const OPTIONAL = [
+  'reasoning_budget_tokens',
+  'reasoning_effort',
+  'parallel_tool_calls',
+  'stream_options',
+] as const;
+
+/**
+ * An OpenAI-compatible Chat Completions API. It was made for gufo, whose extra fields it uses, and
+ * leaves out what another server refuses.
+ */
+export class OpenAiProvider implements ModelProvider {
   readonly #base: string;
   #model: string | undefined;
+  readonly #headers: Record<string, string>;
+  readonly #refused = new Set<string>();
   readonly #fetch: typeof fetch;
 
-  constructor(options: GufoOptions) {
+  constructor(options: OpenAiOptions) {
     this.#base = options.baseUrl.replace(/\/+$/, '');
-    this.#model = options.model;
+    this.#model = options.model || undefined;
+    this.#headers = options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {};
     this.#fetch = options.fetch ?? fetch;
   }
 
   async ready(): Promise<string> {
+    return (await this.info()).model;
+  }
+
+  /** Throws a ModelError if the server cannot answer yet, or does not have the model. */
+  async info(): Promise<ModelInfo> {
     const signal = AbortSignal.timeout(10_000);
-    await this.#request(new URL('/ready', this.#base).href, { signal });
+    try {
+      await this.#request(new URL('/ready', this.#base).href, { signal });
+    } catch (error) {
+      // Only gufo has this address. What others answer there says nothing.
+      if (!(error instanceof ModelError) || error.kind !== 'rejected') throw error;
+    }
     const response = await this.#request(`${this.#base}/models`, { signal });
-    const models = (await response.json()) as { data?: { id: string }[] };
-    this.#model ??= models.data?.[0]?.id;
-    if (!this.#model) throw new ModelError('broken', 'The model server lists no models.');
-    return this.#model;
+    let listed: { id: string; owned_by?: string }[];
+    try {
+      listed = ((await response.json()) as { data?: typeof listed }).data ?? [];
+    } catch (error) {
+      throw toModelError(error);
+    }
+    const found = this.#model ? listed.find((m) => m.id === this.#model) : listed[0];
+    if (!found) {
+      const names = listed.map((m) => m.id).join(', ');
+      throw new ModelError(
+        'broken',
+        names
+          ? `The model server has no model "${this.#model}". It has: ${names}`
+          : 'The model server lists no models.',
+      );
+    }
+    this.#model = found.id;
+    return {
+      model: found.id,
+      isTuned: found.owned_by === 'gufo' && /qwen3\.8-flash-next/i.test(found.id),
+    };
   }
 
   async chat(request: ChatRequest, options: ChatOptions = {}): Promise<ChatReply> {
     const signals = [options.signal, options.timeoutMs && AbortSignal.timeout(options.timeoutMs)];
     const model = this.#model ?? (await this.ready()); // gufo 0.33 refuses requests without one
     const started = performance.now();
-    const response = await this.#request(`${this.#base}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(this.#body(model, request)),
-      signal: AbortSignal.any(signals.filter((s) => s instanceof AbortSignal)),
-    });
+    const signal = AbortSignal.any(signals.filter((s) => s instanceof AbortSignal));
+    const response = await this.#ask(this.#body(model, request), signal);
     if (!response.body) throw new ModelError('broken', 'The model server sent no reply.');
     try {
       return await readReply(response.body, started);
@@ -81,7 +143,29 @@ export class GufoProvider implements ModelProvider {
     }
   }
 
-  #body(model: string, request: ChatRequest): object {
+  /** Send it, without the optional fields that the server turns out not to know. */
+  async #ask(body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+    for (;;) {
+      const sent = Object.entries(body).filter(([name]) => !this.#refused.has(name));
+      try {
+        return await this.#request(`${this.#base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(Object.fromEntries(sent)),
+          signal,
+        });
+      } catch (error) {
+        if (!(error instanceof ModelError) || error.kind !== 'rejected') throw error;
+        const unknown = OPTIONAL.find(
+          (name) => sent.some(([key]) => key === name) && error.message.includes(name),
+        );
+        if (!unknown) throw error;
+        this.#refused.add(unknown);
+      }
+    }
+  }
+
+  #body(model: string, request: ChatRequest): Record<string, unknown> {
     return {
       model,
       messages: request.messages,
@@ -103,7 +187,8 @@ export class GufoProvider implements ModelProvider {
     };
   }
 
-  async #request(url: string, init: RequestInit): Promise<Response> {
+  async #request(url: string, options: RequestInit): Promise<Response> {
+    const init = { ...options, headers: { ...this.#headers, ...options.headers } };
     let response: Response;
     try {
       response = await this.#fetch(url, init);
@@ -162,13 +247,14 @@ async function readReply(body: AsyncIterable<Uint8Array>, started: number): Prom
     }
     const choice = chunk.choices?.[0];
     const delta = choice?.delta;
-    if (delta?.content || delta?.reasoning_content || delta?.tool_calls) {
+    const thinking = delta?.reasoning_content ?? delta?.reasoning;
+    if (delta?.content || thinking || delta?.tool_calls) {
       reply.firstTokenMs ??= performance.now() - started;
     }
     reply.content += delta?.content ?? '';
-    reply.thinking += delta?.reasoning_content ?? '';
-    for (const part of delta?.tool_calls ?? []) {
-      const call = (calls[part.index] ??= {
+    reply.thinking += thinking ?? '';
+    for (const [i, part] of (delta?.tool_calls ?? []).entries()) {
+      const call = (calls[part.index ?? i] ??= {
         id: '',
         type: 'function',
         function: { name: '', arguments: '' },
@@ -190,7 +276,9 @@ async function readReply(body: AsyncIterable<Uint8Array>, started: number): Prom
       reply.usage.queueMs = chunk.usage.gufo?.queue_ms ?? null;
     }
   }
-  if (!done) throw new ModelError('broken', 'The reply stopped before it was complete.');
+  // Some servers close the connection after the last piece without saying so.
+  if (!done && !reply.finishReason)
+    throw new ModelError('broken', 'The reply stopped before it was complete.');
   reply.toolCalls = calls.filter(Boolean);
   reply.totalMs = performance.now() - started;
   return reply;

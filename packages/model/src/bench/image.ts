@@ -1,7 +1,7 @@
 /** Measure what a screenshot costs, by size: pnpm bench:image */
 import { randomBytes } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
-import { GufoProvider } from '../gufo.ts';
+import { modelFromEnv } from '../openai.ts';
 
 const url = process.env['MODEL_BASE_URL'];
 if (!url) throw new Error('Set MODEL_BASE_URL in .env');
@@ -37,7 +37,7 @@ function png(width: number, height: number): string {
   return `data:image/png;base64,${file.toString('base64')}`;
 }
 
-const provider = new GufoProvider({ baseUrl: url });
+const provider = modelFromEnv(url);
 await provider.ready();
 for (const [label, width, height] of [
   ['game canvas', 765, 503],

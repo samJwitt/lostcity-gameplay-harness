@@ -67,6 +67,26 @@ function setup(
   };
 }
 
+describe('Supervisor without its password', () => {
+  it('says so, does nothing, and goes on when it can be read again', async () => {
+    const t = setup();
+    const { account } = t.current;
+    Object.defineProperty(t.current, 'account', {
+      configurable: true,
+      get() {
+        throw new Error('no key');
+      },
+    });
+    await t.run(5);
+    expect(t.s).toMatchObject({ state: 'logged_out', needsOwner: true });
+    expect(t.s.detail).toContain('password cannot be read');
+    expect(t.bridge.login).not.toHaveBeenCalled();
+    Object.defineProperty(t.current, 'account', { value: account });
+    await t.run(5);
+    expect(t.s).toMatchObject({ state: 'playing', needsOwner: false });
+  });
+});
+
 describe('Supervisor', () => {
   it('logs in and stays there', async () => {
     const t = setup();
