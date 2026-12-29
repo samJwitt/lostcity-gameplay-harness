@@ -85,6 +85,8 @@ export interface Known {
   taken: string[];
   /** Quests that wait for the owner. */
   waiting: string[];
+  /** Quests that the owner has spoken of lately. */
+  named?: string[];
 }
 
 /** Quests with a guide that are not done, and what each still takes before it can be begun. */
@@ -107,7 +109,7 @@ function opens(world: World, key: string, seen = new Set<string>()): string[] {
   return [...seen];
 }
 
-function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
+function questCandidate({ world, s, bank }: Known, guide: Guide, lacks: string[] = []): Candidate {
   const quest = world.quests.find((q) => q.key === guide.id)!;
   const items = itemsToGet(guide, [0], s, bank);
   const missing = items.filter((i) => i.inBank < i.count && !i.isOptional);
@@ -124,6 +126,7 @@ function questCandidate({ world, s, bank }: Known, guide: Guide): Candidate {
       ...(later.length > 0 ? [`opens ${later.join(', ')}`] : []),
     ],
     needs: [
+      ...(lacks.length > 0 ? [`before it can begin, ${lacks.join(' and ')}`] : []),
       ...missing.map(({ item, count, inBank, how }) => `${count - inBank} ${item} (${how})`),
       ...(items.length > 0 && missing.length === 0 ? ['nothing, all items are in the bank'] : []),
       ...(items.length === 0 && !isBegun ? ['nothing to bring'] : []),
@@ -203,6 +206,19 @@ export function candidates(k: Known): Candidate[] {
     .map((guide) => questCandidate(k, guide))
     .filter(isOpen);
 
+  // What the owner speaks of is told of even if it cannot be begun yet, with what stands before it.
+  const named = guides
+    .filter(({ guide }) => k.named?.includes(guide.name))
+    .flatMap(({ guide, lacks }) => {
+      const isBegun = s.quests?.started.includes(guide.name) ?? false;
+      const levels = isBegun ? null : levelsFor(k.world, s, guide);
+      return [
+        questCandidate(k, guide, isBegun ? [] : lacks),
+        ...(levels ? [levelCandidate(k, levels, [`is needed for ${guide.name}`])] : []),
+      ];
+    })
+    .filter(isOpen);
+
   /** What stands between the character and a quest, by how many quests it is for. */
   const needed = new Map<string, { levels: Record<string, number>; for: string[] }>();
   for (const { guide } of guides) {
@@ -262,7 +278,11 @@ export function candidates(k: Known): Candidate[] {
 
   const first = [...quests.slice(0, MOST_QUESTS), ...forQuests.slice(0, MOST_NEEDED)];
   const rest = [...levels, ...quests.slice(MOST_QUESTS), ...forQuests.slice(MOST_NEEDED)];
-  return [...first, ...rest].slice(0, MOST_CANDIDATES);
+  const all = [...named, ...first, ...rest];
+  // The same level may be wanted for a quest and for itself.
+  return all
+    .filter((c, i) => all.findIndex((o) => o.text === c.text) === i)
+    .slice(0, MOST_CANDIDATES);
 }
 
 /** What the character has got to, in a few lines. */

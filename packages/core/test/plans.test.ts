@@ -113,6 +113,17 @@ describe('candidates', () => {
     expect(texts(known({ waiting: ['Shield of Arrav'] })).join()).not.toContain('Arrav');
   });
 
+  it('tells first of what the owner has named, even if it cannot be begun yet', () => {
+    const [first, second, ...others] = candidates(known({ named: ["The Knight's Sword"] }));
+    expect(first).toMatchObject({
+      text: 'Complete the quest "The Knight\'s Sword"',
+      needs: ['before it can begin, mining 10 (now 1)', 'nothing to bring'],
+    });
+    expect(second!.text).toBe('Get 10 Mining');
+    expect(others.map((c) => c.text)).not.toContain('Get 10 Mining');
+    expect(texts(known({ named: ["Hero's Quest"] }))[0]).toContain("Hero's Quest");
+  });
+
   it('reckons with what was measured', () => {
     const minutes = (rates: Record<string, number>) =>
       candidates(known({ rates: { skills: rates, methods: {} } })).find(
@@ -123,9 +134,15 @@ describe('candidates', () => {
 });
 
 type Reply = [tool: string, args: object] | Error;
+/** "N1=Get 5 Mining" is a goal in the model's own words. */
 const plan = (...ids: string[]): Reply => [
   'plan',
-  { order: ids.map((id) => ({ id, why: `Because of ${id}.`, steps: [`Do ${id}`] })) },
+  {
+    order: ids.map((text) => {
+      const [id, goal = null] = text.split('=');
+      return { id, goal, why: `Because of ${id}.`, steps: [`Do ${id}`] };
+    }),
+  },
 ];
 const wait: Reply = ['wait', { condition: 'x', limit_seconds: 1 }];
 
@@ -331,6 +348,45 @@ describe('the strategist', () => {
     expect(last(o.asked.plans[1]!)).toMatch(
       /THE OWNER SAID \d+s ago: "Do not wait for quest points\."/,
     );
+  });
+
+  // On December 29, 2026 it agreed with the owner to do a quest first, which was no candidate for
+  // want of a level. It could only write that into the steps of "Get 60 Attack and 60 Strength and
+  // 60 Defence", and went on fighting.
+  it('changes its goal for what the owner says, also to one that is no candidate', async () => {
+    const o = setup(
+      [
+        plan('C1', 'C2', 'C3'),
+        plan('N1=Get 5 Mining', 'N2=Complete the quest "The Knight\'s Sword"', 'R'),
+      ],
+      [wait, ['tell_owner', { text: 'I will.' }], wait, wait, wait],
+    );
+    await o.playUntil(() => o.asked.jobs.length > 0);
+    const before = o.operator.state.objective!;
+    o.operator.tell("Maybe you could do The Knight's Sword quest first.");
+    await o.playUntil(() => o.operator.state.objective === 'Get 5 Mining');
+    const told = last(o.asked.plans[1]!);
+    expect(told).toContain('C1 Complete the quest "The Knight\'s Sword"');
+    expect(told).toContain('before it can begin, mining 10 (now 1)');
+    expect(o.operator.state).toMatchObject({
+      steps: ['Do N1'],
+      queue: [{ text: 'Complete the quest "The Knight\'s Sword"' }, { text: before }],
+    });
+  });
+
+  it.each([
+    ['N1', 'goal does not say what N1 is'],
+    ['N1=Complete the quest "Nowhere"', 'N1 names no quest that there is'],
+    ['N1=Get 10 Mining', 'C2 is there twice'],
+    ['N1=Complete the quest "Cook\'s Assistant"', 'N1 is reached already'],
+  ])('does not take %s for a goal of its own', async (own, wrong) => {
+    const o = setup(
+      [plan(own, 'C1', 'C2'), plan('C1', 'C2', 'C3')],
+      [],
+      quests(["Cook's Assistant"]),
+    );
+    await o.playUntil(() => o.asked.jobs.length > 0);
+    expect(last(o.asked.plans[1]!)).toContain(wrong);
   });
 
   it('leaves to the owner what only the owner can do, and takes it up again', async () => {

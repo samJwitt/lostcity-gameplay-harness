@@ -6,12 +6,14 @@ import {
   planTool,
   stepsTool,
   type PlanArgs,
+  type ChatMessage,
   type QueuedGoal,
+  type Snapshot,
   type World,
 } from '@harness/protocol';
 import { describeGoals, measuredRates, NO_RATES, type Rates } from '../methods.ts';
 import { duration } from '../operator/describe.ts';
-import { missing, type ParsedGoal } from '../operator/goal.ts';
+import { isReached, missing, parseGoal, type ParsedGoal } from '../operator/goal.ts';
 import { describeEarning } from '../earning.ts';
 import { readGoal } from '../operator/reading.ts';
 import type { Player } from '../player.ts';
@@ -47,7 +49,9 @@ export const STRATEGIST_PROMPT = `You plan for a character in a private, self-ho
 Reply with one call of plan.
 
 - order is what to do, the first first. Use the ids of the list. The owner's goals (G) always come first, in the order given. After them come three to five others: RUNNING (R) if it should go on, and candidates (C).
-- If R is not the first after the owner's goals, it is put off. Do that only for a good reason, because it costs what was begun.
+- If R is not the first after the owner's goals, it is put off. Do that only for a good reason, because it costs what was begun. That THE OWNER wants something else first is one.
+- What comes first may be in no candidate, such as something that THE OWNER asks for, or only a part of R. Then make a goal of your own: give it the id N1, the next one N2, and say in goal what is to be reached, in levels, quests or numbers of things, for example: "Get 40 Mining", "Complete the quest "Cook's Assistant"", "Get 20000 Coins". For all others goal is null.
+- Whoever plays works for one goal at a time, and is told the ways, the needs and the guide only for what its words ask for. So a quest, or a level for something else, is no step of a goal that does not ask for it: it is a goal by itself, before or after that one.
 - why is for the owner: one short, plain sentence on why this and why now.
 - steps say how to go about it, in one to six short lines. Each is one job that ends where the next one begins, for example: "net shrimps to 20 fishing", "sell them for a fly fishing rod and feathers", "fly fish to 40". Buy or make what is missing in the first steps. Name only things that the list below names; whoever plays can look up where to get them. For a quest, one step says what to bring and one says to do it: a guide leads through the quest itself.
 
@@ -69,6 +73,7 @@ Reply with one call of steps.
 
 - keep is true if the steps are still right. Most often they are: change them only if WHY NOW or METHODS shows a better way or something in the way.
 - Else steps say all that is still to do, in one to six short lines. Each is one job that ends where the next one begins, for example: "net shrimps to 20 fishing", "sell them for a fly fishing rod and feathers", "fly fish to 40". Buy, earn or make what is missing first. Name only things that are named below.
+- RUNNING stays the goal. What it does not ask for, such as a quest, is no step of it: that is planned elsewhere.
 - METHODS are the ways to train what RUNNING asks for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Times are guesses unless they are measured.
 - EARN lists the ways to get coins, and what each brings in an hour. NOT YET names what opens a better one. What is NOT SPARE is stock for a skill that is to reach 99 as well, so it is no source of coins.
 - What THE OWNER SAID comes before your own ideas.`;
@@ -169,9 +174,13 @@ export class Strategist {
         { signal, timeoutMs: TIMEOUT_MS },
       );
       const [call] = reply.toolCalls;
-      const plan = call ? parsePlan(call.function.arguments) : 'there was no call of plan';
+      const made = call ? parsePlan(call.function.arguments) : 'there was no call of plan';
+      const running = going?.objective ?? null;
+      const plan = typeof made === 'string' ? made : withIds(made, owners, list, running);
       const wrong =
-        typeof plan === 'string' ? plan : check(plan, owners, list, going?.objective ?? null);
+        typeof plan === 'string'
+          ? plan
+          : (check(plan, owners, list, running) ?? this.#checkOwn(plan, player.now!));
       const id = store.addDecision({
         ...{ objectiveId: going?.objective.id ?? 0, tool: 'plan', args: {}, why },
         ...{ input: String(messages.at(-1)!.content), ahead: false, modelMs: reply.totalMs },
@@ -180,7 +189,7 @@ export class Strategist {
         completionTokens: reply.usage.completionTokens,
       });
       if (typeof plan !== 'string' && !wrong) {
-        const verdict = this.#take(plan, owners, list, going?.objective ?? null);
+        const verdict = this.#take(plan, owners, list, running);
         store.endDecision(id, 'done', call!.function.arguments);
         this.#due = this.#stepsDue = null;
         this.#plannedAt = this.#now();
@@ -299,17 +308,36 @@ export class Strategist {
     });
   }
 
-  #said(): string[] {
+  /** What is wrong with the goals that the model has put into its own words, or null. */
+  #checkOwn({ order }: PlanArgs, s: Snapshot): string | null {
+    for (const { id, goal } of order) {
+      if (!OWN.test(id)) continue;
+      if (!goal?.trim()) return `goal does not say what ${id} is`;
+      const parsed = this.#o.goalOf(goal);
+      if (/\bquest\b/i.test(goal) && !parsed.quests) return `${id} names no quest that there is`;
+      if (isReached(s, parsed)) return `${id} is reached already`;
+    }
+    return null;
+  }
+
+  /** What the owner has said lately, oldest first. */
+  #heeded(): ChatMessage[] {
     return this.#o.store
       .messages()
       .filter((m) => m.from === 'owner' && m.at >= this.#now() - HEED_MS)
-      .slice(-MOST_HEEDED)
-      .map((m) => `THE OWNER SAID ${duration(this.#now() - m.at)} ago: "${m.text}"`);
+      .slice(-MOST_HEEDED);
+  }
+
+  #said(): string[] {
+    return this.#heeded().map(
+      (m) => `THE OWNER SAID ${duration(this.#now() - m.at)} ago: "${m.text}"`,
+    );
   }
 
   #candidates(player: Player, going: Going | null): Candidate[] {
     const { store, restMs } = this.#o;
     const now = this.#now();
+    const names = player.world!.quests.map((q) => q.name);
     return candidates({
       ...{ world: player.world!, s: player.now!, bank: player.bank },
       rates: this.#rates(player.world!),
@@ -322,6 +350,8 @@ export class Strategist {
         ...store.goals().flatMap((g) => (g.source === 'owner' ? [g.text] : [])),
       ],
       waiting: store.ownerSteps().map((o) => o.quest),
+      // Whatever the sentence is, a quest is looked for in it.
+      named: this.#heeded().flatMap((m) => parseGoal(`do ${m.text}`, names).quests ?? []),
     });
   }
 
@@ -373,7 +403,7 @@ export class Strategist {
     const steps = new Map<number, string[]>();
     const own: NewGoal[] = [];
     let isFirst = false;
-    for (const { id, why, steps: how } of plan.order) {
+    for (const { id, goal, why, steps: how } of plan.order) {
       const owner = owners.find((g) => ownerId(g) === id);
       const candidate = list[Number(/^C(\d+)$/.exec(id)?.[1]) - 1];
       if (owner) steps.set(owner.id, how);
@@ -382,6 +412,8 @@ export class Strategist {
         else
           own.push({ text: going.text, source: 'qwen', why, steps: how, minutes: going.minutes });
         if (isFirst || going.source === 'owner') store.saveSteps(going.id, how);
+      } else if (OWN.test(id) && goal && own.length < MOST_PLANNED) {
+        own.push({ text: goal.trim(), source: 'qwen', why, steps: how });
       } else if (candidate && own.length < MOST_PLANNED) {
         const { text, minutes } = candidate;
         own.push({ text, minutes, source: 'qwen', why, steps: how });
@@ -393,9 +425,30 @@ export class Strategist {
 }
 
 const PLANNED = 'planned at';
+/** The ids of goals that the model puts into its own words. */
+const OWN = /^N\d+$/;
 const ownerId = (g: QueuedGoal) => `G${g.id}`;
 /** Whether it was the owner who ended a goal. */
 const isOwners = (reason: string) => reason.startsWith('The owner');
+
+/** A goal in the model's own words may be one of the list, and then it is that one. */
+function withIds(
+  { order }: PlanArgs,
+  owners: QueuedGoal[],
+  list: Candidate[],
+  going: Objective | null,
+): PlanArgs {
+  const ids = new Map([
+    ...list.map((c, i) => [c.text, `C${i + 1}`] as const),
+    ...owners.map((g) => [g.text, ownerId(g)] as const),
+    ...(going ? [[going.text, RUNNING] as const] : []),
+  ]);
+  return {
+    order: order.map((o) =>
+      OWN.test(o.id) ? { ...o, id: ids.get(o.goal?.trim() ?? '') ?? o.id } : o,
+    ),
+  };
+}
 
 /** What is wrong with a plan, or null. */
 function check(
@@ -409,8 +462,9 @@ function check(
     ...owners.map(ownerId),
     ...list.map((_, i) => `C${i + 1}`),
   ];
-  const strange = order.find((o) => !ids.includes(o.id));
-  if (strange) return `there is no "${strange.id}", only ${ids.join(', ')}`;
+  const strange = order.find((o) => !ids.includes(o.id) && !OWN.test(o.id));
+  if (strange)
+    return `there is no "${strange.id}", only ${ids.join(', ')}, and N1 for a goal of your own`;
   const twice = order.find((o, i) => order.findIndex((p) => p.id === o.id) !== i);
   if (twice) return `${twice.id} is there twice`;
   const own = order.filter((o) => !o.id.startsWith('G')).length;

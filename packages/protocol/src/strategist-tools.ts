@@ -4,12 +4,18 @@ import { toFunctionTool, type FunctionTool } from './operator-tools.ts';
 /** The most goals that are planned at once. */
 export const MOST_PLANNED = 5;
 const MOST_STEPS = 6;
+const MOST_GOAL_LETTERS = 200;
 
 const planParams = z.strictObject({
   order: z
     .array(
       z.strictObject({
-        id: z.string().describe('As in the list: R, G4 or C2'),
+        id: z.string().describe('As in the list: R, G4 or C2. N1, N2 for goals of your own'),
+        goal: z
+          .string()
+          .max(MOST_GOAL_LETTERS)
+          .nullable()
+          .describe('Only for N1, N2: what the goal is. null for all others'),
         why: z.string().describe('For the owner: one short, plain sentence'),
         steps: z
           .array(z.string())
