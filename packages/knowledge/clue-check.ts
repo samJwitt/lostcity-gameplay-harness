@@ -19,8 +19,6 @@ const COUNTS: Record<ClueTier, Partial<Record<ClueKind, number>>> = {
 
 /** Those that no way leads to which the router knows, and why (CLUES.md). */
 const CUT_OFF: Record<string, string> = {
-  trail_clue_medium_sextant006: 'the island at Baxtorian Falls takes a raft and a rope',
-  trail_clue_medium_sextant008: 'on Crandor',
   trail_clue_hard_sextant017: 'in the Kharazi Jungle',
   trail_clue_hard_sextant018: 'in the Kharazi Jungle',
   trail_clue_hard_sextant019: 'in the Kharazi Jungle',

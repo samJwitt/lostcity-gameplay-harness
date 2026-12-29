@@ -19,7 +19,8 @@
  *                                    scrolls: from the scroll in the bag until it is solved, with
  *                                    what it takes in the bank. Even seeds are for somebody with
  *                                    all quests, odd ones for somebody with none but where the way
- *                                    asks for one. With --tier easy, only those. With --part 1/5,
+ *                                    asks for one. With the seeds 1, 4, 7 and so on, nobody has the
+ *                                    instruments for coordinates yet. With --tier easy, only those. With --part 1/5,
  *                                    only the first fifth of them. With --trail, ten whole trails,
  *                                    each up to the reward.
  *   pnpm sim train [skill...]        five levels in every skill, or these, by the training
@@ -485,6 +486,10 @@ const FIT_FOR_CLUES = 50;
 const hasSolved = ({ scripted }: Game) =>
   (Number(scripted.variables.get('trail_status') ?? 0) & 15) > 0;
 
+/** What a clue by coordinates takes besides the spade, which the harness goes to get if need be. */
+const instrumentsOf = ({ steps }: Clue) =>
+  Object.fromEntries(steps.flatMap((step) => Object.keys(step.done?.has ?? {})).map((i) => [i, 1]));
+
 /** Play a clue until it is solved, or a trail up to its reward. True if that worked. */
 async function followClue(clue: Clue, seed: number): Promise<boolean> {
   const everything = atlas.quests.map((q) => q.name);
@@ -499,16 +504,20 @@ async function followClue(clue: Clue, seed: number): Promise<boolean> {
   const { game, player } = open({
     ...{ start: LUMBRIDGE, items: [clue.item], random: numbers(seed) },
     ...{ levels, quests: isDone ? everything : [], isWoman: seed % 4 === 0 },
-    bank: { ...FOR_THE_WAY, ...needsOfClue(clue), Spade: 1, Lobster: FOOD },
+    bank: {
+      ...{ ...FOR_THE_WAY, ...needsOfClue(clue), Spade: 1, Lobster: FOOD },
+      ...(clue.kind === 'coordinates' && seed % 3 !== 1 && instrumentsOf(clue)),
+    },
   });
   game.worn.push('Iron longsword', 'Iron platebody');
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
   let isSolved = false;
+  let food = seed % 2 === 0 ? 'Lobster' : null;
   for (let i = 0; i < CLUE_GOES && !isSolved; i++) {
     end = await runSkill(
       player,
       'clue',
-      { food: seed % 2 === 0 ? 'Lobster' : null },
+      { food },
       {
         // The clue is solved once another takes its place, or the reward is there.
         interrupt: () => (!values.trail && hasSolved(game) ? 'Solved.' : null),
@@ -518,6 +527,8 @@ async function followClue(clue: Clue, seed: number): Promise<boolean> {
       },
     );
     if (values.story) console.log(`${end.status}: ${end.reason}`);
+    // Whoever ran away without anything to eat is told of it, and names some.
+    if (/^Ran away/.test(end.reason)) food = 'Lobster';
     isSolved = values.trail ? end.status === 'done' : hasSolved(game) || end.status === 'done';
   }
   const { problems, unknown } = game.scripted;

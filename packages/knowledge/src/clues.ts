@@ -8,6 +8,7 @@ import {
   type Spot,
 } from '@harness/protocol';
 import { get, param, type Config, type Content } from './content.ts';
+import { questVariables } from './quests.ts';
 import type { Creature } from './creatures.ts';
 import { type Host, type Library, type Running, type Value } from './runescript.ts';
 import type { Scenery, SceneryType } from './scenery.ts';
@@ -24,6 +25,9 @@ const TRAILS = 'minigames/game_trail/';
 const SPADE = 'spade';
 /** The bit of the variable for trails that says whether the guardian is dead. */
 const GUARDIAN_DEAD = 1 << 4;
+/** The most questions of one talk that are answered, and talks until all instruments are there. */
+const MOST_ANSWERS = 3;
+const MOST_TALKS = 10;
 const BAG = 28;
 /** Whoever is this near to where a guide sends somebody is who it means. */
 const NEARBY = 14;
@@ -58,8 +62,12 @@ interface Scene {
   at: Spot;
   npc?: (Spot & { creature: Creature }) | undefined;
   loc?: Piece | undefined;
-  /** The guardian of the clue is dead. */
-  isWon?: boolean;
+  /** How far the trail is, and all that belongs to it. */
+  status?: number;
+  /** How far a quest is, by its variable. None has been begun otherwise. */
+  quest?: { variable: string; at: number };
+  /** Which of the answers to give to each question. */
+  answers?: readonly number[];
 }
 
 /** What has come of it. */
@@ -73,6 +81,12 @@ interface Outcome {
   called: string | null;
   /** What the scenery has turned into. */
   became: string | null;
+  /** How far the trail is now. */
+  status: number;
+  /** The answers that were given. */
+  said: string[];
+  /** Those to a question for which there was none any more. */
+  asks: string[];
 }
 
 // eslint-disable-next-line require-yield
@@ -111,10 +125,22 @@ class Stage {
   category = (item: string): string | null =>
     get(this.#objs.get(item) ?? { name: item, file: '', lines: [] }, 'category') ?? null;
 
-  run({ script, bag, at, npc, loc, isWon }: Scene): Outcome {
+  run({ script, bag, at, npc, loc, status = 0, quest, answers: replies }: Scene): Outcome {
     const out: Outcome = {
       ...{ solved: new Set(), about: new Set(), gave: new Set() },
-      ...{ called: null, became: null },
+      ...{ called: null, became: null, status, said: [], asks: [] },
+    };
+    /** A question gives the number of the answer, which stands after its text. */
+    const ask = (args: Value[], count: number) => {
+      const texts = Array.from({ length: count }, (_, i) => String(args[2 * i]));
+      const n = replies?.[out.said.length];
+      // Without any answers at hand, nobody listens to what comes of it.
+      if (replies && n === undefined) {
+        out.asks = texts;
+        throw new Error('Nobody answers.');
+      }
+      out.said.push(texts[n ?? 0]!);
+      return nothing(args[2 * (n ?? 0) + 1]!);
     };
     const has = (item: Value) => {
       out.about.add(String(item));
@@ -164,9 +190,11 @@ class Stage {
       },
     };
     const host: Host = {
-      // Nothing has been done before, but the guardian may be dead.
-      get: (name) => (name === 'trail_status' && isWon ? GUARDIAN_DEAD : 0),
-      set: () => {},
+      get: (name) =>
+        name === 'trail_status' ? out.status : name === quest?.variable ? quest.at : 0,
+      set: (name, value) => {
+        if (name === 'trail_status') out.status = Number(value);
+      },
       command: (name, args) => answers[name]?.(...args),
       own(name, args): Running | undefined {
         if (/^proc,progress_clue_/.test(name)) {
@@ -174,6 +202,8 @@ class Stage {
           return nothing();
         }
         if (name === 'proc,trail_puzzle_complete') return nothing(true);
+        const choice = /^proc,p_choice(\d)/.exec(name);
+        if (choice) return ask(args, Number(choice[1]));
         // What is only said or shown.
         if (/^proc,(chat|mesbox|objbox|doubleobjbox|displaymessage|music)/.test(name)) {
           return nothing();
@@ -236,7 +266,11 @@ export function readClues(content: Content, library: Library, world: Setting): C
     const takes: string[] = [];
     let guardian: string | null = null;
     for (let i = 0; i < MOST_ROUNDS; i++) {
-      const out = stage.run({ ...scene, bag: [clue, ...takes], isWon: guardian !== null });
+      const out = stage.run({
+        ...scene,
+        bag: [clue, ...takes],
+        status: guardian ? GUARDIAN_DEAD : 0,
+      });
       if (out.solved.has(clue) || out.gave.has(String(casket))) return { takes, guardian };
       if (out.called && !guardian) {
         guardian = out.called;
@@ -271,17 +305,111 @@ export function readClues(content: Content, library: Library, world: Setting): C
     return spotOf([...(alone.length > 0 ? alone : good)].sort((a, b) => away(a) - away(b))[0]!);
   }
 
-  interface Way {
+  interface Way extends Partial<Pick<Clue, 'guardian' | 'silent'>> {
     kind: ClueKind;
     at: Spot | null;
     steps: GuideStep[];
-    guardian?: Clue['guardian'];
   }
   const step = (id: string, parts: Doing[], more: Partial<GuideStep> = {}): GuideStep => ({
     ...{ id, when: {}, do: parts },
     ...more,
   });
   const amounts = (items: string[]) => Object.fromEntries(items.map((i) => [nameOf(i), 1]));
+
+  /** All that may come of a talk, by what is answered. */
+  function* talksWith(scene: Omit<Scene, 'answers'>, answers: number[] = []): Generator<Outcome> {
+    const out = stage.run({ ...scene, answers });
+    if (out.asks.length === 0) yield out;
+    else if (answers.length < MOST_ANSWERS) {
+      for (const i of out.asks.keys()) yield* talksWith(scene, [...answers, i]);
+    }
+  }
+
+  /**
+   * Who hands out the instruments that coordinates take, one after the other, to whoever has such
+   * a clue. Nobody can see how far that is, so each talk has the answers for all cases: the first
+   * time, and when what was given is lost.
+   */
+  function round(clue: string, takes: string[]): Pick<Clue, 'steps' | 'silent'> {
+    const scripts = [...speakingOf(/^opnpc1,/, new RegExp(`\\b(${takes.join('|')})\\b`, 'g'))];
+    const speak = new Set(scripts.flatMap(([, names]) => names));
+    const people = world.spawns.flatMap((npc) => {
+      const script = scriptOf('opnpc1', npc.creature);
+      return script && speak.has(script) ? [{ npc, script }] : [];
+    });
+    type Person = (typeof people)[number];
+    const sceneOf = ({ npc, script }: Person, has: string[], status: number) => ({
+      ...{ script, at: npc, npc, bag: [clue, ...has], status },
+    });
+    /** Whoever gives one of these, or else gets it further. The shortest talk comes first. */
+    const ask = (has: string[], wants: string[], status: number) =>
+      people
+        .flatMap((who) =>
+          [...talksWith(sceneOf(who, has, status))].map((out) => ({
+            ...{ who, out, gift: wants.find((item) => out.gave.has(item)) },
+          })),
+        )
+        .filter(({ out, gift }) => gift || out.status !== status)
+        .sort(
+          (a, b) => Number(!a.gift) - Number(!b.gift) || a.out.said.length - b.out.said.length,
+        )[0];
+
+    const talks: { who: Person; gift: string | undefined; has: string[]; status: number }[] = [];
+    const words = new Map<string, Set<string>>();
+    const hear = (who: Person, said: string[]) => {
+      const { name } = who.npc.creature;
+      words.set(name, new Set([...(words.get(name) ?? []), ...said]));
+    };
+    const has: string[] = [];
+    let status = 0;
+    for (let i = 0; i < MOST_TALKS && has.length < takes.length; i++) {
+      const wants = takes.filter((item) => !has.includes(item));
+      const next = ask(has, wants, status);
+      if (!next) return { steps: [], silent: {} };
+      const { who, out, gift } = next;
+      talks.push({ who, gift, has: [...has], status });
+      hear(who, out.said);
+      status = out.status;
+      if (gift) has.push(gift);
+    }
+    for (const item of has) {
+      const again = ask(
+        has.filter((other) => other !== item),
+        [item],
+        status,
+      );
+      if (again?.gift) hear(again.who, again.out.said);
+    }
+
+    /** A quest that keeps somebody from speaking of it while it is under way. */
+    const silent: Record<string, string> = {};
+    for (const { who, gift, has, status } of talks) {
+      const source = [...library.reach(who.script)].map(library.source).join('\n');
+      for (const [variable, { name, complete }] of questVariables(content)) {
+        if (!new RegExp(`%${variable}\\b`).test(source)) continue;
+        const end = Number(library.constant(complete));
+        const isDeaf = Array.from({ length: Math.max(0, end - 1) }, (_, i) => i + 1).some(
+          (at) =>
+            ![...talksWith({ ...sceneOf(who, has, status), quest: { variable, at } })].some(
+              (out) => (gift ? out.gave.has(gift) : out.status !== status),
+            ),
+        );
+        if (isDeaf) silent[who.npc.creature.name] = name;
+      }
+    }
+    const steps = talks.map(({ who, gift }, i) => {
+      const { name } = who.npc.creature;
+      const at = whereIs(people.filter((p) => p.script === who.script).map((p) => p.npc));
+      const choose = [...words.get(name)!];
+      const to: Doing = { talk: name, ...(at && { at }), ...(choose.length > 0 && { choose }) };
+      const id = `round_${i + 1}`;
+      if (!gift) return step(id, [to], { when: { lacks: takes.map(nameOf), before: [id] } });
+      const done = { has: { [nameOf(gift)]: 1 } };
+      return step(id, [to], { when: { lacks: [nameOf(gift)] }, done });
+    });
+    return { steps, silent };
+  }
+  const rounds = new Map<string, ReturnType<typeof round>>();
 
   function dig(clue: string, at: Spot): Way | null {
     const found = solve(clue, { script: `opheld1,${SPADE}`, at });
@@ -290,9 +418,13 @@ export function readClues(content: Content, library: Library, world: Setting): C
     const guardian = creature ? { name: creature.name, level: creature.level } : null;
     const { name = '' } = guardian ?? {};
     const spade = get(objs.get(SPADE)!, 'iop1')!;
+    const { takes } = found;
+    const kinds = takes.join(' ');
+    if (takes.length > 0 && !rounds.has(kinds)) rounds.set(kinds, round(clue, takes));
+    const { steps = [], silent = {} } = rounds.get(kinds) ?? {};
     return {
-      kind: found.takes.length > 0 ? 'coordinates' : 'dig',
-      ...{ at, guardian },
+      kind: takes.length > 0 ? 'coordinates' : 'dig',
+      ...{ at, guardian, silent },
       steps: [
         ...(guardian
           ? [
@@ -302,13 +434,14 @@ export function readClues(content: Content, library: Library, world: Setting): C
               }),
             ]
           : []),
+        ...steps,
         step(
           'dig',
           [
             { go: true, at, within: 1 },
             { interact: nameOf(SPADE), option: spade },
           ],
-          { needs: amounts([SPADE, ...found.takes]), ...(guardian && { danger: true }) },
+          { needs: amounts([SPADE, ...takes]), ...(guardian && { danger: true }) },
         ),
       ],
     };
@@ -430,13 +563,13 @@ export function readClues(content: Content, library: Library, world: Setting): C
         ? dig(key, at)
         : search(key, placed);
     if (!found) return [];
-    const { guardian = null, ...way } = found;
+    const { guardian = null, silent = {}, ...way } = found;
     const text = (param(obj, 'trail_desc') ?? get(obj, 'desc') ?? '')
       .replace(/@\w{3}@/g, '')
       .replace(/\s*\|\s*/g, ' ')
       .trim();
     // Whoever leaves the key may live there too.
     const isWild = way.steps.some(({ do: parts }) => parts.some((d) => d.at && inWilderness(d.at)));
-    return [{ item: nameOf(key), key, tier, text, ...way, isWild, guardian }];
+    return [{ item: nameOf(key), key, tier, text, ...way, isWild, guardian, silent }];
   });
 }

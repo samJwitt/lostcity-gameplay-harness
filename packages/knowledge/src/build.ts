@@ -17,6 +17,8 @@ import { findDoors, findLinks, type Link } from './links.ts';
 import { parseMap } from './map-square.ts';
 import {
   altarPortals,
+  baxtorianFalls,
+  crandorWall,
   crewLinks,
   essenceMine,
   mazeWalls,
@@ -40,7 +42,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 31;
+export const SCHEMA = 32;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -175,6 +177,8 @@ export function readWorld(content: Content) {
     ...essenceMine(content, spawns, scenery, closed),
     ...mazeWalls(scenery, closed),
     ...plankBridges(scenery, closed),
+    ...baxtorianFalls(scenery, closed),
+    ...crandorWall(content, scenery),
   ].map((l) => ({
     ...l,
     ...(l.with && { with: itemName(l.with) }),

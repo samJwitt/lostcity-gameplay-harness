@@ -11,7 +11,7 @@ Paths that begin with `scripts/` are in the pinned Content repository, which the
 | 1    | This design                                                          | **Done**  |
 | 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | **Done**  |
 | 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | **Done**  |
-| 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | Not begun |
+| 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | **Done**  |
 | 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | Not begun |
 
 The parts build on each other, so do them in this order, one session each. Every part ends with a tested commit on `main` and brings this table and the text below up to date. After parts 2 to 4, a clue that cannot be done yet ends the skill with a reason, so `main` can be played with at any time.
@@ -54,14 +54,12 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 - **Puzzle box:** `hard_riddle014`, `016` to `021`, `025`, `026`. A window of 5 by 5 with 24 pieces named "Sliding piece", in one of three pictures. **The window stays open when the puzzle is solved.**
 - **Guardian:** the first dig calls a Zamorak Wizard (level 65) or a Saradomin Wizard (level 108), and gives no casket. Once he is dead, dig again. He is gone if the character gets more than 17 tiles away, and the next dig calls him anew. Both fight with spells as soon as they are kept at a distance.
 
-**The three instruments** come from a round that starts with a coordinate clue in the bag: the Observatory professor (the choice about Treasure Trails), Murphy at Port Khazard (Sextant), Brother Kojo at the Clock Tower (Watch), and the professor again (Chart). They are kept for good, and whoever gave one gives it again if it is lost. The professor only talks about this before the Observatory Quest is begun or after it is complete. How far the round is, the client is not told.
+**The three instruments** come from a round that starts with a coordinate clue in the bag: the Observatory professor (the choice about Treasure Trails), Murphy at Port Khazard (Sextant), Brother Kojo at the Clock Tower (Watch), and the professor again (Chart). They are kept for good, and whoever gave one gives it again if it is lost. The professor only talks about this before the Observatory Quest is begun or after it is complete, and all of them only while such a clue is in the bag. How far the round is, the client is not told.
 
-**What can be reached.** `pnpm knowledge` tries every place from Lumbridge with the pack's router. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, nine are left that the router knows no way to (`CUT_OFF` in `packages/knowledge/clue-check.ts`):
+**What can be reached.** `pnpm knowledge` tries every place from Lumbridge with the pack's router. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, seven are left that the router knows no way to (`CUT_OFF` in `packages/knowledge/clue-check.ts`):
 
 | Clue                            | Where                           | What is in the way                                                                                                                                                          |
 | ------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `medium_sextant006`             | 2512,3467                       | The island at Baxtorian Falls: a raft, then a rope. The guide `waterfall` does it.                                                                                          |
-| `medium_sextant008`             | 2848,3296                       | Crandor. The guide `dragon` goes there.                                                                                                                                     |
 | `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: an axe, a machete and the Radimus notes. The guide `legends` cuts a way in.                                                                             |
 | `hard_sextant020`               | 2961,3024                       | The shipyard on Karamja. The worker at the gate asks for a password, also after The Grand Tree, until Monkey Madness has got past its start. The guide `grandtree` says it. |
 | `hard_sextant024`               | 2542,3031                       | Gu'Tanoth, behind the rocks that are jumped over.                                                                                                                           |
@@ -95,6 +93,7 @@ interface Clue {
   at: Spot | null; // where, or null if it depends on who is found
   isWild: boolean; // some step of it is in the Wilderness
   guardian: { name: string; level: number } | null;
+  silent: Record<string, string>; // who hands out nothing while which quest is under way
 }
 ```
 
@@ -113,6 +112,7 @@ It ends early, with what there is to know, if:
 
 - something is missing: who sells a Spade, that the instruments are not there yet, which quest or item the way takes;
 - the clue is in the Wilderness, or has a guardian: once as a warning, with how deep, or his level and hardest hit. Asking again means yes, as with every `NOT STARTED YET`;
+- a quest that is under way keeps those silent who hand out the instruments;
 - it cannot be done at all.
 
 A step of a clue needs what a step of a quest needs: fetching, food, room, gear, the leave to enter the Wilderness for that step only. Quests and clues share that part, `carryOut` in `core/src/skills/step.ts`; the journal is only for quests. What is known of a clue is in `core/src/clues.ts`, the skill in `core/src/skills/clue.ts`.
@@ -138,7 +138,7 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - Clue scrolls in `leavings()`, with the share from the call.
 - `pnpm knowledge` checks that every clue in play has steps, that whom and what they name is there, and that there is a way for somebody with all quests. What has no way is listed by name with a reason, and the check fails if that list is not exactly right.
 
-**Done:** all 186 clues have a kind and steps, the counts are those of the table above, and the list has the nine above. What the next parts should know of the steps:
+**Done:** all 186 clues have a kind and steps, the counts are those of the table above, and the list had nine, of which part 4 opened two. What the next parts should know of the steps:
 
 - They leave a casket shut. The skill opens it.
 - A closed chest gives the clue as it is opened, and an open one as it is searched, so both parts of that step are `maybe`. Look for the end of the clue after each part, or the second is done for the next clue, in vain.
@@ -171,7 +171,17 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - The instruments as steps of their own, done when a coordinate clue is there and one is missing. As the client is not told how far the round is, each talk is tried in order, and what is said tells the rest. If the Observatory Quest is under way, the skill ends and says so.
 - The ways to Crandor and to the island at Baxtorian Falls. If the router can learn them as links, everybody gains; otherwise they are steps of the clue, taken from the guides.
 
-**Done when** all 56 medium clues are solved on three seeds, among them one that begins without instruments.
+**Done:** all 56 medium clues are solved on four seeds, two of which begin without the instruments, and ten whole medium trails end with a reward. What the last part should know:
+
+- **The round for the instruments is worked out from the scripts** (`round` in `knowledge/src/clues.ts`): it runs the talks of everybody whose script hands one out, with every answer to every question, and keeps what gets further. So no name and no answer stands in the code. The steps `round_1` to `round_4` come before the digging. Each is done when its instrument is there, and the first, which gives nothing, when it was gone through. `Clue.silent` says which quest keeps whom from speaking.
+- **A round that was broken off goes on where it was.** Whom the character has talked to for this clue is kept in `player.trail`, so a fight on the way does not begin it anew. If that is lost, as at a restart, the talks are tried in order again, which does no harm.
+- **The bank is looked at first.** What a clue's own steps would bring is taken from the bank if it is there, and `CLUE` only names those who have it if it is not.
+- **Nobody goes for instruments or a key in vain:** if the way to the clue's own place takes a quest or a level, or none is known, the skill says so before the round. What the way takes is also in the `CLUE` line.
+- **Danger is what lies ahead** (`perilOf`): the key for `medium_riddle001` comes from the Wilderness, the chest is elsewhere. So there is one warning (`AT_STAKE` says what a death costs), and none any more once the key is there. `whyNotYet` still holds back clues that are themselves in the Wilderness, and guardians. Part 5 only has to take both out there: the warning is already written for them.
+- **Both ways are links of the router** (`baxtorianFalls` and `crandorWall` in `knowledge/src/passages.ts`). A raft led to the island already. From there a rope leads on, or the current back to the shore. Crandor is reached through the wall under it after Dragon Slayer, and left by it at any time.
+- **A step fetches what its way takes** (`takeFare` in `skills/step.ts`): coins as before, and now a rope or a pass too, if the bank has it. It then counts as kept (`memory.fare`), or making room for the reward would put it back.
+- **Of the hard clues,** those without a puzzle, a guardian or the Wilderness are solved but for the web in the sewers and the one in the Duel Arena, which ends at once and says that no way is known.
+- **In the simulator,** settings that are yes or no now are true or false for the scripts. Before, nobody there knew a coordinate clue when they saw one. `pnpm sim clues` plays the seeds 1, 4, 7 and so on without the instruments.
 
 ### Part 5: hard clues
 

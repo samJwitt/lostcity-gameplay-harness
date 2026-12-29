@@ -143,7 +143,7 @@ function takeAlong(
 /** Get what is missing out of the bank. Returns why that is not possible, or null. */
 export async function fetch(
   ctx: Ctx,
-  { guide, at, food, next }: Pick<Job, 'guide' | 'at' | 'food' | 'next'>,
+  { guide, at, memory, food, next }: Pick<Job, 'guide' | 'at' | 'memory' | 'food' | 'next'>,
   step: GuideStep,
   needs: Record<string, number>,
   wants: Record<string, number> = {},
@@ -172,7 +172,7 @@ export async function fetch(
   const isWorthIt = (item: string) =>
     player.bank === null || Object.entries(player.bank).some(([b, n]) => n > 0 && willDo(item)(b));
   if (Object.keys(lacks).some(isWorthIt)) {
-    const isKept = isOneOf(keepFor(guide, at));
+    const isKept = isOneOf([...keepFor(guide, at), ...(memory.fare ?? [])]);
     const slots = Object.entries(lacks).reduce(
       (n, [item, k]) => n + (player.world?.stacks(item) ? 1 : k),
       0,
@@ -251,20 +251,34 @@ const isOneOf = (items: string[]) => {
   return ({ name }: { name: string }) => all.some((does) => does(name));
 };
 
-/** Coins for the way there and back, when a ship or a toll asks for some and the bank has them. */
-async function takeFare(ctx: Ctx, problem: string): Promise<boolean> {
+/** What a way takes, if all of that are things, or null if it also takes a quest or a level. */
+export function fareOf(missing: string): { item: string; amount: number }[] | null {
+  const parts = missing.split(' and ').map((part) => /^(\d+) (.+)$/.exec(part));
+  if (parts.includes(null)) return null;
+  return parts.map((part) => ({ item: part![2]!, amount: Number(part![1]) }));
+}
+
+/**
+ * What the way takes, if the bank has it: coins for a ship or a toll, enough to come back too, a
+ * pass, or a rope. Not if the way also takes a quest or a level.
+ */
+async function takeFare(ctx: Ctx, problem: string, memory: QuestMemory): Promise<boolean> {
   const { player } = ctx;
-  const fare = Number(/^The way to .* takes (\d+) Coins\.$/.exec(problem)?.[1] ?? 0);
+  const all = fareOf(/^The way to .*? takes (\d+ .+)\.$/.exec(problem)?.[1] ?? '');
+  if (!all) return false;
   const { bank } = player;
-  if (fare === 0 || (bank !== null && (bank['Coins'] ?? 0) + count(player.now!, 'Coins') < fare)) {
-    return false;
-  }
+  const has = (item: string) => count(player.now!, item);
+  if (bank !== null && all.some((i) => (bank[i.item] ?? 0) + has(i.item) < i.amount)) return false;
+  memory.fare = all.map(({ item }) => item);
   const end = await useBank(
     ctx,
     () => false,
-    (holds) => (holds.includes('Coins') ? [{ item: 'Coins', amount: 2 * fare }] : []),
+    (holds) =>
+      all
+        .filter(({ item, amount }) => holds.includes(item) && has(item) < amount)
+        .map(({ item, amount }) => ({ item, amount: item === 'Coins' ? 2 * amount : amount })),
   );
-  return end.status === 'done' && count(player.now!, 'Coins') >= fare;
+  return end.status === 'done' && all.every(({ item, amount }) => has(item) >= amount);
 }
 
 /** Some places cannot be left for the bank, or it takes more than a way to get there again. */
@@ -292,14 +306,14 @@ async function takeFood(
   { food, left: guide, at, memory, next }: Job,
   step: GuideStep,
 ): Promise<SkillEnd | null> {
-  const { laid = [] } = memory;
+  const { laid = [], fare = [] } = memory;
   const { player } = ctx;
   const most = typeof step.light === 'number' ? step.light : null;
   const isBare = most !== null;
   const wanted = isBare ? null : food;
   if (!wanted && !isBare) return null;
   // What was taken off for the sake of the guide is worn again on the way, if it is at hand.
-  const isKept = isOneOf([...keepFor(guide, at, step), ...(step.light ? [] : laid)]);
+  const isKept = isOneOf([...keepFor(guide, at, step), ...fare, ...(step.light ? [] : laid)]);
   const isUseful = (i: ItemSlot) => isKept(i) || (!isBare && isTool(i.name));
   const isFar = step.danger === 'far';
   const spare = step.room ?? SPARE;
@@ -369,12 +383,12 @@ async function takeFood(
  */
 async function tidyUp(
   ctx: Ctx,
-  guide: Guide,
+  { guide, memory }: Job,
   step: GuideStep,
   gets: Record<string, number>,
 ): Promise<SkillEnd | null> {
   const { player } = ctx;
-  const isKept = isOneOf(keepFor(guide));
+  const isKept = isOneOf([...keepFor(guide), ...(memory.fare ?? [])]);
   const isLeft = (i: ItemSlot) =>
     !isKept(i) && !player.isMeal(i) && !player.unbankable.has(i.name) && !player.kept.has(i.name);
   const left = player.now!.inventory.filter(isLeft).length;
@@ -552,7 +566,7 @@ export async function carryOut(
     if (failed) return failed;
   }
   if (!isHalfDone && !step.light && isInReach()) {
-    const failed = await tidyUp(ctx, guide, step, gets);
+    const failed = await tidyUp(ctx, job, step, gets);
     if (failed) return failed;
   }
   const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
@@ -616,7 +630,7 @@ export async function carryOut(
       ctx.prey = null;
     });
   if (problem === null && memory.lost === step.id) memory.lost = undefined;
-  if (typeof problem === 'string' && (await takeFare(ctx, problem))) return 'again';
+  if (typeof problem === 'string' && (await takeFare(ctx, problem, memory))) return 'again';
   if (problem !== null && typeof problem !== 'string') {
     return { ...problem, reason: `${describeStep(step)}: ${problem.reason}` };
   }

@@ -9,6 +9,7 @@ function scripted(text: string, more: object = {}, facts: object = {}) {
   const library = new Library({ files: (kind: string) => (kind === 'rs2' ? [file] : []) } as never);
   const land = {
     ...{ library, windows: new Map(), vacant: new Set(), usual: () => '4' },
+    isYesOrNo: () => false,
     creatures: new Map([['ogre', { config: { lines: [['strength', '40']] } }]]),
     quests: [{ variable: 'cake' }],
     types: new Map([['opendoor', { key: 'opendoor' }]]),
@@ -167,6 +168,23 @@ describe('a script about scenery', () => {
     );
     game.start('oploc1,lever', {});
     expect(shown).toBe(1);
+  });
+
+  it('takes the yes of a setting that is either true or false for true', () => {
+    const game = scripted(
+      `
+      [opnpc1,baker]
+      if (oc_param(sword, is_sharp) = true) %cake = 1;
+      if (oc_param(loaf, is_sharp) = true) %crumbs = 1;`,
+      {},
+      {
+        isYesOrNo: (name: string) => name === 'is_sharp',
+        itemParam: (item: string) => (item === 'sword' ? 'yes' : undefined),
+        usual: () => 'null',
+      },
+    );
+    game.start('opnpc1,baker', {});
+    expect([game.get('cake'), game.get('crumbs')]).toEqual([1, 0]);
   });
 
   it('counts as the engine does', () => {

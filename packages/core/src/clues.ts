@@ -9,7 +9,8 @@ import {
   type Spot,
   type World,
 } from '@harness/protocol';
-import { lacking, willDo } from './quests/guide.ts';
+import { carried } from './player.ts';
+import { countOf, lacking, willDo } from './quests/guide.ts';
 import { traveller } from './whereabouts.ts';
 import { callSpot } from './workplaces.ts';
 
@@ -26,9 +27,6 @@ export const REWARDS: Readonly<Record<Clue['tier'], number>> = { easy: 4, medium
 
 /** What the harness cannot do yet, by kind. */
 const NOT_YET: Partial<Record<Clue['kind'], string>> = {
-  coordinates: 'finding a place by its coordinates, with a Sextant, Watch and Chart',
-  locked: 'getting the key that it takes',
-  challenge: 'answering the question that is asked there',
   puzzle: 'the puzzle box that is given there',
 };
 
@@ -96,6 +94,27 @@ function task(clue: Clue): string {
   }
 }
 
+/** What each step of a clue brings that a later one takes, such as a key. */
+const gains = (step: GuideStep): string[] => Object.keys(step.done?.has ?? {});
+
+/**
+ * The steps that still have to come before the last one, to get what that takes. What the bank has
+ * needs no step, as far as that is known.
+ */
+export function stepsAhead(
+  { steps }: Clue,
+  s: Snapshot,
+  bank: Record<string, number> | null,
+): GuideStep[] {
+  const [bag, stored] = [carried(s), bank ?? {}];
+  const isHere = (item: string) => countOf(bag, item) + countOf(stored, item) > 0;
+  return steps.filter(({ when }) => when.lacks && !when.lacks.some(isHere));
+}
+
+/** What those steps bring that is not in the bag, though it may be in the bank. */
+export const broughtBy = ({ steps }: Clue, s: Snapshot): string[] =>
+  Object.keys(lacking(Object.fromEntries(steps.flatMap(gains).map((item) => [item, 1])), s));
+
 const numbers = ({ x, z, level }: Spot) => `${x},${z}${level > 0 ? `,${level}` : ''}`;
 
 /** What a clue asks and where, for the model and the owner. */
@@ -107,31 +126,66 @@ export function describeTask(world: World, clue: Clue, s: Snapshot): string {
 /** How deep in the Wilderness a place is, which is how many levels apart others may attack. */
 const depth = ({ z }: Spot) => Math.floor((z - (z >= 9920 ? 9920 : 3520)) / 8) + 1;
 
-/** What may kill the character over a clue, or null. */
-export function perilOf({ isWild, guardian, at, steps }: Clue): string | null {
-  const wild = [at, ...steps.flatMap((step) => step.do.map((d) => d.at))].find(
+/**
+ * How a clue gets what its last step takes, in words, or null if all that is there: a key from whom
+ * it kills, or instruments from those who hand them out.
+ */
+function describeAhead(world: World, ahead: GuideStep[]): string | null {
+  const who = ahead.flatMap(({ do: [doing] }) => {
+    const { kill, talk, at } = doing!;
+    const name = kill ?? talk;
+    if (!name) return [];
+    const levels = kill && world.foes[kill] ? Object.keys(world.foes[kill]) : [];
+    const level = levels.length === 1 ? `, level ${levels[0]},` : '';
+    return [`${name}${level}${at ? ` at ${numbers(at)} (${callSpot(world, at)})` : ''}`];
+  });
+  const items = ahead.flatMap(gains);
+  if (who.length === 0 || items.length === 0) return null;
+  const isFight = ahead.some((step) => step.do.some((d) => d.kill));
+  return `Before that it gets ${items.join(', ')} ${isFight ? 'by killing' : 'by going to'} ${who.join(', then ')}.`;
+}
+
+/** What may kill the character over what is left of a clue, or null. */
+export function perilOf(clue: Clue, ahead: GuideStep[] = clue.steps): string | null {
+  const { guardian, at, steps } = clue;
+  const left = [...ahead, ...steps.slice(-1)];
+  const wild = [at, ...left.flatMap((step) => step.do.map((d) => d.at))].find(
     (spot) => spot && inWilderness(spot),
   );
   const perils = [
-    isWild && `It leads into the Wilderness${wild ? `, level ${depth(wild)}` : ''}.`,
+    wild && `It leads into the Wilderness, level ${depth(wild)}.`,
     guardian && `${guardian.name}, level ${guardian.level}, comes and attacks whoever digs there.`,
   ].filter(Boolean);
   return perils.length > 0 ? perils.join(' ') : null;
 }
 
 /** Why the harness cannot do a clue yet, or null if it can. */
-export function whyNotYet({ kind, isWild, guardian }: Clue): string | null {
+export function whyNotYet({ kind, at, guardian }: Clue): string | null {
   if (NOT_YET[kind]) return NOT_YET[kind];
   if (guardian) return 'the fight against whoever guards the place';
-  return isWild ? 'clues in the Wilderness' : null;
+  return at && inWilderness(at) ? 'clues in the Wilderness' : null;
+}
+
+/** Who will not say what a clue still takes until a quest is done that is under way, or null. */
+export function whoIsSilent({ silent }: Clue, s: Snapshot, ahead: GuideStep[]): string | null {
+  for (const { talk } of ahead.flatMap((step) => step.do)) {
+    const quest = talk && silent[talk];
+    if (quest && s.quests?.started.includes(quest)) {
+      return `${talk} says nothing about treasure trails while "${quest}" is under way, but does again once it is complete`;
+    }
+  }
+  return null;
 }
 
 /** That there is only ever one clue, which is a reason to do it or to be rid of it. */
 export const ONLY_ONE = 'No creature leaves another clue scroll while this one is in BAG or BANK.';
 
-/** All that a clue takes, in any of its steps. */
-export const needsOfClue = ({ steps }: Clue): Record<string, number> =>
-  Object.assign({}, ...steps.map((step) => step.needs ?? {}));
+/** All that a clue takes, in any of its steps, but for what they bring themselves. */
+export function needsOfClue({ steps }: Clue): Record<string, number> {
+  const brought = new Set(steps.flatMap(gains));
+  const all = steps.flatMap((step) => Object.entries(step.needs ?? {}));
+  return Object.fromEntries(all.filter(([item]) => !brought.has(item)));
+}
 
 /** The line of the state about the clue scroll that the character has, or null without one. */
 export function describeClue(
@@ -152,7 +206,9 @@ export function describeClue(
   const { clue } = held;
   const at = placeOfClue(world, clue, s);
   const way = at && world.route(s.me, at, traveller(s))?.steps.length;
-  const far = way ? `, ${way} steps from here` : ', and no way there is open now';
+  const takes = at && !way && world.missing(s.me, at, traveller(s));
+  const shut = takes ? `, and the way there takes ${takes}` : ', and no way there is open now';
+  const far = way ? `, ${way} steps from here` : shut;
   const needs = Object.entries(lacking(needsOfClue(clue), s)).map(([item, n]) => {
     const isBanked = Object.entries(bank ?? {}).some(
       ([name, has]) => has >= n && willDo(item)(name),
@@ -160,10 +216,14 @@ export function describeClue(
     return `${item} ${isBanked ? 'from BANK' : bank ? '(NOT THERE YET)' : '(not in BAG)'}`;
   });
   const why = whyNotYet(clue);
+  const ahead = stepsAhead(clue, s, bank);
+  const silent = whoIsSilent(clue, s, ahead);
   return [
     `CLUE ${clue.tier}, ${where}: ${describeTask(world, clue, s)}${far}.`,
     needs.length > 0 && `Takes ${needs.join(', ')}.`,
-    perilOf(clue),
+    describeAhead(world, ahead),
+    silent && `That CANNOT be done now: ${silent}.`,
+    perilOf(clue, ahead),
     why && `The clue tool CANNOT DO this one yet: ${why}.`,
     ONLY_ONE,
   ]

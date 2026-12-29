@@ -323,6 +323,12 @@ export class Land {
     return config && get(config, 'default');
   }
 
+  /** Whether a setting is either true or false, which its configuration writes as yes and no. */
+  isYesOrNo(name: string): boolean {
+    const config = this.#params.get(name);
+    return !!config && get(config, 'type') === 'boolean';
+  }
+
   /** What lies there by itself. */
   ground({ x, z, level }: Spot, radius: number): GroundSpawn[] {
     const found: GroundSpawn[] = [];

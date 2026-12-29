@@ -617,3 +617,59 @@ export function* plankBridges(all: Scenery[], walls: Collision): Generator<Link>
     }
   }
 }
+
+/** Longer than the way round on foot, so that nobody lets the river carry him as a shortcut. */
+const RAPIDS = 100;
+
+/**
+ * Over the river at Baxtorian Falls, from the small island where the raft ends: with a rope to the
+ * rock before the falls and from its tree down to the ledge, whence a barrel leads out, or swimming,
+ * which the current ends at the shore below. The rope is kept.
+ */
+export function* baxtorianFalls(all: Scenery[], walls: Collision): Generator<Link> {
+  const rope = { with: 'rope', answers: [], levels: {}, items: { rope: 1 } };
+  const find = (key: string) => all.find((it) => it.type.key === key);
+  const useOf = ({ level, x, z, type }: Scenery): Link['use'] => ({
+    ...{ level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false },
+  });
+  const rock = find('crossing_rock_waterfall_quest');
+  const tree = find('overhanging_tree1_waterfall_quest');
+  if (!rock || !tree) return;
+  const { level } = rock;
+  // The script asks for one of these, from which it is not too far.
+  const [low, high] = [parseCoord('0_39_54_14_20'), parseCoord('0_39_54_18_25')];
+  const shore = parseCoord('0_39_53_31_21');
+  const beside = { level, x: rock.x + 1, z: rock.z };
+  for (let { x } = low; x <= high.x; x++) {
+    for (let { z } = low; z <= high.z; z++) {
+      const from = { level, x, z };
+      if (!walls.canStand(level, x, z)) continue;
+      yield { from, to: beside, use: useOf(rock), cost: RAPIDS, ...rope };
+      const swim = { answers: [], levels: {}, items: {} };
+      yield { from, to: shore, use: useOf(rock), cost: RAPIDS, ...swim };
+    }
+  }
+  const ledge = parseCoord('0_39_54_15_7');
+  for (const at of walls.around(tree)) {
+    yield { from: { level, ...at }, to: ledge, use: useOf(tree), cost: 6, ...rope };
+  }
+}
+
+/**
+ * The wall between the volcanoes of Karamja and Crandor. From Crandor it opens for anyone, and the
+ * other way for whoever has gone through it before, which only the quest tells for sure.
+ */
+export function* crandorWall(content: Content, all: Scenery[]): Generator<Link> {
+  const quest = questNames(content).get('dragon');
+  const wall = all.find((it) => it.type.key === 'dragonsecretdoor');
+  if (!quest || !wall) return;
+  const { level, x, z, type } = wall;
+  const use = { level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false };
+  const [crandor, karamja] = [
+    { level, x, z },
+    { level, x, z: z - 1 },
+  ];
+  const rest = { use, answers: [], cost: 6, levels: {}, items: {} };
+  yield { from: crandor, to: karamja, ...rest };
+  yield { from: karamja, to: crandor, ...rest, quests: [quest] };
+}

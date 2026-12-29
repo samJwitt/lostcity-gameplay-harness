@@ -24,6 +24,7 @@ const objs = [
   clue('easy_3'),
   clue('medium_1'),
   clue('medium_2'),
+  clue('medium_3', 'param=trail_sextant,yes', 'param=trail_coord,0_50_50_7_7'),
   clue('hard_1', 'param=trail_coord,0_50_58_1_1', 'param=trail_sextant,yes'),
   clue('hard_2'),
   thing('casket', 'Casket'),
@@ -31,10 +32,11 @@ const objs = [
   thing('sum', 'Challenge scroll', 'param=trail_challenge_answer,42'),
   thing('pieces', 'Puzzle box', 'iop1=Open'),
   thing('box_key', 'Box key'),
+  thing('map', 'Map'),
 ]
   .join('\n')
-  .replace(/(param=trail_coord,0_50_(?:50_5_5|58_1_1))/g, '$1\nparam=trail_casket,casket')
-  .replace(/param=trail_sextant,yes/, '$&\nparam=trail_guardian,sage');
+  .replace(/(param=trail_coord,0_50_(?:50_5_5|50_7_7|58_1_1))/g, '$1\nparam=trail_casket,casket')
+  .replace(/(58_1_1\n.*\nparam=trail_sextant,yes)/, '$1\nparam=trail_guardian,sage');
 
 /** A few clues that no game has, solved by scripts like those of the game. */
 const content = openContent(
@@ -45,15 +47,17 @@ const content = openContent(
           ...['easy_1', 'easy_2', 'easy_3', 'medium_1', 'medium_2', 'hard_1', 'hard_2'].map(
             (key, i) => `${i + 1}=trail_clue_${key}`,
           ),
-          ...['casket', 'watch', 'sum', 'pieces', 'box_key', 'spade'].map(
+          ...['casket', 'watch', 'sum', 'pieces', 'box_key', 'spade', 'map'].map(
             (k, i) => `${i + 8}=${k}`,
           ),
+          '15=trail_clue_medium_3',
         ].join('\n'),
-        'pack/npc.pack': '1=baker\n2=other_baker\n3=teacher\n4=rat\n5=sage\n6=riddler',
+        'pack/npc.pack':
+          '1=baker\n2=other_baker\n3=teacher\n4=rat\n5=sage\n6=riddler\n7=scholar\n8=sailor',
         'pack/loc.pack': '1=box_shut\n2=box_open\n3=safe',
         'scripts/minigames/game_trail/all.enum': [
           list('easy', 'easy_1', 'easy_2', 'easy_3'),
-          list('medium', 'medium_1', 'medium_2'),
+          list('medium', 'medium_1', 'medium_2', 'medium_3'),
           list('hard', 'hard_1', 'hard_2'),
         ].join('\n'),
         'scripts/minigames/game_trail/all.obj': objs,
@@ -63,6 +67,8 @@ const content = openContent(
           thing('other_baker', 'Baker', 'op1=Talk-to'),
           thing('teacher', 'Teacher', 'op1=Talk-to'),
           thing('riddler', 'Riddler', 'op1=Talk-to'),
+          thing('scholar', 'Scholar', 'op1=Talk-to'),
+          thing('sailor', 'Sailor', 'op1=Talk-to'),
           thing('rat', 'Rat', 'op2=Attack', 'vislevel=2'),
           thing('sage', 'Angry sage', 'op2=Attack', 'vislevel=70'),
         ].join('\n'),
@@ -71,12 +77,15 @@ const content = openContent(
           thing('box_open', 'Open box', 'op1=Search'),
           thing('safe', 'Safe', 'op1=Open'),
         ].join('\n'),
-        'scripts/all.constant': '^false = 0',
+        'scripts/all.constant': '^false = 0\n^stars_complete = 4',
+        'scripts/questlist.if': '[stars]\ntype=text\nbuttontype=normal\ntext=Lost Stars',
         'scripts/all.rs2': `
 [opheld1,spade]
 def_obj $clue = inv_getobj(inv, 0);
 if (distance(coord, oc_param($clue, trail_coord)) > 1) return;
-if (oc_param($clue, trail_sextant) = true & inv_total(inv, watch) = 0) return;
+if (oc_param($clue, trail_sextant) = true) {
+  if (inv_total(inv, watch) = 0 | inv_total(inv, map) = 0) return;
+}
 if (oc_param($clue, trail_guardian) ! null & testbit(%trail_status, 4) = ^false) {
   npc_add(coord, oc_param($clue, trail_guardian), 500);
   return;
@@ -100,6 +109,27 @@ if (inv_total(inv, sum) = 0) {
 p_countdialog;
 if (last_int = oc_param(sum, trail_challenge_answer)) {
   ~progress_clue_medium(trail_clue_medium_1, "Right.");
+}
+
+[proc,update_questlist]
+~send_quest_progress_colour(questlist:stars, %stars, ^stars_complete);
+
+[opnpc1,scholar]
+if (%stars > 0 & %stars < ^stars_complete) {
+  ~chatnpc("Not now.");
+  return;
+}
+def_int $n = ~p_choice2("I am lost.", 1, "Tell me of trails.", 2);
+if ($n = 1) return;
+if (%trail_status = 0) {
+  %trail_status = 32;
+} else if (%trail_status = 64 & inv_total(inv, map) = 0) {
+  if (~p_choice2("Nothing else.", 1, "I need a map.", 2) = 2) inv_add(inv, map, 1);
+}
+[opnpc1,sailor]
+if (%trail_status >= 32 & inv_total(inv, watch) = 0) {
+  %trail_status = 64;
+  inv_add(inv, watch, 1);
 }
 
 [ai_queue3,rat]
@@ -138,7 +168,7 @@ const world = {
   scenery: [stands(1, 9, 9), stands(1, 20, 9), stands(3, 30, 30)],
   spawns: [
     ...[lives(1, 40, 40), lives(2, 5, 40), lives(3, 50, 5), lives(6, 55, 55)],
-    ...[lives(4, 28, 30), lives(4, 60, 60)],
+    ...[lives(4, 28, 30), lives(4, 60, 60), lives(7, 10, 55), lives(8, 60, 10)],
   ],
 };
 const clues = new Map(readClues(content, new Library(content), world).map((c) => [c.key, c]));
@@ -164,9 +194,33 @@ describe('clues', () => {
       ...{ kind: 'coordinates', isWild: true, guardian: { name: 'Angry sage', level: 70 } },
       steps: [
         { id: 'guardian', do: [{ kill: 'Angry sage', level: 70 }] },
-        { id: 'dig', needs: { Spade: 1, Watch: 1 }, danger: true },
+        ...[{ id: 'round_1' }, { id: 'round_2' }, { id: 'round_3' }],
+        { id: 'dig', needs: { Spade: 1, Watch: 1, Map: 1 }, danger: true },
       ],
     });
+  });
+
+  it('have those before the digging who hand out the instruments, each once it is their turn', () => {
+    const choose = ['Tell me of trails.', 'I need a map.'];
+    const scholar = { talk: 'Scholar', at: spot(10, 55), choose };
+    expect(of('medium_3')).toMatchObject({
+      kind: 'coordinates',
+      steps: [
+        // Nothing is given at first, so only whoever has none of it goes there.
+        { do: [scholar], when: { lacks: ['Watch', 'Map'], before: ['round_1'] } },
+        {
+          ...{ do: [{ talk: 'Sailor', at: spot(60, 10) }], when: { lacks: ['Watch'] } },
+          done: { has: { Watch: 1 } },
+        },
+        { do: [scholar], when: { lacks: ['Map'] }, done: { has: { Map: 1 } } },
+        { id: 'dig', needs: { Spade: 1, Watch: 1, Map: 1 } },
+      ],
+    });
+  });
+
+  it('know the quest during which somebody says nothing of trails', () => {
+    expect(of('medium_3')!.silent).toEqual({ Scholar: 'Lost Stars' });
+    expect(of('easy_3')!.silent).toEqual({});
   });
 
   it('are found in what stands at one place, which is opened first', () => {
@@ -228,6 +282,13 @@ describe('clues', () => {
 
   it('are left out if nothing solves them, which the check then says', () => {
     const none = readClues(content, new Library(content), { ...world, spawns: [], scenery: [] });
-    expect(none.map((c) => c.kind)).toEqual(['dig', 'coordinates']);
+    // Nobody hands out the instruments either, but somebody may have them.
+    expect(none.map((c) => [c.kind, c.steps.length])).toEqual([
+      ...[
+        ['dig', 1],
+        ['coordinates', 1],
+        ['coordinates', 2],
+      ],
+    ]);
   });
 });

@@ -30,4 +30,6 @@ export interface Clue {
   isWild: boolean;
   /** Who comes when it is dug up, and has to die before the casket can be had. */
   guardian: { name: string; level: number } | null;
+  /** Who says nothing of what it takes while a quest is under way, and which quest that is. */
+  silent: Record<string, string>;
 }

@@ -18,7 +18,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | --- | --- |
 | M0 to M7 | **Complete.** The owner decides when a milestone is complete, and has done so for all eight. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
 | M8 | **Built,** but the run of 14 days is still to come. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
-| Clue scrolls | **Being built.** The skill `clue` does easy trails from the scroll to the reward, and says of the other clues what it cannot do yet. Planned in five parts, with the state of each, in [CLUES.md](CLUES.md). |
+| Clue scrolls | **Being built.** The skill `clue` does easy and medium trails from the scroll to the reward, and says of the hard clues what it cannot do yet. Planned in five parts, with the state of each, in [CLUES.md](CLUES.md). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -461,7 +461,7 @@ Shared behaviour, written once in the runner:
 
 `quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it, how it is come by, and the quickest ways to get it and bring it there (section 7.4). With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). What the quest has no use for goes into the bank first, if a step would find no room, or if it is a lot and a bank is close by. A step that only the owner can do ends the skill with `waits` (section 12).
 
-**Clue scrolls** are solved by a skill of their own, `clue`, from the scroll in the bag or bank up to the reward. What each scroll asks is in the pack (`World.clues`), and each step is done by the same code as a step of a quest (`packages/core/src/skills/step.ts`). So far it does what is dug for, searched or asked of somebody outside the Wilderness. The design, and what is still to come, is in [CLUES.md](CLUES.md).
+**Clue scrolls** are solved by a skill of their own, `clue`, from the scroll in the bag or bank up to the reward. What each scroll asks is in the pack (`World.clues`), and each step is done by the same code as a step of a quest (`packages/core/src/skills/step.ts`). It does all easy and medium clues: what is dug for, searched or asked of somebody, keys that a creature leaves, questions with a number, and coordinates, for which it gets the instruments first. Puzzle boxes, guardians and what lies in the Wilderness are not done yet. The design, and what is still to come, is in [CLUES.md](CLUES.md).
 
 ### Reflexes
 

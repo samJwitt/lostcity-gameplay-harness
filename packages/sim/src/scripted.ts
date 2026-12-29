@@ -1572,6 +1572,7 @@ export class Scripted implements Host {
   #setting(own: string | undefined, name: string): Value {
     const text = own ?? this.#land.usual(name);
     if (text === undefined || text === 'null') return null;
+    if (this.#land.isYesOrNo(name)) return text === 'yes' || text === 'true';
     if (text.startsWith('^')) return this.#land.library.constant(text.slice(1)) ?? null;
     if (/^-?\d+$/.test(text)) return Number(text);
     const spot = /^(\d+)_(\d+)_(\d+)_(\d+)_(\d+)$/.exec(text);

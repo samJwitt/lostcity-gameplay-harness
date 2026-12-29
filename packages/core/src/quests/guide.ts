@@ -32,6 +32,8 @@ export interface QuestMemory {
   laid?: string[] | undefined;
   /** Lanes that have held or given way. The ground stays the same for the whole quest. */
   lanes?: Record<string, boolean> | undefined;
+  /** What was fetched because the way takes it, such as a rope. */
+  fare?: string[] | undefined;
   /** Whether the bank has some of the food that was chosen, if that is known. */
   hasMeals?: boolean | undefined;
   /** The last message with each of the texts that a click is repeated for. */

@@ -3,14 +3,19 @@ import type { Action, Clue, GuideStep, ItemSlot, Snapshot, Spot, World } from '@
 import { describeClue, guideOfClue } from '../src/clues.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
-import { fakeBridge, item, snapshot, thing } from './fake-bridge.ts';
+import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 const HERE = { x: 3100, z: 3095, level: 0 };
 const crate = { x: 3102, z: 3095, level: 0 };
 
-const clue = (n: number, kind: Clue['kind'], steps: GuideStep[], more: Partial<Clue> = {}) => ({
+const clue = (
+  n: number,
+  kind: Clue['kind'],
+  steps: GuideStep[],
+  more: Partial<Clue> = {},
+): Clue => ({
   ...{ item: `Clue scroll (${n})`, key: `clue_${n}`, tier: 'easy' as const, kind, text: 'Riddle.' },
-  ...{ steps, at: HERE, isWild: false, guardian: null },
+  ...{ steps, at: HERE, isWild: false, guardian: null, silent: {} },
   ...more,
 });
 const search: GuideStep[] = [
@@ -23,13 +28,42 @@ const search: GuideStep[] = [
     ],
   },
 ];
+const digs = { interact: 'Spade', option: 'Dig' };
 const dig: GuideStep[] = [
   {
     ...{ id: 'dig', when: {}, needs: { Spade: 1 } },
-    do: [
-      { go: true, at: HERE, within: 1 },
-      { interact: 'Spade', option: 'Dig' },
-    ],
+    do: [{ go: true, at: HERE, within: 1 }, digs],
+  },
+];
+const guide = { talk: 'Guide', at: HERE };
+const round: GuideStep[] = [
+  { id: 'round_1', when: { lacks: ['Watch', 'Map'], before: ['round_1'] }, do: [guide] },
+  {
+    ...{ id: 'round_2', when: { lacks: ['Watch'] }, do: [{ talk: 'Sailor', at: crate }] },
+    done: { has: { Watch: 1 } },
+  },
+  { id: 'round_3', when: { lacks: ['Map'] }, do: [guide], done: { has: { Map: 1 } } },
+  { ...dig[0]!, needs: { Spade: 1, Watch: 1, Map: 1 } },
+];
+const locked: GuideStep[] = [
+  {
+    ...{ id: 'key', when: { lacks: ['Box key'] }, danger: true },
+    do: [{ kill: 'Rat', loot: ['Box key'], at: { x: 3100, z: 3700, level: 0 } }],
+    done: { has: { 'Box key': 1 } },
+  },
+  {
+    ...{ id: 'open', when: {}, needs: { 'Box key': 1 } },
+    do: [{ interact: 'Chest', option: 'Open', at: crate, exact: true }],
+  },
+];
+const challenge: GuideStep[] = [
+  {
+    ...{ id: 'ask', when: { lacks: ['Challenge scroll'] }, do: [guide] },
+    done: { has: { 'Challenge scroll': 1 } },
+  },
+  {
+    ...{ id: 'answer', when: {}, needs: { 'Challenge scroll': 1 } },
+    do: [guide, { enter: 42 }],
   },
 ];
 const all = [
@@ -37,6 +71,10 @@ const all = [
   clue(2, 'dig', dig),
   clue(3, 'coordinates', dig, { tier: 'hard', isWild: true, at: { x: 3100, z: 3700, level: 0 } }),
   clue(4, 'dig', dig, { tier: 'hard', guardian: { name: 'Wizard', level: 50 } }),
+  clue(5, 'coordinates', round, { tier: 'medium', silent: { Guide: 'Lost Stars' } }),
+  clue(6, 'locked', locked, { tier: 'medium', at: crate, isWild: true }),
+  clue(7, 'challenge', challenge, { tier: 'medium' }),
+  clue(8, 'puzzle', challenge, { tier: 'hard' }),
 ];
 const world = {
   ...{ foods: { Trout: 7 }, wearables: {}, bones: {}, recipes: [], quests: [], prayers: {} },
@@ -75,7 +113,8 @@ const chest = thing('l1', 'Chest', ['Open', 'Search'], { x: crate.x, z: crate.z,
 /** A game in which each click on something of a trail has the next of these results. */
 function play(bag: ItemSlot[], results: Partial<Snapshot>[], more: Partial<Snapshot> = {}) {
   const left = [...results];
-  const isDeed = (a: Action) => a.do === 'interact' && a.option !== 'Drop' && a.option !== 'Eat';
+  const isDeed = (a: Action) =>
+    a.do === 'amount' || (a.do === 'interact' && a.option !== 'Drop' && a.option !== 'Eat');
   const t = fakeBridge(snapshot({ inventory: bag, scenery: [chest], ...more }), (a, s) => {
     if (a.do === 'close')
       return { window: null, dialogue: null, inventory: [...s.inventory, ...won(s)] };
@@ -159,12 +198,142 @@ describe('the clue skill', () => {
     const wild = await runSkill(play([scroll(3), spade], []).player, 'clue', { food: null });
     expect(wild).toMatchObject({ status: 'blocked' });
     expect(wild.reason).toMatch(
-      /CANNOT DO that yet: .*coordinates.*Wilderness, level 23\. No creature leaves another/,
+      /CANNOT DO that yet: clues in the Wilderness.*Wilderness, level 23\. No creature leaves another/,
     );
+    const puzzle = await runSkill(play([scroll(8)], []).player, 'clue', { food: null });
+    expect(puzzle.reason).toMatch(/CANNOT DO that yet: the puzzle box/);
     const guarded = await runSkill(play([scroll(4), spade], []).player, 'clue', { food: null });
     expect(guarded.reason).toMatch(/Wizard, level 50, comes and attacks/);
     const unknown = await runSkill(play([scroll(9)], []).player, 'clue', { food: null });
     expect(unknown.reason).toMatch(/Nobody knows what "Clue scroll \(9\)" asks/);
+  });
+
+  it('gives the answer to a challenge where it is asked for a number', async () => {
+    const sum = item('i2', 'Challenge scroll');
+    const { t, player } = play(
+      [scroll(7)],
+      [
+        { inventory: [scroll(7), sum] },
+        { asksAmount: true },
+        { asksAmount: false, inventory: [], window: reward(item('c1_0', 'Coins', [], 80)) },
+      ],
+      { npcs: [npc('n1', 'Guide', ['Talk-to'], { steps: 1 })] },
+    );
+    const end = await runSkill(player, 'clue', { food: null });
+    expect(end).toMatchObject({ status: 'done' });
+    expect(asked(t)).toEqual(['Talk-to', 'Talk-to']);
+    expect(t.actions).toContainEqual({ do: 'amount', value: 42 });
+  });
+
+  it('ends if a quest keeps those silent who hand out what is missing', async () => {
+    const quests = { started: ['Lost Stars'], done: [] };
+    const { t, player } = play([scroll(5), spade], [], { quests });
+    const end = await runSkill(player, 'clue', { food: null });
+    expect(end).toMatchObject({ status: 'blocked' });
+    expect(end.reason).toMatch(
+      /That takes Watch, Map, and Guide says nothing about treasure trails while "Lost Stars" is under way/,
+    );
+    expect(asked(t)).toEqual([]);
+    // Nobody has to be asked for what is there.
+    const bag = [scroll(5), spade, item('i2', 'Watch'), item('i3', 'Map')];
+    const has = play(bag, [{ inventory: [], window: reward() }], { quests });
+    expect(await runSkill(has.player, 'clue', { food: null })).toMatchObject({ status: 'done' });
+    expect(asked(has.t)).toEqual(['Dig']);
+  });
+
+  it('does not go for the instruments if there is no way to where they are for', async () => {
+    const { t, player } = play([scroll(5), spade], []);
+    const shut = { ...world, route: () => null, missing: () => 'the quest "Lost Stars" done' };
+    const closed = new Player(t.bridge, new AbortController().signal, undefined, () => shut);
+    closed.bank = player.bank;
+    const end = await runSkill(closed, 'clue', { food: null });
+    expect(end).toMatchObject({ status: 'blocked' });
+    expect(end.reason).toMatch(
+      /asks to dig at .*The way there takes the quest "Lost Stars" done\./,
+    );
+    expect(asked(t)).toEqual([]);
+  });
+
+  it('warns once of a key that is only to be had in the Wilderness', async () => {
+    const { t, player } = play([scroll(6)], []);
+    const end = await runSkill(player, 'clue', { food: null });
+    expect(end).toMatchObject({ status: 'blocked' });
+    expect(end.reason).toMatch(/It leads into the Wilderness, level 23\. Whoever dies leaves/);
+    expect(asked(t)).toEqual([]);
+    // With the key in the bag there is nothing to fear.
+    const key = item('i1', 'Box key');
+    const safe = play([scroll(6), key], [{ inventory: [], window: reward() }]);
+    expect(await runSkill(safe.player, 'clue', { food: null })).toMatchObject({ status: 'done' });
+  });
+
+  it('fetches what the way takes, and does not put it away again to make room', async () => {
+    const far = { x: 3130, z: 3095, level: 0 };
+    const booth = thing('l9', 'Bank booth', ['Use', 'Use-quickly'], { steps: 1 });
+    const there = clue(2, 'dig', [{ ...dig[0]!, do: [{ go: true, at: far, within: 1 }, digs] }]);
+    const land = {
+      ...world,
+      clues: { [there.item]: { ...there, at: far } },
+      nearestBank: () => ({ ...HERE, name: 'Some bank' }),
+      route: (_: Spot, to: Spot, { items }: { items: Record<string, number> }) =>
+        to.x !== far.x || items.Rope ? { steps: [to], cost: 2, short: 0 } : null,
+      missing: () => '1 Rope',
+    } as unknown as World;
+    let bank: Record<string, number> = { Rope: 1, Coins: 5 };
+    let asked = '';
+    const meals = Array.from({ length: 22 }, () => 'Trout');
+    const bag = (names: string[]) =>
+      names.map((name, i) => item(`i${i}`, name, name === 'Trout' ? ['Eat'] : ['Dig']));
+    const show = (names: string[]): Partial<Snapshot> => ({
+      inventory: bag(names),
+      window: {
+        ...{ component: 1, design: false, text: ['The Bank of RuneScape'], buttons: [] },
+        items: Object.entries(bank).map(([name, n]) =>
+          item(`b_${name}`, name, ['Withdraw 1', 'Withdraw X', 'Withdraw All'], n),
+        ),
+      },
+      side: {
+        ...{ component: 2, design: false, text: [], buttons: [] },
+        items: names.map((name, i) => item(`s_${name}_${i}`, name, ['Deposit All'])),
+      },
+    });
+    const t = fakeBridge(
+      snapshot({ inventory: bag([there.item, 'Spade', ...meals]), scenery: [booth] }),
+      (a, s) => {
+        const names = s.inventory.map((i) => i.name);
+        const take = (name: string, n: number) => {
+          bank = { ...bank, [name]: bank[name]! - n };
+          if (bank[name] === 0) delete bank[name];
+          return {
+            ...show([...names, ...Array.from({ length: n }, () => name)]),
+            asksAmount: false,
+          };
+        };
+        if (a.do === 'close') return { window: null, side: null };
+        if (a.do === 'walk') return { me: { ...s.me, x: a.x, z: a.z } };
+        if (a.do === 'amount') return take(asked, a.value);
+        if (a.do !== 'interact') return {};
+        if (a.target === 'l9') return show(names);
+        const [, name = ''] = a.target.split('_');
+        if (a.option === 'Deposit All') {
+          bank = { ...bank, [name]: names.filter((n) => n === name).length };
+          return show(names.filter((n) => n !== name));
+        }
+        if (a.option === 'Withdraw X') {
+          asked = name;
+          return { asksAmount: true };
+        }
+        if (a.option.startsWith('Withdraw'))
+          return take(name, a.option.endsWith('1') ? 1 : bank[name]!);
+        return a.option === 'Dig' ? { inventory: [], window: reward() } : {};
+      },
+    );
+    const player = new Player(t.bridge, new AbortController().signal, undefined, () => land);
+    player.bank = { ...bank };
+    const end = await runSkill(player, 'clue', { food: 'Trout' });
+    expect(end).toMatchObject({ status: 'done' });
+    expect(t.actions.filter((a) => 'target' in a && a.target?.includes('_Rope'))).toHaveLength(1);
+    // One meal made way for it.
+    expect(bank).toEqual({ Coins: 5, Trout: 1 });
   });
 
   it('says where there is no clue, and that one was lost in a death', async () => {
@@ -215,6 +384,14 @@ describe('what is known of a clue', () => {
     );
     expect(line(3, [scroll(3)])).toMatch(/It leads into the Wilderness, level 23\. .*CANNOT DO/);
     expect(line(0, [item('i0', 'Casket')])).toMatch(/^CLUE casket in BAG\. If it was dug up/);
+    expect(line(5, [scroll(5), spade])).toMatch(
+      /Before that it gets Watch, Map by going to Guide at 3100,3095 \(.+\), then Sailor at/,
+    );
+    expect(line(5, [scroll(5), spade], { Watch: 1, Map: 1 })).not.toMatch(/Before that/);
+    expect(line(6, [scroll(6)])).toMatch(
+      /open the chest with a key that Rat leaves at .*gets Box key by killing Rat at 3100,3700/,
+    );
+    expect(line(7, [scroll(7)])).toMatch(/talk to Guide and answer a question at/);
     // One that was fished up looks the same.
     expect(line(0, [], { Casket: 1 })).toBe('none for 0');
   });
