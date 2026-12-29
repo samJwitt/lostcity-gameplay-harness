@@ -9,6 +9,7 @@ import {
 } from '@harness/protocol';
 import { Player, runSkill, traceGoal, waysToGet, xpForLevel } from '../src/index.ts';
 import { describeEarning } from '../src/earning.ts';
+import { Surplus } from '../src/surplus.ts';
 import { holdings, trainedWith } from '../src/uses.ts';
 import { fakeBridge, snapshot } from './fake-bridge.ts';
 
@@ -200,6 +201,52 @@ describe('the ways to earn coins', () => {
     const player = setup(bowyer, {});
     player.bank = null;
     expect(describeEarning(player).join('\n')).toContain('not known before a look into the bank');
+  });
+});
+
+describe('what a shop still has of what was sold to it', () => {
+  const goods = { item: 'Raw swordfish', price: 200, count: 0, every: 2900 };
+  const fishmonger = { name: 'Fishmonger', sells: [goods] };
+  const HOUR = 3_600_000;
+
+  it('is gone as fast as the shop gets rid of it', () => {
+    let now = 0;
+    const surplus = new Surplus(null, () => now);
+    const things = ['Raw swordfish', 'Pot'].map((name) => ({ name, count: 35 }));
+    surplus.look(fishmonger, things);
+    now = HOUR;
+    // One in 29 minutes of what it trades in, and one in a minute of anything else.
+    expect(surplus.of(fishmonger, 'Raw swordfish')).toBe(33);
+    expect(surplus.of(fishmonger, 'Pot')).toBe(0);
+    expect(new Surplus(surplus.save(), () => 17 * HOUR).of(fishmonger, 'Raw swordfish')).toBe(0);
+    // Another look counts for more than what was reckoned.
+    surplus.look(fishmonger, []);
+    expect(surplus.of(fishmonger, 'Raw swordfish')).toBe(0);
+  });
+
+  const line = (player: Player, amount: number | null = null) => {
+    const found = describeEarning(player, amount).find((l) => l.includes('sell'))!;
+    const [, rate, first] = /about (\d+) coins an hour.* pays (\d+) for the first/.exec(found)!;
+    return { text: found, rate: Number(rate), first: Number(first) };
+  };
+
+  it('lowers what selling more to it brings', () => {
+    const player = setup(bowyer, stock);
+    const before = line(player);
+    const store = world.shops(me, {} as never).find((s) => s.general)!;
+    player.surplus.look(store, [{ name: 'Yew longbow', count: 9 }]);
+    const after = line(player);
+    expect(after.first).toBeLessThan(before.first);
+    expect(after.rate).toBeLessThan(before.rate);
+  });
+
+  it('counts for many coins, for which one load is not enough', () => {
+    const player = setup(bowyer, stock);
+    const few = line(player, 500);
+    const many = line(player, 50_000);
+    expect(few.text).not.toContain('The next load');
+    expect(many.text).toMatch(/for the last\. The next load pays \d+ to \d+ each at General Store/);
+    expect(many.rate).toBeLessThan(few.rate);
   });
 });
 

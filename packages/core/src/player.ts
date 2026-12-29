@@ -13,6 +13,7 @@ import { isFood } from './facts.ts';
 import { forbidden } from './guardrails.ts';
 import type { QuestMemory } from './quests/guide.ts';
 import type { SkillReport } from './skills/runner.ts';
+import { Surplus } from './surplus.ts';
 import { isAttacker } from './threats.ts';
 
 export interface Outcome {
@@ -128,6 +129,8 @@ export class Player {
   bank: Record<string, number> | null = null;
   /** What the rest of the objective still takes, as far as that can be reckoned. */
   needs: Record<string, number> = {};
+  /** What shops still have of what was sold to them. */
+  surplus = new Surplus();
   /** What is remembered of each quest, by its key. */
   readonly quests = new Map<string, QuestMemory>();
   /** How far each quest had come when its journal was last read, by its name. */

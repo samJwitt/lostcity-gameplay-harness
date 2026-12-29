@@ -3,6 +3,7 @@ import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model
 import type { Snapshot, World } from '@harness/protocol';
 import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
 import { fightsOtherwise, Memory } from '../src/operator/memory.ts';
+import { Surplus } from '../src/surplus.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 type Reply = [tool: string, args: object] | string | Error | ((r: ChatRequest) => Reply);
@@ -861,6 +862,24 @@ describe('Operator', () => {
     abort.abort();
     await playing;
     expect(last(o.requests[1]!)).toContain('UNFINISHED gather logs to level 99');
+  });
+
+  it('knows after a restart what shops still have of what was sold to them', async () => {
+    const o = setup(gather('logs', { count: 1 }));
+    const store = { name: 'General Store', sells: [] };
+    const sold = new Surplus();
+    sold.look(store, [{ name: 'Pot', count: 30 }]);
+    o.store.keep('surplus', sold.save());
+    o.operator.setGoal('get 99 Woodcutting');
+    const abort = new AbortController();
+    const player = new Player(o.t.bridge, abort.signal);
+    const playing = o.operator.play(player, abort.signal).catch(() => {});
+    await until(() => o.requests.length > 0);
+    expect(player.surplus.of(store, 'Pot')).toBe(30);
+    player.surplus.look(store, [{ name: 'Pot', count: 40 }]);
+    abort.abort();
+    await playing;
+    expect(new Surplus(o.store.recall('surplus')).of(store, 'Pot')).toBe(40);
   });
 
   it('repeats what last worked while the model is away', async () => {

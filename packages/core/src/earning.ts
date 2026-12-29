@@ -2,10 +2,11 @@ import { inWilderness } from '@harness/protocol';
 import type { Shop, World } from '@harness/protocol';
 import { NO_RATES, type Rates } from './methods.ts';
 import type { Player } from './player.ts';
-import { proceeds } from './prices.ts';
+import { proceeds, type Proceeds } from './prices.ts';
 import { bagOf, together } from './recipes.ts';
 import { openGuides } from './strategist/planner.ts';
 import { runesFor } from './supplies.ts';
+import { everyOf } from './surplus.ts';
 import { isStrong } from './threats.ts';
 import { holdings, trainedWith, type Owned } from './uses.ts';
 import { describeSteps, secondsFor, span, Tracer, type Way } from './ways.ts';
@@ -30,6 +31,14 @@ const COINS = 'Coins';
 const SOME_COINS = 10_000;
 /** More of one thing than this is not made or sold in one go. */
 const MOST_AT_ONCE = 500;
+/** So many loads for shops are looked at. More of them pay as the last one does. */
+const MOST_LOADS = 60;
+/** This share of what is wanted is not worth another load. */
+const NEARLY = 0.95;
+/** Slots in the bag. */
+const BAG = 28;
+/** What a shop always pays, however many it has. */
+const LEAST_SHARE = 0.1;
 const TICK_S = 0.6;
 const HOUR_S = 3600;
 /** Guesses at the ticks to make and to gather one, for choosing what is worth tracing. */
@@ -72,12 +81,18 @@ const listed = (all: Owned[]) =>
     .map(({ item, n }) => `${item}×${n}`)
     .join(', ');
 
-/** The shop that pays the most for so many of something. */
-function outlet(world: World, shops: Shop[], item: string, n: number) {
+/** How many more than usual a shop has of something. */
+type More = (shop: Shop, item: string) => number;
+
+/** Only general stores buy what they do not sell. */
+const buys = (shop: Shop, item: string) => shop.general || shop.sells.some((g) => g.item === item);
+
+/** The shop that pays the most for so many of something, with what it still has of it. */
+function outlet(world: World, shops: Shop[], more: More, item: string, n: number) {
   const value = world.value(item) ?? 0;
   const [best] = shops
-    .filter((shop) => shop.general || shop.sells.some((g) => g.item === item))
-    .map((shop) => ({ shop, ...proceeds(shop, value, n) }))
+    .filter((shop) => buys(shop, item))
+    .map((shop) => ({ shop, ...proceeds(shop, value, n, more(shop, item)) }))
     .sort((a, b) => b.coins - a.coins || a.shop.way - b.shop.way);
   return best && best.coins > 0 ? best : null;
 }
@@ -151,34 +166,103 @@ function getting(tracer: Tracer, item: string, n: number): Way | null {
   return ways.find((w) => w.shut.length === 0) ?? ways[0] ?? null;
 }
 
-/** How many a shop takes until it pays half as much as for the first. */
-const untilHalf = ({ pays, delta }: Shop) =>
-  delta > 0 ? Math.ceil(pays / 2 / delta) : MOST_AT_ONCE;
+/** How many more a shop takes until it pays half as much as it does now. */
+const untilHalf = ({ pays, delta }: Shop, more: number) =>
+  delta > 0 ? Math.ceil(Math.max(LEAST_SHARE, pays - more * delta) / 2 / delta) : MOST_AT_ONCE;
 
 const perHourOf = (coins: number, seconds: number) => (coins / Math.max(1, seconds)) * HOUR_S;
 
 /** Things made, gathered or left over, for a shop. */
 function selling(tracer: Tracer, shops: Shop[], items: string[], amount: number): Earner[] {
-  const { world } = tracer;
   return items.flatMap((item) => {
-    const first = outlet(world, shops, item, 1);
-    if (!first) return [];
-    // A shop is left when its price has fallen to half, as the shop skill does it.
-    const n = Math.max(1, Math.min(Math.ceil(amount / first.first), untilHalf(first.shop)));
-    const sale = outlet(world, shops, item, n)!;
-    const way = getting(tracer, item, n);
+    const { all, perHour } = loadsFor(tracer, shops, item, amount);
+    const [first, next] = all;
+    const way = first && getting(tracer, item, first.n);
     if (!way) return [];
-    const seconds = tracer.time(way) + secondsFor(sale.shop.way, 0);
+    const { n, shop, sale } = first;
+    const then = next
+      ? `. The next load pays ${next.sale.first} to ${next.sale.last} each at ${next.shop.name}`
+      : '';
     return [
       {
         kind: 'goods',
-        what: `${describeSteps(way)}, then shop ${sale.shop.name}: sell ${n} ${item}, which pays ${sale.first} for the first and ${sale.last} for the last`,
-        perHour: perHourOf(sale.coins - way.coins, seconds),
+        what: `${describeSteps(way)}, then shop ${shop.name}: sell ${n} ${item}, which pays ${sale.first} for the first and ${sale.last} for the last${then}`,
+        perHour,
         shut: way.shut,
         notes: skillNotes(way),
       },
     ];
   });
+}
+
+interface Load {
+  n: number;
+  shop: Shop;
+  sale: Proceeds;
+}
+
+/** What so many take, from what one and what a bag of them take, as looking at each is slow. */
+function costsOf(tracer: Tracer, item: string) {
+  const [one, bag] = [1, BAG].map((n) => {
+    const way = getting(tracer, item, n);
+    return way && { seconds: tracer.time(way), coins: way.coins };
+  });
+  if (!one || !bag) return null;
+  const line = (first: number, last: number) => (n: number) =>
+    first + (Math.max(0, last - first) / (BAG - 1)) * (n - 1);
+  return { seconds: line(one.seconds, bag.seconds), coins: line(one.coins, bag.coins) };
+}
+
+/**
+ * One load after the other until there are so many coins, each for the shop where it brings the
+ * most for its time by then. A shop is left when its price has fallen to half, as the shop skill
+ * does it, and has only got rid of some of it when the next load is there. So the first load says
+ * little about the rest.
+ */
+function loadsFor(tracer: Tracer, shops: Shop[], item: string, amount: number) {
+  const value = tracer.world.value(item) ?? 0;
+  const costs = value > 0 ? costsOf(tracer, item) : null;
+  const buyers = shops.filter((shop) => buys(shop, item));
+  const all: Load[] = [];
+  if (!costs) return { all, perHour: 0 };
+  /** What each shop has got from these loads, and after how many seconds. */
+  const got = new Map<string, { more: number; at: number }>();
+  let [coins, seconds, rate] = [0, 0, 0];
+  const more = (shop: Shop) => {
+    const last = got.get(shop.name);
+    return last
+      ? Math.max(0, last.more - Math.floor((seconds - last.at) / everyOf(shop, item)))
+      : tracer.surplus.of(shop, item, seconds);
+  };
+  while (coins < amount * NEARLY && all.length < MOST_LOADS) {
+    const short = amount - coins;
+    const loads = buyers.flatMap((shop) => {
+      const has = more(shop);
+      // Where the price is low already, a whole bag of it may be more worth the way.
+      const sizes = has > 0 ? [untilHalf(shop, has), BAG] : [untilHalf(shop, 0)];
+      return sizes.map((most) => {
+        let n = Math.max(1, Math.min(Math.ceil(short / value), most));
+        let sale = proceeds(shop, value, n, has);
+        while (n < most && sale.coins < short) sale = proceeds(shop, value, ++n, has);
+        const took = Math.max(1, costs.seconds(n) + secondsFor(shop.way, 0));
+        return { n, shop, sale, took, has, brings: sale.coins - costs.coins(n) };
+      });
+    });
+    const [best] = loads.sort((a, b) => b.brings / b.took - a.brings / a.took);
+    if (!best || best.brings <= 0) break;
+    const { n, shop, sale, took, has, brings } = best;
+    seconds += took;
+    got.set(shop.name, { more: has + n, at: seconds });
+    all.push({ n, shop, sale });
+    coins += brings;
+    rate = brings / took;
+  }
+  // What is still short comes no faster than with the last load.
+  if (coins < amount * NEARLY && rate > 0) {
+    seconds += (amount - coins) / rate;
+    coins = amount;
+  }
+  return { all, perHour: perHourOf(coins, seconds) };
 }
 
 /** The experience that comes with it. */
@@ -292,6 +376,7 @@ const stealing = (tracer: Tracer, amount: number): Earner[] =>
 function fighting(player: Player, tracer: Tracer, shops: Shop[]): Earner[] {
   const { world, s } = tracer;
   const health = s.stats['hitpoints']?.level ?? 10;
+  const more: More = (shop, item) => player.surplus.of(shop, item);
   const best = new Map<string, Earner>();
   for (const lair of world.lairs(s.me, traveller(s))) {
     const isFit = !isStrong(s, { level: lair.fights }) && lair.hit <= health * HARD_HIT;
@@ -302,7 +387,7 @@ function fighting(player: Player, tracer: Tracer, shops: Shop[]): Earner[] {
       const n = Math.floor(kills * share * count);
       if (item === COINS) return [{ item, coins: n }];
       if (trainedWith(world, item).length > 0 || n < 1) return [];
-      const coins = outlet(world, shops, item, n)?.coins ?? 0;
+      const coins = outlet(world, shops, more, item, n)?.coins ?? 0;
       return coins > 0 ? [{ item, coins }] : [];
     });
     const coins = sold.reduce((sum, it) => sum + it.coins, 0);
@@ -359,9 +444,9 @@ function spareLine(player: Player, spare: Owned[]): string {
   const store = player
     .world!.shops(player.now!.me, traveller(player.now!))
     .find((shop) => shop.general);
-  const coins = store
-    ? spare.reduce((n, it) => n + proceeds(store, player.world!.value(it.item) ?? 0, it.n).coins, 0)
-    : 0;
+  const brought = (shop: Shop, { item, n }: Owned) =>
+    proceeds(shop, player.world!.value(item) ?? 0, n, player.surplus.of(shop, item)).coins;
+  const coins = store ? spare.reduce((n, it) => n + brought(store, it), 0) : 0;
   const brings = [
     ...(coins > 0 ? [`about ${round(coins)} coins in a general store`] : []),
     ...turned(player, spare),

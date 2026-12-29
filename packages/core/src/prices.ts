@@ -49,12 +49,13 @@ export interface Proceeds {
   last: number;
 }
 
-/** What a shop pays for so many of something of which it has no more than usual. */
+/** What a shop pays for so many of something, of which it has so many `more` than usual. */
 export function proceeds(
   { pays, delta }: Pick<Shop, 'pays' | 'delta'>,
   value: number,
   count: number,
+  more: number,
 ): Proceeds {
-  const price = (i: number) => shopPrice(value, pays, delta, i);
+  const price = (i: number) => shopPrice(value, pays, delta, more + i);
   return { coins: sum(count, price), first: price(0), last: price(Math.max(0, count - 1)) };
 }

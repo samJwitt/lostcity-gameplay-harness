@@ -20,6 +20,7 @@ import { costOf, proceeds } from './prices.ts';
 import { bagOf, together, type Holdings } from './recipes.ts';
 import { bestTool } from './skills/gear.ts';
 import { hoursTo } from './strategist/planner.ts';
+import type { Surplus } from './surplus.ts';
 import { isStrong } from './threats.ts';
 import { traveller } from './whereabouts.ts';
 import { holdings, type Owned } from './uses.ts';
@@ -135,6 +136,7 @@ function leavers(text: string | null): { name: string; level: number; share: num
 export class Tracer {
   readonly world: World;
   readonly s: Snapshot;
+  readonly surplus: Surplus;
   readonly wealth: number;
   readonly #who: Traveller;
   readonly #bag: Holdings;
@@ -154,6 +156,7 @@ export class Tracer {
   constructor(player: Player, rates: Rates = NO_RATES, to: Spot | null = null) {
     this.world = player.world!;
     this.s = player.now!;
+    this.surplus = player.surplus;
     this.#who = traveller(this.s);
     this.#bag = together(bagOf(this.s), null);
     this.#bank = together({}, player.bank);
@@ -663,7 +666,7 @@ export class Tracer {
     const store = shops.find((shop) => shop.general);
     if (!store) return [];
     const worth = (item: string, n: number) =>
-      proceeds(store, this.world.value(item) ?? 0, n).coins;
+      proceeds(store, this.world.value(item) ?? 0, n, this.surplus.of(store, item)).coins;
     // What a skill trains on is not for sale, however many coins are short.
     const own = (isOwnSold ? this.#spare() : [])
       .map(({ item, n }) => ({ item, n, coins: worth(item, n) }))

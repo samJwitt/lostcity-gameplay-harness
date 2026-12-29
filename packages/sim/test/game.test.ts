@@ -13,6 +13,8 @@ import {
 } from '@harness/core';
 import { Atlas, buildKnowledge, filesFrom, Library, openContent } from '@harness/knowledge';
 import { fillUp } from '../../core/src/skills/prayer.ts';
+import { Surplus } from '../../core/src/surplus.ts';
+import { traveller } from '../../core/src/whereabouts.ts';
 import { files } from '../../knowledge/test/world.ts';
 import { guideSchema, type Attack, type Foe } from '@harness/protocol';
 import { Game, Land, type GameOptions } from '../src/index.ts';
@@ -410,6 +412,29 @@ param=rangebonus,7`;
     expect(game.bank.get('Oak logs')).toBe(60);
     const sold = await run('shop', { shop: 'general store', buy: [], sell });
     expect(sold.reason).toMatch(/^Sold Oak logs×60 for/);
+  });
+
+  it('remembers what a shop still has of what was sold to it, until that is gone', async () => {
+    const { game, player, run } = play();
+    player.surplus = new Surplus(null, () => game.tick * 600);
+    game.bank.set('Oak logs', 60);
+    const args = { shop: 'general store', buy: [], sell: [{ item: 'Oak logs', amount: 10 }] };
+    const first = await run('shop', args);
+    expect(first.reason).toMatch(
+      /^Sold Oak logs×10 for 49 coins\. .* has 10 Oak logs too many now, and pays \d for the next instead of 8\. It gets rid of one every 60 s, so it pays the full price again in about 10 min\./,
+    );
+    // The same again is a new question now, although it is the same call.
+    const doubt = await run('shop', args);
+    expect(doubt.reason).toMatch(/^NOT STARTED YET: .* Oak logs too many now/);
+    expect(game.bank.get('Oak logs')).toBe(50);
+    const kept = new Surplus(player.surplus.save(), () => game.tick * 600);
+    const store = atlas.shops(HOME, traveller(player.now!)).find((s) => s.general)!;
+    expect(kept.of(store, 'Oak logs')).toBeGreaterThan(5);
+    for (let i = 0; i < 1000; i++) await player.next();
+    expect(kept.of(store, 'Oak logs')).toBe(0);
+    const later = await run('shop', args);
+    expect(later.reason).toMatch(/^NOT STARTED YET: Hometown General Store pays 8 for the first/);
+    expect((await run('shop', args)).reason).toMatch(/^Sold Oak logs×10 for 49 coins/);
   });
 
   it('reports what a job has used up and brought, wherever that lay before', async () => {

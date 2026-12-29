@@ -11,6 +11,7 @@ import { distance, isFood, isTool, named, nameIn, serves } from '../facts.ts';
 import type { Player } from '../player.ts';
 import { affordable, costOf, proceeds } from '../prices.ts';
 import { describeSpared } from '../staves.ts';
+import { everyOf } from '../surplus.ts';
 import { toEarn } from '../earning.ts';
 import { waysTo } from '../trace.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -43,6 +44,8 @@ const FARE = 30;
 const DEARER = 1.5;
 /** A shop that pays less than this share of its first price has had enough. */
 const TOO_CHEAP = 0.5;
+/** What it pays less than this share of it for is worth a word. */
+const LOWER = 0.8;
 /** How far a keeper strays. */
 const STRAYS = 15;
 /** How often to open the shop again if something closes it. */
@@ -117,7 +120,28 @@ const held = (s: Snapshot, item: string) =>
   s.inventory.filter(isKind(item)).reduce((n, i) => n + i.count, 0);
 
 /** With no amount given, a few more than it takes for the price to fall to half. */
-const untilCheap = ({ pays, delta }: Shop) => Math.ceil((pays * TOO_CHEAP) / delta) + 5;
+const untilCheap = ({ surplus }: Player, shop: Shop, item: string) =>
+  Math.max(0, Math.ceil((shop.pays * TOO_CHEAP) / shop.delta) - surplus.of(shop, item)) + 5;
+
+/** What a shop pays for so many of something, with what it still has of it. */
+const bringing = ({ world, surplus }: Player, shop: Shop, item: string, n: number) =>
+  proceeds(shop, world?.value(item) ?? 0, n, surplus.of(shop, item));
+
+/** Remember what a shop has while its window is open. */
+function look({ now, surplus }: Player, shop: Shop): void {
+  // What is only known from the window has no usual stock to compare it with.
+  if (isOpen(now!) && shop.pays > 0) surplus.look(shop, goods(now!));
+}
+
+/** That a shop pays less than usual for what it has too many of, and for how long. Or null. */
+function describeSurplus(player: Player, shop: Shop, item: string): string | null {
+  const more = player.surplus.of(shop, item);
+  const { first } = bringing(player, shop, item, 1);
+  const usual = proceeds(shop, player.world?.value(item) ?? 0, 1, 0).first;
+  if (more === 0 || usual === 0 || first > usual * LOWER) return null;
+  const every = everyOf(shop, item);
+  return `${shop.name} has ${more} ${item} too many now, and pays ${first} for the next instead of ${usual}. It gets rid of one every ${span(every)}, so it pays the full price again in about ${span(more * every)}.`;
+}
 
 /** The name of something that there is, or that the world knows, as the model has called it. */
 const nameOf = ({ now, bank, world }: Player, item: string): string =>
@@ -161,7 +185,7 @@ async function fetch(
         .filter(({ item }) => holds.some((name) => isKind(item)({ name })))
         .map(({ item, amount }) => ({
           item: noted(unnoted(item)),
-          amount: (amount ?? untilCheap(shop)) - held(s, item),
+          amount: (amount ?? untilCheap(player, shop, nameOf(player, item))) - held(s, item),
         })),
     ],
   );
@@ -256,6 +280,7 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
         return count(now, name) !== at.had ? 'Traded.' : null;
       },
     );
+    look(player, shop);
     return {
       many: Math.abs(count(player.now!, name) - at.had),
       coins: Math.abs(count(player.now!, COINS) - at.coins),
@@ -330,6 +355,7 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
       const failed = await open(ctx, shop);
       if (failed) return failed;
       ctx.progress(0.8, `Trading at ${shop.name}`);
+      look(player, shop);
       for (const it of deal.sell) if (!problems.has(it.item)) await sellAll(it);
       for (const it of deal.buy) if (!problems.has(it.item)) await buyAll(it);
       // Whoever has to run away closes the shop.
@@ -339,6 +365,10 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
         sold.size > 0 && `Sold ${list(sold)} for ${earned} coins.`,
         bought.size > 0 && `Bought ${list(bought)} for ${spent} coins.`,
         ...problems.values(),
+        ...[...sold.keys()]
+          .map((name) => describeSurplus(player, shop, name))
+          .filter((text) => text !== null)
+          .slice(0, MOST_SOLD),
         (sold.size > 0 || bought.size > 0) && `There are ${wealth(player)} coins now.`,
       ].filter(Boolean);
       const all = deal.buy.every(({ item }) =>
@@ -365,7 +395,7 @@ function sellable(player: Player, store: Shop): string {
   return holdings(player)
     .spare.map((it) => ({
       ...it,
-      coins: proceeds(store, player.world?.value(it.item) ?? 0, it.n).coins,
+      coins: bringing(player, store, it.item, it.n).coins,
     }))
     .filter(({ coins }) => coins > 0)
     .sort((a, b) => b.coins - a.coins)
@@ -380,9 +410,8 @@ const A_FEW = 0.2;
 /** A few of something that a skill trains on, if that is all it takes for so many coins. */
 function fewOf(player: Player, store: Shop, short: number): string {
   const all = holdings(player).training.flatMap(({ item, n }) => {
-    const value = player.world?.value(item) ?? 0;
-    const some = Math.ceil(short / Math.max(1, proceeds(store, value, 1).last));
-    const isEnough = proceeds(store, value, some).coins >= short;
+    const some = Math.ceil(short / Math.max(1, bringing(player, store, item, 1).last));
+    const isEnough = bringing(player, store, item, some).coins >= short;
     return isEnough && some <= n * A_FEW ? [{ item, n, some, share: some / n }] : [];
   });
   const [best] = all.sort((a, b) => a.share - b.share);
@@ -437,7 +466,7 @@ function doubtsAbout(player: Player, shop: Shop, sell: Item[]): string[] {
   const all = sell.map(({ item, amount }) => {
     const name = nameOf(player, item);
     const has = owned(player, name);
-    return { name, has, amount, n: Math.min(amount ?? untilCheap(shop), has) };
+    return { name, has, amount, n: Math.min(amount ?? untilCheap(player, shop, name), has) };
   });
   const few = all.flatMap(({ name, has, amount }) =>
     amount !== null && has < amount && player.bank !== null
@@ -447,9 +476,11 @@ function doubtsAbout(player: Player, shop: Shop, sell: Item[]): string[] {
   const falls = all.flatMap(({ name, n, amount }) => {
     const value = player.world?.value(name) ?? null;
     if (value === null || n === 0) return [];
-    const { coins, first, last } = proceeds(shop, value, n);
-    if (first > 0 && (amount === null || last >= first * TOO_CHEAP)) return [];
+    const { coins, first, last } = bringing(player, shop, name, n);
+    const low = describeSurplus(player, shop, name);
+    if (!low && first > 0 && (amount === null || last >= first * TOO_CHEAP)) return [];
     return [
+      ...(low ? [low] : []),
       `${shop.name} pays ${first} for the first ${name} and ${last} for the last, so ${n} bring about ${coins} coins in all. They are worth ${value} each.`,
     ];
   });
@@ -573,7 +604,13 @@ export const shop: Skill<Deal & { shop: string }> = {
       // Things are sold to pay for something only if that is needed.
       ...(enough ? [] : doubtsAbout(player, found, sell)),
     ].filter(Boolean);
-    const about = `trade ${JSON.stringify([buy, enough ? [] : sell])}`;
+    // After each sale to a shop that has too many, it is a new question whether to sell more.
+    const full = sell.flatMap(({ item }) => {
+      const name = nameOf(player, item);
+      const isLow = describeSurplus(player, found, name) !== null;
+      return isLow ? [player.surplus.seenAt(found, name)] : [];
+    });
+    const about = `trade ${JSON.stringify([buy, enough ? [] : sell, ...full])}`;
     const doubt = warnOnce(player, about, says.join(' ') || null);
     if (doubt) return doubt;
     const end = await trade(ctx, found, { buy, sell: enough ? [] : sell });

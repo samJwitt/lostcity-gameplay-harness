@@ -65,8 +65,8 @@ describe('what the rest of a goal takes', () => {
 describe('prices', () => {
   const shop = { pays: 0.4, delta: 0.03 } as Shop;
   it('fall with each one that is sold, down to nothing', () => {
-    expect(proceeds(shop, 3, 454)).toEqual({ coins: 3, first: 1, last: 0 });
-    expect(proceeds(shop, 3, 0).coins).toBe(0);
+    expect(proceeds(shop, 3, 454, 0)).toEqual({ coins: 3, first: 1, last: 0 });
+    expect(proceeds(shop, 3, 0, 0).coins).toBe(0);
   });
 
   it('rise with each one that is bought', () => {

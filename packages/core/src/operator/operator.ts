@@ -20,6 +20,7 @@ import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
 import { describeEarning } from '../earning.ts';
+import { Surplus } from '../surplus.ts';
 import { traceGoal } from '../trace.ts';
 import { locate, traveller } from '../whereabouts.ts';
 import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
@@ -136,6 +137,7 @@ const ASIDE = 'aside';
 const GATHERED = 'gathered';
 const QUESTS = 'quests';
 const READINGS = 'readings';
+const SURPLUS = 'surplus';
 const MOST_READINGS = 20;
 /** A goal that takes this many times as long as was thought is worth a second thought. */
 const OVER_BUDGET = 3;
@@ -590,6 +592,7 @@ export class Operator {
     try {
       player.bank = this.#memory.bank;
       player.told = this.#told;
+      player.surplus = new Surplus(this.#o.store.recall(SURPLUS), this.#now);
       const quests = JSON.parse(this.#o.store.recall(QUESTS) ?? '[]') as [string, QuestMemory][];
       for (const [key, memory] of quests) player.quests.set(key, memory);
       player.watch = (s, news) => {
@@ -818,7 +821,7 @@ export class Operator {
         else this.#busyMs += this.#now() - from;
         this.#doing = this.#share = null;
         this.#o.store.addRun(call.id, running.id, call.tool, call.args, report);
-        this.#saveQuests(player);
+        this.#saveMemories(player);
         this.#learnFix(call, report);
         // It is chosen before anything else that may have come up in the meantime.
         const instead = this.#instead;
@@ -870,7 +873,7 @@ export class Operator {
       }
     } catch (error) {
       this.#o.store.closeDecisions();
-      this.#saveQuests(player);
+      this.#saveMemories(player);
       if (this.#current) this.#memory.stopped(this.#current, STOPPED);
       this.#memory.leave(this.#current);
       this.#current = null;
@@ -1038,8 +1041,9 @@ export class Operator {
     );
   }
 
-  #saveQuests({ quests }: Player): void {
+  #saveMemories({ quests, surplus }: Player): void {
     this.#o.store.keep(QUESTS, JSON.stringify([...quests]));
+    this.#o.store.keep(SURPLUS, surplus.save());
   }
 
   /** Put something aside that only the owner can do. */
