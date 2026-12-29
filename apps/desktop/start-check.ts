@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const LONGEST_MS = 180_000;
+/** Building the knowledge pack takes over two minutes on the machines of CI, and more on slow ones. */
+const LONGEST_MS = 480_000;
 /** For the guides to be read, once there is a knowledge pack. */
 const AFTER_MS = 5_000;
 const BAD = /threw an error|Uncaught|Unexpected error|Knowledge: /;

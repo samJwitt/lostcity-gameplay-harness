@@ -22,9 +22,12 @@ jobs:
       - run: pnpm knowledge
       - run: pnpm build
       - run: xvfb-run -a node apps/desktop/start-check.ts
-  # The app of its own, signed for the computer that made it.
+  # The app of its own, signed for the computer that made it. On Intel, because GitHub has too few
+  # of the arm64 machines behind macos-latest: jobs for them were often cancelled after 15 minutes
+  # without having begun.
   package:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
