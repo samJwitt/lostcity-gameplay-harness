@@ -35,7 +35,7 @@ const world = {
   ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], workplaces: () => [], near: () => null },
   ...{ shops: () => [], leftBy: () => null, marks: () => [], stations: () => [] },
   ...{ nearestBank: () => null, route: () => null, value: () => 1, script: () => null },
-  called: () => null,
+  ...{ called: () => null, nearest: () => [] },
   quests: [
     quest('cook', "Cook's Assistant", { xp: { cooking: 300 } }),
     quest('sword', "The Knight's Sword", { points: 2 }),

@@ -27,7 +27,7 @@ const world = {
   },
   shops: () => [
     {
-      ...{ name: 'A staff shop', way: 50 },
+      ...{ name: 'A staff shop', way: 50, general: false, pays: 0.4, delta: 0 },
       sells: [
         { item: 'Staff of air', price: 1500, count: 2 },
         { item: 'Air rune', price: 4, count: 500 },
@@ -44,6 +44,8 @@ const world = {
     value: () => 4,
     sees: () => true,
     nearestBank: () => null,
+    route: () => null,
+    missing: () => null,
   },
 } as unknown as World;
 const level = (n: number) => ({ level: n, now: n, xp: 0 });

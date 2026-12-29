@@ -1579,6 +1579,124 @@
         "SCREEN no dialogue, no window",
         "NOTES nearest bank: Shantay bank, 10 tiles"
       ]
+    },
+    {
+      "id": "coins-without-the-herbs",
+      "accept": [
+        {
+          "tool": "fight",
+          "args": {
+            "npc": "Archer"
+          }
+        },
+        {
+          "tool": "fight",
+          "args": {
+            "npc": "Ice giant"
+          }
+        },
+        {
+          "tool": "gather",
+          "args": {
+            "resource": "Raw swordfish"
+          }
+        },
+        {
+          "tool": "thieve",
+          "args": {
+            "target": "Al-Kharid warrior"
+          }
+        },
+        {
+          "tool": "ways"
+        },
+        {
+          "tool": "quest_step",
+          "args": {
+            "quest": "Shield of Arrav"
+          }
+        },
+        {
+          "tool": "shop",
+          "args": {
+            "sell": [
+              {
+                "item": "Longbow"
+              }
+            ]
+          },
+          "without": {
+            "sell": [
+              {
+                "item": "Herb"
+              },
+              {
+                "item": "Bolts"
+              },
+              {
+                "item": "Raw bass"
+              },
+              {
+                "item": "Raw cod"
+              },
+              {
+                "item": "Raw mackerel"
+              },
+              {
+                "item": "Diamond"
+              }
+            ]
+          }
+        }
+      ],
+      "state": [
+        "LAST fight Al-Kharid warrior at 3292,3169 to level 60 or for 40 min → done after 9m12s: Reached level 60 attack.",
+        "WORK, the best places first, by the way there, the bank, danger and how many there are:",
+        "- Coal (mining, 50 xp): 3087,3431 (24 tiles north-east of Barbarian Village; 4 there; 385 steps away; 70 steps from Edgeville bank) · 3303,3299 (Al Kharid mine; 2 there; 136 steps away; 136 steps from Al Kharid bank)",
+        "- Silver ore (mining, 40 xp): 3176,3365 (Varrock west mine; 3 there; 282 steps away; 81 steps from Varrock west bank) · 3295,3304 (Al Kharid mine; 5 there; 140 steps away; 140 steps from Al Kharid bank)",
+        "- Iron ore (mining, 35 xp): 3285,3368 (Varrock east mine; 4 there; 212 steps away; 92 steps from Varrock east bank) · 3175,3368 (Varrock west mine; 3 there; 282 steps away; 80 steps from Varrock west bank)",
+        "- Limestone (mining, 26.5 xp): 3369,3499 (52 tiles west of Temple; 8 there; 372 steps away; 140 steps from Varrock east bank)",
+        "- Maple logs (woodcutting, 100 xp): 2721,3501 (29 tiles east of Seers' Village; 4 there; 767 steps away; 25 steps from Seers' Village bank) · 2720,3475 (28 tiles south-east of Seers' Village; 3 there; 757 steps away; 24 steps from Seers' Village bank)",
+        "- Bark (woodcutting, 82.5 xp): 3549,3499 (58 tiles east of Canifis; 6 there; 696 steps away; 74 steps from Canifis bank; ATTACKED BY Leech lvl52) · 3536,3470 (45 tiles east of Canifis; 7 there; 667 steps away; 91 steps from Canifis bank; ATTACKED BY Leech lvl52)",
+        "- Willow logs (woodcutting, 67.5 xp): 3082,3237 (Draynor fishing; 5 there; 414 steps away; 21 steps from Draynor Village bank) · 3167,3273 (47 tiles east of Draynor Village; 7 there; 327 steps away; 82 steps from Draynor Village bank)",
+        "- Oak logs (woodcutting, 37.5 xp): 3281,3424 (28 tiles east of Varrock east bank; 5 there; 264 steps away; 35 steps from Varrock east bank) · 3161,3416 (24 tiles south-west of Varrock west bank; 3 there; 319 steps away; 34 steps from Varrock west bank)",
+        "- Raw swordfish (fishing, 100 xp, needs only Harpoon, also gives Raw tuna, 80 xp): 2844,3429 (62 tiles south of White Wolf Mountain; 2 there; 767 steps away; 40 steps from Catherby bank) · 2639,3695 (33 tiles north-west of Rellekka; 4 there; 1026 steps away; 278 steps from Seers' Village bank)",
+        "- Raw bass (fishing, 100 xp, needs only Big fishing net, also gives Raw mackerel, 20 xp, also gives Raw cod, 45 xp): 2855,3423 (68 tiles south of White Wolf Mountain; 3 there; 777 steps away; 50 steps from Catherby bank) · 2645,3708 (27 tiles north-west of Rellekka; 4 there; 1050 steps away; 302 steps from Seers' Village bank)",
+        "- Raw lobster (fishing, 90 xp, needs only Lobster pot): 2844,3429 (62 tiles south of White Wolf Mountain; 2 there; 767 steps away; 40 steps from Catherby bank) · 2639,3695 (33 tiles north-west of Rellekka; 4 there; 1026 steps away; 278 steps from Seers' Village bank)",
+        "- Raw salmon (fishing, 70 xp, needs only Fly fishing rod and Feather, also gives Raw trout, 50 xp): 3104,3424 (41 tiles east of Barbarian Village; 2 there; 374 steps away; 77 steps from Edgeville bank) · 2382,3414 (51 tiles south-west of Tree Gnome Stronghold; 7 there; 574 steps away; 94 steps from Tree Gnome Stronghold south bank)",
+        "- LATER Gold ore from mining 40 (65 xp), Yew logs from woodcutting 60 (175 xp), Raw shark from fishing 76 (110 xp)",
+        "FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. The last ones are there for what they leave. Of those that train about as fast, the one with the better drops is the better choice, by their use and their worth. For loot name all of them that are of use or worth coins, what comes seldom too, and no junk. Each of their hitpoints gives 4 xp:",
+        "- Al-Kharid warrior lvl9, 19 hitpoints, hits up to 2, takes about 92 damage a minute from Adamant sword, leaves Bones (3 prayer xp if buried), Coins×5 (1 in 2), Herb (1 in 6), Bolts (1 in 6), seldom Fishing bait, Bronze arrow×7, Bronze med helm (worth 24 coins), Earth rune×4, Fire rune×6, Mind rune×9, Copper ore, Earth talisman, Iron dagger (worth 35 coins), Chaos rune×2 (worth 15 coins), Cabbage, Clue scroll; its drops are worth about 8 coins a kill: 3292,3169 (19 tiles north of Al Kharid; 9 there; 41 steps away; 41 steps from Al Kharid bank)",
+        "- Shantay Guard lvl22, 32 hitpoints, hits up to 3, takes about 84 damage a minute from Adamant sword, easy to hit with spells, leaves Bones (3 prayer xp if buried): 3299,3124 (26 tiles south of Al Kharid; 3 there; 50 steps away; 9 steps from Shantay bank)",
+        "- Man lvl24, 60 hitpoints, hits up to 2, takes about 93 damage a minute from Adamant sword, leaves Wolf bones (4.5 prayer xp if buried), Fur (1 in 5, worth 10 coins), Grey wolf fur (1 in 5, worth 50 coins), Iron ore×5 (1 in 9, worth 17 coins), Coins×6 (1 in 9), seldom Vial×2, Bucket×2, Tinderbox×2, Steel axe (worth 200 coins), Steel arrow (worth 12 coins), Steel arrow(p) (worth 12 coins), Coal×2 (worth 45 coins), Steel bar×2 (worth 100 coins), Raw chicken×2, Raw beef×2, Raw bear meat×2, Herb, Eye of newt, Snape grass (worth 10 coins), Jangerberries, White berries (worth 10 coins), Limpwurt root, Wine of zamorak, Blamish oil (worth 10 coins); its drops are worth about 34 coins a kill: 3483,3478 (9 tiles south-west of Canifis; 6 there; 580 steps away; 29 steps from Canifis bank)",
+        "- Woman lvl24, 60 hitpoints, hits up to 2, takes about 93 damage a minute from Adamant sword, leaves Wolf bones (4.5 prayer xp if buried), Fur (1 in 5, worth 10 coins), Grey wolf fur (1 in 5, worth 50 coins), Iron ore×5 (1 in 9, worth 17 coins), Coins×6 (1 in 9), seldom Vial×2, Bucket×2, Tinderbox×2, Steel axe (worth 200 coins), Steel arrow (worth 12 coins), Steel arrow(p) (worth 12 coins), Coal×2 (worth 45 coins), Steel bar×2 (worth 100 coins), Raw chicken×2, Raw beef×2, Raw bear meat×2, Herb, Eye of newt, Snape grass (worth 10 coins), Jangerberries, White berries (worth 10 coins), Limpwurt root, Wine of zamorak, Blamish oil (worth 10 coins); its drops are worth about 34 coins a kill: 3483,3495 (8 tiles north-west of Canifis; 2 there; 596 steps away; 29 steps from Canifis bank)",
+        "- Scorpion lvl14, 17 hitpoints, hits up to 2, takes about 89 damage a minute from Adamant sword, weakest to stab, easy to hit with spells: 3280,3145 (17 tiles west of Al Kharid; 1 there; 25 steps away; 25 steps from Al Kharid bank)",
+        "- Myre Blamish Snail lvl9, 8 hitpoints, hits up to 5, takes about 82 damage a minute from Adamant sword, weakest to stab or slash, easy to hit with spells, leaves Blamish myre shell (worth 150 coins), Thin snail; its drops are worth about 155 coins a kill: 3460,3424 (43 tiles north-east of Mort Myre Swamp; 5 there; 605 steps away; no bank without a toll)",
+        "- Monk of Zamorak lvl30, 25 hitpoints, hits up to 12, takes about 82 damage a minute from Adamant sword, leaves Golden key (worth 300 coins), Bones (3 prayer xp if buried); its drops are worth about 300 coins a kill: 3411,3489 (10 tiles west of Temple; 2 there; 418 steps away; no bank without a toll)",
+        "- Chicken lvl1, 3 hitpoints, hits up to 0, takes about 98 damage a minute from Adamant sword, leaves Bones (3 prayer xp if buried), Raw chicken, Feather×15 (1 in 2); its drops are worth about 16 coins a kill: 3196,3352 (5 tiles west of Champions' Guild; 5 there; 258 steps away; 98 steps from Varrock west bank)",
+        "EARN, the ways to get coins, by what each brings in an hour after its costs, with all the walking and work that it takes. All guesses. Which one, if any, is your choice.",
+        "1. about 12400 coins an hour: fight Archer (level 42) at 2897,3549 for Dragonhide chaps, Studded chaps, Coins, sold to a shop",
+        "2. about 10800 coins an hour: Harpoon out of the bank, then gather 35 Raw swordfish at 2844,3429, then shop Gerrant's Fishy Business: sell 35 Raw swordfish, which pays 140 for the first and 71 for the last (gives 3500 fishing xp)",
+        "3. about 9200 coins an hour: fight Ice giant (level 53) at 3054,9564 for Coins, Black kiteshield, Steel sword, sold to a shop",
+        "4. about 7800 coins an hour: thieve Al-Kharid warrior for 10000 Coins at 3292,3169 (gives 14440 thieving xp; 41% are caught, for 2 hitpoints)",
+        "- NOT YET, needs fletching 55 (now 35, about 8.2 h of training): about 8600 coins an hour: Knife and axe out of the bank, then gather 14 Maple logs at 2715,3367, then make 14 Maple longbow, then shop West Ardougne General Store: sell 14 Maple longbow, which pays 176 for the first and 92 for the last (gives 1400 woodcutting xp; gives 816 fletching xp)",
+        "- NOT YET, needs magic 55 (now 20, about 2.9 h of training): about 7700 coins an hour: cast High level alchemy on Raw swordfish, 120 coins each (Harpoon out of the bank, then gather 84 Raw swordfish at 2844,3429) (gives 5500 magic xp)",
+        "- Quests: Shield of Arrav pays 600 once, about 25 min",
+        "- SPARE, of no more use to any skill, quest or fight: Longbow×713, Oyster×8, Iron dagger×27, Bronze med helm×34, Leather gloves×114, Leather boots×39 and more. All of it brings about 5100 coins in a general store, or about 17800 by 721 casts of Low level alchemy, from magic 21 (takes 721 Nature rune, now 8; 2163 Fire rune, now 456), or about 27200 by 748 casts of High level alchemy, from magic 55 (takes 748 Nature rune, now 8; 3740 Fire rune, now 456).",
+        "- NOT SPARE, because a skill trains on it and it takes work to get again: Raw bass×150 (cooking), Herb×539 (herblore), Raw cod×261 (cooking), Diamond×2 (crafting), Bolts×3238 (fletching), Raw mackerel×176 (cooking) and more.",
+        "OBJECTIVE Get 30000 Coins (now 8484/30000 Coins there: 21516 to go)",
+        "BANK Coins×8484, Fire rune×456, Air rune×134, Earth rune×189, Mind rune×550, Body rune×2, Death rune×93, Nature rune×8, Chaos rune×54, Law rune×11, Bronze arrow×624, Iron arrow×199, Steel arrow×9, Bronze dart×6, Bolts×3238, Attack potion(3)×4, Bass×3, Tuna×4, Stew, Cod×157, Chocolate cake, Meat pie×2, Shrimps×26, Beer×3, Cabbage, Wolfbane, Silver sickle(b), Excalibur, Steel claws, Iron warhammer×4, Iron scimitar, Silverlight, Iron dagger×28, Bronze scimitar, Bronze sword, Bronze dagger, Prod, Bronze med helm×35, Khazard helmet, Iron chainbody, Khazard armour, Leather gloves×115, Leather boots×40, Amulet of accuracy, Gnome amulet, Longbow×714, Shortbow, Staff of air, Tinderbox, Knife, Bronze pickaxe×2, Bronze axe, Air talisman, Earth talisman×19, Mind talisman, Ring mould, Needle, Glassblowing pipe, Hammer, Sickle mould, Clay×407, Copper ore×26, Mithril ore×14, Coal×29, Rune essence×6, Bronze bar×8, Iron bar×2, Silver bar, Gold bar×3, Ashes×27, Willow logs×4, Oak logs×147, Headless arrow×428, Diamond×2, Emerald, Uncut ruby×4, Uncut emerald×5, Uncut sapphire, Gold ring, Thread×42, Shears, Leather×4, Ball of wool×10, Soda ash, Bucket of sand×8, Herb×539, Eye of newt×11, Vial of water×16, Unicorn horn×2, Guam leaf×11, Lobster pot×3, Small fishing net, Big fishing net, Fishing rod, Fly fishing rod, Harpoon×2, Fishing bait×212, Feather×1002, Raw shrimps×39, Raw anchovies×131, Raw sardine×24, Raw salmon×14, Raw trout×2, Raw cod×261, Raw herring×28, Raw pike×60, Raw mackerel×176, Raw bass×150, Oyster×8, Pot×21, Kebab×4, Pie dish, Bones×1543, Bat bones, Bucket×9, Insect repellent, Rope, Plank, Waterskin(4)×3, Waterskin(3), Waterskin(2), Waterskin(0), Lit black candle, Diary, Door key, Key (witch shed), Key (mourners), Doctors' gown, Book, Key (weapon store), Broken shield, Metal key, Wrought iron key, Slaves' shirt, Slave robe, Shantay disclaimer×4, Druid pouch (filled), Mirror, A magic scroll, Fishing pass, Goblin mail×2, Holy table napkin, Magic whistle×3, Grail bell, Key (manor closet), Yellow bead×3, Black bead, White bead, Ghostspeak amulet, Plague jacket, Plague trousers, Book on baxtorian, Glarial's pebble, A key (Baxtorian)×2, Mithril seeds×40, Spade, White apron",
+        "YOU (3269,3167,0) 28 tiles from Al Kharid · HP 53/53 · run 100% · combat level 65",
+        "LEVELS hitpoints 53, mining 32, attack 59, defence 50, strength 50, prayer 33, magic 20, cooking 52, woodcutting 49, fletching 35, fishing 54, crafting 26, smithing 30, herblore 10, agility 29, thieving 37, runecraft 22; others 1",
+        "QUESTS begun Shield of Arrav; 39 done",
+        "CAN GATHER Rune essence, Clay, Copper ore, Tin ore, Iron ore, Coal, Silver ore, Blurite ore, Limestone, Logs, Oak logs, Willow logs, Maple logs, Bark, Raw shrimps, Raw anchovies, Raw sardine, Raw herring, Raw trout, Raw salmon, Raw pike, Raw lobster, Raw tuna, Raw swordfish, Raw mackerel, Raw cod, Raw bass",
+        "CAN MAKE from what is in BAG and BANK: Cod×261 (cooking 75 xp each, heals 7) · Unfired bowl×9 (crafting 18 xp each) · Bronze dagger×8 (smithing 12.5 xp each) · Oak longbow×147 (fletching 25 xp each) · Attack potion(3)×11 (herblore 25 xp each) · Earth rune×6 (runecraft 6.5 xp each) · Bass×150 (cooking 130 xp each, heals 13, 30% fail) · Unfired pie dish×9 (crafting 15 xp each) · Herb×539: make finds out which they are, if herblore is high enough",
+        "BAG 0/28: empty",
+        "WORN Adamant full helm, Adamant sword, Adamant chainbody, Iron sq shield, Adamant platelegs",
+        "NEAR nothing",
+        "SCREEN no dialogue, no window",
+        "NOTES nearest bank: Al Kharid bank, 3 tiles"
+      ]
     }
   ]
 }

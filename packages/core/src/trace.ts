@@ -11,6 +11,7 @@ import {
   type Rates,
   type TrainingMethod,
 } from './methods.ts';
+import { describeEarning } from './earning.ts';
 import { parseGoal } from './operator/goal.ts';
 import type { Player } from './player.ts';
 import {
@@ -22,10 +23,9 @@ import {
   questPoints,
   strain,
 } from './quests/guide.ts';
-import { mayWear } from './skills/gear.ts';
 import { xpForLevel } from './skills/until.ts';
-import { runesToBring } from './spells.ts';
-import { describeSteps, describeWay, span, Tracer, type Way } from './ways.ts';
+import { runesFor, supply, toAlch, UNKNOWN, whole, type Supply } from './supplies.ts';
+import { describeWay, span, Tracer, type Way } from './ways.ts';
 import { describeFights } from './workplaces.ts';
 
 /**
@@ -36,7 +36,6 @@ import { describeFights } from './workplaces.ts';
 const MOST_WAYS = 6;
 const MOST_SHUT = 3;
 const MOST_NOTES = 4;
-const HIGHEST = 99;
 /** Spells in a fight for each hour, with looking for the next one to fight. */
 const CASTS = 800;
 /** Methods to trace for a level: those open now, and those that come later. */
@@ -44,15 +43,11 @@ const MOST_METHODS = { now: 8, later: 3 };
 const MOST_ROWS = 5;
 /** What takes so many times as long as the quickest is left out. */
 const TOO_SLOW = 6;
-/** What brings fewer coins than this is not worth a nature rune. */
-const LEAST_PAY = 50;
-const MOST_TO_ALCH = 3;
 /** A quest that gives less than this share of the experience is no way to a level. */
 const SOME = 0.03;
 const MOST_QUESTS = 3;
 const MOST_BRING = 12;
 
-const whole = (n: number) => String(Math.round(n));
 const GUESS = 'Times are guesses, with all the walking. Which way is best is your choice.';
 
 /** Everything about one way to get an item: what to do, what it takes and what else may do. */
@@ -88,125 +83,6 @@ function traceItem(tracer: Tracer, item: string, count: number, place: string): 
     return `${heading}\nNo way to get it is known. It may come from a quest, or lookup may say more.`;
   }
   return [`${heading} ${GUESS}`, ...listed(tracer, all)].join('\n');
-}
-
-/** What is short of an item, and the best way to get that. */
-interface Supply {
-  text: string;
-  seconds: number;
-  coins: number;
-  shut: string[];
-}
-
-const UNKNOWN = ', which no way is known to get';
-
-function supply(tracer: Tracer, item: string, count: number): Supply {
-  const has = tracer.has(item);
-  const missing = Math.ceil(count - has);
-  const what = `${whole(Math.ceil(count))} ${item}`;
-  if (missing <= 0) return { text: `${what} (all there)`, seconds: 0, coins: 0, shut: [] };
-  const own = has > 0 ? `${whole(has)} there, ` : '';
-  const [best, ...others] = tracer.ways(item, missing);
-  if (!best) {
-    const shut = [`${item}${UNKNOWN}`];
-    return { text: `${what} (${own}no way known)`, seconds: 0, coins: 0, shut };
-  }
-  const other = others.find((w) => w.by !== best.by && w.shut.length === 0);
-  return {
-    text: `${what} (${own}${describeWay(tracer, best)}${other ? ` · or ${describeWay(tracer, other)}` : ''})`,
-    ...{ seconds: tracer.time(best), coins: best.coins, shut: best.shut },
-  };
-}
-
-/** The staff that stands for a rune: one that is there, or else the cheapest that may be held. */
-function staffFor(tracer: Tracer, rune: string): string | null {
-  const { world, s } = tracer;
-  const all = Object.entries(world.wearables ?? {})
-    .filter(([name, w]) => w.gives?.includes(rune) && mayWear(world, s, name))
-    .map(([name]) => name)
-    .sort((a, b) => (world.value(a) ?? 0) - (world.value(b) ?? 0));
-  return all.find((name) => tracer.has(name) > 0) ?? all[0] ?? null;
-}
-
-/**
- * The runes for so many spells. A staff in the hand gives all of its own, so where that is less
- * trouble than the runes, it is told in their place.
- */
-function runesFor(tracer: Tracer, runes: Record<string, number>, casts: number): Supply[] {
-  const all = Object.entries(runesToBring(tracer.world, tracer.s, runes)).map(([rune, n]) => {
-    const own = supply(tracer, rune, n * casts);
-    const name = staffFor(tracer, rune);
-    const staff = name ? supply(tracer, name, 1) : null;
-    const effort = (x: Supply) =>
-      x.seconds + tracer.earning(x.coins) + (x.shut.length > 0 ? 1e9 : 0);
-    return { rune, own, staff, saves: staff ? effort(own) - effort(staff) : 0 };
-  });
-  const best = Math.max(0, ...all.map((x) => x.saves));
-  return all.map(({ rune, own, staff, saves }) =>
-    staff && saves === best && best > 0
-      ? { ...staff, text: `${staff.text}, which with equip gives every ${rune}` }
-      : own,
-  );
-}
-
-/**
- * What to cast alchemy on: what there is, what can be made and what can be bought, with what each
- * brings. The time that is counted is that of the quickest.
- */
-function toAlch(tracer: Tracer, player: Player, count: number, pays: number): Supply {
-  const { world, s } = tracer;
-  const worth = (item: string) => Math.floor((world.value(item) ?? 0) * pays);
-  const isFit = (item: string) =>
-    worth(item) >= LEAST_PAY && item !== 'Coins' && !/ rune$| \(poorly\)$/.test(item);
-  const names = new Set([
-    ...s.inventory.map((i) => i.name.replace(/ \(noted\)$/, '')),
-    ...Object.keys(player.bank ?? {}),
-  ]);
-  const own = [...names]
-    .filter(isFit)
-    .map((item) => ({ item, n: tracer.has(item) }))
-    .filter(({ n }) => n > 0)
-    .sort((a, b) => b.n * worth(b.item) - a.n * worth(a.item));
-  const there = own.reduce((n, o) => n + o.n, 0);
-  const left = Math.max(0, count - there);
-  const level = (skill: string | null) => (skill === null ? HIGHEST : (s.stats[skill]?.level ?? 1));
-  const made = world.recipes
-    .filter((r) => !r.how.own && level(r.skill) >= r.level && isFit(r.product))
-    .sort((a, b) => worth(b.product) - worth(a.product))
-    .map((r) => r.product);
-  const sold = world
-    .shops(s.me, { combat: s.me.combatLevel, levels: {}, items: {} })
-    .flatMap((shop) => shop.sells)
-    .filter((g) => g.count > 0 && isFit(g.item))
-    .sort((a, b) => a.price - worth(a.item) - (b.price - worth(b.item)))
-    .map((g) => g.item);
-  const some = (all: string[]) => [...new Set(all)].slice(0, MOST_TO_ALCH);
-  /** What each cast brings pays for the next ones. */
-  const net = (item: string, way: Way) => Math.max(0, way.coins - worth(item) * left);
-  const ways = (left === 0 ? [] : [...new Set([...some(made), ...some(sold)])]).flatMap((item) => {
-    const [way] = tracer.ways(item, left).filter((w) => w.shut.length === 0);
-    if (!way) return [];
-    const [coins, seconds] = [net(item, way), tracer.time(way)];
-    return [{ item, way, coins, seconds, effort: seconds + tracer.earning(coins) }];
-  });
-  ways.sort((a, b) => a.effort - b.effort);
-  const brings = (item: string) => `brings ${worth(item)} coins each`;
-  const list = [
-    ...own.slice(0, MOST_TO_ALCH).map(({ item, n }) => `${n} ${item} there, ${brings(item)}`),
-    ...ways
-      .slice(0, MOST_TO_ALCH)
-      .map(
-        ({ item, way }) =>
-          `${item}, ${brings(item)}: ${describeSteps(way)}, about ${span(tracer.time(way))}`,
-      ),
-  ];
-  const [best] = ways;
-  return {
-    text: `${whole(count)} things to cast it on (${list.join(' · ') || 'none known that bring much'})`,
-    seconds: best?.seconds ?? 0,
-    coins: best?.coins ?? 0,
-    shut: left > 0 && !best ? ['things that are worth casting it on'] : [],
-  };
 }
 
 /** Spells to look at for a fight, the strongest first. */
@@ -485,6 +361,10 @@ export function traceGoal(
       .slice(0, 2)
       .map(({ skill, level }) => traceLevel(player, tracer, skill, level, rates))
       .join('\n');
+  }
+  if (item === 'Coins') {
+    const many = Number(amount?.replaceAll(',', '') ?? 0) || null;
+    return describeEarning(player, many, MOST_WAYS, rates).join('\n');
   }
   if (item) {
     return traceItem(tracer, item, Number(amount?.replaceAll(',', '') ?? 1) || 1, place);

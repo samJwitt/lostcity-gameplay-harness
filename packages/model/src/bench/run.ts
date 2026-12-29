@@ -10,8 +10,8 @@ import {
 export interface Accept {
   tool: string;
   args?: Record<string, unknown>;
-  /** What none of these lists may have in it. */
-  without?: Record<string, string[]>;
+  /** What none of these lists may have in it: names, or parts of what is listed. */
+  without?: Record<string, unknown[]>;
 }
 
 export interface Decision {
@@ -65,7 +65,7 @@ export function checkReply(reply: ChatReply) {
 }
 
 export function isAcceptable(accept: Accept[], name: string, args: Record<string, unknown>) {
-  const isFree = ([key, names]: [string, string[]]) => !names.some((n) => fits([n], args[key]));
+  const isFree = ([key, names]: [string, unknown[]]) => !names.some((n) => fits([n], args[key]));
   return accept.some(
     (a) =>
       a.tool === name && fits(a.args ?? {}, args) && Object.entries(a.without ?? {}).every(isFree),

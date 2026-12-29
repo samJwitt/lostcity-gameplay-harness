@@ -22,6 +22,7 @@ import { bestTool } from './skills/gear.ts';
 import { hoursTo } from './strategist/planner.ts';
 import { isStrong } from './threats.ts';
 import { traveller } from './whereabouts.ts';
+import { holdings, type Owned } from './uses.ts';
 import { callSpot, danger } from './workplaces.ts';
 
 /**
@@ -144,6 +145,8 @@ export class Tracer {
   readonly #around = new Map<string, Around>();
   readonly #known = new Map<string, Way[]>();
   readonly #start: Around;
+  /** What nothing has a use for any more, once that is asked. */
+  readonly #spare: () => Owned[];
   #looks = 0;
   /** Seconds to earn one coin, once that is asked. */
   #each: number | null = null;
@@ -157,6 +160,8 @@ export class Tracer {
     this.#rates = rates;
     this.#to = to;
     this.#mayWild = player.mayEnterWilderness;
+    let spare: Owned[] | null = null;
+    this.#spare = () => (spare ??= holdings(player).spare);
     this.wealth = (this.#bag[COINS] ?? 0) + (this.#bank[COINS] ?? 0);
     this.#start = this.#from(this.s.me);
   }
@@ -652,28 +657,22 @@ export class Tracer {
     return this.#sorted(ways).slice(0, most);
   }
 
-  /** Coins for what there is already, and for what can be gathered. */
+  /** Coins for what is there and spare, and for what can be gathered. */
   #earn(count: number, so: Way, isOwnSold = true): Way[] {
     const { shops } = this.#from(so.at);
     const store = shops.find((shop) => shop.general);
     if (!store) return [];
     const worth = (item: string, n: number) =>
       proceeds(store, this.world.value(item) ?? 0, n).coins;
-    const own = Object.entries(together(this.#bag, this.#bank))
-      .filter(([item]) => item !== COINS)
-      .map(([item, n]) => ({ item, n, coins: worth(item, n) }))
+    // What a skill trains on is not for sale, however many coins are short.
+    const own = (isOwnSold ? this.#spare() : [])
+      .map(({ item, n }) => ({ item, n, coins: worth(item, n) }))
       .filter(({ coins }) => coins >= 1)
       .sort((a, b) => b.coins - a.coins)
       .slice(0, 6);
     const all = own.reduce((n, { coins }) => n + coins, 0);
     const list = own.map(({ item, n, coins }) => `${n} ${item} for about ${round(coins)}`);
-    const sale = this.#go(
-      so,
-      'sell',
-      store,
-      TRADE * 3,
-      `shop ${store.name}: sell what is not needed`,
-    );
+    const sale = this.#go(so, 'sell', store, TRADE * 3, `shop ${store.name}: sell what is spare`);
     const sold: Way = {
       ...sale,
       shut: all < count ? [`it would bring only about ${round(all)} coins`] : [],
@@ -691,7 +690,7 @@ export class Tracer {
           return this.#go(way, 'sell', store, TRADE, text);
         });
       });
-    return [...(isOwnSold && own.length > 0 ? [sold] : []), ...work];
+    return [...(own.length > 0 ? [sold] : []), ...work];
   }
 }
 

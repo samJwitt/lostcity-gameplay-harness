@@ -19,6 +19,7 @@ import { runSkill, skills, type SkillReport } from '../skills/runner.ts';
 import { flee } from '../skills/flee.ts';
 import { closeWindow } from '../skills/skill.ts';
 import { threats } from '../threats.ts';
+import { describeEarning } from '../earning.ts';
 import { traceGoal } from '../trace.ts';
 import { locate, traveller } from '../whereabouts.ts';
 import { canGather, describeWork, safeWork, whereToGather } from '../workplaces.ts';
@@ -80,6 +81,9 @@ const FALLBACK_MS = 30 * 60_000;
 const FALLBACK_MINUTES = 5;
 const FALLBACK_AMOUNT = 28;
 /** After so many combat levels, whom to fight is said again. */
+/** After so many levels in all, there may be better ways to earn coins. */
+const EARNING_STEP = 50;
+const MOST_EARNERS = 4;
 const COMBAT_STEP = 5;
 const REMEMBERED_RUNS = 12;
 /** The jobs from which is reckoned what the rest of a goal takes. */
@@ -1478,6 +1482,8 @@ export class Operator {
 
   /** What could be gathered when the model was last told where. */
   #workTold = '';
+  /** What decided on the ways to earn coins when they were last told. */
+  #earningTold = '';
   /** The same for each skill of the objective, and how it can be trained. */
   readonly #methodsTold = new Map<string, string>();
   /** What was possible for each of these when the steps were last thought of. */
@@ -1495,6 +1501,19 @@ export class Operator {
     if (this.#workTold) this.#strategist?.ask('Something new can be gathered or fought.', true);
     this.#workTold = known.join();
     return `${describeWork(world, now!)}\n`;
+  }
+
+  /** How to come by coins, once and again when better ways may have opened. */
+  #describeEarning(player: Player): string {
+    const { world, now, bank } = player;
+    if (!world || bank === null) return '';
+    const spells = openMethods(world, now!, 'magic').filter((name) => /alchemy/i.test(name));
+    const levels = Object.values(now!.stats).reduce((n, stat) => n + stat.level, 0);
+    const key = `${spells.join()} ${Math.floor(levels / EARNING_STEP)}`;
+    if (this.#earningTold === key) return '';
+    this.#earningTold = key;
+    const rates = measuredRates(this.#o.store, world, this.#now() - RATES_MS);
+    return `${describeEarning(player, null, MOST_EARNERS, rates).join('\n')}\n`;
   }
 
   /** How to train what the objective asks for, once and again when something has changed. */
@@ -1566,7 +1585,12 @@ export class Operator {
       player.quests,
       this.#heard.upTo,
     );
-    return this.#describeWork(player) + this.#describeMethods(player) + state;
+    return [
+      this.#describeWork(player),
+      this.#describeEarning(player),
+      this.#describeMethods(player),
+      state,
+    ].join('');
   }
 
   /**
@@ -1984,7 +2008,7 @@ export class Operator {
   #open(player: Player, ahead: string | null): Conversation {
     this.#hear();
     const talk = new Conversation();
-    this.#workTold = '';
+    this.#workTold = this.#earningTold = '';
     this.#methodsTold.clear();
     const runs = this.#o.store.lastRuns(this.#objective!.id, REMEMBERED_RUNS);
     const before = runs.map(

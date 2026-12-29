@@ -549,7 +549,8 @@ describe('Operator', () => {
     const queries: string[] = [];
     o.world.current = {
       ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], quests: [], guides: [] },
-      shops: () => [],
+      ...{ stations: () => [], marks: () => [], nearest: () => [], shops: () => [] },
+      value: () => null,
       lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
       nearestBank: () => null,
       near: () => null,

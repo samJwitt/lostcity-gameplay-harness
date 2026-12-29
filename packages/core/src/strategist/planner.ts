@@ -162,7 +162,7 @@ function levelCandidate(k: Known, levels: Record<string, number>, gives: string[
       .slice(0, MOST_WAYS - ready.length);
     return [...ready, ...later].map(
       (m) =>
-        `${m.name} from level ${m.level}, ${Math.round(m.xp * 10) / 10} xp, about ${Math.round(rateOf(world, m, now, now, rates).rate / 100) / 10}k an hour${takes(m.takes)}`,
+        `${m.name} from level ${m.level}, ${Math.round(m.xp * 10) / 10} xp, about ${Math.round(rateOf(world, m, now, now, rates).rate / 100) / 10}k xp an hour${takes(m.takes)}`,
     );
   });
   const isFight = skills.some((skill) => fighting.has(skill));

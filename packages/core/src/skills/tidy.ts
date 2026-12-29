@@ -1,5 +1,6 @@
-import { unnoted, type Guide, type ItemSlot, type Snapshot } from '@harness/protocol';
+import { unnoted, type ItemSlot, type Snapshot } from '@harness/protocol';
 import type { Player } from '../player.ts';
+import { namesItem } from '../uses.ts';
 import { count, type Ctx } from './skill.ts';
 
 /** The game variable that says whether a drag in the bank swaps items, or puts one in between. */
@@ -103,9 +104,6 @@ export async function sortBank({ player }: Ctx, isOpen: (s: Snapshot) => boolean
   }
 }
 
-/** Whether a guide names an item, in whatever way. */
-const names = (guide: Guide, item: string) => JSON.stringify(guide).includes(JSON.stringify(item));
-
 /**
  * Whether something can be thrown away without a loss: it is good for nothing at all, or it was
  * for a quest that is done. Whatever may still be of use is kept.
@@ -118,7 +116,7 @@ export function isUnneeded(player: Player, name: string): boolean {
   const done = new Set(now.quests?.done);
   const isSpent = world.guides.some((g) => done.has(g.name) && g.spent.includes(item));
   if (!isSpent && world.shelved(item)?.shelf !== 'useless') return false;
-  return !world.guides.some((g) => !done.has(g.name) && names(g, item));
+  return !world.guides.some((g) => !done.has(g.name) && namesItem(g, item));
 }
 
 /** Drop every item of these names, two a tick. */

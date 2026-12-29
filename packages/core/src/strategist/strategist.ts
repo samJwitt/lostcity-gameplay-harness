@@ -12,6 +12,7 @@ import {
 import { describeGoals, measuredRates, NO_RATES, type Rates } from '../methods.ts';
 import { duration } from '../operator/describe.ts';
 import { missing, type ParsedGoal } from '../operator/goal.ts';
+import { describeEarning } from '../earning.ts';
 import { readGoal } from '../operator/reading.ts';
 import type { Player } from '../player.ts';
 import type { NewGoal, Objective, Store } from '../store.ts';
@@ -35,6 +36,7 @@ const TIMEOUT_MS = 5 * MINUTE;
 const TRIES = 3;
 const MOST_PAST = 8;
 const MOST_LESSONS = 8;
+const MOST_EARNERS = 5;
 /** What the owner has said lately counts for the plan. */
 const HEED_MS = DAY;
 const MOST_HEEDED = 6;
@@ -55,6 +57,7 @@ How to choose:
 - What opens several other things is worth more than what opens nothing.
 - What THE OWNER SAID comes before your own ideas, and the last word before earlier ones: put order and steps so that they fit it, and leave out what it speaks against. What it asks for once and is done already needs nothing more.
 - METHODS are the ways to train what the goals ask for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Which to use, and up to which level, is your choice: let the steps say it, with the level at which one ends and the next begins, and with a step that gets what is missing or earns the coins for it.
+- EARN lists the ways to get coins, and what each brings in an hour. NOT YET names what opens a better one. If a goal or THE OWNER needs more coins than there are, a step says which of these earns them, and how many. What is SPARE may be sold for a little; what is NOT SPARE is stock for a skill that is to reach 99 as well, so it is no source of coins.
 - A step that says whom to fight goes by what they leave as well as by experience: drops that a goal or a skill can use, or that are worth a lot, are had along the way.
 - Before a goal with fights, a step gets the weapon and armour that GEAR names, if that is worth its price.
 - Months of one skill are dull: mix quick and slow goals.
@@ -67,6 +70,7 @@ Reply with one call of steps.
 - keep is true if the steps are still right. Most often they are: change them only if WHY NOW or METHODS shows a better way or something in the way.
 - Else steps say all that is still to do, in one to six short lines. Each is one job that ends where the next one begins, for example: "net shrimps to 20 fishing", "sell them for a fly fishing rod and feathers", "fly fish to 40". Buy, earn or make what is missing first. Name only things that are named below.
 - METHODS are the ways to train what RUNNING asks for: what suits the level now, what comes LATER, what each takes and costs, and what is NOT THERE YET. Times are guesses unless they are measured.
+- EARN lists the ways to get coins, and what each brings in an hour. NOT YET names what opens a better one. What is NOT SPARE is stock for a skill that is to reach 99 as well, so it is no source of coins.
 - What THE OWNER SAID comes before your own ideas.`;
 
 export interface StrategistOptions {
@@ -279,7 +283,13 @@ export class Strategist {
       ...(has.length > 0 ? [`BANK ${has.join(', ')}`] : []),
       ...this.#said(),
       ...this.#methods(player, [objective.text]),
+      ...this.#earning(player),
     ];
+  }
+
+  /** How coins can be had, as nearly everything that is planned costs some. */
+  #earning(player: Player): string[] {
+    return describeEarning(player, null, MOST_EARNERS, this.#rates(player.world!));
   }
 
   #standing({ world, now, bank }: Player): string[] {
@@ -350,6 +360,7 @@ export class Strategist {
         ...(going ? [going.objective.text] : []),
         ...owners.map((g) => g.text),
       ]),
+      ...this.#earning(player),
       'CANDIDATES',
       ...list.map((c, i) => describeCandidate(`C${i + 1}`, c)),
     ];

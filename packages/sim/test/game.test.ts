@@ -514,7 +514,7 @@ param=rangebonus,7`;
       /Bert's Picks \(Bronze pickaxe for 10 coins, \d+ steps away\).*ENOUGH/,
     );
     expect(await text(4)).toMatch(
-      /6 too few\. Hometown General Store, \d+ steps away, buys anything, such as Oak logs×50 for/,
+      /6 too few\. Hometown General Store, \d+ steps away, buys anything\. .*\d of the 50 Oak logs would do as well\. Ways to earn them: \(1\)/,
     );
   });
 

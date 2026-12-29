@@ -255,7 +255,7 @@ Reply with exactly one tool call. Each call starts a skill that runs by itself u
 
 What the owner wants:
 - Do what helps to reach OBJECTIVE. Training that it does not ask for is only of use if it helps with that.
-- Sell things only if coins are short for what OBJECTIVE takes, or if OBJECTIVE is to get coins. Sell what it does not need.
+- Coins are earned by work that pays, such as EARN lists. Things out of the bank are sold only if coins are short for what OBJECTIVE takes, or if OBJECTIVE is to get coins, and then what is SPARE. All skills are to reach 99 in the end, so what one of them trains on is stock for it and not for sale, even if OBJECTIVE does not ask for that skill.
 - The character fights in good weapons and armour, a full set of it, and in better ones as soon as its levels and coins allow that. GEAR says which these are.
 - What a creature leaves that is of use or worth coins is picked up along the way. Against those that hit little, a few meals are enough, so that there is room for it.
 - What the owner says gets an answer with tell_owner before anything else, every time, and is then acted on.
@@ -274,7 +274,7 @@ How the tools work:
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
 - lookup answers from the game's own data: where something is, who sells or drops it, how it is made, what a skill, spell or quest needs. It takes a name of one to three words.
-- ways traces back from a goal to every way that leads to it, with what each takes first, how long it takes and what it costs: for an item, such as "Bread" or "50 Law rune", for a level, such as "magic 60", or for a quest. What it names can be called as it stands.
+- ways traces back from a goal to every way that leads to it, with what each takes first, how long it takes and what it costs: for an item, such as "Bread" or "50 Law rune", for a level, such as "magic 60", for coins, such as "20000 Coins", or for a quest. What it names can be called as it stands.
 - look answers a question about a picture of the screen, such as a window or puzzle that the state does not explain. It is slow, and sees nothing of hitpoints, items or places that the state does not say already.
 - remember saves something for later days.
 - request_replan has the plan thought over if OBJECTIVE cannot be reached now, whatever you do.
@@ -291,6 +291,7 @@ What the state says:
 - BAG and BANK list all that the character has.
 - WORK lists what can be gathered and where, FIGHT whom to train on and where. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
 - METHODS are the ways to train a skill that OBJECTIVE asks for: those possible now, those that come LATER, and fights. Experience for each hour is a guess, unless it was measured here. NOT THERE YET is what neither the bag nor the bank has.
+- EARN lists the ways to get coins: alchemy, things to make or gather for a shop, thieving, fights and quests, by what each brings in an hour, and under NOT YET what would open a better one. SPARE is what nothing has a use for any more, NOT SPARE what a skill trains on.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.
 - NEAR lists what is in view. IDs such as l7 are only valid in the newest state.
 - GEAR is what to wear in place of what is worn, or where nothing is: from the bank, or from a shop at that price. It is put on by itself once it is in BAG.

@@ -8,12 +8,14 @@ import {
   type Snapshot,
 } from '@harness/protocol';
 import { distance, isFood, isTool, named, nameIn, serves } from '../facts.ts';
-import { carried, type Player } from '../player.ts';
+import type { Player } from '../player.ts';
 import { affordable, costOf, proceeds } from '../prices.ts';
-import { together } from '../recipes.ts';
 import { describeSpared } from '../staves.ts';
+import { toEarn } from '../earning.ts';
 import { waysTo } from '../trace.ts';
 import { doorTowards } from '../tutorial.ts';
+import { holdings, trainedWith } from '../uses.ts';
+import { describeSteps, span, Tracer } from '../ways.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { describeFood, foodIn } from '../food.ts';
@@ -227,9 +229,9 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
     const value = first ? (player.world?.value(nameOf(player, first.item)) ?? null) : null;
     const most = goods ? affordable(shop, goods, value, wealth(player)) : 0;
     const some =
-      deal.buy.length === 1 && most > 0 ? ` That is enough for ${most} ${goods!.item}.` : '';
+      deal.buy.length === 1 && most > 0 ? ` What there is does for ${most} ${goods!.item}.` : '';
     const why = (first?.amount ?? 1) > 1 ? ', because the price rises with each one' : '';
-    return blocked(`This costs about ${cost} coins${why}. ${purse(player, cost)}${some}`);
+    return blocked(`This costs about ${cost} coins${why}.${some} ${purse(player, cost)}`);
   };
   const before = tooPoor() ?? (await fetch(ctx, shop, deal, cost)) ?? tooPoor();
   if (before) return before;
@@ -356,19 +358,35 @@ export async function trade(ctx: Ctx, shop: Shop, deal: Deal): Promise<SkillEnd>
 /** Shops and tools to name: enough for a choice. */
 const MOST_NAMED = 2;
 const MOST_SOLD = 3;
+const MOST_EARNERS = 2;
 
-/** What there is that would bring the most, without what the objective still takes. */
+/** What there is that nothing has a use for, by what it would bring. */
 function sellable(player: Player, store: Shop): string {
-  const { now, bank, world, needs } = player;
-  const all = Object.entries(together(carried(now!), bank))
-    .filter(([name]) => name !== COINS && !isTool(name))
-    .map(([name, n]) => ({ name, n: n - Math.ceil(needs[name] ?? 0) }))
-    .filter(({ n }) => n > 0)
-    .map((it) => ({ ...it, coins: proceeds(store, world?.value(it.name) ?? 0, it.n).coins }))
+  return holdings(player)
+    .spare.map((it) => ({
+      ...it,
+      coins: proceeds(store, player.world?.value(it.item) ?? 0, it.n).coins,
+    }))
     .filter(({ coins }) => coins > 0)
     .sort((a, b) => b.coins - a.coins)
-    .slice(0, MOST_SOLD);
-  return all.map(({ name, n, coins }) => `${name}×${n} for about ${coins}`).join(', ');
+    .slice(0, MOST_SOLD)
+    .map(({ item, n, coins }) => `${item}×${n} for about ${coins}`)
+    .join(', ');
+}
+
+/** Of the stock for a skill, no more than this share is little enough to be sold for a small sum. */
+const A_FEW = 0.2;
+
+/** A few of something that a skill trains on, if that is all it takes for so many coins. */
+function fewOf(player: Player, store: Shop, short: number): string {
+  const all = holdings(player).training.flatMap(({ item, n }) => {
+    const value = player.world?.value(item) ?? 0;
+    const some = Math.ceil(short / Math.max(1, proceeds(store, value, 1).last));
+    const isEnough = proceeds(store, value, some).coins >= short;
+    return isEnough && some <= n * A_FEW ? [{ item, n, some, share: some / n }] : [];
+  });
+  const [best] = all.sort((a, b) => a.share - b.share);
+  return best ? ` ${best.some} of the ${best.n} ${best.item} would do as well.` : '';
 }
 
 /** What there is to pay with, and whether that will do. */
@@ -380,9 +398,38 @@ function purse(player: Player, cost: number): string {
   const general = shopsFor(player).find((p) => p.general);
   const list = general ? sellable(player, general) : '';
   const how = general
-    ? ` ${general.name}, ${general.way} steps away, buys anything${list ? `, such as ${list}` : ''}.`
+    ? ` ${general.name}, ${general.way} steps away, buys anything. Spare are ${list || 'none of the things that are there: a skill, a quest or a fight still has a use for each'}.${fewOf(player, general, cost - coins)}`
     : '';
-  return `There are only ${coins} coins in the bag and the bank, ${cost - coins} too few.${how}`;
+  const ways = toEarn(player, cost - coins, MOST_EARNERS);
+  const earned = ways.length > 0 ? ` Ways to earn them: ${ways.join(' ')}` : '';
+  return `There are only ${coins} coins in the bag and the bank, ${cost - coins} too few.${how}${earned}`;
+}
+
+/** So long to get as many again is no reason to keep something, in seconds. */
+const SOON_BACK = 600;
+
+/**
+ * That a skill trains on what is to be sold, with the work to get as many again. It is said once
+ * for each thing, as whoever fishes for coins sells fish again and again.
+ */
+function costsTraining(player: Player, all: { name: string; n: number }[]): string[] {
+  const { world } = player;
+  if (!world) return [];
+  const some = all.filter(
+    ({ name, n }) =>
+      n > 0 && !player.told.has(`sells ${name}`) && trainedWith(world, name).length > 0,
+  );
+  if (some.length === 0) return [];
+  const tracer = new Tracer(player);
+  return some.flatMap(({ name, n }) => {
+    player.told.add(`sells ${name}`);
+    const way = tracer.ways(name, n).find((w) => w.shut.length === 0);
+    if (way && tracer.time(way) < SOON_BACK) return [];
+    const again = way
+      ? `to get ${n} again takes about ${span(tracer.time(way))} (${describeSteps(way)})`
+      : 'no way is known now to get as many again';
+    return [`${trainedWith(world, name).join(' and ')} can be trained on ${name}, and ${again}.`];
+  });
 }
 
 /** What to say before things are sold: that there are fewer, that they are needed, what they bring. */
@@ -407,7 +454,7 @@ function doubtsAbout(player: Player, shop: Shop, sell: Item[]): string[] {
     ];
   });
   const spoilt = spoils(player, Object.fromEntries(all.map(({ name, n }) => [name, n])));
-  return [...few, ...(spoilt ? [spoilt] : []), ...falls];
+  return [...few, ...(spoilt ? [spoilt] : []), ...falls, ...costsTraining(player, all)];
 }
 
 /**
