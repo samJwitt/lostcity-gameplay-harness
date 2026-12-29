@@ -6,7 +6,7 @@ import {
   type Snapshot,
   type Spot,
 } from '@harness/protocol';
-import { isTool, named } from '../facts.ts';
+import { named, staysInBag } from '../facts.ts';
 import { bagOf } from '../recipes.ts';
 import { bankNear } from '../whereabouts.ts';
 import {
@@ -266,7 +266,7 @@ export const bank: Skill<{
     if (doubt) return doubt;
     return useBank(
       ctx,
-      (i) => args.deposit === 'all' || (args.deposit === 'all_except_tools' && !isTool(i.name)),
+      (i) => args.deposit === 'all' || (args.deposit === 'all_except_tools' && !staysInBag(i.name)),
       args.withdraw,
     );
   },

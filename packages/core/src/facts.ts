@@ -194,11 +194,17 @@ export function findPlace(text: string, at: Tile): (Tile & { name: string; level
 export const isGathered = (item: { name: string }) =>
   resources.some((r) => r.item === unnoted(item.name)) || /^uncut /i.test(item.name);
 
-/** Items that skills need, and that are therefore not dropped or banked with the rest. */
+/** Items that skills need, and that are therefore not thrown away: tools, and bait. */
 export const isTool = (name: string) =>
   /(\baxe|pickaxe|fishing net|fishing rod|harpoon|lobster pot|tinderbox|hammer|knife|chisel|needle|bait|feather)$/i.test(
     name,
   );
+
+/**
+ * Tools that stay in the bag when the rest is banked. Bait does not: it is used up, and gathering
+ * takes it out of the bank again.
+ */
+export const staysInBag = (name: string) => isTool(name) && !/(bait|feather)$/i.test(name);
 
 /** The strange fruit helps against poison, but not against wounds. */
 /** With less than this share of the prayer points, an altar is worth going to before a fight. */

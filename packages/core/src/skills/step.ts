@@ -1,4 +1,4 @@
-import { distance, isTool } from '../facts.ts';
+import { distance, staysInBag } from '../facts.ts';
 import { describeFood, findFood } from '../food.ts';
 import {
   inWilderness,
@@ -322,7 +322,7 @@ async function takeFood(
   if (!wanted && !isBare) return null;
   // What was taken off for the sake of the guide is worn again on the way, if it is at hand.
   const isKept = isOneOf([...keepFor(guide, at, step), ...fare, ...(step.light ? [] : laid)]);
-  const isUseful = (i: ItemSlot) => isKept(i) || (!isBare && isTool(i.name));
+  const isUseful = (i: ItemSlot) => isKept(i) || (!isBare && staysInBag(i.name));
   const isFar = step.danger === 'far';
   const spare = step.room ?? SPARE;
   const count = () => player.now!.inventory.filter(player.isMeal).length;

@@ -533,6 +533,16 @@ describe('gather', () => {
     expect(reason).toContain('Raw trout cannot be had without Feather, which');
   });
 
+  it('leaves the rod in the bag, but puts what is left of the bait in the bank', async () => {
+    const bag = ['Fishing rod', 'Fishing bait', 'Fly fishing rod', 'Feather', 'Raw trout'];
+    const t = mine({ inventory: bag.map((name, i) => item(`i${i}`, name)) });
+    const inside = withBank(t);
+    const args = { deposit: 'all_except_tools', withdraw: [] };
+    expect(await runSkill(player(t), 'bank', args)).toMatchObject({ status: 'done' });
+    expect(t.game.now.inventory.map((i) => i.name)).toEqual(['Fishing rod', 'Fly fishing rod']);
+    expect(inside()).toEqual(['Fishing bait', 'Feather', 'Raw trout']);
+  });
+
   it('says once that a creature does not live where it is to be fought', async () => {
     const t = fakeBridge(snapshot({ npcs: [] }), () => ({}));
     const args = { npc: 'Cow', area: 'Lumbridge', style: 'attack', until: never };

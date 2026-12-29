@@ -9,7 +9,7 @@ import {
   wornAt,
   type Training,
 } from '../arms.ts';
-import { distance, isFood, isTool, named } from '../facts.ts';
+import { distance, isFood, named, staysInBag } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
 import { bagOf, together } from '../recipes.ts';
@@ -370,7 +370,7 @@ const isStuffed = (player: Player, args: FightArgs): boolean =>
 function isKept(player: Player, { style }: Pick<FightArgs, 'style'>) {
   const better = betterInBag(player);
   return ({ name }: { name: string }) =>
-    isTool(name) ||
+    staysInBag(name) ||
     better.includes(name) ||
     (style === 'magic' && / rune$/i.test(name) && !gives(player.world, player.now!, name)) ||
     (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
