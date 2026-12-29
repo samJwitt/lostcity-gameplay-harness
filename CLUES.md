@@ -121,7 +121,7 @@ A step of a clue needs what a step of a quest needs: fetching, food, room, gear,
 
 - A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, and the danger. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
 - `FIGHT` names clue scrolls among what a creature leaves, under "seldom", since part 2. It leaves out the share, as `describeLeaving` does with all that is below 1 in 10; `lookup` says it.
-- One sentence on the tool in the system prompt and one on the `CLUE` line. The tool goes to the end of the list. Both cost the prompt cache once, so they went in complete with part 3. They need no change when parts 4 and 5 let more kinds through.
+- One sentence on the `CLUE` line in the system prompt. The tool explains itself in its description, at the end of the list: with a second sentence on it in the prompt, the model scored lower. Over the 52 older situations, asked twice, 58 of 104 answers were sensible before part 3, 52 with that sentence and 62 without it and with a shorter one on `CLUE`, though a few of these answers differ from run to run. Neither text needs a change when parts 4 and 5 let more kinds through.
 
 ### In the simulator
 

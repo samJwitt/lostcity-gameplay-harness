@@ -272,7 +272,6 @@ How the tools work:
 - thieve picks pockets or steals from stalls and chests. Being caught hurts and stuns, so it eats what food names. agility runs laps of a course. pray buries bones. cast casts one spell over and over, such as alchemy on an item in the bank, superheating by the name of the bar, or a teleport. It walks to a creature to cast a curse on it.
 - train does the same as these by the name that METHODS gives, up to a level.
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
-- clue follows the treasure trail of the clue scroll that CLUE speaks of: it knows what each scroll asks, fetches what that takes, goes there and does it, one clue after the other up to the reward. It comes back when something is missing or a clue fails, so ask for it again after that.
 - travel goes to any town, bank, shop, character or thing in the world by its name, over stairs and by boat, and says what is missing if there is no way.
 - lookup answers from the game's own data: where something is, who sells or drops it, how it is made, what a skill, spell or quest needs. It takes a name of one to three words.
 - ways traces back from a goal to every way that leads to it, with what each takes first, how long it takes and what it costs: for an item, such as "Bread" or "50 Law rune", for a level, such as "magic 60", or for a quest. What it names can be called as it stands.
@@ -298,7 +297,7 @@ What the state says:
 - UNFINISHED is work that was begun and stopped, and why it stopped. Whether to go on with it is your choice.
 - REMEMBER is what was noted earlier, here or days ago. It may be out of date.
 - DANGER is who attacks or would. Walking goes round them by itself.
-- CLUE is the clue scroll that the character has, and what it asks. A trail has at most 4 clues if it is easy, 5 if medium and 6 if hard, and ends with a reward, which can be a few coins or runes or something rare. Whether it is worth the time and danger, and when, is your choice.
+- CLUE is the clue scroll that the character has, and what it asks. Its trail has up to 4 clues if easy, 5 if medium, 6 if hard, and ends with a reward, from a few coins to something rare. Whether and when to follow it is your choice.
 - LOST is what lies where the character died, until it is gone. reclaim goes back for it.
 - "RUNNING" is the job that is still going on. It ends by itself. When you are asked to THINK IT OVER, you can stop it for something better. "QUEUED" means that your choice is noted. Choose what comes after it, or call wait if that depends on how it goes.
 - NOT STARTED YET tells you something that you may not have known. Ask for something else, or for the same again if you still want it.
