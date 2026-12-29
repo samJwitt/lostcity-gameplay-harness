@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, Clue, GuideStep, ItemSlot, Snapshot, Spot, World } from '@harness/protocol';
-import { describeClue, guideOfClue } from '../src/clues.ts';
+import type {
+  Action,
+  Clue,
+  GuideStep,
+  ItemSlot,
+  Snapshot,
+  Spot,
+  Traveller,
+  World,
+} from '@harness/protocol';
+import { describeClue, guideOfClue, isBarred } from '../src/clues.ts';
 import { Player, runSkill } from '../src/index.ts';
 import { describe as describeState } from '../src/operator/describe.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
@@ -159,6 +168,38 @@ const won = (s: Snapshot) =>
 const says = (seq: number, text: string) => ({ messages: [{ seq, text }] });
 const asked = (t: ReturnType<typeof play>['t']) =>
   t.actions.flatMap((a) => (a.do === 'interact' ? [a.option] : []));
+
+describe('a place where nobody gets with weapons and armour', () => {
+  const [cellar, bank, island] = [
+    { x: 1, z: 9000, level: 0 },
+    { x: 1, z: 1, level: 0 },
+    { x: 900, z: 1, level: 0 },
+  ];
+  /** Webs lie between the cellar and all else, and a boat takes nobody with a sword. */
+  const barred = (isWebbed: boolean, hasBoat = true) => {
+    const route = (from: Spot, to: Spot, { items }: Traveller) => {
+      const isCut = !isWebbed || from.z !== cellar.z || 'Sword' in items;
+      const isTaken = to.x !== island.x || (hasBoat && !('Sword' in items));
+      return isCut && isTaken ? { steps: [], cost: 1, short: 0 } : null;
+    };
+    const its = {
+      ...{ route, isArms: (name: string) => name === 'Sword' },
+      nearestBank: (from: Spot, who: Traveller) => (route(from, bank, who) ? bank : null),
+    } as unknown as World;
+    const s = snapshot({ worn: [item('w3', 'Sword')] });
+    return isBarred(its, { ...s, me: { ...s.me, ...cellar } }, island);
+  };
+
+  it('is known from where one can go there without them', () => {
+    expect(barred(false)).toBe(true);
+    expect(barred(false, false)).toBe(false);
+  });
+
+  it('is known too where the way to the bank takes a blade', () => {
+    expect(barred(true)).toBe(true);
+    expect(barred(true, false)).toBe(false);
+  });
+});
 
 describe('the clue skill', () => {
   it('goes from clue to clue up to the reward, and says what that is', async () => {

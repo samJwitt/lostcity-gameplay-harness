@@ -161,7 +161,7 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - **How the skill knows that a clue is solved:** the scroll is gone, or the game says "another clue" or "next clue", or the reward is shown. The reward only comes into the bag once its window is closed.
 - **`maybe` parts become steps of their own** (`guideOfClue`), each only before the next one is done, so that the end of the clue is seen between them.
 - **What is missing is said without walking** if the bank is known. Otherwise the skill goes to the bank first. One visit fetches the scroll, what the clue takes and room for the reward.
-- **Where nobody gets with weapons and armour,** as on Entrana, they go into the bank for that clue and are fetched back for the next. After the last one they stay there, and the skill says so.
+- **Where nobody gets with weapons and armour,** as on Entrana, they go into the bank for that clue and are fetched back for the next. That goes for somebody too who needs a blade to get to the bank, as behind the webs in the sewers of Varrock. After the last one they stay there, and the skill says so.
 - **Something right behind a wall:** if the game says that it cannot be reached, `perform.ts` tries the other sides of it. Quests have that too.
 - **`pnpm sim clues` begins with the scroll in the bag.** A creature's own script decides what it leaves, clue scrolls too, but so seldom that no run waits for one.
 

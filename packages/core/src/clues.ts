@@ -66,7 +66,11 @@ export function placeOfClue(world: World, clue: Clue, s: Snapshot): Spot | null 
 export function isBarred(world: World, s: Snapshot, to: Spot): boolean {
   const who = traveller(s);
   const bare = Object.fromEntries(Object.entries(who.items).filter(([i]) => !world.isArms(i)));
-  return !world.route(s.me, to, who) && !!world.route(s.me, to, { ...who, items: bare });
+  if (world.route(s.me, to, who)) return false;
+  if (world.route(s.me, to, { ...who, items: bare })) return true;
+  // The way to the bank may still take a blade, as past the webs in a sewer, and is gone with it.
+  const bank = world.nearestBank(s.me, who);
+  return !!bank && !!world.route(bank, to, { ...who, items: bare });
 }
 
 /** What a clue asks, in words, without where that is. */
