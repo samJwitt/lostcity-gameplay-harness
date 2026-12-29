@@ -50,6 +50,15 @@ function play(options: Partial<GameOptions> = {}) {
   return { game, player, run };
 }
 
+/** The same world without an altar in it. */
+const farFromAltars = new Proxy({} as Atlas, {
+  get(_, key) {
+    if (key === 'stations') return () => [];
+    const value = Reflect.get(atlas, key, atlas) as unknown;
+    return typeof value === 'function' ? (value.bind(atlas) as unknown) : value;
+  },
+});
+
 describe('the simulated game', () => {
   it('leaves what looks alike as what it is where somebody dies', () => {
     const { game } = play();
@@ -642,7 +651,13 @@ param=rangebonus,7`;
     it('prays for as long as the fight lasts, or the points do', async () => {
       const { game, player, run } = fighter();
       const way = { pray: ['Invisible Shield'], until: { ...until, count: 1 } };
-      expect(atlas.prayers['Invisible Shield']).toEqual({ level: 5, variable: 97 });
+      expect(atlas.prayers['Invisible Shield']).toEqual({
+        ...{ level: 5, variable: 97, does: '', drain: 12, excludes: [] },
+      });
+      expect(atlas.prayers['Mighty Arms']).toEqual({
+        ...{ level: 4, variable: 87, drain: 6, excludes: ['Arms'] },
+        does: 'Increases your strength by 10%',
+      });
       // Without the level, it goes on without it.
       await run('fight', { ...fight, ...way });
       expect(game.damage['Ogre']).toBeGreaterThan(0);
@@ -670,12 +685,111 @@ param=rangebonus,7`;
       expect(game.look()).toMatchObject({ prayers: [], stats: { prayer: { now: 0, level } } });
     });
 
+    describe('with prayers that the model chose', () => {
+      const chosen = { ...fight, prayers: ['mighty arms'], until: { ...until, count: 1 } };
+      /** Somebody with this many points left, and how many there are at each blow. */
+      const praying = (points: number, options: Partial<GameOptions> = {}) => {
+        const all = fighter(options);
+        const { game } = all;
+        game.gain('prayer', 100_000);
+        const now = () => game.look().stats['prayer']!.now;
+        game.scripted.start('if_button,prayer:prayer_shield', {});
+        while (now() > points) game.step();
+        if (points > 0) game.scripted.start('if_button,prayer:prayer_shield', {});
+        const blows: string[] = [];
+        const act = game.act.bind(game);
+        game.act = (a) => {
+          if (a.do === 'interact' && ['Attack', 'Pray-at', 'Drink'].includes(a.option)) {
+            blows.push(`${a.option} ${game.look().prayers}`);
+          }
+          return act(a);
+        };
+        return { ...all, now, blows };
+      };
+
+      it('has them on together for the fight, and off after it', async () => {
+        const { player, run, blows } = praying(40);
+        await run('fight', { ...chosen, prayers: ['Mighty Arms', 'Invisible Shield'] });
+        expect(new Set(blows)).toEqual(new Set(['Attack 97,87']));
+        expect(player.now!.prayers).toEqual([]);
+      });
+
+      it('goes to an altar first with few points, and leaves the potion alone', async () => {
+        const { game, run, blows } = praying(3, { items: ['Prayer potion(2)'] });
+        expect(await run('fight', chosen)).toMatchObject({ status: 'done' });
+        expect(blows[0]).toBe('Pray-at ');
+        expect(new Set(blows.slice(1))).toEqual(new Set(['Attack 87']));
+        expect(game.has('Prayer potion(2)')).toBe(1);
+      });
+
+      it('goes back to the altar between two fights when the points are gone', async () => {
+        const { run, blows } = praying(40, { items: Array<string>(24).fill('Shrimps') });
+        const report = await run('fight', { ...chosen, until: { ...until, count: 20 } });
+        expect(report.status).toBe('done');
+        expect(blows[0]).toBe('Attack 87');
+        expect(blows).toContain('Pray-at ');
+        expect(blows.at(-1)).toBe('Attack 87');
+      });
+
+      it('fetches no more potions than it may drink, and says so if there are none', async () => {
+        const args = { ...chosen, prayer_doses: 3 };
+        expect(await praying(40).run('fight', args)).toMatchObject({
+          status: 'blocked',
+          reason: expect.stringContaining('no Prayer potion') as string,
+        });
+        const { game, run } = praying(40);
+        for (const n of [1, 2]) game.bank.set(`Prayer potion(${n})`, 5);
+        expect(await run('fight', args)).toMatchObject({ status: 'done' });
+        expect(game.bank.get('Prayer potion(2)')).toBe(3);
+        expect(game.bank.get('Prayer potion(1)')).toBe(5);
+      });
+
+      it('says what is wrong with those that cannot be used', async () => {
+        const says = async (level: number, ...prayers: string[]) => {
+          const { game, run } = fighter();
+          if (level > 1) game.gain('prayer', 100_000);
+          return (await run('fight', { ...chosen, prayers })).reason;
+        };
+        expect(await says(1, 'Mighty Arms')).toBe('Mighty Arms needs level 4 prayer; it is 1.');
+        expect(await says(40, 'Rock Skin')).toMatch(
+          /no prayer "Rock Skin". There are: .*Arms \(level 2\)/,
+        );
+        expect(await says(40, 'Arms', 'Mighty Arms')).toContain('cannot be on together');
+      });
+
+      it('makes blows harder, and gives points of health back faster', () => {
+        const { game } = praying(30);
+        const least = (prayer: string, ticks: number) => {
+          game.scripted.set(prayer, 1);
+          game.hp = 1;
+          for (let i = 0; i < ticks; i++) game.step();
+          game.scripted.set(prayer, 0);
+          return game.hp;
+        };
+        expect(least('prayer7', 200)).toBe(5);
+        expect(least('prayer6', 200)).toBe(3);
+      });
+
+      it('keeps one thing more at a death with the prayer for that', () => {
+        const { game } = play({ items: ['Shrimps', 'Shrimps', 'Shrimps', 'Shrimps', 'Shrimps'] });
+        game.scripted.set('prayer8', 1);
+        game.die();
+        expect(game.bag.length).toBe(4);
+      });
+    });
+
     describe('with a prayer potion', () => {
-      const way = { pray: ['Invisible Shield'], until: { ...until, count: 4 } };
+      const way = { pray: ['Invisible Shield'], prayer_doses: 9, until: { ...until, count: 4 } };
       const drinks = (points: number) => {
         const items = ['Prayer potion(2)', ...Array<string>(12).fill('Shrimps')];
-        const all = fighter({ items });
-        const { game } = all;
+        const { game } = fighter({ items });
+        const player = new Player(
+          game,
+          new AbortController().signal,
+          undefined,
+          () => farFromAltars,
+        );
+        const run = (skill: string, args: object) => runSkill(player, skill, args);
         game.gain('prayer', 100_000);
         const now = () => game.look().stats['prayer']!.now;
         game.scripted.start('if_button,prayer:prayer_shield', {});
@@ -687,7 +801,7 @@ param=rangebonus,7`;
           if (a.do === 'interact' && a.option === 'Drink') left.push(now());
           return act(a);
         };
-        return { ...all, left };
+        return { game, player, run, left };
       };
 
       it('drinks when the points are nearly gone, dose by dose, and says when none are left', async () => {
@@ -696,7 +810,7 @@ param=rangebonus,7`;
         expect(left).toEqual([5, 5]);
         expect(game.bag.map((i) => i.name)).toContain('Vial');
         expect(report).toMatchObject({ status: 'done' });
-        expect(report.reason).toContain('The prayer points have run out.');
+        expect(report.reason).toContain('The prayer points have run out');
       });
 
       it('drinks before all else when there are no points at the start', async () => {
@@ -704,6 +818,15 @@ param=rangebonus,7`;
         await run('fight', { ...fight, ...way, until: { ...until, count: 1 } });
         expect(left[0]).toBe(0);
         expect(game.damage).toEqual({ Ogre: 0 });
+      });
+
+      it('drinks no more doses than it may, and none unless told to', async () => {
+        for (const prayer_doses of [1, null]) {
+          const { run, left } = drinks(0);
+          const report = await run('fight', { ...fight, ...way, prayer_doses });
+          expect(left.length).toBe(prayer_doses ?? 0);
+          expect(report.reason).toContain('no altar can be reached');
+        }
       });
 
       it('does not drink with enough points, or without the level for the prayer', async () => {

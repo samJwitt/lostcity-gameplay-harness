@@ -194,7 +194,10 @@ export class Atlas implements World {
     const rewards = all<{ value: string }>("SELECT value FROM meta WHERE key = 'rewards'")[0];
     this.rewards = rewards ? (JSON.parse(rewards.value) as World['rewards']) : {};
     this.prayers = Object.fromEntries(
-      json<Prayer>('prayer').map(({ name, level, variable }) => [name, { level, variable }]),
+      json<Prayer>('prayer').map(({ name, level, variable, does, drain, excludes }) => [
+        name,
+        { level, variable, does, drain, excludes },
+      ]),
     );
     this.magic = json<Spell>('magic');
     this.thefts = json<Theft>('theft');

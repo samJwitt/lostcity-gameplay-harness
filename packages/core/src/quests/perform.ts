@@ -38,7 +38,7 @@ import {
   TALKS,
 } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
-import { fillUp } from '../skills/prayer.ts';
+import { DETOUR, fillUp } from '../skills/prayer.ts';
 import { lastMessage, regain } from '../skills/regain.ts';
 import { openShop, trade } from '../skills/shop.ts';
 import { travelTo } from '../skills/travel.ts';
@@ -1153,7 +1153,7 @@ async function one(
   if (!doing.at && isVain()) return null;
   // Whoever fights from out of reach goes straight there, and not to the enemy.
   const [post] = canFightFrom(player, doing) ? doing.from! : [];
-  if (doing.pray) await fillUp(ctx, doing.pray, post ?? doing.at);
+  if (doing.pray) await fillUp(ctx, doing.pray, post ?? doing.at, DETOUR);
   const { fighting } = ctx;
   // Whoever is to stay there whatever attacks, is not driven off on the way either.
   ctx.steadfast = doing.go !== undefined && wait > 0;

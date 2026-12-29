@@ -22,6 +22,7 @@ import {
 import { finishTalk, shakeOff } from '../quests/perform.ts';
 import { stageOf, type Stage } from '../quests/stage.ts';
 import { carried, type Player } from '../player.ts';
+import { prayersAsked } from '../prayers.ts';
 import { isAttacker } from '../threats.ts';
 import { traveller } from '../whereabouts.ts';
 import { freeSlot } from './fight.ts';
@@ -115,11 +116,14 @@ export interface QuestArgs {
   quest: string;
   /** What to eat in its fights, from the bank. */
   food?: string | null;
+  /** To have on in its fights, beside those of the guide. */
+  prayers?: string[] | null;
 }
 
 async function run(ctx: Ctx, args: QuestArgs): Promise<SkillEnd> {
   let at: string | null = null;
   const { player } = ctx;
+  ctx.prayers = args.prayers ?? [];
   const quest = findQuest(player.world!, args.quest);
   const guide = quest && guideFor(player.world!, quest);
   if (guide) {
@@ -276,7 +280,7 @@ async function follow(
 
 export const questStep: Skill<QuestArgs> = {
   windows: true,
-  check(_, { quest: text }, world) {
+  check(s, { quest: text, prayers }, world) {
     if (!world) return 'The knowledge pack is not ready yet, so no quest can be done.';
     const quest = findQuest(world, text);
     if (!quest) return `There is no quest "${text}".`;
@@ -284,7 +288,8 @@ export const questStep: Skill<QuestArgs> = {
       const others = world.guides.map((g) => g.name).join(', ');
       return `There is no guide for ${quest.name} yet. There are guides for: ${others}.`;
     }
-    return null;
+    const asked = prayersAsked(world, s, prayers ?? []);
+    return typeof asked === 'string' ? asked : null;
   },
   run,
 };

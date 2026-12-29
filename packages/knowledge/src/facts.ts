@@ -1,6 +1,7 @@
 import { CLUE_SCROLL, withoutNumber, type Leaving } from '@harness/protocol';
 import { col, cols, get, param, type Config, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
+import { readPrayers } from './prayers.ts';
 import { shopOf } from './shops.ts';
 import { describeGuard, describeWearable, guardOf, readWearables } from './wearables.ts';
 
@@ -272,8 +273,8 @@ export function facts(
         ]),
       );
   }
-  for (const r of table('prayers')) {
-    notes.on('prayer', col(r, 'name') ?? r.name).push(`Prayer level ${col(r, 'level')}`);
+  for (const { name, level, does } of readPrayers(content)) {
+    notes.on('prayer', name).push(list([`Prayer level ${level}`, does]));
   }
   for (const c of content.configs('struct').values()) {
     const product = param(c, 'product');

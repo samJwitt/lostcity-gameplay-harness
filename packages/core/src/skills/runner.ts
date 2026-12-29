@@ -134,6 +134,8 @@ export async function runSkill(
       ownDialogue: false,
       fighting: false,
       prey: null,
+      prayers: [],
+      potions: false,
       loses: false,
       flinches: false,
       steadfast: false,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ModelError, type ChatRequest, type ModelProvider } from '@harness/model';
 import type { Snapshot, World } from '@harness/protocol';
 import { NotPlaying, Operator, Player, Store } from '../src/index.ts';
-import { lootsOtherwise, Memory } from '../src/operator/memory.ts';
+import { fightsOtherwise, Memory } from '../src/operator/memory.ts';
 import { fakeBridge, item, npc, snapshot, thing } from './fake-bridge.ts';
 
 type Reply = [tool: string, args: object] | string | Error | ((r: ChatRequest) => Reply);
@@ -362,16 +362,21 @@ describe('Operator', () => {
   it('takes a fight that is to pick up something else for another one', () => {
     const fight = (args: object) => ({ tool: 'fight', args: { npc: 'Unicorn', ...args } });
     const running = fight({ food: 'Trout', loot: null });
-    expect(lootsOtherwise(fight({ food: 'Trout', loot: ['Unicorn horn'] }), running)).toBe(true);
-    expect(lootsOtherwise(fight({ food: 'Trout', meals: 5, loot: null }), running)).toBe(true);
-    expect(lootsOtherwise(fight({ food: 'Cod', meals: null, loot: [] }), running)).toBe(false);
-    expect(lootsOtherwise(fight({ loot: [], bury: false }), running)).toBe(false);
-    expect(lootsOtherwise(fight({ loot: [], bury: true }), running)).toBe(true);
+    expect(fightsOtherwise(fight({ food: 'Trout', loot: ['Unicorn horn'] }), running)).toBe(true);
+    expect(fightsOtherwise(fight({ food: 'Trout', meals: 5, loot: null }), running)).toBe(true);
+    expect(fightsOtherwise(fight({ food: 'Cod', meals: null, loot: [] }), running)).toBe(false);
+    expect(fightsOtherwise(fight({ loot: [], bury: false }), running)).toBe(false);
+    expect(fightsOtherwise(fight({ loot: [], bury: true }), running)).toBe(true);
+    expect(fightsOtherwise(fight({ loot: [], prayers: [], prayer_doses: null }), running)).toBe(
+      false,
+    );
+    expect(fightsOtherwise(fight({ loot: [], prayers: ['Rock Skin'] }), running)).toBe(true);
+    expect(fightsOtherwise(fight({ loot: [], prayer_doses: 3 }), running)).toBe(true);
     const both = [
       ['Bones', 'Unicorn horn'],
       ['unicorn horn', 'bones'],
     ].map((loot) => fight({ loot }));
-    expect(lootsOtherwise(both[0]!, both[1]!)).toBe(false);
+    expect(fightsOtherwise(both[0]!, both[1]!)).toBe(false);
   });
 
   it('thinks a long job over when the level has gone up a good deal', async () => {
@@ -516,6 +521,7 @@ describe('Operator', () => {
     o.world.current = {
       ...{ recipes: [], foods: {}, hits: {}, lairs: none, quests: [], guides: [], finds: [] },
       ...{ stations: none, workplaces: none, marks: none, nearest: none, resources: [] },
+      ...{ prayers: {}, wearables: {} },
       ...{ nearestBank: () => null, near: () => null, leftBy: () => null, value: () => 12 },
       called: (name: string) => (name === 'bread' ? 'Bread' : null),
       shops: () => [
@@ -549,7 +555,14 @@ describe('Operator', () => {
     const queries: string[] = [];
     o.world.current = {
       ...{ recipes: [], foods: {}, hits: {}, lairs: () => [], quests: [], guides: [] },
-      ...{ stations: () => [], marks: () => [], nearest: () => [], shops: () => [] },
+      ...{
+        stations: () => [],
+        marks: () => [],
+        nearest: () => [],
+        shops: () => [],
+        prayers: {},
+        wearables: {},
+      },
       value: () => null,
       lookup: (query: string) => (queries.push(query), 'Iron ore: mined at level 15.'),
       nearestBank: () => null,

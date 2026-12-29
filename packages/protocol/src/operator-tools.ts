@@ -168,6 +168,21 @@ export const operatorTools = [
         .describe(
           'true = strike and step back out of reach each time, where the creature gets stuck behind something. It hardly ever hits then, so no food is needed, but a kill takes three to five times as long. Only by hand, and against one at a time',
         ),
+      prayers: z
+        .array(z.string())
+        .default([])
+        .describe(
+          'Prayers to have on while it fights, by their names in PRAYERS: at most one each for attack, strength and defence, one that protects, and others. [] = none',
+        ),
+      prayer_doses: z
+        .int()
+        .min(1)
+        .max(60)
+        .nullable()
+        .default(null)
+        .describe(
+          'How many doses of Prayer potion it may drink in all. They are scarce: null = none, as for all training. Only for what is too dangerous without a prayer',
+        ),
       until,
     },
   ),
@@ -239,11 +254,20 @@ export const operatorTools = [
   job(
     'quest_step',
     'Go on with a quest by its guide, step by step, until something has to be brought or a step fails. It says what is missing and how to get it. For a quest with fights, name food from the bank to take along.',
-    { quest: z.string(), food: z.string().nullable() },
+    {
+      quest: z.string(),
+      food: z.string().nullable(),
+      prayers: z
+        .array(z.string())
+        .default([])
+        .describe(
+          'Prayers to have on in its fights beside those of the guide, such as one for strength. They use up the points faster. [] = none',
+        ),
+    },
   ),
   job(
     'train',
-    'Train a skill to a level by a method that you choose from METHODS. Does the same as gather, make, fight, thieve, agility, pray or cast, but its fights pick nothing up.',
+    'Train a skill to a level by a method that you choose from METHODS. Does the same as gather, make, fight, thieve, agility, pray or cast, but its fights pick nothing up and use no prayers.',
     {
       skill: skillName,
       level: z.int().min(2).max(99),

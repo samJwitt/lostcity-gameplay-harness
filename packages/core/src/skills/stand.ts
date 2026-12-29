@@ -46,7 +46,7 @@ export async function stand(player: Player): Promise<boolean> {
     }
     if (s.tick - start >= ROUND_TICKS) return true;
     const ward = prayers.find((name) => canPray(player, name));
-    if (ward) await pray(player, ward);
+    if (ward) await pray(player, [ward]);
     const foe = all.find((n) => n.options.includes('Attack') && n.steps !== null);
     if (!foe || vain >= VAIN_TRIES) return false;
     const isHungry = (now: Snapshot) =>

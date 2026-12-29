@@ -10,7 +10,8 @@ import type {
   Spot,
   World,
 } from '@harness/protocol';
-import { distance, ENOUGH_POINTS, isFood, named } from '../facts.ts';
+import { distance, isFood, named } from '../facts.ts';
+import { describeAltar, isLow } from '../prayers.ts';
 import { carried } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 
@@ -409,8 +410,8 @@ export function lowOnPoints(world: World, steps: GuideStep[], s: Snapshot): stri
   const { level = 1, now = level } = s.stats['prayer'] ?? {};
   const names = new Set(steps.flatMap((step) => step.do.flatMap((d) => d.pray ?? [])));
   const known = [...names].filter((name) => level >= (world.prayers[name]?.level ?? Infinity));
-  if (known.length === 0 || now >= level * ENOUGH_POINTS) return null;
-  return `PRAYER: only ${now} of ${level} points are left for ${known.join(' and ')}. An altar fills them up, and a dose of a Prayer potion gives back 7 and a quarter of the level. Without points the fights go on without it.`;
+  if (known.length === 0 || !isLow(s)) return null;
+  return `PRAYER: only ${now} of ${level} points are left for ${known.join(' and ')}. An altar fills them up, and quest_step goes there by itself before such a fight if that is not too far round: ${describeAltar(world, s)}. A dose of a Prayer potion gives back 7 and a quarter of the level, and is only for in the fight. Without points the fights go on without it.`;
 }
 
 /** What is known of a quest that the goal asks for, for the model. */

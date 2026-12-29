@@ -13,6 +13,7 @@ import type {
 } from '@harness/protocol';
 import { blowsWith, describeBlows, guardOf, usualFoe, WEAPON, wornAt } from './arms.ts';
 import { comesWith, distance, isFood, named, nearestPlace, resources } from './facts.ts';
+import { describePrayers } from './prayers.ts';
 import { direction, health, isStrong, isWeak } from './threats.ts';
 import { bankNear, traveller } from './whereabouts.ts';
 
@@ -252,6 +253,7 @@ export function describeWork(world: World, s: Snapshot): string {
   const lines: string[] = [];
   const later: string[] = [];
   const fights = describeFights(world, s);
+  const prayers = describePrayers(world, s);
   for (const skill of ['mining', 'woodcutting', 'fishing'] as const) {
     const kinds = resources.filter((r) => r.skill === skill && all.some((w) => w.item === r.item));
     const now = kinds.filter((r) => canGather(s, r)).sort((a, b) => b.xp - a.xp);
@@ -281,6 +283,7 @@ export function describeWork(world: World, s: Snapshot): string {
       ? [
           'FIGHT, whom to train on, the best first, by how fast they give xp, how hard they hit, the way and danger. The last ones are there for what they leave. Of those that train about as fast, the one with the better drops is the better choice, by their use and their worth. For loot name all of them that are of use or worth coins, what comes seldom too, and no junk. Each of their hitpoints gives 4 xp:',
           ...fights,
+          ...(prayers ? [prayers] : []),
         ]
       : []),
   ].join('\n');

@@ -39,7 +39,7 @@ import {
 } from '../methods.ts';
 import { accountOf } from './account.ts';
 import { closing, describe, describeReport, duration, RETHINK } from './describe.ts';
-import { isSameWork, lootsOtherwise, Memory } from './memory.ts';
+import { isSameWork, fightsOtherwise, Memory } from './memory.ts';
 import { windowChoices } from '../skills/skill.ts';
 import {
   hasOne,
@@ -1323,7 +1323,7 @@ export class Operator {
       const { store } = this.#o;
       const isOver = () => signal.aborted || this.#objective !== objective;
       if (isOver()) return store.endDecision(call.id, 'not run', 'It came too late.');
-      const isSame = isSameWork(call, running) && !lootsOtherwise(call, running);
+      const isSame = isSameWork(call, running) && !fightsOtherwise(call, running);
       if (call.tool === 'wait' || isSame) {
         store.endDecision(call.id, 'done', 'The running job goes on.');
         return;
@@ -1496,9 +1496,13 @@ export class Operator {
       ...resources.filter((r) => canGather(now!, r)).map((r) => r.item),
       // Now and then there is something better to fight.
       Math.floor(now!.me.combatLevel / COMBAT_STEP),
+      ...Object.keys(world.prayers).filter(
+        (name) => world.prayers[name]!.level <= (now!.stats['prayer']?.level ?? 1),
+      ),
     ];
     if (this.#workTold === known.join()) return '';
-    if (this.#workTold) this.#strategist?.ask('Something new can be gathered or fought.', true);
+    if (this.#workTold)
+      this.#strategist?.ask('There is something new to gather, to fight or to pray for.', true);
     this.#workTold = known.join();
     return `${describeWork(world, now!)}\n`;
   }

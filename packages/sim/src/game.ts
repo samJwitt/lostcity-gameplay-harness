@@ -83,6 +83,15 @@ const STYLE = { variable: 43, first: 2423 };
 /** The window for choosing the spell that is cast by itself. */
 const CHOICE_WINDOW = 1829;
 const NO_AUTOCAST = { spell: null, isOn: false, isChoosing: false };
+/** The prayers for a skill, from the weakest up, and what each makes of a level, in percent. */
+const RAISED_BY: Record<string, string[]> = {
+  attack: ['prayer2', 'prayer5', 'prayer11'],
+  defence: ['prayer0', 'prayer3', 'prayer9'],
+  strength: ['prayer1', 'prayer4', 'prayer10'],
+};
+const RAISES = [105, 110, 115];
+/** So often a point of a skill comes back, and twice as often with the prayers for that. */
+const MEND_TICKS = 100;
 /** Of what is learned from a blow, a way of fighting that trains three skills gives each a third. */
 const SHARED = ['attack', 'strength', 'defence'];
 /** Rocks without ore. */
@@ -597,7 +606,7 @@ export class Game implements GameBridge {
   }
 
   /** The character dies, and wakes up in Lumbridge with the few things that are worth most. */
-  die(keeps = 3): void {
+  die(keeps = this.scripted.get('prayer8') === 1 ? 4 : 3): void {
     this.deaths++;
     this.#say('Oh dear you are dead!');
     const worn = this.worn.map((name) => ({ name, count: this.#wornCount(name) }));
@@ -1169,7 +1178,7 @@ export class Game implements GameBridge {
       if (was.isOther) Object.assign(being, being.home, { hp: being.most, angry: false });
       this.#turned.delete(being);
     }
-    if (this.tick % 100 === 0) this.#mend();
+    if (this.tick % (MEND_TICKS / 2) === 0) this.#mend(this.tick % MEND_TICKS === 0);
     if (this.#sails) {
       if (this.tick < this.#sails.at) return;
       this.#window = null;
@@ -1315,8 +1324,10 @@ export class Game implements GameBridge {
   }
 
   /** Every minute, each skill is one point nearer to what it is as a rule. Not so the prayers. */
-  #mend(): void {
-    this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
+  #mend(isMinute: boolean): void {
+    const isOn = (prayer: string) => this.scripted.get(prayer) === 1;
+    if (isMinute || isOn('prayer7')) this.hp = Math.min(this.level('hitpoints'), this.hp + 1);
+    if (!isMinute && !isOn('prayer6')) return;
     for (const [skill, by] of this.#swayed) {
       if (skill !== 'prayer') this.#swayed.set(skill, by - Math.sign(by));
     }
@@ -1626,10 +1637,16 @@ export class Game implements GameBridge {
     if (this.hp <= 0) this.die();
   }
 
+  /** What a level counts for in a fight with the prayer that raises it, as `player_combat_stat`. */
+  #prayedFor(skill: string, level: number): number {
+    const i = RAISED_BY[skill]?.findIndex((key) => this.scripted.get(key) === 1) ?? -1;
+    return i < 0 ? level : Math.floor((level * RAISES[i]!) / 100);
+  }
+
   /** What the levels and the things worn are worth in a fight. */
   get #fighter(): Fighter {
     return {
-      level: (skill) => this.levelNow(skill),
+      level: (skill) => this.#prayedFor(skill, this.levelNow(skill)),
       bonus: (name) =>
         this.worn.reduce((sum, item) => sum + Number(this.#settingOfItem(item, name) ?? 0), 0),
       way: this.#way,

@@ -28,6 +28,7 @@ import { useBank } from './bank.ts';
 import { waysToGet } from '../trace.ts';
 import { freeSlot, isHarmless, makeRoom, recover, retreat } from './fight.ts';
 import { unarmed, wearOption } from './gear.ts';
+import { fillUp, isPrayerPotion } from './prayer.ts';
 import {
   blocked,
   couldRun,
@@ -591,6 +592,12 @@ export async function carryOut(
     if (failed) return failed;
   }
   const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
+  ctx.potions = guide.items.some(({ item }) => isPrayerPotion({ name: item }));
+  const prayers = [...step.do.flatMap((d) => d.pray ?? []), ...(isFight ? ctx.prayers : [])];
+  // Later on, only what is near the way is worth it: whoever is in the middle of a step stays there.
+  if (!job.atOnce && !isHalfDone && !step.light && step.danger !== 'endure') {
+    await fillUp(ctx, prayers, placeOf(step));
+  }
   if (!job.atOnce && (step.light || step.danger || step.meals || isFight)) {
     const failed = await takeFood(ctx, job, step);
     if (failed) return failed;

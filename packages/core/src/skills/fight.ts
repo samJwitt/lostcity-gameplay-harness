@@ -12,6 +12,7 @@ import {
 import { distance, isFood, named, staysInBag } from '../facts.ts';
 import { describeFood, findFood, foodIn, healsOf } from '../food.ts';
 import type { Player } from '../player.ts';
+import { describeAltar, prayersAsked } from '../prayers.ts';
 import { bagOf, together } from '../recipes.ts';
 import { health } from '../threats.ts';
 import { doorTowards } from '../tutorial.ts';
@@ -24,7 +25,20 @@ import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
 import { betterGear, describeGear } from './gear.ts';
 import { buryOne } from './pray.ts';
-import { canPray, couldDrink, drink, isDrained, isPraying, pray, stopPraying } from './prayer.ts';
+import {
+  canPray,
+  couldDrink,
+  DETOUR,
+  dosesIn,
+  dosesOf,
+  drink,
+  fillUp,
+  isDrained,
+  isPrayerPotion,
+  isPraying,
+  pray,
+  stopPraying,
+} from './prayer.ts';
 import {
   blocked,
   count,
@@ -80,6 +94,10 @@ export interface FightArgs {
   flinch?: Spot[] | boolean | null;
   /** The prayers to have on: the next one as soon as somebody hurts it in spite of the first. */
   pray?: string[] | null;
+  /** What the model wants on, by name. Those that protect take the place of `pray` if that is not set. */
+  prayers?: string[] | null;
+  /** How many doses of Prayer potion it may drink. A guide's fight goes by `ctx.potions`. */
+  prayer_doses?: number | null;
   /**
    * For a guide, which knows how to go on: with a bow, shoot as fast as it goes. With a bow or with
    * spells, stop when the food is eaten up, with the arrows picked up, or when the runes are used up.
@@ -117,6 +135,10 @@ const MOST_IDLE_BLOWS = 3;
 const FALL_TICKS = 12;
 /** Whatever a drink does not help with, it is not tried more often. */
 const MOST_VAIN = 3;
+/** With less than this share of the points, a guide's fight has only the prayers on that it needs. */
+const KEPT_POINTS = 0.5;
+/** So many steps to an altar and back, in the middle of a fight, are worth it: about a minute. */
+const ROUND_TRIP = 160;
 /** So far from where somebody was killed its loot may lie. */
 const LOOT_REACH = 2;
 /** Turns for one heap of loot, those that make room for it too. */
@@ -367,17 +389,21 @@ const isStuffed = (player: Player, args: FightArgs): boolean =>
   mealsIn(player.now!) > mealsFor(player, args, fareOf(player, args, null), slotsFor(player, args));
 
 /** Whether a fight still needs something, so that it is not left in the bank with the loot. */
-function isKept(player: Player, { style }: Pick<FightArgs, 'style'>) {
+function isKept(
+  player: Player,
+  { style, prayer_doses }: Pick<FightArgs, 'style' | 'prayer_doses'>,
+) {
   const better = betterInBag(player);
   return ({ name }: { name: string }) =>
     staysInBag(name) ||
     better.includes(name) ||
+    (!!prayer_doses && isPrayerPotion({ name })) ||
     (style === 'magic' && / rune$/i.test(name) && !gives(player.world, player.now!, name)) ||
     (style === 'ranged' && /( arrow| bolts| dart| knife| javelin)s?$/i.test(name));
 }
 
 /** How many slots of the bag hold what a visit to the bank would empty them of. */
-function spoils(player: Player, args: Pick<FightArgs, 'style'>): number {
+function spoils(player: Player, args: Pick<FightArgs, 'style' | 'prayer_doses'>): number {
   const isNeeded = isKept(player, args);
   return player.now!.inventory.filter(
     (i) => !isFood(i) && !isNeeded(i) && !player.unbankable.has(i.name),
@@ -526,9 +552,24 @@ export async function recover(player: Player, enough = RECOVERED): Promise<boole
 const betterInBag = ({ world, now, passed }: Player): string[] =>
   betterGear(world, now!, undefined, passed).map((i) => i.name);
 
+/** The Prayer potions to get out of the bank for as many doses as are allowed, the fullest first. */
+function flasksFor(player: Player, { prayer_doses }: FightArgs, holds: string[]) {
+  let short = (prayer_doses ?? 0) - dosesIn(player.now!);
+  return holds
+    .filter((name) => isPrayerPotion({ name }))
+    .sort((a, b) => dosesOf({ name: b }) - dosesOf({ name: a }))
+    .flatMap((item) => {
+      const doses = dosesOf({ name: item });
+      const amount = Math.min(player.bank?.[item] ?? 0, Math.ceil(short / doses));
+      if (amount <= 0) return [];
+      short -= amount * doses;
+      return [{ item, amount }];
+    });
+}
+
 /**
  * Leave the loot in the bank, get food out of it, and what the spell takes: a staff that is there,
- * and the runes that it does not give. Eat until the character is well enough to go on.
+ * and the runes that it does not give, and the Prayer potions that it may drink. Eat until the character is well enough to go on.
  */
 async function resupply(
   ctx: Ctx,
@@ -558,15 +599,17 @@ async function resupply(
             (rune) => holds.includes(rune) && !(staff && standsFor(player.world, staff, rune)),
           );
           if (staff) more.unshift(staff);
+          const flasks = flasksFor(player, args, holds);
+          const taken = more.length + flasks.reduce((n, { amount }) => n + amount, 0);
           // Without a food that was asked for, only what was just put in comes out again.
           const back = food ?? (isTooMuch ? fare : null);
           const room = Math.min(
-            INVENTORY_SIZE - player.now!.inventory.length - more.length,
-            mealsFor(player, args, fare, slotsFor(player, args) - more.length) -
-              mealsIn(player.now!),
+            INVENTORY_SIZE - player.now!.inventory.length - taken,
+            mealsFor(player, args, fare, slotsFor(player, args) - taken) - mealsIn(player.now!),
           );
           return [
             ...more.map((item) => ({ item, amount: item === staff ? 1 : null })),
+            ...flasks,
             ...(back && room > 0 && holds.includes(back) ? [{ item: back, amount: room }] : []),
           ];
         },
@@ -635,6 +678,17 @@ function noSnag({ world, now, mayEnterWilderness }: Player, foe: NpcSeen): strin
   return `${name} cannot be flinched at ${x},${z}: nothing there would hold it back one step short of the character.${where}`;
 }
 
+/** The prayers for a fight: those that protect, one at a time, and those that go beside them. */
+function prayersOf({ player, prayers }: Ctx, args: FightArgs) {
+  const asked = prayersAsked(
+    player.world,
+    player.now!,
+    (args.forGuide ? prayers : args.prayers) ?? [],
+  );
+  const { wards, boosts } = typeof asked === 'string' ? { wards: [], boosts: [] } : asked;
+  return { wards: args.pray ?? wards, boosts };
+}
+
 /** However a fight ends, the prayers that were for it end too. */
 async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   const { player } = ctx;
@@ -643,15 +697,18 @@ async function run(ctx: Ctx, args: FightArgs): Promise<SkillEnd> {
   try {
     const end = await fightOn(ctx, args, toll);
     // A guide goes by the words with which a fight ends.
-    if (!args.forGuide) end.reason += describeToll(player, args, toll);
-    if (args.spell && !args.forGuide) end.reason += describeSwap(before, player.now!);
-    if (!isDrained(player, args.pray ?? [])) return end;
-    return { ...end, reason: `${end.reason} The prayer points have run out.` };
+    if (args.forGuide) return end;
+    end.reason += describeToll(player, args, toll);
+    if (args.spell) end.reason += describeSwap(before, player.now!);
+    const { wards, boosts } = prayersOf(ctx, args);
+    if (!isDrained(player, [...wards, ...boosts])) return end;
+    const altar = player.world ? `, and ${describeAltar(player.world, player.now!)}` : '';
+    return { ...end, reason: `${end.reason} The prayer points have run out${altar}.` };
   } finally {
     const { guard } = player;
     player.guard = null;
     try {
-      if (args.pray || ctx.trapped.size > 0) await stopPraying(player);
+      await stopPraying(player);
       if (args.flinch) await strikeBack(player, true);
     } catch {
       // Whoever may not play any more cannot do that either, and is told so by what ended it.
@@ -783,6 +840,19 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
       return blocked(`There is no ${args.food} in the bank.${all}`);
     }
   }
+  /** So many more doses of Prayer potion may be drunk. A guide lists them if its fights are worth it. */
+  let doses = args.forGuide ? (ctx.potions ? Infinity : 0) : (args.prayer_doses ?? 0);
+  if (args.prayer_doses && dosesIn(player.now!) === 0) {
+    if (player.bank === null) {
+      const seen = await useBank(ctx, () => false);
+      if (seen.status !== 'done') return seen;
+    }
+    if (flasksFor(player, args, Object.keys(player.bank ?? {})).length === 0) {
+      return blocked(
+        'There is no Prayer potion in the bag or in the bank. With prayer_doses null, the fight goes without.',
+      );
+    }
+  }
   const eaten = () => food !== null && mealsIn(player.now!) === 0;
   // A meal left over from cooking is not what was asked for.
   const s = player.now!;
@@ -793,6 +863,7 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
   const isOver = mealsIn(s) > most && (isNearBank() || isFull(s));
   if (
     isStuffed(player, args) ||
+    flasksFor(player, args, Object.keys(player.bank ?? {})).length > 0 ||
     (food && (isOver || (isShort && (player.bank?.[food] ?? 0) > 0)))
   ) {
     const fed = await resupply(ctx, food, args, bolt);
@@ -802,6 +873,9 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
   }
 
   const goal = asked ?? bestLair(player, npc);
+  const { wards: warding, boosts } = prayersOf(ctx, args);
+  // A guide's fight has been by an altar before it got here.
+  if (!args.forGuide) await fillUp(ctx, [...warding, ...boosts], goal ?? undefined);
   if (goal) {
     const there = await travelTo(ctx, goal, asked ? 8 : 5);
     if (there.status !== 'done') return there;
@@ -853,8 +927,10 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
       if (said && said.seq > turn.seq) turn = { cast, seq: said.seq };
     }
   };
-  let prayers = args.pray ?? [];
+  let prayers = warding;
   let prayer = 0;
+  /** No altar is near enough to go there and come back. */
+  let isAltarFar = false;
   /** There was no way out, so the prayers that may help are tried, each of them once. */
   let isWalled = false;
   /** Doses that gave no points. */
@@ -905,8 +981,9 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
   };
   const visitBank = async (): Promise<SkillEnd | null> => {
     learnLoad();
-    const visit = await resupply(ctx, food, args, bolt);
+    const visit = await resupply(ctx, food, { ...args, prayer_doses: doses }, bolt);
     if (visit.status !== 'done') return visit;
+    await fillUp(ctx, [...prayers, ...boosts], base, DETOUR);
     // A guide's food may well fill the bag again.
     keepsAll = isFull(player.now!) && (!args.forGuide || mealsIn(player.now!) === 0);
     begun = load();
@@ -930,6 +1007,16 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
     ctx.within = share;
     if (over) return done(`${over} ${kills} kills.`);
     ctx.progress(share, `Fighting ${npc}: ${kills} kills`);
+    const isFought = s.npcs.some((n) => n.target === 'me');
+    if (!args.forGuide && !isAltarFar && !isFought && isDrained(player, [...prayers, ...boosts])) {
+      isAltarFar = !(await fillUp(ctx, [...prayers, ...boosts], undefined, ROUND_TRIP));
+      if (!isAltarFar) {
+        const back = await travelTo(ctx, base, 5);
+        if (back.status !== 'done') return back;
+        ctx.fighting = true;
+      }
+      continue;
+    }
     ctx.comesBack = food !== null && (player.bank?.[food] ?? 0) > 0;
     // After running away, whoever is best to fight then may be another one.
     if (flights() > ran) [ran, round] = [flights(), null];
@@ -986,7 +1073,7 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
         // They hit it on the way there as well.
         const ward = prayers.find((name) => canPray(player, name));
         if (ward && isShotAt && s.npcs.some((n) => isPrey(n) && n.target === 'me')) {
-          await pray(player, ward);
+          await pray(player, [ward]);
         }
         const there = await takePost(ctx, at);
         if (there.status !== 'done') return there;
@@ -1022,7 +1109,7 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
     // The one that could be may come back, as it did before.
     if (!prey && inReach[0] && kills === 0) return blocked(noSnag(player, inReach[0]));
     // Points are too few to wait with.
-    if (!prey && waited === IDLE_TICKS && prayers.length > 0) await stopPraying(player);
+    if (!prey && waited === IDLE_TICKS) await stopPraying(player);
     if (!prey && at) {
       if (waited++ >= WAIT_TICKS) return blocked(`No ${npc} can be shot at from here.`);
       ctx.patient = true;
@@ -1080,14 +1167,26 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
       prayers = protections(s);
     }
     const isWarded = !at || isHurt || isShotAt || isWalled;
-    const isDry = () => isWarded && vain < MOST_VAIN && couldDrink(player, prayers);
+    // Potions are hard to come by. With no way out, they may save its life.
+    const mayDrink = () => doses > 0 || (isWalled && ctx.cornered !== null);
+    const drained = args.forGuide || isWalled ? prayers : [...prayers, ...boosts];
+    const isDry = () => isWarded && vain < MOST_VAIN && mayDrink() && couldDrink(player, drained);
     if (isDry()) {
-      if (!(await drink(player))) vain++;
+      if (await drink(player)) doses--;
+      else vain++;
       continue;
     }
     const wards = prayers.filter((name) => canPray(player, name));
     const ward = isWarded ? wards[prayer % wards.length] : undefined;
-    if (ward) await pray(player, ward);
+    // What a guide has the character pray for comes first, once the points get fewer.
+    const { now: points = 0, level: full = 1 } = player.now!.stats['prayer'] ?? {};
+    const isSaved = !!args.forGuide && prayers.length > 0 && points < full * KEPT_POINTS;
+    const lit = isWarded && !isSaved ? boosts : [];
+    await pray(
+      player,
+      ward ? [ward, ...lit] : lit,
+      boosts.filter((name) => !lit.includes(name)),
+    );
     let hitpoints = player.now!.stats['hitpoints']?.now ?? 0;
     if (isIdle && isSought) {
       const all = Object.values(args.turns!).flat();
@@ -1247,6 +1346,8 @@ const knownAs = (world: World, npc: string) =>
 export const fight: Skill<FightArgs> = {
   check(s, args, world) {
     const { npc, area, food, style, spell } = args;
+    const prayers = world && prayersAsked(world, s, args.prayers ?? []);
+    if (typeof prayers === 'string') return prayers;
     if (area && !locate(world, s, area)) return `Unknown place "${area}".`;
     const spells = [args.spells, args.cast, args.turns, args.forGuide].some(Boolean);
     if (world && style === 'magic' && !spells) {

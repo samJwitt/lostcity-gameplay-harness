@@ -12,6 +12,7 @@ import {
 } from '../recipes.ts';
 import { describeFood } from '../food.ts';
 import { fighting, methodsFor, OWN_WAYS } from '../methods.ts';
+import { describeAltar, isLow } from '../prayers.ts';
 import { describeGear } from '../skills/gear.ts';
 import { INVENTORY_SIZE, isFull, listChoices } from '../skills/skill.ts';
 import { describeThreats, isAttacker, isWeak } from '../threats.ts';
@@ -158,8 +159,10 @@ export function describe(
     : '';
   const hp = s.stats['hitpoints'];
   const attackers = s.npcs.filter(isAttacker).map((n) => n.name);
+  const { now: points = 1, level: full = 1 } = s.stats['prayer'] ?? {};
+  const prayer = points < full ? ` · prayer points ${points}/${full}` : '';
   lines.push(
-    `YOU (${me.x},${me.z},${me.level})${near} · HP ${hp?.now}/${hp?.level} · run ${me.energy}% · combat level ${me.combatLevel}${attackers.length > 0 ? ` · attacked by ${attackers.join(', ')}` : ''}`,
+    `YOU (${me.x},${me.z},${me.level})${near} · HP ${hp?.now}/${hp?.level}${prayer} · run ${me.energy}% · combat level ${me.combatLevel}${attackers.length > 0 ? ` · attacked by ${attackers.join(', ')}` : ''}`,
   );
   const dangers = describeThreats(s);
   if (dangers.length > 0) lines.push(`DANGER ${dangers.join(' · ')}`);
@@ -225,7 +228,9 @@ export function describe(
     : steps === undefined
       ? ''
       : `, ${steps} steps from here`;
-  lines.push(`NOTES nearest bank: ${nearest.name}${far}`);
+  const isPraying = isLow(s) && (fights || (goal && openQuests(s, goal.parsed).length > 0));
+  const altar = world && isPraying ? `; ${describeAltar(world, s)}` : '';
+  lines.push(`NOTES nearest bank: ${nearest.name}${far}${altar}`);
   const news = s.messages.filter((m) => m.seq > heard);
   const said = [...new Set(news.map((m) => m.text))].slice(-MOST_MESSAGES);
   if (said.length > 0) lines.push(`MESSAGES ${said.join(' | ')}`);
@@ -269,6 +274,8 @@ How the tools work:
 - fight walks to the creature, eats when hurt and picks up what loot names. With food set, it takes that food out of the bank before, and again when it is eaten up, and goes back. meals is how many of it: all other slots of the bag are room for loot, and once they are full, it goes to the bank and comes back. At its end it says how many hitpoints the hits took and what was left lying.
 - fight with style ranged takes a bow in the hand and arrows, put on with equip before. With style magic it casts the spell that is named, and fetches the runes for it. A staff that gives some of those runes is put in the hand by itself if it is in BAG, or in a bank that is near or visited anyway, and then none of its runes are fetched. With any staff in the hand it has the game cast by itself (autocast), also to hit back.
 - fight with flinch true is for whoever hits too hard to stand up to: next to no health or food is lost, even against creatures far stronger, but it is slow. It takes a place where the creature gets stuck, and says so if there is none, and where there is one.
+- fight with prayers has these on while it fights. Points go down all the while, the faster the more there are on and the stronger they are, and do not come back by themselves. An altar gives all of them back for nothing, and fight goes there by itself if one is near enough. Without points it fights on without prayers. What raises strength or attack only helps blows, not arrows or spells. quest_step has the prayers of its guide on without being told, and those that you name beside them.
+- fight with prayer_doses may drink so many doses of Prayer potion, but only when the points run out in the middle of it. These potions are hard to come by, so they are for fights that are dangerous without a prayer, and not for training or for loot. quest_step takes what its guide lists.
 - thieve picks pockets or steals from stalls and chests. Being caught hurts and stuns, so it eats what food names. agility runs laps of a course. pray buries bones. cast casts one spell over and over, such as alchemy on an item in the bank, superheating by the name of the bar, or a teleport. It walks to a creature to cast a curse on it.
 - train does the same as these by the name that METHODS gives, up to a level.
 - quest_step goes on with a quest by a guide, over all steps that it can: it talks, walks, fetches from the bank, uses and fights. It comes back when something is missing, a step fails or the quest is done, so ask for it again after that. Get what QUEST says is still to bring before, if it is not in the bank.
@@ -290,6 +297,7 @@ What the state says:
 - QUEST says what is known of a quest that OBJECTIVE asks for.
 - BAG and BANK list all that the character has.
 - WORK lists what can be gathered and where, FIGHT whom to train on and where. For area give the numbers of a place, or the name of any place. area null takes the first place of the list.
+- PRAYERS lists those that the level allows. It is your choice which are worth their points in a fight: what protects from the way in which a creature hits stops its damage, what raises defence saves food, and what raises strength or attack makes kills faster.
 - METHODS are the ways to train a skill that OBJECTIVE asks for: those possible now, those that come LATER, and fights. Experience for each hour is a guess, unless it was measured here. NOT THERE YET is what neither the bag nor the bank has.
 - EARN lists the ways to get coins: alchemy, things to make or gather for a shop, thieving, fights and quests, by what each brings in an hour, and under NOT YET what would open a better one. SPARE is what nothing has a use for any more, NOT SPARE what a skill trains on.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.

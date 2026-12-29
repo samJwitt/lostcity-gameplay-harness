@@ -70,7 +70,11 @@ describe('a guide', () => {
       ...guide,
       steps: [{ id: 'ogre', when: { stage: 1 }, do: { kill: 'Ogre', pray: 'Shield' } }],
     }).steps;
-    const world = { prayers: { Shield: { level: 43, variable: 97 } } } as unknown as World;
+    const altar = { kind: 'altar', x: 3110, z: 3100, level: 0, way: 14, attackers: [] };
+    const world = {
+      prayers: { Shield: { level: 43, variable: 97 } },
+      stations: () => [{ ...altar, way: 80, x: 3150 }, altar],
+    } as unknown as World;
     const says = (level: number, now: number) => {
       const s = snapshot({});
       return lowOnPoints(world, [step!], {
@@ -79,6 +83,7 @@ describe('a guide', () => {
       });
     };
     expect(says(43, 12)).toContain('only 12 of 43 points are left for Shield');
+    expect(says(43, 12)).toContain('the nearest altar is at 3110,3100,0, 14 steps away');
     expect(says(43, 43)).toBeNull();
     expect(says(42, 0)).toBeNull();
   });

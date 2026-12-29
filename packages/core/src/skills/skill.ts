@@ -32,6 +32,10 @@ export interface Ctx {
   fighting: boolean;
   /** Whom it is with. Some look like a nuisance to run from, as they show no level. */
   prey: string | null;
+  /** Prayers that the model wants on in the fights of a quest, beside those of the guide. */
+  prayers: string[];
+  /** The guide lists Prayer potions, so its fights are worth drinking them. */
+  potions: boolean;
   /** The game wants this fight to be lost, and nobody dies of it. */
   loses: boolean;
   /** The fight keeps out of the reach of the prey, so nobody runs from it as long as that works. */

@@ -158,6 +158,19 @@ export interface Lair extends Omit<Workplace, 'item'> {
   leaves?: Leaving[];
 }
 
+export interface Prayer {
+  /** The level that it takes. */
+  level: number;
+  /** The variable of the game that says whether it is on. */
+  variable: number;
+  /** What it does, in the game's words: "Increases your defence by 5%". */
+  does: string;
+  /** How fast it uses up the points: one of them in 60 ticks for each 1, without holy things worn. */
+  drain: number;
+  /** Those that go off when it is turned on. */
+  excludes: string[];
+}
+
 /** What is known about the game's world, from the pinned content. */
 export interface World {
   /** The best way, or null if there is none. `closed` are spots of doors, ladders and tiles. */
@@ -254,8 +267,8 @@ export interface World {
   readonly bones: Record<string, number>;
   /** What can be had without a skill: it lies about, grows, or an animal or a mill gives it. */
   readonly finds: Find[];
-  /** The prayers: the level that each takes, and the variable that says whether it is on. */
-  readonly prayers: Record<string, { level: number; variable: number }>;
+  /** The prayers by name, in the order of the levels that they take. */
+  readonly prayers: Record<string, Prayer>;
   /** A short answer to a question about the game. */
   lookup(query: string, from: Spot, who: Traveller): string;
   /** All quests in the game's list. */

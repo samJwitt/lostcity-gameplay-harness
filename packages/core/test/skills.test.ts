@@ -1683,6 +1683,7 @@ describe('describe', () => {
       value: (item: string) => ({ Horn: 20, Bones: 0, Coins: 1 })[item] ?? null,
       bones: { Bones: 3 },
       recipes: [],
+      prayers: {},
     } as unknown as World;
     const text = describeWork(world, snapshot());
     expect(text).toMatch(
