@@ -44,6 +44,8 @@ export interface About {
 export interface World {
   me(): Spot;
   tick(): number;
+  /** Whether the player is just doing something, which is always between two ticks. */
+  isBetween(): boolean;
   random(): number;
   /** Items by the names that scripts have for them. */
   count(where: 'inv' | 'bank' | 'worn', item: string): number;
@@ -419,7 +421,9 @@ export class Scripted implements Host {
   #pend(wait: Wait | null): void {
     this.wait = wait;
     if (!wait) this.#run = null;
-    if (wait?.kind === 'ticks') this.#until = this.#world.tick() + wait.ticks;
+    // What the player does counts for the tick that comes next, so a pause begins with that one.
+    const now = this.#world.tick() + Number(this.#world.isBetween());
+    if (wait?.kind === 'ticks') this.#until = now + wait.ticks;
   }
 
   /** The parts of the open window that can be seen. What is in a hidden part is not there either. */

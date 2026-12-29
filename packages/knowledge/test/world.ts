@@ -56,6 +56,8 @@ const first = [
   // Two stalks of wheat, and the lever of a mill.
   '0 4 48: 21 10 0',
   '0 5 48: 21 10 0',
+  // A fountain.
+  '0 50 52: 24 10 0',
   '0 6 36: 22 10 0',
   '==== NPC ====',
   '0 25 30: 1',
@@ -100,11 +102,11 @@ export const files = filesFrom(
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'maps/multiway.csv': '',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n21=wheat\n22=mill_lever\n23=bigweb_slashable\n3634=shrine',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n21=wheat\n22=mill_lever\n23=bigweb_slashable\n24=fountain\n3634=shrine',
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker\n9=druid\n10=cow',
       'pack/obj.pack':
-        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow\n23=grain\n24=bucket\n25=milk\n26=bones\n27=trail_clue_easy_old\n28=trail_clue_easy_new',
+        '1=gem\n2=coins\n3=box\n4=pickaxe\n5=logs\n6=statue\n7=raw_shrimp\n8=shrimp\n9=burnt_shrimp\n10=bronze_bar\n11=hammer\n12=bronze_dagger\n13=knife\n14=shortbow_u\n15=longbow_u\n16=tinderbox\n17=lawrune\n18=airrune\n19=earthrune\n20=antipoison2\n21=bow\n22=arrow\n23=grain\n24=bucket\n25=milk\n26=bones\n27=trail_clue_easy_old\n28=trail_clue_easy_new\n29=bucket_empty\n30=bucket_water\n31=clay\n32=softclay',
       'pack/varp.pack': '95=prayer12\n97=prayer14',
       'pack/model.pack': '41=track_curve\n42=track_straight',
       'pack/interface.pack':
@@ -233,6 +235,9 @@ category=prayer_altar
 [wheat]
 name=Wheat
 op2=Pick
+[fountain]
+name=Fountain
+category=watersource
 [bigweb_slashable]
 name=Web
 op1=Slash
@@ -249,6 +254,27 @@ length=3
 `,
       'scripts/pick/pickables.rs2': `
 [oploc2,wheat] ~pickup_loc_floor(loc_coord, grain, 20, true);
+`,
+      // The game gives these at once, and holds the character for a moment after that.
+      'scripts/water.rs2': `
+[oplocu,_watersource]
+if (last_useitem = bucket_empty) {
+  inv_del(inv, bucket_empty, 1);
+  inv_add(inv, bucket_water, 1);
+  mes("You fill it.");
+  p_delay(0);
+}
+
+[opheldu,clay]
+if (last_useitem = bucket_water) {
+  mes("You mix them.");
+  inv_del(inv, clay, 1);
+  inv_del(inv, bucket_water, 1);
+  inv_add(inv, bucket_empty, 1);
+  inv_add(inv, softclay, 1);
+  p_delay(1);
+  mes("It is soft now.");
+}
 `,
       'scripts/cow/cow_milking.rs2': `
 [opnpcu,cow]
@@ -390,6 +416,14 @@ name=Grain
 name=Bucket
 [milk]
 name=Bucket of milk
+[bucket_empty]
+name=Empty bucket
+[bucket_water]
+name=Bucket of water
+[clay]
+name=Clay
+[softclay]
+name=Soft clay
 [gem]
 name=Pretty gem
 desc=It shines.

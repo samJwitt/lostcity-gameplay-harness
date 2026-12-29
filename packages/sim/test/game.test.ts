@@ -1088,6 +1088,29 @@ param=rangebonus,7`;
       expect((game.tick - before) / 4).toBeLessThanOrEqual(4);
     });
 
+    it.each([
+      ['Bucket of water', 'Empty bucket', 2],
+      ['Soft clay', 'Clay', 3],
+    ])(
+      'makes %s without a break, though the game does not listen right after each',
+      async (product, from, most) => {
+        const { game, player, run } = play({ start: at(3248, 3250) });
+        const water = product === 'Bucket of water' ? 0 : 8;
+        for (let i = 0; i < 8; i++) game.give(from);
+        for (let i = 0; i < water; i++) game.give('Bucket of water');
+        const ticks: number[] = [];
+        let last = 0;
+        player.watch = () => {
+          if (game.has(product) > last) ticks.push(game.tick);
+          last = game.has(product);
+        };
+        const report = await run('make', make(product, 8));
+        expect(report).toMatchObject({ status: 'done', items: { [product]: 8 } });
+        expect(ticks).toHaveLength(8);
+        expect((ticks.at(-1)! - ticks[0]!) / 7).toBeLessThanOrEqual(most);
+      },
+    );
+
     it('cooks as many as it was told to, and knows them by what they are made of', async () => {
       const { game, run } = play({ start: at(3248, 3248), random });
       game.bank.set('Raw shrimps', 40);

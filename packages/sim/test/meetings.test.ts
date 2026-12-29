@@ -19,7 +19,13 @@ function scene(text: string, actors: Actor[], more: object = {}, facts: object =
   } as unknown as Land;
   const clock = { tick: 1 };
   const world = {
-    ...{ tick: () => clock.tick, build: () => {}, actors: () => actors, calm: () => {} },
+    ...{
+      tick: () => clock.tick,
+      isBetween: () => false,
+      build: () => {},
+      actors: () => actors,
+      calm: () => {},
+    },
     ...{ me: () => ({ x: 1, z: 1, level: 0 }), sees: () => true, level: () => 40 },
     ...more,
   } as unknown as World;

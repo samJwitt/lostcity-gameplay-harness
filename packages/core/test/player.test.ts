@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Snapshot } from '@harness/protocol';
 import { eventsBetween, NotPlaying, Player, Recorder } from '../src/index.ts';
 import { fakeBridge, item, npc, snapshot } from './fake-bridge.ts';
 
@@ -111,6 +112,65 @@ describe('Player', () => {
       option: 'Wield',
     });
     expect(outcome.status).toBe('ok');
+  });
+
+  describe('right after something was made', () => {
+    const [use, full] = [{ do: 'use', item: 'i0', target: 'l1' } as const, 'Bucket of water'];
+    /** A game that gives one at each click, and hears nothing for some ticks after that. */
+    const filling = (held: number, change: (s: Snapshot) => Partial<Snapshot> = () => ({})) => {
+      let free = 0;
+      const t = fakeBridge(
+        snapshot(),
+        (_, s) => {
+          if (s.tick < free) return {};
+          free = s.tick + 1 + held;
+          return { inventory: [...s.inventory, item(`i${s.inventory.length}`, full)] };
+        },
+        change,
+      );
+      const player = new Player(t.bridge, running());
+      const fill = () => {
+        const had = player.now?.inventory.length ?? 0;
+        return player.do(use, (s) => (s.inventory.length > had ? 'Filled.' : null));
+      };
+      return { ...t, player, fill };
+    };
+
+    it.each([0, 1, 2, 3])('asks again until the game listens, after %d ticks', async (held) => {
+      const { player, fill } = filling(held);
+      await fill();
+      const { tick } = player.now!;
+      for (let i = 0; i < 4; i++) expect(await fill()).toMatchObject({ reason: 'Filled.' });
+      expect((player.now!.tick - tick) / 4).toBeLessThanOrEqual(held + 1);
+    });
+
+    it('is not misled by what the character is still busy with', async () => {
+      const { player, fill } = filling(2, ({ me, tick }) => ({
+        me: { ...me, animating: true },
+        messages: [{ seq: tick, text: 'It is full now.' }],
+      }));
+      await fill();
+      const { tick } = player.now!;
+      await fill();
+      expect(player.now!.tick - tick).toBeLessThanOrEqual(3);
+    });
+
+    it('does not ask again once the character sets out, nor for long', async () => {
+      const walks = filling(50, (s) => ({ me: { ...s.me, moving: s.tick % 40 > 1 } }));
+      await walks.fill();
+      await walks.fill();
+      expect(walks.actions.length).toBeLessThanOrEqual(3);
+      const deaf = filling(50);
+      await deaf.fill();
+      expect(await deaf.fill()).toMatchObject({ status: 'timeout' });
+      expect(deaf.actions.length).toBeLessThanOrEqual(6);
+    });
+
+    it('asks only once when nothing was made just before', async () => {
+      const t = fakeBridge(snapshot(), () => ({}));
+      await new Player(t.bridge, running()).do(use);
+      expect(t.actions).toHaveLength(1);
+    });
   });
 
   it('gives up on an action without any effect', async () => {

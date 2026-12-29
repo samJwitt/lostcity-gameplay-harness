@@ -20,6 +20,7 @@ function scripted(text: string, more: object = {}, facts: object = {}) {
   } as unknown as Land;
   const world = {
     tick: () => now,
+    isBetween: () => false,
     animate: () => {},
     build: () => {},
     slot: () => null,

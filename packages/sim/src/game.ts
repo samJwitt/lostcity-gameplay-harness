@@ -256,6 +256,12 @@ interface Making {
   left: number;
   next: number;
 }
+/**
+ * What is made with one click each and asks nothing. The game's own scripts do that, so that it
+ * takes as long as in the real game, with the pauses in which nobody listens to the player.
+ */
+const isOneByOne = ({ how, skill }: Recipe) =>
+  !how.buttons && !how.choice && how.own === undefined && skill !== 'firemaking';
 /** Whoever is stuck somewhere for so long is put back home. */
 const STILL_TICKS = 500;
 /** The windows and boxes that ask what to make. */
@@ -438,6 +444,7 @@ export class Game implements GameBridge {
   #quiver = new Map<string, number>();
   #energy = 100;
   #busy = false;
+  #isActing = false;
   /** What a script shows of the character ends then. */
   #animates = 0;
   #hitUntil = 0;
@@ -694,6 +701,7 @@ export class Game implements GameBridge {
     return {
       me: () => ({ ...this.me }),
       tick: () => this.tick,
+      isBetween: () => this.#isActing,
       random: () => this.#o.random(),
       count: (where, item) => {
         const name = land.nameOf(item);
@@ -2025,6 +2033,8 @@ export class Game implements GameBridge {
         products > 1 &&
         (/^(anvil|furnace)$/.test(at ?? '') || made.every(({ how }) => how.buttons ?? how.choice));
       if (products !== 1 && !isAsked && this.#scripts(script, about, products > 1)) return;
+      const isSimple = !isAsked && made.length > 0 && made.every(isOneByOne);
+      if (isSimple && this.#scripts(script, about, true)) return;
       if (at === undefined && this.#scripts(script, about, true)) return;
       this.#offer(job.item, null, at ?? '');
     } else this.#use(job.thing, job.option);
@@ -2704,10 +2714,29 @@ export class Game implements GameBridge {
     } satisfies Snapshot);
   }
 
+  /** Whether the character only stands there, and would hear what it is asked to do. */
+  get isIdle(): boolean {
+    const isAtIt = this.#busy || this.#job !== null || this.#making !== null;
+    const isAsked = this.#window !== null || this.#talk !== null || this.scripted.wait !== null;
+    return !isAtIt && !isAsked && this.#path.length === 0;
+  }
+
   // What the harness does
 
   async act(a: Action): Promise<ActResult> {
-    if (this.#sails || (this.scripted.isBusy && a.do !== 'tab')) return ok;
+    this.#isActing = true;
+    try {
+      return this.#act(a);
+    } finally {
+      this.#isActing = false;
+    }
+  }
+
+  #act(a: Action): ActResult {
+    // Nobody hears what is asked of a character that a script holds, and nobody is told.
+    const isHeld =
+      this.scripted.isBusy || (this.#making !== null && isOneByOne(this.#making.recipe));
+    if (this.#sails || (isHeld && a.do !== 'tab')) return ok;
     switch (a.do) {
       case 'continue':
         return this.#continue();
@@ -3049,13 +3078,16 @@ export class Game implements GameBridge {
     ].find(([found]) => found !== null) ?? [null, asClicked];
     // What takes several steps is left to the scripts, which know what each of them gives. So are
     // potions, since some of them count for a quest.
-    const isKnown = this.#land.recipes.some(
+    const known = this.#land.recipes.filter(
       ({ how, skill }) =>
         how.use.length === 1 &&
         skill !== 'herblore' &&
         how.use.some((pair) => pair.includes(a.name) && pair.includes(b.name)),
     );
-    if (isKnown || !this.#scripts(script, about, true)) this.#offer(a.name, b.name, null);
+    // By name alone, some are taken for others that only a script of their whole category knows.
+    const isExact = this.scripted.find('opheldu', on) ?? this.scripted.find('opheldu', used);
+    const isShort = known.length > 0 && !(isExact && known.every(isOneByOne));
+    if (isShort || !this.#scripts(script, about, true)) this.#offer(a.name, b.name, null);
     return ok;
   }
 

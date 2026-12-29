@@ -109,6 +109,7 @@ pnpm sim quests --broken         # all, broken off a dozen times on the way
 pnpm sim clues --tier easy       # every easy clue of the treasure trails, from the scroll on
 pnpm sim clues --trail           # ten whole trails, up to the reward
 pnpm sim train                   # five levels in each of the 19 skills
+pnpm sim pace                    # some of everything that can be made, without a break in between
 pnpm sim play "get 5 Mining"     # the real model plays the simulated game
 pnpm sim play --seconds 600      # the same, but it makes its own plans
 pnpm sim decide                  # the real model answers 55 situations, scored

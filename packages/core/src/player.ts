@@ -37,6 +37,12 @@ const NO_EFFECT_TICKS = 6;
 /** Long jobs, such as cutting a tree, end when the character has been still for this long. */
 const STILL_TICKS = 3;
 const LONGEST_TICKS = 100;
+/**
+ * After something was made or used up, the game often holds the character for a moment, and drops
+ * what it is asked to do meanwhile without a word. For so long after it, what brings no answer is
+ * asked again at every tick. While the game holds the character, asking again changes nothing.
+ */
+const HELD_TICKS = 5;
 /** Recording the whole state at every action would fill the disk during long jobs. */
 const SNAPSHOT_EVERY_TICKS = 50;
 /** Whoever has not attacked for longer than this has not killed the character either. */
@@ -155,6 +161,8 @@ export class Player {
   #guarding = false;
   #recordedAt = -Infinity;
   #recordNext = true;
+  /** The tick at which something last came of what the character does. */
+  #cameAt = -Infinity;
 
   /** Something in the bag that may be eaten. */
   readonly isMeal = (i: ItemSlot): boolean => isFood(i) && !this.kept.has(i.name);
@@ -216,6 +224,7 @@ export class Player {
     this.watch?.(after, events);
     this.listen?.(after);
     if (events.length > 0) this.#record({ events });
+    if (events.some(isResult)) this.#cameAt = after.tick;
     const attackers = after.npcs.filter(isAttacker);
     const worst = attackers.sort((a, b) => b.level - a.level)[0];
     if (worst) this.#attacker = { name: worst.name, level: worst.level, tick: after.tick };
@@ -298,6 +307,8 @@ export class Player {
   async #watch(action: Action, until: Until): Promise<Outcome> {
     const events: GameEvent[] = [];
     const first = this.now!;
+    const cameAt = this.#cameAt;
+    let isHeard = !mayBeDropped(action);
     let effect = false;
     let still = 0;
     for (let tick = 1; tick <= LONGEST_TICKS; tick++) {
@@ -333,6 +344,16 @@ export class Player {
         return { status: 'ok', reason: 'A window opened.', events };
       }
 
+      // What went before may still have something to say, so a message does not mean that this
+      // was heard.
+      isHeard ||= news.some(isResult) || isAnswered(action, first, now);
+      if (!isHeard && now.tick - cameAt < HELD_TICKS) {
+        const refused = await this.send(action);
+        if (refused !== null) return { status: 'failed', reason: refused, events };
+        [tick, still, effect] = [0, 0, false];
+        continue;
+      }
+
       // A step or two can start and end between two looks.
       const moved =
         now.me.x !== before.me.x || now.me.z !== before.me.z || now.me.level !== before.me.level;
@@ -353,6 +374,35 @@ export class Player {
     }
     return { status: 'timeout', reason: 'Still going on.', events };
   }
+}
+
+/** Whether something was made, used up or learnt. */
+const isResult = ({ type }: GameEvent) =>
+  type === 'item_gained' || type === 'item_lost' || type === 'xp';
+
+/** What the game does not listen to while it holds the character. */
+const mayBeDropped = ({ do: what }: Action) =>
+  what === 'walk' || what === 'use' || what === 'interact' || what === 'cast';
+
+/** Whether it shows that the game has heard what it was asked to do. */
+function isAnswered(action: Action, first: Snapshot, now: Snapshot): boolean {
+  const { me } = now;
+  const seen = (s: Snapshot) => {
+    const id = 'target' in action ? action.target : null;
+    const it = [...s.npcs, ...s.scenery, ...s.ground].find((t) => t.id === id);
+    return JSON.stringify([it?.name, it?.options, s.dialogue, s.window?.component, s.worn]);
+  };
+  return (
+    me.moving ||
+    me.x !== first.me.x ||
+    me.z !== first.me.z ||
+    me.level !== first.me.level ||
+    // One that goes on belongs to what was made before. It came together with that, never later.
+    (me.animating && !first.me.animating) ||
+    me.target !== first.me.target ||
+    now.asksAmount !== first.asksAmount ||
+    seen(now) !== seen(first)
+  );
 }
 
 const same = (a: Snapshot, b: Snapshot) =>

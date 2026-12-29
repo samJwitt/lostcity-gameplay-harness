@@ -26,6 +26,8 @@
  *                                    each up to the reward.
  *   pnpm sim train [skill...]        five levels in every skill, or these, by the training
  *                                    methods. With --part 2/4, only the second quarter of them.
+ *   pnpm sim pace [product...]       makes some of everything, or of these, and measures how long the
+ *                                    character stands about between one and the next
  *   pnpm sim play [goal]             the real model plays towards a goal, or by its own plans
  *                                    With --tell '0.5:Text', the owner says that after half an
  *                                    hour. With --mishaps, random events happen.
@@ -324,6 +326,71 @@ const skillsFor = (combat: number, prayer = 1): number => {
   }
   return 99;
 };
+
+/** So many of each are made, the first of which does not count, because the way there is part of it. */
+const SOME = 6;
+/** For so many ticks between two clicks nothing may happen. */
+const MOST_IDLE = 1.5;
+
+/** Whether anything that is made one after the other is made slower than the game allows. */
+async function pace(products: string[], seed: number): Promise<void> {
+  const [nth, of] = values.part.split('/').map(Number) as [number, number];
+  const names = [...new Set(atlas.recipes.map((r) => r.product))]
+    .filter((name) => products.length === 0 || products.includes(name))
+    .filter((_, i) => i % of === nth - 1);
+  const skills = [...new Set(atlas.recipes.flatMap((r) => r.skill ?? []))];
+  const levels = Object.fromEntries(skills.map((skill) => [skill, 99]));
+  const slow: string[] = [];
+  let [good, unmade] = [0, 0];
+  for (const product of names) {
+    const r = atlas.recipes.find((q) => q.product === product)!;
+    const bank: Record<string, number> = Object.fromEntries(r.tools.map((tool) => [tool, 1]));
+    for (const m of r.materials) bank[m.item] = Math.ceil(m.count * SOME * 3) + 1;
+    const { game, player } = open({
+      ...{ start: { x: 3253, z: 3421, level: 0 }, random: numbers(seed), levels, bank },
+      quests: atlas.quests.map((q) => q.name),
+    });
+    const has = () =>
+      game.look().inventory.reduce((n, i) => n + (i.name === product ? i.count : 0), 0);
+    const step = game.step.bind(game);
+    /** The ticks at which one was made, and how long nothing had happened by then. */
+    const made: { tick: number; idle: number }[] = [];
+    let [last, idle] = [0, 0];
+    game.step = () => {
+      const isIdle = game.isIdle;
+      step();
+      if (isIdle && game.isIdle) idle++;
+      const now = has();
+      if (now > last) made.push({ tick: game.tick, idle });
+      last = now;
+    };
+    const args = { product, amount: SOME * r.makes, level: null, area: null };
+    const { status, reason } = await runSkill(player, 'make', args);
+    if (status !== 'done' || made.length < 3) {
+      unmade++;
+      if (values.story || products.length > 0) console.log(`--  ${product}: ${status}. ${reason}`);
+      const { problems, unknown } = game.scripted;
+      if (products.length > 0) for (const p of [...problems, ...unknown]) console.log(`     ${p}`);
+      continue;
+    }
+    // Between two of them there may be a trip to the bank, so what is usual counts.
+    const usual = (of: 'tick' | 'idle') => {
+      const gaps = made.slice(1).map((m, i) => m[of] - made[i]![of]);
+      return gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
+    };
+    const [each, still] = [usual('tick'), usual('idle')];
+    const isSlow = still > MOST_IDLE * Math.max(1, r.how.use.length);
+    if (isSlow) slow.push(product);
+    else good++;
+    if (isSlow || values.story || products.length > 0) {
+      console.log(
+        `${isSlow ? 'SLOW' : 'ok  '} ${product}: ${each} ticks each, ${still} of them idle`,
+      );
+    }
+  }
+  console.log(`${good} are made without a break, ${slow.length} SLOWLY, ${unmade} not measured.`);
+  process.exitCode = slow.length === 0 ? 0 : 1;
+}
 
 /** Do a quest by its guide, with all that it asks for in the bank. True if it is done. */
 async function quest(guide: Guide, seed: number): Promise<boolean> {
@@ -782,11 +849,12 @@ else if (command === 'soak') await unattended(Number(args[0] ?? 72), seed);
 else if (command === 'quests') await questGuides(args, seed);
 else if (command === 'clues') await clueScrolls(args, seed);
 else if (command === 'train') await training(args, seed);
+else if (command === 'pace') await pace(args, seed);
 else if (command === 'play') await play(args[0] ?? null, seed);
 else if (command === 'decide') await decide(args[0] ?? '');
 else {
   console.log(
-    'pnpm sim journeys [count] | travel <from> <to> | events [name...] | soak [hours] | quests [key...] | clues [name...] | train [skill...] | play [goal] | decide [text]',
+    'pnpm sim journeys [count] | travel <from> <to> | events [name...] | soak [hours] | quests [key...] | clues [name...] | train [skill...] | pace [product...] | play [goal] | decide [text]',
   );
   process.exitCode = 1;
 }

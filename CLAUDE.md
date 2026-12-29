@@ -30,13 +30,14 @@ pnpm sim quests <key> --seed 1   # play one guide in the simulated game; key = f
 pnpm sim quests --part 1/5       # a fifth of all guides, as CI does; also with --broken
 pnpm sim clues [name] --tier easy   # solve clue scrolls; --trail plays ten whole trails
 pnpm sim train --seed 9 --xp-rate 1 --seconds 900
+pnpm sim pace                    # makes some of everything; fails if it stands about in between
 pnpm sim decide                  # score the real model on recorded situations; needs MODEL_BASE_URL in .env
 ```
 
 - All `pnpm sim` commands and their options are at the top of `packages/sim/cli.ts`. `--seconds` is the real time after which `journeys`, `soak`, `train` and `play` stop, 55 by default; `quests` ignores it. `--trace` prints every action, `--story` how each go at a quest ended.
 - The simulator downloads the pinned game content from GitHub into `cache/` once, and rebuilds its knowledge pack there whenever a file in `packages/knowledge/src` is newer. Another checkout's copy can be used with `--content <folder>` (`pnpm knowledge <folder>` takes one too).
 - After changing the build or a dependency of the app, also run `node apps/desktop/start-check.ts <folder>` on a build: it may bundle well and still not start. It also takes the program inside a packaged app.
-- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, the packaged macOS app, the Docker image, all quest guides (plain and `--broken`), all clue scrolls (alone and as `--trail`), and `sim train`.
+- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, the packaged macOS app, the Docker image, all quest guides (plain and `--broken`), all clue scrolls (alone and as `--trail`), `sim train` and `sim pace`.
 
 What to run for a change: a skill or reflex, the `sim` command that exercises it; a guide, `pnpm knowledge` plus `sim quests <key>` plain and with `--broken` on several seeds (see [guides/README.md](guides/README.md)); a prompt, tool or model setting, `pnpm sim decide` and watch the score.
 
@@ -67,7 +68,7 @@ desktop    Electron main process, preload and React UI; wires it all together in
 4. Skills (`skills/runner.ts` has the registry) run for seconds to minutes without the model and end with `done`, `blocked`, `interrupted` or `stuck` and a reason that the model reads.
 5. Reflexes run as the `Player`'s guard at every tick and can interrupt any skill: eating, fleeing, random events.
 
-`Player` wraps the bridge: it sends an action, watches what comes of it and applies `guardrails.ts`. Skills act through it, never on the bridge directly.
+`Player` wraps the bridge: it sends an action, watches what comes of it, asks again when the game was not listening, and applies `guardrails.ts`. Skills act through it, never on the bridge directly.
 
 **Quests** are data: one YAML file each in `guides/`, in the format of `packages/protocol/src/guides.ts`, carried out by the `quest_step` skill and `core/src/quests/`. The client is not told a quest's stage, so it is worked out by comparing the journal's text with what the game's own journal script gives for each stage.
 
