@@ -11,7 +11,15 @@ import type {
   Workplace,
   World,
 } from '@harness/protocol';
-import { blowsWith, describeBlows, guardOf, usualFoe, WEAPON, wornAt } from './arms.ts';
+import {
+  blowsWith,
+  describeBlows,
+  describeMeans,
+  guardOf,
+  usualFoe,
+  WEAPON,
+  wornAt,
+} from './arms.ts';
 import { comesWith, distance, isFood, named, nearestPlace, resources } from './facts.ts';
 import { describePrayers } from './prayers.ts';
 import { direction, health, isStrong, isWeak } from './threats.ts';
@@ -189,7 +197,7 @@ export function describeLair(world: World, s: Snapshot, l: Lair): string {
   const drops = Math.round(dropsWorth(world, l));
   const left = describeLeaving(world, l);
   const worth = drops > 0 ? `; its drops are worth about ${drops} coins a kill` : '';
-  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${blows && `, ${blows}`}${left && `, ${left}${worth}`}: ${where}`;
+  return `${name} lvl${fights}, ${hitpoints} hitpoints, hits up to ${hit}${describeMeans(world, name, fights)}${blows && `, ${blows}`}${left && `, ${left}${worth}`}: ${where}`;
 }
 
 /** Between two kills this much time goes by, as hitpoints that could have been hit instead. */

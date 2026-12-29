@@ -326,6 +326,11 @@ def_int $most = ~npc_ranged_maxhit;
       false,
       false,
     ]);
+    expect(['thrower', 'wizard', 'rat'].map((name) => scripts.means(name, null))).toEqual([
+      ['range'],
+      ['range', 'magic'],
+      ['melee'],
+    ]);
   });
 
   it('follows a double door that looks for its other half', () => {

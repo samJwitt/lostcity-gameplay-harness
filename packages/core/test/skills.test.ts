@@ -1970,6 +1970,39 @@ it('says why a fight of a quest was lost, and once more before it would lose it 
   expect(await go()).toMatch(/^Ran away from Titan/);
 });
 
+it('says once before a quest what in the bank keeps the spells of its enemy off better', async () => {
+  const name = 'Pete and the Wizard';
+  const spells = { how: 'magic', against: 'magic', roll: 5000, most: 9 };
+  const guard = { ...{ defence: 1, wits: 1, stab: 0, slash: 0, crush: 0 }, range: 0, magic: 0 };
+  const world = {
+    ...{ foods: {}, value: () => 1, recipes: [], hits: {}, script: () => null, wearables },
+    ...{ nearestBank: () => null, route: () => null, stacks: () => false, around: () => null },
+    foes: { Wizard: { 60: { hitpoints: 100, hit: 9, guard, attacks: [spells] } } },
+    ...{ find: () => null, lairs: () => [], prayers: {}, snags: () => [] },
+    quests: [{ ...{ key: 'pete', name, complete: 2, items: {}, xp: {} }, stages: [] }],
+    guides: [
+      guideSchema.parse({
+        ...{ id: 'pete', name, minutes: 5, requires: {} },
+        steps: [{ id: 'wizard', when: {}, do: { kill: 'Wizard' } }],
+      }),
+    ],
+  } as unknown as World;
+  const stats = Object.fromEntries(
+    ['defence', 'ranged'].map((skill) => [skill, { level: 60, now: 60, xp: 0 }]),
+  );
+  const worn = [item('w4', 'Rune platebody')];
+  const start = snapshot({ quests: { started: [], done: [] }, worn, stats });
+  const t = fakeBridge(start, () => ({}));
+  const one = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+  one.bank = { 'Dragonhide body': 1 };
+  await one.state();
+  const go = async () => (await runSkill(one, 'quest_step', { quest: name, food: null })).reason;
+  expect(await go()).toMatch(
+    /NOT STARTED YET: .* casts spells, .*body \(now Rune platebody, \d+% .*\): Dragonhide body from the bank, \d+%/,
+  );
+  expect(await go()).not.toContain('NOT STARTED YET');
+});
+
 it('says once that the weapon and armour are missing with which a quest goes well', async () => {
   const name = 'Pete and the Giant';
   const world = {

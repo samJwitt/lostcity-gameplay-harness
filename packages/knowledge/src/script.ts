@@ -1,3 +1,4 @@
+import type { Means } from '@harness/protocol';
 import type { Content } from './content.ts';
 import { partVariables, questVariables, type QuestVariable } from './quests.ts';
 
@@ -110,6 +111,14 @@ interface Script {
 const OTHER_HARM =
   /~(npc_\w*spell\w*|npc_magic\w*|npc_range\w*|player_projectile|playerhit_n_(magic|ranged?)|damage_self)|queue\w*\(damage_player|randominc\(\d/;
 
+const ROLL = /~npc_player_hit_roll\b/g;
+/** What tells with what somebody attacks. */
+const MEANS: Record<Means, RegExp> = {
+  melee: /~npc_(default_attack|meleeattack|melee_attack_roll|melee_maxhit)\b/,
+  range: /~npc_(ranged_attack_roll|ranged_maxhit|rangeattack)\b|_prayer\(\^ranged_style\)/,
+  magic: /~npc_cast_spell|~npc_player_hit_roll\(\^magic_style\)|_prayer\(\^magic_style\)/,
+};
+
 const MOST_STEPS = 400;
 /** How the scripts work out what fire takes, with and without the shield. */
 const FIRE =
@@ -207,6 +216,15 @@ export class Scripts {
     }
     if (bare!.length === 0) return null;
     return { bare: Math.max(...bare!), shielded: Math.max(...shielded!) };
+  }
+
+  /** With what a creature attacks. Blows, if its scripts do not say. */
+  means(name: string, category: string | null): Means[] {
+    if (!this.fightsOwnWay(name, category)) return ['melee'];
+    // How a roll is made leads to all ways there are, so that is not followed.
+    const all = [...this.#attacks(name, category, { without: ROLL })].join('\n');
+    const found = (['melee', 'range', 'magic'] as const).filter((how) => MEANS[how].test(all));
+    return found.length > 0 ? found : ['melee'];
   }
 
   /** Whether a creature shoots or throws, without any spells. */

@@ -58,4 +58,12 @@ export const wearables: Record<string, Wearable> = {
   'Wooden shield': armour(5, 1, 4),
   'Iron platebody': armour(4, 1, 20),
   'Mithril platebody': armour(4, 20, 45),
+  'Rune platebody': {
+    ...armour(4, 40, 80),
+    bonuses: { ...armour(4, 40, 80).bonuses, magicdefence: -6 },
+  },
+  'Dragonhide body': {
+    ...armour(4, 40, 40),
+    bonuses: { ...armour(4, 40, 40).bonuses, magicdefence: 20 },
+  },
 };

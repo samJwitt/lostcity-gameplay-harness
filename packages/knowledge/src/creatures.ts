@@ -1,7 +1,7 @@
 import type { OpenedShop, Scripts } from './script.ts';
-import type { Guard } from '@harness/protocol';
+import type { Attack, Guard } from '@harness/protocol';
 import { get, param, type Config, type Content } from './content.ts';
-import { guardOf } from './wearables.ts';
+import { attackOf, guardOf } from './wearables.ts';
 
 export interface Creature {
   id: number;
@@ -38,6 +38,7 @@ export interface Creature {
    */
   bars: number;
   guard: Guard;
+  attacks: Attack[];
   /** How badly its attacks poison. */
   poison: number;
   config: Config;
@@ -113,6 +114,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       : scripts.fightsOwnWay(key, category) && !scripts.onlyHits(key, category)
         ? (scripts.tricks(key, category, spells) ?? 2 + Math.ceil(level / 3))
         : 0;
+    const hit = Math.max(blow, fire?.bare ?? guess, scripts.strikes(key, category) ?? 0);
     all.set(id, {
       id,
       key,
@@ -122,7 +124,7 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
       options,
       opens: opening(config, key, scripts),
       category,
-      hit: Math.max(blow, fire?.bare ?? guess, scripts.strikes(key, category) ?? 0),
+      hit,
       blow,
       shielded: fire && Math.max(blow, fire.shielded),
       bars:
@@ -132,6 +134,9 @@ export function creatures(content: Content, scripts: Scripts): Map<number, Creat
           ? Number(get(config, 'size') ?? 1)
           : 0,
       guard: guardOf(config),
+      attacks: scripts
+        .means(key, category)
+        .map((how) => ({ ...attackOf(config, how), most: how === 'melee' ? blow : hit })),
       poison: Number(param(config, 'poison_severity') ?? 0),
       hunts:
         attacks && (options.includes('Attack') || scripts.fightsOwnWay(key, category))

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Guard, World } from '@harness/protocol';
-import { blowsWith, describeBlows, weakestTo } from '../src/arms.ts';
+import type { Attack, Guard, Snapshot, World } from '@harness/protocol';
+import { blowsWith, describeBlows, describeMeans, weakestTo } from '../src/arms.ts';
 import { Player, runSkill } from '../src/index.ts';
-import { betterGear, describeGear } from '../src/skills/gear.ts';
+import { betterGear, describeGear, wearBest, type Against } from '../src/skills/gear.ts';
 import { fakeBridge, item, npc, snapshot, unshelved } from './fake-bridge.ts';
 import { wearables } from './wearables.ts';
 
@@ -10,7 +10,11 @@ const guard = (change: Partial<Guard> = {}): Guard => ({
   ...{ defence: 40, wits: 40, stab: 0, slash: 0, crush: 0, range: 0, magic: 0 },
   ...change,
 });
-const foe = (against: Guard) => ({ 80: { hitpoints: 60, hit: 8, guard: against } });
+const blows: Attack = { how: 'melee', against: 'slash', roll: 5000, most: 8 };
+const spells: Attack = { how: 'magic', against: 'magic', roll: 5000, most: 8 };
+const foe = (against: Guard, attacks = [blows]) => ({
+  80: { hitpoints: 60, hit: 8, guard: against, attacks },
+});
 const world = {
   ...unshelved,
   wearables,
@@ -20,6 +24,8 @@ const world = {
     Golem: foe(guard({ slash: 90, stab: 90 })),
     Wraith: foe(guard({ wits: 1, magic: -10 })),
     Farmer: foe(guard()),
+    Sorcerer: foe(guard(), [spells]),
+    Druid: foe(guard(), [blows, spells]),
   },
 } as unknown as World;
 const level = (n: number) => ({ level: n, now: n, xp: 0 });
@@ -134,6 +140,72 @@ describe('a weapon against somebody', () => {
       /^GEAR weapon \(now Rune scimitar, about \d+ damage a minute\): Rune mace from BAG with equip, about \d+ damage a minute$/,
     );
     expect(describeGear(world, s, {})).toBeNull();
+  });
+});
+
+describe('armour against somebody', () => {
+  const dressed = (body: string, bag: string[], held = 'Rune scimitar') => {
+    const s = strong(held, bag, ['Dragon Slayer']);
+    s.worn.push(item('w4', body, ['Remove']));
+    return s;
+  };
+  const caster = { guard: guard(), attacks: [spells] };
+  const fighter = { guard: guard(), attacks: [blows] };
+  const best = (s: Snapshot, foe?: Against) =>
+    names(betterGear(world, s, undefined, undefined, foe));
+
+  it('is dragonhide against spells, and metal against blows', () => {
+    const [plate, hide] = ['Rune platebody', 'Dragonhide body'];
+    expect(best(dressed(plate, [hide]), caster)).toEqual([hide]);
+    expect(best(dressed(hide, [plate]), caster)).toEqual([]);
+    for (const foe of [undefined, fighter]) {
+      expect(best(dressed(plate, [hide]), foe)).toEqual([]);
+      expect(best(dressed(hide, [plate]), foe)).toEqual([plate]);
+    }
+  });
+
+  it('is left on whoever shoots, for whom dragonhide is made', () => {
+    expect(best(dressed('Dragonhide body', ['Rune platebody'], 'Oak shortbow'))).toEqual([]);
+  });
+
+  it('is told of with how much of the attacks gets through', () => {
+    const s = dressed('Rune platebody', []);
+    const bank = { 'Dragonhide body': 1 };
+    const told = describeGear(world, s, bank, caster);
+    const [, now, then] =
+      /^GEAR body \(now Rune platebody, (\d+)% of attacks get through\): Dragonhide body from the bank, (\d+)% of attacks get through$/.exec(
+        told ?? '',
+      ) ?? [];
+    expect(Number(now)).toBeGreaterThan(Number(then) + 5);
+    expect(describeGear(world, s, bank, fighter)).toBeNull();
+    expect(describeGear(world, s, bank)).toBeNull();
+    expect(describeGear(world, dressed('Dragonhide body', []), { 'Rune platebody': 1 })).toBe(
+      'GEAR body (now Dragonhide body, better against spells): Rune platebody from the bank',
+    );
+  });
+
+  it('is put on for a fight with somebody who casts spells', async () => {
+    const t = fakeBridge(dressed('Rune platebody', ['Dragonhide body']), (a, s) => {
+      const on = a.do === 'interact' && s.inventory.find((i) => i.id === a.target);
+      if (!on) return {};
+      const off = s.worn.find((i) => i.id === 'w4')!;
+      return {
+        worn: [...s.worn.filter((i) => i !== off), item('w4', on.name, ['Remove'])],
+        inventory: [item('i0', off.name, ['Wear'])],
+      };
+    });
+    const player = new Player(t.bridge, new AbortController().signal, undefined, () => world);
+    await player.state();
+    await wearBest(player, caster);
+    expect(names(player.now!.worn)).toContain('Dragonhide body');
+    await wearBest(player);
+    expect(names(player.now!.worn)).toContain('Rune platebody');
+  });
+
+  it('goes with what the enemies are said to do', () => {
+    expect(describeMeans(world, 'Farmer', 80)).toBe('');
+    expect(describeMeans(world, 'Sorcerer', 80)).toBe(' with spells');
+    expect(describeMeans(world, 'Druid', 80)).toBe(' with blows and spells');
   });
 });
 

@@ -1,7 +1,12 @@
 import {
+  ALWAYS,
+  BONUS,
   STYLES,
   USUAL_RATE,
+  type Attack,
   type Guard,
+  type Means,
+  type Style,
   type Trains,
   type Way,
   type Wearable,
@@ -29,6 +34,29 @@ export function guardOf(config: Config): Guard {
     wits: Number(get(config, 'magic') ?? 1),
     ...{ stab: bonus('stabdefence'), slash: bonus('slashdefence'), crush: bonus('crushdefence') },
     ...{ range: bonus('rangedefence'), magic: bonus('magicdefence') },
+  };
+}
+
+/** Against which defence a creature strikes. The scripts write it as `^slash_style`. */
+export const usualStyle = (config: Config): Style =>
+  STYLES.find((style) => param(config, 'damagetype')?.startsWith(`^${style}`)) ?? 'crush';
+
+const SKILLS: Record<Means, [skill: string, bonus: string]> = {
+  melee: ['attack', 'attackbonus'],
+  range: ['ranged', 'rangeattack'],
+  magic: ['magic', 'magicattack'],
+};
+
+/** How well a creature attacks in some way, as in npc_combat.rs2, npc_combat_ranged.rs2 and so on. */
+export function attackOf(config: Config, how: Means): Omit<Attack, 'most'> {
+  const [skill, bonus] = SKILLS[how];
+  // It trains nothing, and always gets 1 for that.
+  const level = Number(get(config, skill) ?? 1) + ALWAYS + 1;
+  return {
+    how,
+    // Arrows are kept off by armour against the usual way of fighting of whoever shoots them.
+    against: how === 'magic' ? 'magic' : usualStyle(config),
+    roll: level * (Number(param(config, bonus) ?? 0) + BONUS),
   };
 }
 

@@ -1,5 +1,5 @@
 import type { Clue, ClueTier, TrailReward } from './clues.ts';
-import type { Autocast, BattleSpell, Guard, Wearable } from './combat.ts';
+import type { Attack, Autocast, BattleSpell, Guard, Wearable } from './combat.ts';
 import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
 import type { QuestFacts } from './quests.ts';
@@ -158,6 +158,15 @@ export interface Lair extends Omit<Workplace, 'item'> {
   leaves?: Leaving[];
 }
 
+/** Somebody who can be fought. */
+export interface Foe {
+  hitpoints: number;
+  /** The most that one attack takes. */
+  hit: number;
+  guard: Guard;
+  attacks: Attack[];
+}
+
 export interface Prayer {
   /** The level that it takes. */
   level: number;
@@ -250,7 +259,7 @@ export interface World {
   /** The most that one attack takes, by the name and level of who attacks. */
   readonly hits: Record<string, Record<number, number>>;
   /** What everybody who can be fought has and does, by name and level, wherever they are. */
-  readonly foes: Record<string, Record<number, { hitpoints: number; hit: number; guard: Guard }>>;
+  readonly foes: Record<string, Record<number, Foe>>;
   /** Everything that can be worn, by its name. */
   readonly wearables: Record<string, Wearable>;
   /** The spells for fighting, by their names in the spell book. */

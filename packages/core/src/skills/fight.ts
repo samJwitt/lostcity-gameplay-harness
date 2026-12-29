@@ -2,6 +2,8 @@ import { isClueScroll } from '@harness/protocol';
 import type { FoundPlace, Leaving, NpcSeen, Snapshot, Spot, World } from '@harness/protocol';
 import {
   blowsWith,
+  casts,
+  foeOf,
   guardOf,
   isFromAfar,
   weakestTo,
@@ -23,7 +25,7 @@ import { betterForSpells, describeSwap, holdStaff, staffAmong } from '../staves.
 import { castByItself, stopCasting } from './autocast.ts';
 import { useBank } from './bank.ts';
 import { flinch } from './flinch.ts';
-import { betterGear, describeGear } from './gear.ts';
+import { betterGear, describeGear, wearBest, type Against } from './gear.ts';
 import { buryOne } from './pray.ts';
 import {
   canPray,
@@ -389,11 +391,9 @@ const isStuffed = (player: Player, args: FightArgs): boolean =>
   mealsIn(player.now!) > mealsFor(player, args, fareOf(player, args, null), slotsFor(player, args));
 
 /** Whether a fight still needs something, so that it is not left in the bank with the loot. */
-function isKept(
-  player: Player,
-  { style, prayer_doses }: Pick<FightArgs, 'style' | 'prayer_doses'>,
-) {
-  const better = betterInBag(player);
+function isKept(player: Player, args: Pick<FightArgs, 'npc' | 'level' | 'style' | 'prayer_doses'>) {
+  const { style, prayer_doses } = args;
+  const better = betterInBag(player, args);
   return ({ name }: { name: string }) =>
     staysInBag(name) ||
     better.includes(name) ||
@@ -403,7 +403,7 @@ function isKept(
 }
 
 /** How many slots of the bag hold what a visit to the bank would empty them of. */
-function spoils(player: Player, args: Pick<FightArgs, 'style' | 'prayer_doses'>): number {
+function spoils(player: Player, args: Parameters<typeof isKept>[1]): number {
   const isNeeded = isKept(player, args);
   return player.now!.inventory.filter(
     (i) => !isFood(i) && !isNeeded(i) && !player.unbankable.has(i.name),
@@ -548,9 +548,19 @@ export async function recover(player: Player, enough = RECOVERED): Promise<boole
   }
 }
 
+/** Whom to be armed against in a fight. */
+function againstIn({ world }: Player, { npc, level, style }: Parameters<typeof isKept>[1]) {
+  const foe = foeOf(world, npc, level);
+  if (!foe) return undefined;
+  const { guard, attacks } = foe;
+  return { guard, attacks, ...(isByHand(style) && { trains: style as Training }) } as Against;
+}
+
 /** What is in the bag and better than what is worn, which may be on for the sake of a quest. */
-const betterInBag = ({ world, now, passed }: Player): string[] =>
-  betterGear(world, now!, undefined, passed).map((i) => i.name);
+const betterInBag = (player: Player, args: Parameters<typeof isKept>[1]): string[] =>
+  betterGear(player.world, player.now!, undefined, player.passed, againstIn(player, args)).map(
+    (i) => i.name,
+  );
 
 /** The Prayer potions to get out of the bank for as many doses as are allowed, the fullest first. */
 function flasksFor(player: Player, { prayer_doses }: FightArgs, holds: string[]) {
@@ -777,22 +787,21 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
     ? null
     : warnOnce(player, `fight without food`, hungry(player, npc, args.food));
   if (unfed) return unfed;
-  const guard = guardOf(player.world, npc, args.level);
+  const against = againstIn(player, args);
+  const isCast = casts(against?.attacks);
+  const guard = against?.guard ?? null;
+  // What is best in general is on already, but against spells it may be something else.
+  if (isCast) await wearBest(player, against);
   const gear =
     player.world && !args.forGuide && isByHand(style) && !isHarmless(player.world, npc)
-      ? describeGear(
-          player.world,
-          start.s,
-          player.bank,
-          guard ? { guard, trains: style as Training } : undefined,
-        )
+      ? describeGear(player.world, player.now!, player.bank, against)
       : null;
-  const inBag = betterInBag(player).join(', ');
+  const inBag = betterInBag(player, args).join(', ');
   const unarmed = warnOnce(
     player,
     // Another weapon may be the best one against who is weak to another way of fighting. And what
     // was told before is no news, but that it is in the bag now and not worn is.
-    `fight in poor gear, ${(guard && weakestTo(guard)) ?? 'any'}${inBag && `, with ${inBag}`}`,
+    `fight in poor gear, ${(guard && weakestTo(guard)) ?? 'any'}${isCast ? ', against spells' : ''}${inBag && `, with ${inBag}`}`,
     gear &&
       `Fights go better, and with fewer hits taken, in better gear that can be had now. ${gear}.`,
   );

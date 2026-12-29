@@ -1,5 +1,5 @@
 import type { NpcSeen, Snapshot, World } from '@harness/protocol';
-import { describeBlows } from './arms.ts';
+import { describeBlows, describeMeans } from './arms.ts';
 import { distance } from './facts.ts';
 import { isKind } from './random-events.ts';
 
@@ -45,7 +45,7 @@ export function describeFoe(
   const { hitpoints, hit } = foe;
   const blows = describeBlows(world, s, name, level);
   const rest = left === null ? '' : `, of which about ${Math.ceil(left * hitpoints)} were left`;
-  return ` ${name} has ${hitpoints} hitpoints${rest}, and hits up to ${hit}${blows && `; ${blows}`}.`;
+  return ` ${name} has ${hitpoints} hitpoints${rest}, and hits up to ${hit}${describeMeans(world, name, level)}${blows && `; ${blows}`}.`;
 }
 
 /** What all who attack right now could take with their next blows, as far as is known. */

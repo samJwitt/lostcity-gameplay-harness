@@ -47,7 +47,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 34;
+export const SCHEMA = 35;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -69,7 +69,7 @@ const TABLES = `
   CREATE TABLE station_kind (json TEXT NOT NULL) STRICT;
   CREATE TABLE station (json TEXT NOT NULL) STRICT;
   CREATE TABLE lair (json TEXT NOT NULL) STRICT;
-  CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER, guard TEXT) STRICT;
+  CREATE TABLE foe (name TEXT, level INTEGER, hitpoints INTEGER, hit INTEGER, guard TEXT, attacks TEXT) STRICT;
   CREATE TABLE wearable (name TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
   CREATE TABLE spell (json TEXT NOT NULL) STRICT;
   CREATE TABLE prayer (json TEXT NOT NULL) STRICT;
@@ -439,7 +439,14 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   // Those of quests too, who are called up or cannot be got to without more ado.
   for (const c of npcs.values()) {
     if (c.level > 0 && c.options.includes('Attack')) {
-      put('foe', c.name, c.level, c.hitpoints, c.hit, JSON.stringify(c.guard));
+      put(
+        'foe',
+        c.name,
+        c.level,
+        c.hitpoints,
+        c.hit,
+        ...[c.guard, c.attacks].map((x) => JSON.stringify(x)),
+      );
     }
   }
 

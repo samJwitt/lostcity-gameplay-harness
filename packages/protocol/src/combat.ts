@@ -79,6 +79,20 @@ export interface Fighter {
 /** What somebody has against blows: levels, and what comes on top for each way of fighting. */
 export type Guard = Record<'defence' | 'wits' | Style, number>;
 
+/** With what somebody attacks: a blow, something shot or thrown, or a spell. */
+export type Means = 'melee' | 'range' | 'magic';
+
+/** One of the ways in which a creature attacks. */
+export interface Attack {
+  how: Means;
+  /** Which defence keeps it off. */
+  against: Style;
+  /** The number that this defence has to beat. */
+  roll: number;
+  /** The most that it takes. */
+  most: number;
+}
+
 /** What levels count for more in a fight, whatever the way of fighting. */
 export const ALWAYS = 8;
 export const BONUS = 64;
@@ -97,8 +111,15 @@ export const worth = ({ level, bonus, way }: Fighter, skill: string, name: strin
 export const guardAgainst = (guard: Guard, style: Style): number =>
   ((style === 'magic' ? guard.wits : guard.defence) + ALWAYS + 1) * (guard[style] + BONUS);
 
+/** The number that a creature has to beat to hit somebody, as `pvm_defence_roll` has it. */
+export function defenceOf(who: Fighter, style: Style): number {
+  if (style !== 'magic') return worth(who, 'defence', `${style}defence`);
+  const level = Math.floor((7 * who.level('magic') + 3 * who.level('defence')) / 10) + ALWAYS;
+  return level * (who.bonus('magicdefence') + BONUS);
+}
+
 /** How likely somebody is to hit whoever has this guard, and how hard at most. */
-export function blowOn(who: Fighter, guard: Guard, how: 'melee' | 'range' | 'magic' = 'melee') {
+export function blowOn(who: Fighter, guard: Guard, how: Means = 'melee') {
   const style = how === 'melee' ? who.way.hits : how;
   const attack =
     style === 'magic'

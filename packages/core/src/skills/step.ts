@@ -27,7 +27,8 @@ import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
 import { waysToGet } from '../trace.ts';
 import { freeSlot, isHarmless, makeRoom, recover, retreat } from './fight.ts';
-import { unarmed, wearOption } from './gear.ts';
+import { describeArmour, unarmed, wearOption } from './gear.ts';
+import { casts, foeOf } from '../arms.ts';
 import { fillUp, isPrayerPotion } from './prayer.ts';
 import {
   blocked,
@@ -540,6 +541,16 @@ function unready({ player }: Ctx, { requires: { gear } }: Guide): string | null 
   );
 }
 
+/** What there is already to wear against somebody in a step who casts spells. */
+function lighter({ world, now, bank }: Player, step: GuideStep): string | null {
+  const foes = step.do.flatMap(({ kill }) => (kill && foeOf(world, kill)) || []);
+  const foe = foes.find(({ attacks }) => casts(attacks));
+  const gear = foe && describeArmour(world!, now!, bank, foe);
+  return gear
+    ? `Whoever is to be fought casts spells, and other armour keeps them off better, once it is put on with equip. ${gear}.`
+    : null;
+}
+
 /** What came of a step that was carried out. */
 export interface Carried {
   /** Why it did not work, or null if all went as written. */
@@ -618,6 +629,9 @@ export async function carryOut(
   const lack = (isFight || step.danger) && !isBare ? unready(ctx, guide) : null;
   const doubt = warnOnce(player, `${key} gear: ${lack}`, lack);
   if (doubt) return { ...doubt, reason: `${describeStep(step)}: ${doubt.reason}` };
+  const light = isFight && !isBare ? lighter(player, step) : null;
+  const advice = warnOnce(player, `${key} against spells`, light);
+  if (advice) return { ...advice, reason: `${describeStep(step)}: ${advice.reason}` };
   const free = () => INVENTORY_SIZE - player.now!.inventory.length;
   const getsSomething = Object.keys(gets).length > 0;
   const held = memory.held?.[step.id];

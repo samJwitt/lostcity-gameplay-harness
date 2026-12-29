@@ -5,6 +5,7 @@ import {
   noted,
   shopPrice,
   spotKey,
+  defenceOf,
   STYLES,
   UNARMED,
   unnoted,
@@ -48,6 +49,7 @@ import {
 } from '@harness/core';
 import {
   attackRange,
+  usualStyle,
   chase,
   covers,
   gap,
@@ -69,7 +71,7 @@ import {
   type ShopType,
 } from '@harness/knowledge';
 import type { Land, Thing } from './land.ts';
-import { blow, chanceOfBeast, combatLevel, guard, rate, usual } from './blows.ts';
+import { blow, chanceOfBeast, combatLevel, rate } from './blows.ts';
 import { Scripted, WORN_SLOTS, zoneOf, type About, type Actor } from './scripted.ts';
 
 const UNREACHED = 0x7fffffff;
@@ -828,7 +830,7 @@ export class Game implements GameBridge {
         this.#hurt(being, most ?? usual, how === 'blow' ? undefined : how);
       },
       isHitBy: (actor, style) => this.#isHitBy(beingOf(actor), STYLES[style]),
-      defends: (style) => guard(this.#fighter, STYLES[style] ?? 'crush'),
+      defends: (style) => defenceOf(this.#fighter, STYLES[style] ?? 'crush'),
       isAngry: (actor) => beingOf(actor).angry,
       calm: (actor) => {
         beingOf(actor).angry = false;
@@ -1741,7 +1743,7 @@ export class Game implements GameBridge {
   /** A prayer keeps off all that is done in one way of fighting, as `check_protect_prayer` has it. */
   #isWardedOff(b: Being, style?: Style): boolean {
     const config = this.#land.creatures.get(b.type)?.config;
-    const by = style ?? (config && usual(config));
+    const by = style ?? (config && usualStyle(config));
     const against = by === 'magic' ? 'prayer12' : by === 'range' ? 'prayer13' : 'prayer14';
     return config !== undefined && this.scripted.get(against) === 1;
   }

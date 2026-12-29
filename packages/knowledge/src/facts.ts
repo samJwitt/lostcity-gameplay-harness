@@ -20,6 +20,12 @@ export interface Subject {
 export const xpOf = (tenths: string | undefined) => Number(tenths ?? 0) / 10;
 const xp = (tenths: string | undefined) => (tenths ? `${Number(tenths) / 10} xp` : '');
 const list = (parts: (string | false | undefined | null)[]) => parts.filter(Boolean).join(', ');
+/** What the ways to attack are called. */
+const ATTACKS = {
+  melee: 'blows',
+  range: 'arrows or the like',
+  magic: 'spells, which dragonhide keeps off and metal armour does not',
+};
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /**
  * What fishing spots give, by the kind of spot: option, tool, fish, level, and experience. The
@@ -323,6 +329,11 @@ export function facts(
         `Combat level ${levels.join(', ')}; ${hp.sort((a, b) => a - b).join(', ')} hitpoints`,
       );
       says.push(describeGuard(guardOf(kinds.find((k) => k.level > 0)!.config)));
+      const means = kinds.flatMap((k) => (k.level > 0 ? k.attacks.map(({ how }) => how) : []));
+      if (means.some((how) => how !== 'melee')) {
+        const all = [...new Set(means)].map((how) => ATTACKS[how]);
+        says.push(`Attacks with ${all.join(' and ')}`);
+      }
       if (hunts) {
         says.push(
           hunts.hunts!.always

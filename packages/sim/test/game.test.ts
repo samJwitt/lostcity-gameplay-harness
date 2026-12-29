@@ -14,7 +14,7 @@ import {
 import { Atlas, buildKnowledge, filesFrom, Library, openContent } from '@harness/knowledge';
 import { fillUp } from '../../core/src/skills/prayer.ts';
 import { files } from '../../knowledge/test/world.ts';
-import { guideSchema } from '@harness/protocol';
+import { guideSchema, type Attack, type Foe } from '@harness/protocol';
 import { Game, Land, type GameOptions } from '../src/index.ts';
 import { Tables } from '../src/tables.ts';
 
@@ -683,6 +683,52 @@ param=rangebonus,7`;
       expect(game.look().prayers).toEqual([97]);
       for (let i = 0; i < 5 * now + 5; i++) game.step();
       expect(game.look()).toMatchObject({ prayers: [], stats: { prayer: { now: 0, level } } });
+    });
+
+    it('wears other armour against somebody who casts spells, and only for that fight', async () => {
+      const body = (key: string, name: string, metal: number, magic: number) => `
+[${key}]
+name=${name}
+wearpos=torso
+iop2=Wear
+category=armour_body
+param=stabdefence,${metal}
+param=slashdefence,${metal}
+param=crushdefence,${metal}
+param=rangedefence,${metal}
+param=magicdefence,${magic}`;
+      const more = body('plate', 'Iron platebody', 50, -6) + body('hide', 'Dragonhide body', 9, 20);
+      const [name, end] = ['bodies.obj', path.join(dir, 'bodies.sqlite')];
+      const dressed = {
+        list: (folder: string) => [...files.list(folder), ...(folder === 'scripts' ? [name] : [])],
+        read: (folder: string, file: string) => (file === name ? more : files.read(folder, file)),
+      };
+      buildKnowledge(dressed, end, 'test');
+      const known = new Atlas(end);
+      const [[level, ogre]] = Object.entries(known.foes['Ogre']!) as [[string, Foe]];
+      const spells: Attack = { how: 'magic', against: 'magic', roll: 5000, most: 5 };
+      known.foes['Ogre']![Number(level)] = { ...ogre, attacks: [spells] };
+      const game = new Game(new Land(dressed), {
+        ...{ start: at(3225, 3226), danger: true, openDoors: 0, random: () => 0.55 },
+        items: ['Iron platebody'],
+      });
+      for (const skill of ['attack', 'strength', 'defence', 'hitpoints']) game.gain(skill, 1e6);
+      game.hp = game.level('hitpoints');
+      const player = new Player(game, new AbortController().signal, undefined, () => known);
+      const args = { ...fight, npc: 'Ogre', until: { ...until, count: 1 } };
+      const wears = () => game.worn.join();
+      const travel = () => runSkill(player, 'travel', { place: '3225,3222' });
+      player.bank = { 'Dragonhide body': 1 };
+      const told = await runSkill(player, 'fight', args);
+      expect(told.reason).toMatch(/now Iron platebody, .*Dragonhide body from the bank, \d+% of/);
+      expect(wears()).toBe('Iron platebody');
+      game.give('Dragonhide body', 1);
+      await travel();
+      expect(await runSkill(player, 'fight', args)).toMatchObject({ status: 'done' });
+      expect(wears()).toBe('Dragonhide body');
+      await travel();
+      expect(wears()).toBe('Iron platebody');
+      known.close();
     });
 
     describe('with prayers that the model chose', () => {

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { aboveGround, isNoted, isUnderground, unnoted } from '@harness/protocol';
 import type {
+  Attack,
   Autocast,
   Clue,
   Course,
@@ -162,14 +163,26 @@ export class Atlas implements World {
     this.stationKinds = json<StationKind>('station_kind');
     this.#stations = json('station');
     this.#lairs = json('lair');
-    type Foe = { name: string; level: number; hitpoints: number; hit: number; guard: string };
-    for (const { name, level, hitpoints, hit, guard } of all<Foe>('SELECT * FROM foe')) {
+    type Row = Record<'name' | 'guard' | 'attacks', string> &
+      Record<'level' | 'hitpoints' | 'hit', number>;
+    for (const { name, level, hitpoints, hit, guard, attacks } of all<Row>('SELECT * FROM foe')) {
       const of = (this.foes[name] ??= {});
-      const known = of[level] ?? { hitpoints, hit, guard: JSON.parse(guard) as Guard };
+      const its = JSON.parse(attacks) as Attack[];
+      const known = of[level] ?? {
+        hitpoints,
+        hit,
+        guard: JSON.parse(guard) as Guard,
+        attacks: its,
+      };
       of[level] = {
         hitpoints: Math.max(known.hitpoints, hitpoints),
         hit: Math.max(known.hit, hit),
         guard: known.guard,
+        // Some of the same name and level cast spells, and others do not.
+        attacks: [
+          ...known.attacks,
+          ...its.filter(({ how }) => !known.attacks.some((a) => a.how === how)),
+        ],
       };
     }
     this.wearables = Object.fromEntries(

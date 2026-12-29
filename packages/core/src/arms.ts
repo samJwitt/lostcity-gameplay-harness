@@ -1,10 +1,14 @@
 import {
   blowOn,
+  chanceToHit,
+  defenceOf,
   guardAgainst,
   UNARMED,
   USUAL_RATE,
   worth,
+  type Attack,
   type Fighter,
+  type Foe,
   type Guard,
   type ItemSlot,
   type Snapshot,
@@ -99,13 +103,56 @@ export const usualFoe = (s: Snapshot): Guard => ({
   ...{ stab: 0, slash: 0, crush: 0, range: 0, magic: 0 },
 });
 
-/** What keeps blows off somebody, by name, and by level if several have that. */
-export function guardOf(world: World | null, npc: string, level?: number): Guard | null {
+/** What is known of somebody to fight, by name, and by level if several have that. */
+export function foeOf(world: World | null, npc: string, level?: number): Foe | null {
   const foes = world?.foes ?? {};
   const isCalled = named(npc);
   const kinds = foes[npc] ?? foes[Object.keys(foes).find((name) => isCalled({ name })) ?? ''];
   if (!kinds) return null;
-  return (kinds[level ?? -1] ?? Object.values(kinds)[0])?.guard ?? null;
+  return kinds[level ?? -1] ?? Object.values(kinds)[0] ?? null;
+}
+
+/** What keeps blows off somebody. */
+export const guardOf = (world: World | null, npc: string, level?: number): Guard | null =>
+  foeOf(world, npc, level)?.guard ?? null;
+
+export const casts = (attacks: readonly Attack[] | undefined): boolean =>
+  !!attacks?.some(({ how }) => how === 'magic');
+
+const CALLED = { melee: 'blows', range: 'arrows or the like', magic: 'spells' };
+
+/** " with spells", to go after how hard somebody hits. Empty for whoever only deals blows. */
+export function describeMeans(world: World | null, npc: string, level?: number): string {
+  const all = foeOf(world, npc, level)?.attacks ?? [];
+  if (all.every(({ how }) => how === 'melee')) return '';
+  return ` with ${all.map(({ how }) => CALLED[how]).join(' and ')}`;
+}
+
+/** The share of somebody's attacks that get through, with a thing worn in place of what is. */
+export function shareTaken(
+  world: World,
+  s: Snapshot,
+  attacks: readonly Attack[],
+  slot: number,
+  name: string | null,
+): number {
+  const others = s.worn.filter((i) => i.id !== `w${slot}`).map((i) => i.name);
+  const worn = [name, ...others].map((n) => (n === null ? undefined : world.wearables[n]));
+  const who: Fighter = {
+    way: { trains: 'attack', hits: 'crush' },
+    level: (skill) => s.stats[skill]?.level ?? 1,
+    bonus: (of) => worn.reduce((n, one) => n + (one?.bonuses[of] ?? 0), 0),
+  };
+  // What hurts more counts for more. How often it does each is not known.
+  const sum = (of: (a: Attack) => number) => attacks.reduce((n, a) => n + of(a), 0);
+  const taken = sum((a) => a.most * chanceToHit(a.roll, defenceOf(who, a.against)));
+  return (
+    taken /
+    Math.max(
+      1,
+      sum((a) => a.most),
+    )
+  );
 }
 
 /** It is only worth telling if it makes a difference. */

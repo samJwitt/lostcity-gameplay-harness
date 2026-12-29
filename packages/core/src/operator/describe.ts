@@ -302,7 +302,7 @@ What the state says:
 - EARN lists the ways to get coins: alchemy, things to make or gather for a shop, thieving, fights and quests, by what each brings in an hour, and under NOT YET what would open a better one. SPARE is what nothing has a use for any more, NOT SPARE what a skill trains on.
 - CAN GATHER is all that the levels allow. CAN MAKE is what there is material for right now, up to eight things. FOOD is what there is to eat.
 - NEAR lists what is in view. IDs such as l7 are only valid in the newest state.
-- GEAR is what to wear in place of what is worn, or where nothing is: from the bank, or from a shop at that price. It is put on by itself once it is in BAG.
+- GEAR is what to wear in place of what is worn, or where nothing is: from the bank, or from a shop at that price. It is put on by itself once it is in BAG. It goes by blows and arrows, which metal keeps off best. Metal does nothing against spells, which dragonhide keeps off best, and FIGHT and lookup tell who casts them. fight says what is better against such a one, puts that on by itself from BAG, and the rest goes on again after it.
 - UNFINISHED is work that was begun and stopped, and why it stopped. Whether to go on with it is your choice.
 - REMEMBER is what was noted earlier, here or days ago. It may be out of date.
 - DANGER is who attacks or would. Walking goes round them by itself.
