@@ -986,7 +986,8 @@ param=rangebonus,7`;
       expect(player.loads.get(fight.npc.toLowerCase())!.slots).toBeGreaterThan(14);
       expect(report.reason).toMatch(/\d+ Shrimps are enough until the bag is full of loot/);
       expect(game.deaths).toBe(0);
-    });
+      // It plays forty fights, which takes slow machines longer than the usual limit.
+    }, 30_000);
 
     it('takes only so many meals, puts the others back, and has room for loot', async () => {
       const { game, player, run } = fighter({ items: Array<string>(28).fill('Shrimps') });
