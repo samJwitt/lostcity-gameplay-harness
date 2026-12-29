@@ -1567,6 +1567,27 @@ describe('a fight from out of reach', () => {
     ]);
   });
 
+  it('ends with the last of the runes, and does not come out to fight by hand', async () => {
+    const [fight] = steps;
+    const step = { ...fight!, do: [{ ...fight!.do[0]!, by: ['Fire strike'] }] };
+    const ogre = npc('n1', 'Ogre', ['Attack'], { level: 5, health: 1, x: 3205, z: 3200 });
+    const start = snapshot({ npcs: [ogre] });
+    const me = { ...start.me, x: 3200, z: 3200, level: 0 };
+    const stats = { ...start.stats, magic: { level: 13, now: 13, xp: 0 } };
+    const text = 'You do not have enough Fire Runes to cast this spell.';
+    const { bridge, actions } = fakeBridge({ ...start, me, stats }, (a) =>
+      a.do === 'cast' ? { messages: [{ seq: 1, text }] } : {},
+    );
+    const signal = new AbortController().signal;
+    const player = new Player(bridge, signal, undefined, () => world);
+    await player.state();
+    const ctx = { player, fled: new Map(), progress: () => {} } as unknown as Ctx;
+    // The guide has a step for whoever has none left.
+    expect(await perform(ctx, step, freshMemory(1))).toBeNull();
+    const deeds = actions.filter((a) => a.do === 'cast' || a.do === 'interact');
+    expect(deeds).toEqual([{ do: 'cast', spell: 'Fire strike', target: 'n1' }]);
+  });
+
   it('casts what hurts the enemy by what the game has said, and else waits', async () => {
     const turns = { 'turns blue': ['Water strike'], 'turns orange': [] };
     const { steps: changing } = guideSchema.parse({

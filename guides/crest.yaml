@@ -41,13 +41,13 @@ items:
     }
   - {
       item: Death rune,
-      count: 16,
-      how: 'for four rounds of the four blasts. Rune shops in Varrock and Port Sarim sell all of these runes',
+      count: 24,
+      how: 'for six rounds of the four blasts, as many of them miss. Rune shops in Varrock and Port Sarim sell all of these runes',
     }
-  - { item: Air rune, count: 52, how: 'at the same shops' }
-  - { item: Water rune, count: 12, how: 'at the same shops' }
-  - { item: Earth rune, count: 16, how: 'at the same shops' }
-  - { item: Fire rune, count: 20, how: 'at the same shops' }
+  - { item: Air rune, count: 78, how: 'at the same shops' }
+  - { item: Water rune, count: 18, how: 'at the same shops' }
+  - { item: Earth rune, count: 24, how: 'at the same shops' }
+  - { item: Fire rune, count: 30, how: 'at the same shops' }
 spent:
   - "Crest part (Caleb's)"
   - "Crest part (Avan's)"
@@ -223,7 +223,7 @@ steps:
     danger: far
     light: true
     room: 1
-    needs: { Death rune: 16, Air rune: 52, Water rune: 12, Earth rune: 16, Fire rune: 20 }
+    needs: { Death rune: 24, Air rune: 78, Water rune: 18, Earth rune: 24, Fire rune: 30 }
     do: &chronozon
       kill: Chronozon
       pray: Protect from Melee
@@ -232,12 +232,22 @@ steps:
       by: [Wind Blast, Water Blast, Earth Blast, Fire Blast]
       loot: ["Crest part (Johnathon's)"]
     done: { has: { "Crest part (Johnathon's)": 1 } }
-  - id: chronozon_again
+  - id: chronozon_go_on
     note: Those of the four spells that have hit him before still count
+    when:
+      stage: 10
+      lacks: ["Crest part (Johnathon's)"]
+      has: { Death rune: 4, Air rune: 13, Water rune: 3, Earth rune: 4, Fire rune: 5 }
+    danger: far
+    room: 1
+    do: *chronozon
+    done: { has: { "Crest part (Johnathon's)": 1 } }
+  - id: chronozon_again
+    note: Few runes are left, and he heals while nobody fights him
     when: { stage: 10, lacks: ["Crest part (Johnathon's)"] }
     danger: far
     room: 1
-    needs: { Death rune: 4, Air rune: 13, Water rune: 3, Earth rune: 4, Fire rune: 5 }
+    needs: { Death rune: 16, Air rune: 52, Water rune: 12, Earth rune: 16, Fire rune: 20 }
     do: *chronozon
     done: { has: { "Crest part (Johnathon's)": 1 } }
   - id: part_of_caleb

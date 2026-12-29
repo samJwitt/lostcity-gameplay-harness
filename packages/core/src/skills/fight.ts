@@ -82,7 +82,7 @@ export interface FightArgs {
   pray?: string[] | null;
   /**
    * For a guide, which knows how to go on: with a bow, shoot as fast as it goes. With a bow or with
-   * spells, stop when the food is eaten up, with the arrows picked up.
+   * spells, stop when the food is eaten up, with the arrows picked up, or when the runes are used up.
    */
   forGuide?: boolean;
   /** It has something to say before it dies, which ends the fight. */
@@ -142,6 +142,8 @@ export const TALKS = 'There is something to be said.';
 /** How a fight with a bow ends when nothing is left to shoot with. */
 export const NO_ARROWS = 'There are no arrows left.';
 export const NO_FOOD = 'The food is eaten up.';
+/** And with spells, for whoever stands where nobody gets at him and had better not come out. */
+export const NO_RUNES = 'There are no runes left.';
 /** A spell takes this long to hit, and the next one waits for it. */
 const SPELL_TICKS = 4;
 /** Hits of this much need no food. */
@@ -1068,6 +1070,7 @@ async function fightOn(ctx: Ctx, args: FightArgs, toll: Toll): Promise<SkillEnd>
       ammo = s.worn.find(isAmmo)?.name ?? ammo;
       if (!(await refill(ctx, ammo))) return done(NO_ARROWS);
     }
+    if (args.spells?.length && spells.length === 0 && posts.length > 0) return done(NO_RUNES);
     if (ctx.cornered && !args.pray && !isWalled) {
       isWalled = true;
       prayers = protections(s);

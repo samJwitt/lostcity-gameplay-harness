@@ -34,6 +34,7 @@ import {
   makeRoom,
   NO_ARROWS,
   NO_FOOD,
+  NO_RUNES,
   TALKS,
 } from '../skills/fight.ts';
 import { make } from '../skills/make.ts';
@@ -501,7 +502,7 @@ async function kill(
       ctx.fighting = false;
       if (fought.status !== 'done') return fought;
       // The guide knows where there are more.
-      if (fought.reason === NO_ARROWS || fought.reason === NO_FOOD) return null;
+      if ([NO_ARROWS, NO_FOOD, NO_RUNES].includes(fought.reason)) return null;
       if (choose) {
         const failed = await converse(ctx, { choose }, PAUSE_TICKS, () => void (isAnswered = true));
         if (failed) return failed;
