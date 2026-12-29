@@ -2520,9 +2520,10 @@ export class Game implements GameBridge {
     }));
     return {
       ...{ component: parts?.id ?? QUESTS.journal, text: parts?.text ?? text, buttons },
-      items: this.scripted.lying.map(({ part, slot, key, count }) => {
+      items: this.scripted.lying.map(({ part, slot, key, count, hasMenu }) => {
         const name = this.#land.nameOf(key);
-        return { id: `c${part}_${slot}`, name, count, options: this.#land.heldOptions(key) };
+        const options = hasMenu ? this.#land.heldOptions(key) : [];
+        return { id: `c${part}_${slot}`, name, count, options };
       }),
       design: false,
       ...(parts?.pictures && { pictures: parts.pictures }),
@@ -3106,7 +3107,7 @@ export class Game implements GameBridge {
       const [part, slot] = target.slice(1).split('_').map(Number);
       const it = this.scripted.lying.find((l) => l.part === part && l.slot === slot);
       if (!it) return refuse('stale', 'It is gone.');
-      const entry = this.#land.heldEntry(it.key, option);
+      const entry = it.hasMenu ? this.#land.heldEntry(it.key, option) : null;
       if (entry === null) return refuse('no_option', `No "${option}".`);
       this.scripted.touch(part!, slot!, entry);
       return ok;

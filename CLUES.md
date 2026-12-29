@@ -1,20 +1,20 @@
 # Clue scrolls: design and build plan
 
-How the harness will come to do Treasure Trails, and in what order that is built. It belongs to [PLAN.md](PLAN.md), whose rules hold here too. It is a file of its own because the work goes over several sessions: each part below can be begun from this file, without reading the game's scripts again.
+How the harness does Treasure Trails, and in what order that was built. It belongs to [PLAN.md](PLAN.md), whose rules hold here too. It is a file of its own because the work goes over several sessions: each part below can be begun from this file, without reading the game's scripts again.
 
 Paths that begin with `scripts/` are in the pinned Content repository, which the simulator keeps in `cache/content-<commit>/`. Numbers here were counted there, at the commit in `game-version.json`, on December 28, 2026.
 
 ## State
 
-| Part | What it brings                                                       | State     |
-| ---- | -------------------------------------------------------------------- | --------- |
-| 1    | This design                                                          | **Done**  |
-| 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | **Done**  |
-| 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | **Done**  |
-| 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | **Done**  |
-| 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | Not begun |
+| Part | What it brings                                                       | State    |
+| ---- | -------------------------------------------------------------------- | -------- |
+| 1    | This design                                                          | **Done** |
+| 2    | [Clues in the knowledge pack](#part-2-the-knowledge-pack)            | **Done** |
+| 3    | [Easy clues, from the scroll to the reward](#part-3-easy-clues)      | **Done** |
+| 4    | [Medium clues: keys, challenges, coordinates](#part-4-medium-clues)  | **Done** |
+| 5    | [Hard clues: puzzles, guardians, the Wilderness](#part-5-hard-clues) | **Done** |
 
-The parts build on each other, so do them in this order, one session each. Every part ends with a tested commit on `main` and brings this table and the text below up to date. After parts 2 to 4, a clue that cannot be done yet ends the skill with a reason, so `main` can be played with at any time.
+All five are built. Every clue in play is solved in the simulated game but one, which leads into a ring of the Duel Arena and ends the skill with that reason. What each part found out is under its heading.
 
 ## How clue scrolls work in this version
 
@@ -52,19 +52,19 @@ All of it is in `scripts/minigames/game_trail/`, unless another place is named.
 - **Talk:** no setting says whom. Follow every `[opnpc1,…]` script to `~progress_clue_<tier>(<clue>, …)`. This finds somebody for all 46 that are solved by talking. One is found by a category (`_sailor`), of which only one person will do. One of the glider pilots will do only at one of the places where they stand (`hard_riddle021`).
 - **Challenge:** `medium_anagram001`, `002`, `003`, `006`, `007`, `008`. The first talk gives a "Challenge scroll", the second asks for a number. The answer is the scroll's setting `trail_challenge_answer`.
 - **Puzzle box:** `hard_riddle014`, `016` to `021`, `025`, `026`. A window of 5 by 5 with 24 pieces named "Sliding piece", in one of three pictures. **The window stays open when the puzzle is solved.**
-- **Guardian:** the first dig calls a Zamorak Wizard (level 65) or a Saradomin Wizard (level 108), and gives no casket. Once he is dead, dig again. He is gone if the character gets more than 17 tiles away, and the next dig calls him anew. Both fight with spells as soon as they are kept at a distance.
+- **Guardian:** the first dig calls a Zamorak Wizard (level 65) or a Saradomin Wizard (level 108), and gives no casket. Once he is dead, dig again. He is gone if the character gets more than 17 tiles away, and the next dig calls him anew. Both fight with spells as soon as they are kept at a distance. The Saradomin Wizard also poisons with nearly every blow of his dagger, badly enough to kill by itself.
 
 **The three instruments** come from a round that starts with a coordinate clue in the bag: the Observatory professor (the choice about Treasure Trails), Murphy at Port Khazard (Sextant), Brother Kojo at the Clock Tower (Watch), and the professor again (Chart). They are kept for good, and whoever gave one gives it again if it is lost. The professor only talks about this before the Observatory Quest is begun or after it is complete, and all of them only while such a clue is in the bag. How far the round is, the client is not told.
 
-**What can be reached.** `pnpm knowledge` tries every place from Lumbridge with the pack's router. A new character with coins gets to most of them. With all quests, all levels and what is sold for such ways, as a Shantay pass, seven are left that the router knows no way to (`CUT_OFF` in `packages/knowledge/clue-check.ts`):
+**What can be reached.** `pnpm knowledge` tries every place from Lumbridge with the pack's router. A new character with coins gets to most of them, and somebody with all quests, all levels and what is sold for such ways, as a Shantay pass, to all but one. These ways are only for clues, or nearly so:
 
-| Clue                            | Where                           | What is in the way                                                                                                                                                          |
-| ------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: an axe, a machete and the Radimus notes. The guide `legends` cuts a way in.                                                                             |
-| `hard_sextant020`               | 2961,3024                       | The shipyard on Karamja. The worker at the gate asks for a password, also after The Grand Tree, until Monkey Madness has got past its start. The guide `grandtree` says it. |
-| `hard_sextant024`               | 2542,3031                       | Gu'Tanoth, behind the rocks that are jumped over.                                                                                                                           |
-| `hard_riddle011`                | 3161,9905                       | The sewers of Varrock, behind the web at 3210,9898. Any blade that slashes, or a knife, cuts it, at the second try on average.                                              |
-| `hard_sextant028`               | 3374,3250                       | **Inside a ring of the Duel Arena**, which only two players in a duel get into. The harness leaves other players alone, so this one cannot be done.                         |
+| Clue                            | Where                           | The way there                                                                                                                                                                                    |
+| ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hard_sextant017`, `018`, `019` | 2775,2891; 2838,2914; 2950,2902 | The Kharazi Jungle: through the thicket with an axe and a machete, once the Legends Quest is done. Before that it also takes the Radimus notes, which only the guide `legends` deals with.       |
+| `hard_sextant020`               | 2961,3024                       | The shipyard on Karamja. The worker at the gate asks for a password after The Grand Tree, and the link has the answers. While Monkey Madness is at its start, he wants a seal instead.           |
+| `hard_sextant024`               | 2542,3031                       | Gu'Tanoth: over the battlement and the chasm, once Watchtower is done.                                                                                                                           |
+| `hard_riddle011`                | 3161,9905                       | The sewers of Varrock, behind the web at 3210,9898. Any blade that slashes, or a knife, cuts it, at the second try on average.                                                                   |
+| `hard_sextant028`               | 3374,3250                       | **None: inside a ring of the Duel Arena**, which only two players in a duel get into. The harness leaves other players alone, so this one cannot be done. `Clue.never` says so, with the reason. |
 
 ## How it is built
 
@@ -92,7 +92,9 @@ interface Clue {
   steps: GuideStep[]; // how it is solved
   at: Spot | null; // where, or null if it depends on who is found
   isWild: boolean; // some step of it is in the Wilderness
-  guardian: { name: string; level: number } | null;
+  // Who comes when somebody digs there, how he strikes, and whether that poisons.
+  guardian: { name: string; level: number; strikes: string[]; poisons: boolean } | null;
+  never: string | null; // why nobody can do it, whatever they have and know
   silent: Record<string, string>; // who hands out nothing while which quest is under way
 }
 ```
@@ -111,7 +113,7 @@ One tool, `clue`, with only `food` (nullable, as in `quest_step`). There is neve
 It ends early, with what there is to know, if:
 
 - something is missing: who sells a Spade, that the instruments are not there yet, which quest or item the way takes;
-- the clue is in the Wilderness, or has a guardian: once as a warning, with how deep, or his level and hardest hit. Asking again means yes, as with every `NOT STARTED YET`;
+- the clue is in the Wilderness, or has a guardian: once as a warning, with how deep, or his level and how he strikes, what a death costs, whether there is anything to eat, and what the reward is worth. Asking again means yes, as with every `NOT STARTED YET`;
 - a quest that is under way keeps those silent who hand out the instruments;
 - it cannot be done at all.
 
@@ -119,9 +121,9 @@ A step of a clue needs what a step of a quest needs: fetching, food, room, gear,
 
 ### What the model is told
 
-- A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, and the danger. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
+- A `CLUE` line in the state while there is one: tier, what kind, where, how far, what is missing, the danger, and what the reward of such a trail is worth on average. If it lies in the bank, also that no other drops meanwhile. No line without a clue, so nothing changes for everybody else.
 - `FIGHT` names clue scrolls among what a creature leaves, under "seldom", since part 2. It leaves out the share, as `describeLeaving` does with all that is below 1 in 10; `lookup` says it.
-- One sentence on the `CLUE` line in the system prompt. The tool explains itself in its description, at the end of the list: with a second sentence on it in the prompt, the model scored lower. Over the 52 older situations, asked twice, 58 of 104 answers were sensible before part 3, 52 with that sentence and 62 without it and with a shorter one on `CLUE`, though a few of these answers differ from run to run. Neither text needs a change when parts 4 and 5 let more kinds through.
+- One sentence on the `CLUE` line in the system prompt. The tool explains itself in its description, at the end of the list: with a second sentence on it in the prompt, the model scored lower. Over the 52 older situations, asked twice, 58 of 104 answers were sensible before part 3, 52 with that sentence and 62 without it and with a shorter one on `CLUE`, though a few of these answers differ from run to run. Neither text needed a change when parts 4 and 5 let more kinds through.
 
 ### In the simulator
 
@@ -154,9 +156,8 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - The simulator's store for the reward and the count in the bank; `pnpm sim clues`.
 - Three situations in `fixtures/decisions/`: a clue just picked up, one that lies in the bank while fighting, one that is not worth the way now.
 
-**Done:** all 66 easy clues are solved on three seeds, ten whole trails end with a reward in the bag, and so do the medium and hard clues of the same three kinds outside the Wilderness, but for the one behind the web in the sewers of Varrock, which is left to part 5. What the next parts should know:
+**Done:** all 66 easy clues are solved on three seeds, ten whole trails end with a reward in the bag, and so do the medium and hard clues of the same three kinds outside the Wilderness, but for the one behind the web in the sewers of Varrock, which is left to part 5. What is good to know:
 
-- **To let a kind through,** take it out of `NOT_YET` in `clues.ts`. `whyNotYet` also holds back whatever leads into the Wilderness or has a guardian. `pnpm sim clues` only plays what it lets through, so its count grows with it.
 - **How the skill knows that a clue is solved:** the scroll is gone, or the game says "another clue" or "next clue", or the reward is shown. The reward only comes into the bag once its window is closed.
 - **`maybe` parts become steps of their own** (`guideOfClue`), each only before the next one is done, so that the end of the clue is seen between them.
 - **What is missing is said without walking** if the bank is known. Otherwise the skill goes to the bank first. One visit fetches the scroll, what the clue takes and room for the reward.
@@ -171,16 +172,15 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - The instruments as steps of their own, done when a coordinate clue is there and one is missing. As the client is not told how far the round is, each talk is tried in order, and what is said tells the rest. If the Observatory Quest is under way, the skill ends and says so.
 - The ways to Crandor and to the island at Baxtorian Falls. If the router can learn them as links, everybody gains; otherwise they are steps of the clue, taken from the guides.
 
-**Done:** all 56 medium clues are solved on four seeds, two of which begin without the instruments, and ten whole medium trails end with a reward. What the last part should know:
+**Done:** all 56 medium clues are solved on four seeds, two of which begin without the instruments, and ten whole medium trails end with a reward. What is good to know:
 
 - **The round for the instruments is worked out from the scripts** (`round` in `knowledge/src/clues.ts`): it runs the talks of everybody whose script hands one out, with every answer to every question, and keeps what gets further. So no name and no answer stands in the code. The steps `round_1` to `round_4` come before the digging. Each is done when its instrument is there, and the first, which gives nothing, when it was gone through. `Clue.silent` says which quest keeps whom from speaking.
 - **A round that was broken off goes on where it was.** Whom the character has talked to for this clue is kept in `player.trail`, so a fight on the way does not begin it anew. If that is lost, as at a restart, the talks are tried in order again, which does no harm.
 - **The bank is looked at first.** What a clue's own steps would bring is taken from the bank if it is there, and `CLUE` only names those who have it if it is not.
 - **Nobody goes for instruments or a key in vain:** if the way to the clue's own place takes a quest or a level, or none is known, the skill says so before the round. What the way takes is also in the `CLUE` line.
-- **Danger is what lies ahead** (`perilOf`): the key for `medium_riddle001` comes from the Wilderness, the chest is elsewhere. So there is one warning (`AT_STAKE` says what a death costs), and none any more once the key is there. `whyNotYet` still holds back clues that are themselves in the Wilderness, and guardians. Part 5 only has to take both out there: the warning is already written for them.
+- **Danger is what lies ahead** (`perilOf`): the key for `medium_riddle001` comes from the Wilderness, the chest is elsewhere. So there is one warning (`AT_STAKE` says what a death costs), and none any more once the key is there.
 - **Both ways are links of the router** (`baxtorianFalls` and `crandorWall` in `knowledge/src/passages.ts`). A raft led to the island already. From there a rope leads on, or the current back to the shore. Crandor is reached through the wall under it after Dragon Slayer, and left by it at any time.
 - **A step fetches what its way takes** (`takeFare` in `skills/step.ts`): coins as before, and now a rope or a pass too, if the bank has it. It then counts as kept (`memory.fare`), or making room for the reward would put it back.
-- **Of the hard clues,** those without a puzzle, a guardian or the Wilderness are solved but for the web in the sewers and the one in the Duel Arena, which ends at once and says that no way is known.
 - **In the simulator,** settings that are yes or no now are true or false for the scripts. Before, nobody there knew a coordinate clue when they saw one. `pnpm sim clues` plays the seeds 1, 4, 7 and so on without the instruments.
 
 ### Part 5: hard clues
@@ -191,7 +191,16 @@ The clue scripts run as they are. Since part 3 the keys drop, a clue in the bank
 - The Kharazi Jungle, Gu'Tanoth, the shipyard on Karamja and the web in the sewers of Varrock.
 - What a trail of each tier brings on average, from the scripts of the rewards, so that the model can weigh it.
 
-**Done when** all hard clues but the one in the Duel Arena are solved on three seeds, that one ends with a clear reason, and `pnpm sim clues` runs in CI.
+**Done:** all hard clues but the one in the Duel Arena are solved on three seeds, one of which begins without the instruments, and whole hard trails end with a reward in the bag, unless they come to that one, as 3 of 30 did. `pnpm sim clues` runs in CI in five parts, with and without `--trail`. What is good to know:
+
+- **A solved puzzle box looks no different.** `slide` in `core/src/quests/perform.ts` is done when no click is left. It then waits a moment for the window to close, as that of Monkey Madness does, and closes it itself if it stays. The picture beside the puzzle has the same pieces, which have no menu, so only pieces with one count.
+- **The guardian is a step only once he is called up,** by this very go of the skill. Whoever fled comes back by the step that digs, with food and a cure fetched first, as the old one is gone by then and a new one unhurt. Once he is dead, the second digging fetches nothing more.
+- **How a guardian strikes is read from his script** (`blowsOf` and `guardianOf` in `knowledge/src/clues.ts`), run with each prayer on and off. The prayer that leaves the least of the hardest hit goes into the step: Protect from Magic for both. If he poisons, the digging wants an `Antipoison(3)` along, if the bank has one.
+- **After a flight** the skill ends, and says that the clue is not solved, that the scroll is still there and that another guardian comes unhurt at the next digging.
+- **Into the Wilderness** goes only food, what the clue takes and what the way takes (`emptyBag` in `skills/step.ts`), and coins only if the way takes them. What is worn goes along, as the warning says. Whoever is there already does not go back to a bank for room.
+- **The ways** are `webs`, `jungle`, `shipyardGate` and `ogreCity` in `knowledge/src/passages.ts`. New in a link are `oneOf` (any of these things does it), `opens` (it only clears the way) and `keeps` (what it takes is not used up, however many such links follow each other). Whoever goes to such a web itself, as a guide does, ends up beside it with the web uncut. `World.missing` names one of several, preferably one that the bank has.
+- **What a trail brings** (`knowledge/src/rewards.ts`) comes from running the script of each reward 4,000 times, and counts what the game itself takes an item to be worth: about 1,800 coins for an easy trail, 11,000 for a medium one and 110,000 for a hard one.
+- **In the simulator,** parts of a window that are hidden are not there, and things in it only have a menu where the real game gives them one.
 
 ## Still open
 

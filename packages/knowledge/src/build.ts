@@ -28,10 +28,15 @@ import {
   darkLighthouse,
   holyBarrier,
   hollows,
+  jungle,
+  ogreCity,
   shantayPass,
+  shipyardGate,
   tollGate,
+  webs,
 } from './passages.ts';
 import { readFoods, readRecipes, readStations } from './recipes.ts';
+import { readRewards } from './rewards.ts';
 import { Router, type Hunter, type RouterData } from './router.ts';
 import { isScreen, sceneryTypes, type Scenery } from './scenery.ts';
 import { Scripts } from './script.ts';
@@ -42,7 +47,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 32;
+export const SCHEMA = 33;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -179,10 +184,15 @@ export function readWorld(content: Content) {
     ...plankBridges(scenery, closed),
     ...baxtorianFalls(scenery, closed),
     ...crandorWall(content, scenery),
+    ...webs(content, scenery, closed),
+    ...jungle(content, scenery, closed),
+    ...shipyardGate(content, scenery),
+    ...ogreCity(content, scenery, closed),
   ].map((l) => ({
     ...l,
     ...(l.with && { with: itemName(l.with) }),
     ...(l.breaks && { breaks: l.breaks.map(itemName) }),
+    ...(l.oneOf && { oneOf: [...new Set(l.oneOf.map(itemName))] }),
     items: Object.fromEntries(Object.entries(l.items).map(([k, n]) => [itemName(k), n])),
   }));
   const hunters: Hunter[] = spawns
@@ -503,6 +513,7 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   }
   put('meta', 'schema', String(SCHEMA));
   put('meta', 'content', commit);
+  put('meta', 'rewards', JSON.stringify(readRewards(content, library)));
   const autocast = readAutocast(content);
   if (autocast) {
     const { choose, cancel, toggle } = autocast;

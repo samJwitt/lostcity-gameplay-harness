@@ -1,4 +1,4 @@
-import type { Clue } from './clues.ts';
+import type { Clue, ClueTier, TrailReward } from './clues.ts';
 import type { Autocast, BattleSpell, Guard, Wearable } from './combat.ts';
 import type { Find } from './finds.ts';
 import type { Guide } from './guides.ts';
@@ -60,6 +60,8 @@ export interface Traveller {
   quests?: readonly string[];
   /** How far those that are under way have come, by name. */
   stages?: Readonly<Record<string, number>>;
+  /** Leaves out what only opens for a quest that is under way, but not what one shuts. */
+  onlyOpen?: true;
 }
 
 export interface FoundPlace extends Spot {
@@ -175,7 +177,13 @@ export interface World {
    */
   snags(creature: Spot & { size?: number | undefined }): Spot[];
   /** What it would take to get there, if anything is known that would do. */
-  missing(from: Spot, to: Spot, who: Traveller): string | null;
+  missing(
+    from: Spot,
+    to: Spot,
+    who: Traveller,
+    /** What is in the bank, so that of several things that would do, one from there is named. */
+    stored?: Readonly<Record<string, number>>,
+  ): string | null;
   /** A place, shop, character or thing by name: the nearest if there are several. */
   find(text: string, from: Spot, who: Traveller): FoundPlace | null;
   /** All places with a name that can be got to. */
@@ -256,6 +264,8 @@ export interface World {
   readonly guides: readonly Guide[];
   /** All clues of treasure trails, by the names of their scrolls. */
   readonly clues: Readonly<Record<string, Clue>>;
+  /** What the trails bring at their ends. */
+  readonly rewards: Readonly<Partial<Record<ClueTier, TrailReward>>>;
   /** What the game's scripts do for a quest when this character or thing is used, or null. */
   script(quest: string, name: string): string | null;
   /**

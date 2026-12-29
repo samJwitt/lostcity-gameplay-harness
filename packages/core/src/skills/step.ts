@@ -63,6 +63,8 @@ export interface Job {
   memory: QuestMemory;
   /** What to eat, from the bank. */
   food: string | null;
+  /** Whom the next step is about attacks already, so nobody goes for food first. */
+  atOnce?: boolean;
   /** How a reason begins that speaks of the next step: "Next in the guide". */
   next: string;
 }
@@ -91,6 +93,9 @@ const lostForGood = ({ name, once }: Guide, lacks: Record<string, number>): stri
         ` The game gives ${item} only once: ${once[item]}. If it is lost, there is no way to get another, and ${name} cannot be finished.`,
     )
     .join('');
+
+const isIntoWilderness = (step: GuideStep) =>
+  step.do.some(({ at }) => at !== undefined && inWilderness(at));
 
 /** Where a step is done, as far as the guide says. */
 const placeOf = (step: GuideStep) => step.do.find(({ at }) => at !== undefined)?.at;
@@ -253,7 +258,10 @@ const isOneOf = (items: string[]) => {
 
 /** What a way takes, if all of that are things, or null if it also takes a quest or a level. */
 export function fareOf(missing: string): { item: string; amount: number }[] | null {
-  const parts = missing.split(' and ').map((part) => /^(\d+) (.+)$/.exec(part));
+  // Of several things that would do, one is named, and that others would do too.
+  const parts = missing
+    .split(' and ')
+    .map((part) => /^(\d+) (.+?)( \(or another that does it\))?$/.exec(part));
   if (parts.includes(null)) return null;
   return parts.map((part) => ({ item: part![2]!, amount: Number(part![1]) }));
 }
@@ -407,11 +415,24 @@ async function tidyUp(
   return ['done', 'blocked'].includes(end.status) ? null : end;
 }
 
-/** Leave all in the bank but food, what the step takes, and what this quest has given. */
-async function emptyBag(ctx: Ctx, guide: Guide, step: GuideStep): Promise<SkillEnd | null> {
+/**
+ * Leave all in the bank but food, what the step and the way take, and what this quest has given.
+ * Coins only go along into the Wilderness if the way takes some.
+ */
+async function emptyBag(
+  ctx: Ctx,
+  guide: Guide,
+  step: GuideStep,
+  { fare = [] }: QuestMemory,
+): Promise<SkillEnd | null> {
   const { player } = ctx;
   const brought = new Set(guide.items.map(({ item }) => item));
-  const isOwn = isOneOf(keepFor(guide).filter((item) => !brought.has(item)));
+  const isWild = isIntoWilderness(step);
+  // Whoever is there already runs a greater risk by going back and coming again.
+  if (isWild && inWilderness(player.now!.me)) return null;
+  if (isWild) brought.add('Coins');
+  const own = keepFor(guide).filter((item) => !brought.has(item));
+  const isOwn = isOneOf([...own, ...(isWild ? fare : [])]);
   // At the bank, nothing shows that it can be eaten.
   const meals = new Set(player.now!.inventory.filter(player.isMeal).map((i) => i.name));
   const isOver = (i: ItemSlot) => !meals.has(i.name) && !isOwn(i) && !step.needs?.[i.name];
@@ -562,7 +583,7 @@ export async function carryOut(
     if (failed) return failed;
   }
   if (step.bag === 'none' && !isHalfDone) {
-    const failed = await emptyBag(ctx, guide, step);
+    const failed = await emptyBag(ctx, guide, step, memory);
     if (failed) return failed;
   }
   if (!isHalfDone && !step.light && isInReach()) {
@@ -570,7 +591,7 @@ export async function carryOut(
     if (failed) return failed;
   }
   const isFight = step.do.some(({ kill }) => kill && !isHarmless(world, kill));
-  if (step.light || step.danger || step.meals || isFight) {
+  if (!job.atOnce && (step.light || step.danger || step.meals || isFight)) {
     const failed = await takeFood(ctx, job, step);
     if (failed) return failed;
     memory.fed = !!food && player.now!.inventory.some(player.isMeal);
@@ -596,7 +617,7 @@ export async function carryOut(
   if (held && getsSomething && free() === 0) await clear(player, held, gets);
   while (step.room && free() < step.room && (await makeRoom(player)));
   // What was brought can be fetched again, once it is its turn.
-  if (step.room && free() < step.room && !isHalfDone) await emptyBag(ctx, guide, step);
+  if (step.room && free() < step.room && !isHalfDone) await emptyBag(ctx, guide, step, memory);
   if (step.room && free() < step.room) {
     return blocked(
       `${next}: ${describeStep(step)}. That takes ${step.room} free slots in the bag, and there are ${free()}. ${isInReach() ? 'Put away' : 'No bank is in reach, so drop'} what is not needed.`,
@@ -615,7 +636,7 @@ export async function carryOut(
   const before = player.now!;
   // Where the guide itself leads, the character may go, and nowhere else.
   const { mayEnterWilderness } = player;
-  player.mayEnterWilderness ||= step.do.some(({ at }) => at !== undefined && inWilderness(at));
+  player.mayEnterWilderness ||= isIntoWilderness(step);
   const problem = await perform(ctx, step, memory)
     .catch((error: unknown) => {
       if (!isFight || !(error instanceof Interrupted) || ctx.fled.size === 0) throw error;

@@ -18,7 +18,7 @@ All code is in `https://github.com/samJwitt/lostcity-gameplay-harness`, which is
 | --- | --- |
 | M0 to M7 | **Complete.** The owner decides when a milestone is complete, and has done so for all eight. What a "Done when" below asked for beyond that is not owed any more: do not list it as open or ask the owner for it again. |
 | M8 | **Built,** but the run of 14 days is still to come. See [M8](#m8-finish). Quests go on being played on the owner's server, and what goes wrong there is mended as it is found. All 65 quests have guides, which work in the simulated game; nine have worked on the real server so far. See [M6](#m6-strategist-and-quests). |
-| Clue scrolls | **Being built.** The skill `clue` does easy and medium trails from the scroll to the reward, and says of the hard clues what it cannot do yet. Planned in five parts, with the state of each, in [CLUES.md](CLUES.md). |
+| Clue scrolls | **Built**, but not yet tried on a real server. The skill `clue` does easy, medium and hard trails from the scroll to the reward. Only one clue cannot be done, inside a ring of the Duel Arena. The design and what was learned are in [CLUES.md](CLUES.md). |
 
 This plan describes the finished app. Where a part is not built yet, its section says so.
 
@@ -437,7 +437,7 @@ Shared behaviour, written once in the runner:
 | `equip` | items or "best for melee" | |
 | `loot` | item list, radius | |
 | `quest_step` | quest, food | Follows the guide of a quest from where the journal says it is, step after step, until something is missing or fails |
-| `clue` | food | Follows the trail of the clue scroll in the bag or bank, one clue after another, up to the reward, or says what is missing or cannot be done yet |
+| `clue` | food | Follows the trail of the clue scroll in the bag or bank, one clue after another, up to the reward, or says what is missing or cannot be done |
 | `train` | skill, target level, method, area, food | Carries out the method that the model chose. Code never picks one |
 | `wait` | condition, limit | |
 
@@ -461,7 +461,7 @@ Shared behaviour, written once in the runner:
 
 `quest_step` reads the quest's journal, finds the stage that has this text, and does the first step of the guide that fits the stage and the bag. What a step needs comes out of the bank; what is in neither is the model's to get, and the skill ends by naming it, how it is come by, and the quickest ways to get it and bring it there (section 7.4). With `food`, meals are fetched before a fight and before a step marked `danger`. What a quest needs is never eaten (`Player.kept`). What the quest has no use for goes into the bank first, if a step would find no room, or if it is a lot and a bank is close by. A step that only the owner can do ends the skill with `waits` (section 12).
 
-**Clue scrolls** are solved by a skill of their own, `clue`, from the scroll in the bag or bank up to the reward. What each scroll asks is in the pack (`World.clues`), and each step is done by the same code as a step of a quest (`packages/core/src/skills/step.ts`). It does all easy and medium clues: what is dug for, searched or asked of somebody, keys that a creature leaves, questions with a number, and coordinates, for which it gets the instruments first. Puzzle boxes, guardians and what lies in the Wilderness are not done yet. The design, and what is still to come, is in [CLUES.md](CLUES.md).
+**Clue scrolls** are solved by a skill of their own, `clue`, from the scroll in the bag or bank up to the reward. What each scroll asks is in the pack (`World.clues`), and each step is done by the same code as a step of a quest (`packages/core/src/skills/step.ts`). It does the clues of all three tiers: what is dug for, searched or asked of somebody, keys that a creature leaves, questions with a number, puzzle boxes, and coordinates, for which it gets the instruments first and fights whoever guards the place. Before the Wilderness or such a fight the model is told once what is at stake and what a trail of that tier brings on average, and decides. Only the one inside a ring of the Duel Arena cannot be done. The design is in [CLUES.md](CLUES.md).
 
 ### Reflexes
 
@@ -949,7 +949,7 @@ In a container and against a server built from the pinned commits, a new charact
 
 There is no separate test world by the owner's choice, so most testing must not need a server.
 
-**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, `pnpm sim clues [name...]` solves the clues of the treasure trails that the skill can do, or whole trails with `--trail`, `pnpm sim train [skill...]` gains five levels in each skill, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Its limits:
+**The simulated game** (`packages/sim`, `pnpm sim`) stands in for the client and the server on the real map. It knows walking, doors, ladders, ships, tolls, banks, shops, mining, woodcutting, fishing, creatures that attack and poison and that chase by the game's own rules, so that they get stuck where they would in the real game, prayers, teleports, death, and with `--mishaps` every kind of random event. `pnpm sim journeys` tests routes, `pnpm sim travel` one of them, `pnpm sim events` each random event, `pnpm sim soak [hours]` days of unattended play with the supervisor, a simple stand-in for the model, and a server restart, a network drop, a stuck page and two hours without the model every day (`--from 8.9` begins at that hour of the day), `pnpm sim quests [key...]` follows the guides, `pnpm sim clues [name...]` solves the clues of the treasure trails, or whole trails with `--trail`, `pnpm sim train [skill...]` gains five levels in each skill, and `pnpm sim play "<goal>"` lets the real model play, or without a goal lets it make its own plans. Its limits:
 
 - Numbers for fights and luck are guesses, so it shows whether a behaviour works, not how often the character would survive.
 - It reads the map with the knowledge pack's code, so it cannot find mistakes in that.

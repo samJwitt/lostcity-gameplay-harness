@@ -19,7 +19,7 @@ export const traveller = (s: Snapshot): Traveller => ({
  * The same, but without the doors that open for a quest that is under way. Whoever goes by those
  * has to use them, so what lies behind them is not open yet.
  */
-export const byOpenWays = (s: Snapshot): Traveller => ({ ...traveller(s), stages: {} });
+export const byOpenWays = (s: Snapshot): Traveller => ({ ...traveller(s), onlyOpen: true });
 
 const isCoordinates = (text: string) => /^[(\s]*\d/.test(text);
 const isHandWritten = (text: string) =>

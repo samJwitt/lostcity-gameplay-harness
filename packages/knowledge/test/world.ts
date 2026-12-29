@@ -42,6 +42,9 @@ const first = [
   ...ring(36, 50, [40, 50]),
   '0 40 50: 12 10 0',
   ...ring(36, 20, []),
+  // Another one, with a web across its entrance.
+  ...ring(46, 6, [46, 10]),
+  '0 46 10: 23 10 0',
   // A range and an anvil, not far from the bank.
   '0 52 40: 16 10 0',
   '0 56 40: 17 10 0',
@@ -97,7 +100,7 @@ export const files = filesFrom(
         '=Hometown,3205,3205,1\n=Duck/pond,3240,3250,0\n=Kingdom,3230,3230,2\n=Old/yard,3240,3254,0\n=Vault,3240,3224,0',
       'maps/multiway.csv': '',
       'pack/loc.pack':
-        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n21=wheat\n22=mill_lever\n3634=shrine',
+        '1=wall\n2=door\n3=locked_door\n4=ladder\n5=ladder_top\n6=trapdoor\n7=trapdoor_open\n8=cellar_ladder\n9=bank_booth\n10=gem_rocks\n11=crate\n12=broken_fence\n13=maze_own_side\n14=maze_other_side\n15=maze_both_sides\n16=range\n17=anvil\n18=quest_ladder\n19=cave\n20=altar\n21=wheat\n22=mill_lever\n23=bigweb_slashable\n3634=shrine',
       'pack/npc.pack':
         '1=ogre\n2=seaman_lorris\n3=smith\n4=keeper\n5=gnomepilot\n6=regicidegeneralshopkeeper\n7=shipmonk\n8=banker\n9=druid\n10=cow',
       'pack/obj.pack':
@@ -230,6 +233,9 @@ category=prayer_altar
 [wheat]
 name=Wheat
 op2=Pick
+[bigweb_slashable]
+name=Web
+op1=Slash
 [mill_lever]
 name=Hopper controls
 op1=Operate

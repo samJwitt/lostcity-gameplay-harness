@@ -4,12 +4,14 @@ import {
   type ClueKind,
   type ClueTier,
   type Doing,
+  type Guardian,
   type GuideStep,
   type Spot,
 } from '@harness/protocol';
-import { get, param, type Config, type Content } from './content.ts';
+import { cols, get, param, type Config, type Content } from './content.ts';
 import { questVariables } from './quests.ts';
-import type { Creature } from './creatures.ts';
+import { mostOf, type Creature } from './creatures.ts';
+import { readPrayers } from './prayers.ts';
 import { type Host, type Library, type Running, type Value } from './runescript.ts';
 import type { Scenery, SceneryType } from './scenery.ts';
 import { parseCoord } from './script.ts';
@@ -25,6 +27,17 @@ const TRAILS = 'minigames/game_trail/';
 const SPADE = 'spade';
 /** The bit of the variable for trails that says whether the guardian is dead. */
 const GUARDIAN_DEAD = 1 << 4;
+/** The rings of the Duel Arena, by the lists of their zones. */
+const RINGS = /^duel_arena_(obstacle_)?fight_zones$/;
+/** What the scripts do for a creature that strikes. */
+const CASTS = 'proc,npc_cast_spell';
+const STRIKES = 'proc,npc_default_attack';
+/** The prayer against each of them, and a cure to have at hand. */
+const AGAINST: Record<string, string> = {
+  melee: 'Protect from Melee',
+  magic: 'Protect from Magic',
+};
+const CURE = 'Antipoison(3)';
 /** The most questions of one talk that are answered, and talks until all instruments are there. */
 const MOST_ANSWERS = 3;
 const MOST_TALKS = 10;
@@ -221,6 +234,38 @@ class Stage {
   }
 }
 
+/** How a creature strikes somebody who has this prayer on, or none, and how hard at most. */
+function blowsOf(
+  library: Library,
+  spells: ReadonlyMap<Value, number>,
+  { key, blow }: Creature,
+  prayer: string | null,
+) {
+  const strikes: Record<string, number> = {};
+  let poisons = false;
+  // What it does may be a matter of luck.
+  for (const luck of [0, 1]) {
+    const host: Host = {
+      get: (name) => (name === prayer ? 1 : 0),
+      set: () => {},
+      command(name, args) {
+        if (name === 'random') return luck * (Number(args[0]) - 1);
+        if (name === 'queue' && args[0] === 'poison_player') poisons = true;
+        return undefined;
+      },
+      own(name, [spell = null]): Running | undefined {
+        if (name === CASTS) strikes['magic'] = spells.get(spell) ?? blow;
+        else if (name === STRIKES) strikes['melee'] = blow;
+        else return undefined;
+        return nothing();
+      },
+    };
+    const run = library.run(`ai_opplayer2,${key}`, [], host);
+    for (let step = run.next(); !step.done; step = run.next(0));
+  }
+  return { strikes, poisons };
+}
+
 /** Everything that the game hands out clues for, with how each is solved. */
 export function readClues(content: Content, library: Library, world: Setting): Clue[] {
   const stage = new Stage(content, library);
@@ -411,12 +456,40 @@ export function readClues(content: Content, library: Library, world: Setting): C
   }
   const rounds = new Map<string, ReturnType<typeof round>>();
 
+  const variableOf = new Map(readPrayers(content).map((p) => [p.name, p.key]));
+  const spells = new Map(
+    [...mostOf(content)].map(([name, most]) => [library.constant(name) ?? null, most]),
+  );
+  const guardians = new Map<string, { guardian: Guardian; pray: string | undefined }>();
+  /** Who guards a place, and the prayer that keeps off the most of what he does, if any does. */
+  function guardianOf(creature: Creature) {
+    const { key, name, level } = creature;
+    const known = guardians.get(key);
+    if (known) return known;
+    const usual = blowsOf(library, spells, creature, null);
+    /** The hardest of what gets through. */
+    const harm = ({ strikes }: typeof usual, but?: string) =>
+      Math.max(0, ...Object.entries(strikes).flatMap(([how, most]) => (how === but ? [] : [most])));
+    const [best] = Object.entries(AGAINST)
+      .flatMap(([how, prayer]) => {
+        const variable = variableOf.get(prayer);
+        return variable
+          ? [{ prayer, harm: harm(blowsOf(library, spells, creature, variable), how) }]
+          : [];
+      })
+      .sort((a, b) => a.harm - b.harm);
+    const pray = best && best.harm < harm(usual) ? best.prayer : undefined;
+    const strikes = Object.keys(usual.strikes).sort();
+    const found = { guardian: { name, level, strikes, poisons: usual.poisons }, pray };
+    guardians.set(key, found);
+    return found;
+  }
+
   function dig(clue: string, at: Spot): Way | null {
     const found = solve(clue, { script: `opheld1,${SPADE}`, at });
     if (!found) return null;
     const creature = [...world.npcs.values()].find((c) => c.key === found.guardian);
-    const guardian = creature ? { name: creature.name, level: creature.level } : null;
-    const { name = '' } = guardian ?? {};
+    const { guardian = null, pray } = creature ? guardianOf(creature) : {};
     const spade = get(objs.get(SPADE)!, 'iop1')!;
     const { takes } = found;
     const kinds = takes.join(' ');
@@ -428,10 +501,11 @@ export function readClues(content: Content, library: Library, world: Setting): C
       steps: [
         ...(guardian
           ? [
-              step('guardian', [{ kill: name, level: guardian.level }], {
-                when: { seen: { npc: name, option: 'Attack' } },
-                danger: true,
-              }),
+              step(
+                'guardian',
+                [{ kill: guardian.name, level: guardian.level, ...(pray && { pray: [pray] }) }],
+                { when: { seen: { npc: guardian.name, option: 'Attack' } }, danger: true },
+              ),
             ]
           : []),
         ...steps,
@@ -441,7 +515,11 @@ export function readClues(content: Content, library: Library, world: Setting): C
             { go: true, at, within: 1 },
             { interact: nameOf(SPADE), option: spade },
           ],
-          { needs: amounts([SPADE, ...takes]), ...(guardian && { danger: true }) },
+          {
+            needs: amounts([SPADE, ...takes]),
+            ...(guardian && { danger: true }),
+            ...(guardian?.poisons && { wants: { [CURE]: 1 } }),
+          },
         ),
       ],
     };
@@ -546,6 +624,18 @@ export function readClues(content: Content, library: Library, world: Setting): C
     return step('key', [foe], { when: { lacks: [nameOf(key)] }, danger: true, done });
   }
 
+  /** Where only two players get who duel with each other. */
+  const rings = [...content.configs('dbrow').values()]
+    .filter((row) => RINGS.test(row.name))
+    .flatMap((row) => cols(row, 'coord_pair').map((pair) => pair.split(',').map(parseCoord)));
+  const isInRing = (at: Spot | null) =>
+    at !== null &&
+    rings.some(
+      ([low, high]) =>
+        (['x', 'z'] as const).every((k) => at[k] >= low![k] && at[k] <= high![k]) &&
+        at.level === low!.level,
+    );
+
   const byPlace = Map.groupBy(world.scenery, ({ x, z, level }) => `${x},${z},${level}`);
   return all.flatMap(({ key, tier }) => {
     const obj = objs.get(key);
@@ -570,6 +660,9 @@ export function readClues(content: Content, library: Library, world: Setting): C
       .trim();
     // Whoever leaves the key may live there too.
     const isWild = way.steps.some(({ do: parts }) => parts.some((d) => d.at && inWilderness(d.at)));
-    return [{ item: nameOf(key), key, tier, text, ...way, isWild, guardian, silent }];
+    const never = isInRing(way.at)
+      ? 'the place is inside a ring of the Duel Arena, which only two players in a duel get into'
+      : null;
+    return [{ item: nameOf(key), key, tier, text, ...way, isWild, guardian, never, silent }];
   });
 }

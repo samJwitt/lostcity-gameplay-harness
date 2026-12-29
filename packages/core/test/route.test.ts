@@ -53,6 +53,7 @@ function atlas(goal: Spot, way: (from: Spot, shut: ReadonlySet<string>) => Route
     spells: {},
     autocast: null,
     prayers: {},
+    rewards: {},
     find: (text) => (text.toLowerCase() === 'goal' ? place : null),
     places: () => [place],
     near: () => null,

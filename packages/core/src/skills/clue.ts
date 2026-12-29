@@ -1,5 +1,6 @@
 import {
   CLUE_SCROLL,
+  inWilderness,
   isClueScroll,
   type Clue,
   type ItemSlot,
@@ -8,9 +9,11 @@ import {
 import {
   broughtBy,
   CASKET,
+  describeReward,
   describeTask,
   guideOfCasket,
   guideOfClue,
+  GUARDIAN,
   heldClue,
   isBarred,
   needsOfClue,
@@ -20,19 +23,29 @@ import {
   REWARDS,
   stepsAhead,
   whoIsSilent,
-  whyNotYet,
   type Held,
 } from '../clues.ts';
-import { countOf, forget, freshMemory, lacking, nextStep, willDo } from '../quests/guide.ts';
+import { distance } from '../facts.ts';
+import {
+  countOf,
+  forget,
+  freshMemory,
+  lacking,
+  nextStep,
+  willDo,
+  type QuestMemory,
+} from '../quests/guide.ts';
 import { carried, type Player } from '../player.ts';
 import { traveller } from '../whereabouts.ts';
 import { useBank } from './bank.ts';
+import { hungry } from './fight.ts';
 import {
   blocked,
   closeWindow,
   count,
   done,
   INVENTORY_SIZE,
+  Interrupted,
   warnOnce,
   type Ctx,
   type Skill,
@@ -44,6 +57,8 @@ import { carryOut, fareOf, fetch, keepFor, type Job } from './step.ts';
 const GIVE_UP = 2;
 /** No trail has more clues, and each takes a few steps. */
 const MOST_GOES = 60;
+/** So near to where a clue leads, the character has arrived. */
+const THERE = 30;
 /** The reward comes into the bag so soon after its window is closed. */
 const REWARD_TICKS = 5;
 /** What the game says when a clue is solved. The next may be the same one again. */
@@ -121,7 +136,10 @@ async function prepare(
   const stored = brings.filter((name) => bank && countOf(bank, name) > 0);
   const bag = player.now!.inventory;
   const wanted = room + lacks().length + brings.length + (isInBank ? 1 : 0);
-  const isTight = INVENTORY_SIZE - bag.length < wanted;
+  // Who is there already does not go back only for room. Food makes it, or else it is asked for.
+  const { me } = player.now!;
+  const isThere = !!clue?.at && me.level === clue.at.level && distance(me, clue.at) <= THERE;
+  const isTight = !isThere && INVENTORY_SIZE - bag.length < wanted;
   if (!isInBank && !isTight && !isUnseen && stored.length === 0) return null;
   const { world, now } = player;
   if (!isInBank && !world?.nearestBank(now!.me, traveller(now!))) return null;
@@ -168,6 +186,46 @@ async function receive(player: Player, before: Snapshot): Promise<string> {
 /** What a death in the Wilderness or at the hands of a guardian costs. */
 const AT_STAKE =
   'Whoever dies leaves all but the three most valuable things there, and the clue scroll too.';
+/** What the harness does about that by itself. */
+const LEFT_BEHIND =
+  'What is in BAG goes to the bank first, but for food and what the clue and the way take. What is WORN goes along.';
+
+/** That there is nothing to eat for a fight, or null. What the bank has may not be known yet. */
+const unfed = (player: Player, npc: string, food: string | null): string | null =>
+  food || player.now!.inventory.some(player.isMeal)
+    ? null
+    : (hungry(player, npc) ?? 'There is nothing to eat in the bag, and food was not set.');
+
+/** Said once: what somebody risks for a clue, and what for. Null if nobody is known to die of it. */
+function stakes(player: Player, clue: Clue, food: string | null): string | null {
+  const { world, bank } = player;
+  const s = player.now!;
+  const ahead = stepsAhead(clue, s, bank);
+  const danger = perilOf(clue, ahead);
+  if (!danger) return null;
+  const left = [...ahead, ...clue.steps.slice(-1)].flatMap((step) => step.do);
+  return [
+    `The next clue asks to ${describeTask(world!, clue, s)}.`,
+    ...[danger, AT_STAKE],
+    left.some(({ at }) => at && inWilderness(at)) && LEFT_BEHIND,
+    clue.guardian && unfed(player, clue.guardian.name, food),
+    describeReward(world!, clue.tier),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** What the model has to know about a clue after a flight, to decide whether to go back. */
+function afterFlight({ player, fled }: Ctx, clue: Clue): string {
+  if (fled.size === 0) return '';
+  const { guardian } = clue;
+  const isGuardian = guardian && fled.has(guardian.name);
+  return ` The clue is not solved, and the scroll is still in the bag.${
+    isGuardian
+      ? ` ${guardian.name} is soon gone, and another one comes, unhurt, when somebody digs there again.`
+      : ''
+  } clue goes back to ${describeTask(player.world!, clue, player.now!)}.`;
+}
 
 /** Where a clue scroll that is neither in the bag nor in the bank would come from. */
 function noClue({ bank, death }: Player): string {
@@ -199,7 +257,7 @@ function refuse(player: Player, clue: Clue): string | null {
   const { bank } = player;
   const s = player.now!;
   const ahead = stepsAhead(clue, s, bank);
-  const why = whyNotYet(clue);
+  const why = clue.never;
   // What the bank holds may spare the talk.
   const silent = bank && whoIsSilent(clue, s, ahead);
   // Without anything to get first, the step itself says so at once.
@@ -208,10 +266,10 @@ function refuse(player: Player, clue: Clue): string | null {
   return [
     `This ${clue.tier} clue asks to ${describeTask(player.world!, clue, s)}.`,
     why
-      ? `The harness CANNOT DO that yet: ${why}.`
+      ? `The harness CANNOT DO that: ${why}.`
       : (shut ??
         `That takes ${ahead.flatMap((step) => Object.keys(step.done?.has ?? {})).join(', ')}, and ${silent}.`),
-    perilOf(clue, ahead),
+    !why && perilOf(clue, ahead),
     `${ONLY_ONE} It can wait in the bank, or be dropped with interact to make room for another, which ends its trail.`,
   ]
     .filter(Boolean)
@@ -236,13 +294,19 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
   let bareFor: string | null = null;
   /** What was in caskets that had nothing to do with a trail. */
   const others: string[] = [];
-  let memory = freshMemory(0);
   /** What was done for a clue before something came in between, so that nobody has to go twice. */
   const { trail } = player;
+  // Whoever has put on something else since then wants to wear that.
+  if (player.now!.worn.some((i) => world.isArms(i.name))) trail.laid = undefined;
+  let memory: QuestMemory = { ...freshMemory(0), laid: trail.laid };
+  /** Whoever guards the place of this clue has been called up by digging there. */
+  let isCalled = false;
   const told = () =>
     (solved.length > 0 ? ` Solved now: ${solved.join('; ')}.` : '') +
     (others.length > 0 ? ` There was an ordinary casket, with ${others.join('; ')} in it.` : '') +
-    (memory.laid?.length ? ` These are in the bank since then: ${memory.laid.join(', ')}.` : '');
+    (memory.laid?.length
+      ? ` These were worn before, and are in the bank since then: ${memory.laid.join(', ')}. clue puts them on again before the next clue that does not forbid them.`
+      : '');
   player.listen = (s) => {
     listen?.(s);
     hear(heard, s);
@@ -268,14 +332,12 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
       }
       const refused = clue && refuse(player, clue);
       if (refused) return blocked(`${refused}${told()}`);
-      const danger = clue && perilOf(clue, stepsAhead(clue, player.now!, player.bank));
-      const doubt = warnOnce(
-        player,
-        `clue ${item} ${danger}`,
-        danger &&
-          `The next clue asks to ${describeTask(world, clue, player.now!)}. ${danger} ${AT_STAKE}`,
-      );
-      if (doubt) return { ...doubt, reason: `${doubt.reason}${told()}` };
+      const doubt = clue && warnOnce(player, `clue ${item}`, stakes(player, clue, food));
+      if (doubt) {
+        // What there is to eat has been said with it.
+        player.told.add('fight without food');
+        return { ...doubt, reason: `${doubt.reason}${told()}` };
+      }
       if (clue) room = REWARDS[clue.tier];
       if (trail.item !== item) Object.assign(trail, { item, after: [] });
       for (const id of trail.after) if (!memory.after.includes(id)) memory.after.push(id);
@@ -283,7 +345,10 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
       // Once there, the way does not ask any more, but it is the same place.
       if (at && isBarred(world, player.now!, at)) bareFor = item;
       const arms = bareFor === item ? 'none' : memory.laid?.length ? 'back' : undefined;
-      const guide = clue ? guideOfClue(world, clue, player.now!, food, arms) : guideOfCasket(room);
+      const isFree = memory.after.includes(GUARDIAN);
+      const guide = clue
+        ? guideOfClue(world, clue, player.now!, food, arms, isFree, isCalled)
+        : guideOfCasket(room);
       const job: Job = {
         ...{ key: item, guide, left: guide, at: [0], memory, food },
         next: 'Next on the treasure trail',
@@ -299,15 +364,20 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
       const late = clue && refuse(player, clue);
       if (late) return blocked(`${late}${told()}`);
       const step = nextStep(guide, [0], player.now!, memory, world);
+      job.atOnce = step?.id === GUARDIAN;
       if (!step) return blocked(`There is nothing to do for "${item}" as things are.${told()}`);
       Object.assign(heard, listenAnew(player.now!));
-      const came = await carryOut(ctx, job, step);
+      const came = await carryOut(ctx, job, step).catch((error: unknown) => {
+        if (!(error instanceof Interrupted)) throw error;
+        throw new Interrupted(`${error.message}${clue ? afterFlight(ctx, clue) : ''}${told()}`);
+      });
       if (came === 'again') continue;
       if ('status' in came) return { ...came, reason: `${came.reason}${told()}` };
       before = came.before;
       const { isSolved, isComplete } = heard;
       if (count(player.now!, item) < count(before, item) || isSolved || isComplete) {
         memory = { ...freshMemory(0), laid: memory.laid };
+        isCalled = false;
         trail.after = [];
         const has = (name: string) => count(player.now!, name) > count(before, name);
         const isNext =
@@ -325,9 +395,16 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
       // A chest may have been shut again until the next go, but a talk has been had.
       const isTalk = step.do.every((d) => d.talk !== undefined);
       if (problem === null && isTalk) trail.after.push(step.id);
+      const isLast = step === guide.steps.at(-1);
+      if (problem === null && isLast && !isCalled && clue?.guardian) {
+        const { guardian } = clue;
+        isCalled = player.now!.npcs.some(({ name }) => name === guardian.name);
+        // Now he has to be fought.
+        if (isCalled) continue;
+      }
       const isAnother = nextStep(guide, [0], player.now!, memory, world)?.id !== step.id;
       // Another part of the same clue comes next, such as searching what was only opened.
-      if (problem === null && isAnother && step !== guide.steps.at(-1)) continue;
+      if (problem === null && isAnother && !isLast) continue;
       memory.after = [];
       trail.after = [];
       const times = (memory.failed[item] = (memory.failed[item] ?? 0) + 1);
@@ -339,6 +416,7 @@ async function run(ctx: Ctx, { food = null }: ClueArgs): Promise<SkillEnd> {
     }
     return blocked(`The treasure trail does not come to an end.${told()}`);
   } finally {
+    trail.laid = memory.laid;
     player.listen = listen;
     player.kept = new Set();
   }

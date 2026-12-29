@@ -27,6 +27,10 @@ export async function treatPoison(
   const option = cure.options.find((o) => /^(drink|eat)$/i.test(o));
   if (!option) return false;
   player.poisoned = null;
-  await player.do({ do: 'interact', target: cure.id, option });
+  // Whoever is attacked meanwhile fights on, and would not come to rest.
+  const isIt = (i: ItemSlot) => i.id === cure.id && i.name === cure.name;
+  await player.do({ do: 'interact', target: cure.id, option }, ({ inventory }) =>
+    inventory.some(isIt) ? null : 'Taken.',
+  );
   return true;
 }

@@ -12,6 +12,25 @@ export type ClueTier = 'easy' | 'medium' | 'hard';
 export type ClueKind =
   'dig' | 'coordinates' | 'search' | 'locked' | 'talk' | 'challenge' | 'puzzle';
 
+/** What the end of a trail brings, by the value that the game gives things. */
+export interface TrailReward {
+  /** On average, in coins. */
+  worth: number;
+  /** Nine of ten bring more than the first, and nine of ten less than the second. */
+  often: [low: number, high: number];
+  /** What makes up the most of it, over all trails. */
+  mostly: string[];
+}
+
+/** Who comes when a clue is dug up, and has to die before the casket can be had. */
+export interface Guardian {
+  name: string;
+  level: number;
+  /** How he strikes: 'melee', 'magic' or both. */
+  strikes: string[];
+  poisons: boolean;
+}
+
 /** One clue of a treasure trail. The scroll shows only its text, and its number says the rest. */
 export interface Clue {
   /** The scroll as it is called here, with its number: "Clue scroll (2677)". */
@@ -28,8 +47,9 @@ export interface Clue {
   at: Spot | null;
   /** Something of it is done in the Wilderness, if only to get the key. */
   isWild: boolean;
-  /** Who comes when it is dug up, and has to die before the casket can be had. */
-  guardian: { name: string; level: number } | null;
+  guardian: Guardian | null;
+  /** Why nobody can do it who leaves other players alone, or null if somebody can. */
+  never: string | null;
   /** Who says nothing of what it takes while a quest is under way, and which quest that is. */
   silent: Record<string, string>;
 }

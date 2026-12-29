@@ -594,7 +594,11 @@ export function bestLair(player: Player, npc: string): FoundPlace | null {
 }
 
 /** Said once: there is something to eat in the bank, and none of it is taken along. */
-function hungry({ world, now, bank }: Player, npc: string, food?: string | null): string | null {
+export function hungry(
+  { world, now, bank }: Player,
+  npc: string,
+  food?: string | null,
+): string | null {
   const most = Math.max(0, ...Object.values(world?.hits[world && knownAs(world, npc)] ?? {}));
   if (most <= HARMLESS && health(now!) >= HURT) return null;
   if (!world || food || now!.inventory.some(isFood) || foodIn(world, bank).length === 0) {

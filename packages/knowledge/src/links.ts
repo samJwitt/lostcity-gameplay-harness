@@ -15,6 +15,14 @@ export interface Link {
   levels: Record<string, number>;
   /** Items used up or needed. */
   items: Record<string, number>;
+  /** The items are kept, such as tools, so nobody needs more of them for several such ways. */
+  keeps?: true;
+  /** One of these has to be at hand, such as any axe. The one that is easiest to get comes first. */
+  oneOf?: string[];
+  /** Whichever of them is in the bag is used on it, and is kept. What is worn does it by itself. */
+  applied?: true;
+  /** It only opens the way, which then has to be walked. */
+  opens?: true;
   /** Quests that have to be done. */
   quests?: string[];
   /** The stages from which such a quest will do, where that is before its end. */

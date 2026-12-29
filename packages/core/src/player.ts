@@ -126,8 +126,14 @@ export class Player {
   readonly quests = new Map<string, QuestMemory>();
   /** How far each quest had come when its journal was last read, by its name. */
   readonly stages: Record<string, number> = {};
-  /** The clue scroll that was last worked on, and which of its steps are done. */
-  readonly trail: { item: string | null; after: string[] } = { item: null, after: [] };
+  /**
+   * The clue scroll that was last worked on, and which of its steps are done. And what was worn and
+   * went to the bank for a clue where nobody gets with weapons and armour.
+   */
+  readonly trail: { item: string | null; after: string[]; laid?: string[] | undefined } = {
+    item: null,
+    after: [],
+  };
   /** What a quest needs, such as a cabbage. It is not eaten. */
   kept: ReadonlySet<string> = new Set();
   /** What was put on because a quest asked for it. */

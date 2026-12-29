@@ -72,7 +72,7 @@ function opening(config: Config, key: string, scripts: Scripts): Creature['opens
 }
 
 /** The most that each spell takes, by the name of its number. */
-function mostOf(content: Content): Map<string, number> {
+export function mostOf(content: Content): Map<string, number> {
   const all = new Map<string, number>();
   for (const { lines } of content.configs('dbrow').values()) {
     const data = Object.fromEntries(

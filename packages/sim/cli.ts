@@ -14,10 +14,11 @@
  *                                    --armed <step>, it puts its weapon and armour on as that step
  *                                    begins, as a model may do where guards look out for that.
  *                                    With --part 2/4, only the second quarter of them.
- *   pnpm sim clues [name...]         every clue of the treasure trails that the harness can do, or
- *                                    these, by the names of the scripts or the numbers of their
- *                                    scrolls: from the scroll in the bag until it is solved, with
- *                                    what it takes in the bank. Even seeds are for somebody with
+ *   pnpm sim clues [name...]         every clue of the treasure trails, or these, by the names of
+ *                                    the scripts or the numbers of their scrolls: from the scroll
+ *                                    in the bag until it is solved, with what it takes in the
+ *                                    bank. Of the one that nobody can do, it has to say so. Even
+ *                                    seeds are for somebody with
  *                                    all quests, odd ones for somebody with none but where the way
  *                                    asks for one. With the seeds 1, 4, 7 and so on, nobody has the
  *                                    instruments for coordinates yet. With --tier easy, only those. With --part 1/5,
@@ -57,7 +58,6 @@ import {
   runSkill,
   Store,
   SYSTEM_PROMPT,
-  whyNotYet,
 } from '@harness/core';
 import {
   Atlas,
@@ -71,7 +71,7 @@ import {
 import { modelFromEnv, type ModelProvider } from '@harness/model';
 import { askEach, summarise, type Decision } from '@harness/model/bench';
 import { operatorToolSchemas } from '@harness/protocol';
-import type { Clue, FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
+import type { Clue, ClueTier, FoundPlace, Guide, Spot, Traveller } from '@harness/protocol';
 import pins from '../../game-version.json' with { type: 'json' };
 import {
   combatLevel,
@@ -476,11 +476,21 @@ async function questGuides(keys: string[], seed: number): Promise<void> {
 /** So many whole trails are played with --trail. */
 const TRAILS = 10;
 /** A clue may stop so often for something that can be mended by asking again. */
-const CLUE_GOES = 3;
-/** What the ways to some clues take, such as a fare or a pass, is bought before. */
-const FOR_THE_WAY = { Coins: 10_000, 'Shantay pass': 5, Rope: 2, 'Lit candle': 1 };
-/** Enough to get past whoever attacks on the way. */
-const FIT_FOR_CLUES = 50;
+const CLUE_GOES = 6;
+/** What the ways to some clues take, such as a fare or a pass, is bought before, and a cure. */
+const FOR_THE_WAY = {
+  ...{ Coins: 10_000, 'Shantay pass': 5, Rope: 2, 'Lit candle': 1 },
+  ...{ Knife: 1, Machete: 1, 'Iron axe': 1, 'Antipoison(3)': 2 },
+};
+/**
+ * Enough to get past whoever attacks on the way. Hard clues are only left by strong creatures, and
+ * some of them have a wizard of level 108 come.
+ */
+const FIT_FOR_CLUES: Record<ClueTier, { level: number; metal: string; food: string }> = {
+  easy: { level: 50, metal: 'Iron', food: 'Lobster' },
+  medium: { level: 50, metal: 'Iron', food: 'Lobster' },
+  hard: { level: 75, metal: 'Rune', food: 'Swordfish' },
+};
 
 /** The game counts the clues that were solved since the trail began. */
 const hasSolved = ({ scripted }: Game) =>
@@ -490,10 +500,23 @@ const hasSolved = ({ scripted }: Game) =>
 const instrumentsOf = ({ steps }: Clue) =>
   Object.fromEntries(steps.flatMap((step) => Object.keys(step.done?.has ?? {})).map((i) => [i, 1]));
 
-/** Play a clue until it is solved, or a trail up to its reward. True if that worked. */
-async function followClue(clue: Clue, seed: number): Promise<boolean> {
+type Followed = 'ok' | 'BAD' | 'never';
+
+/** The clue in the bag that nobody can do, if the harness has just said so of it. */
+const isRefused = (game: Game, { status, reason }: { status: string; reason: string }) =>
+  status === 'blocked' &&
+  game.look().inventory.some(({ name }) => {
+    const never = atlas.clues[name]?.never;
+    return !!never && reason.includes(`CANNOT DO that: ${never}`);
+  });
+
+/**
+ * Play a clue until it is solved, or a trail up to its reward. Says whether that worked, or whether
+ * it has come to the clue that nobody can do.
+ */
+async function followClue(clue: Clue, seed: number): Promise<Followed> {
   const everything = atlas.quests.map((q) => q.name);
-  const fight = FIT_FOR_CLUES;
+  const { level: fight, metal, food: meal } = FIT_FOR_CLUES[clue.tier];
   const levels = Object.fromEntries(
     ['agility', 'attack', 'strength', 'defence', 'hitpoints', 'prayer'].map((s) => [s, fight]),
   );
@@ -505,15 +528,15 @@ async function followClue(clue: Clue, seed: number): Promise<boolean> {
     ...{ start: LUMBRIDGE, items: [clue.item], random: numbers(seed) },
     ...{ levels, quests: isDone ? everything : [], isWoman: seed % 4 === 0 },
     bank: {
-      ...{ ...FOR_THE_WAY, ...needsOfClue(clue), Spade: 1, Lobster: FOOD },
+      ...{ ...FOR_THE_WAY, ...needsOfClue(clue), Spade: 1, [meal]: FOOD },
       ...(clue.kind === 'coordinates' && seed % 3 !== 1 && instrumentsOf(clue)),
     },
   });
-  game.worn.push('Iron longsword', 'Iron platebody');
+  game.worn.push(...['longsword', 'platebody', 'platelegs'].map((what) => `${metal} ${what}`));
   let end: Awaited<ReturnType<typeof runSkill>> | null = null;
-  let isSolved = false;
-  let food = seed % 2 === 0 ? 'Lobster' : null;
-  for (let i = 0; i < CLUE_GOES && !isSolved; i++) {
+  let came: Followed = 'BAD';
+  let food = seed % 2 === 0 ? meal : null;
+  for (let i = 0; i < CLUE_GOES && came === 'BAD'; i++) {
     end = await runSkill(
       player,
       'clue',
@@ -527,20 +550,21 @@ async function followClue(clue: Clue, seed: number): Promise<boolean> {
       },
     );
     if (values.story) console.log(`${end.status}: ${end.reason}`);
-    // Whoever ran away without anything to eat is told of it, and names some.
-    if (/^Ran away/.test(end.reason)) food = 'Lobster';
-    isSolved = values.trail ? end.status === 'done' : hasSolved(game) || end.status === 'done';
+    // Whoever has nothing to eat for a fight, or ran away from one, is told of it, and names some.
+    if (/^Ran away|food was not set/.test(end.reason)) food = meal;
+    if (end.status === 'done' || (!values.trail && hasSolved(game))) came = 'ok';
+    else if (isRefused(game, end)) came = 'never';
   }
   const { problems, unknown } = game.scripted;
   const minutes = Math.round((game.tick * 0.6) / 60);
   console.log(
-    `${isSolved ? 'ok  ' : 'BAD '} ${clue.key}: ${minutes} min, ${game.deaths} deaths. ${isSolved && !values.trail ? '' : `${end?.status}: ${end?.reason}`}`,
+    `${came.padEnd(5)} ${clue.key}: ${minutes} min, ${game.deaths} deaths. ${came === 'ok' && !values.trail ? '' : `${end?.status}: ${end?.reason}`}`,
   );
-  if (values.story || !isSolved) {
+  if (values.story || came === 'BAD') {
     for (const p of problems) console.log(`     script ${p}`);
     if (unknown.size > 0) console.log(`     commands taken for nothing: ${[...unknown].join(' ')}`);
   }
-  return isSolved;
+  return came;
 }
 
 async function clueScrolls(names: string[], seed: number): Promise<void> {
@@ -548,21 +572,28 @@ async function clueScrolls(names: string[], seed: number): Promise<void> {
   const isNamed = ({ key, item }: Clue) =>
     names.length === 0 ||
     names.some((n) => key === n || key.endsWith(`_${n}`) || item.includes(`(${n})`));
-  const isAble = (clue: Clue) => names.length > 0 || whyNotYet(clue) === null;
-  let all = Object.values(atlas.clues)
-    .filter((clue) => isNamed(clue) && (!values.tier || clue.tier === values.tier))
-    .filter(isAble);
+  let all = Object.values(atlas.clues).filter(
+    (clue) => isNamed(clue) && (!values.tier || clue.tier === values.tier),
+  );
   if (values.trail) {
+    all = all.filter(({ never }) => never === null);
     const random = numbers(seed);
     all = Array.from({ length: TRAILS }, () => all[Math.floor(random() * all.length)]!);
   }
   all = all.filter((_, i) => i % parts === part - 1);
-  let bad = 0;
+  let [good, never, bad] = [0, 0, 0];
   for (const [i, clue] of all.entries()) {
-    if (!(await followClue(clue, values.trail ? seed + i * parts + part : seed))) bad++;
+    const came = await followClue(clue, values.trail ? seed + i * parts + part : seed);
+    // A trail may come to the clue that nobody can do, but nobody may say so of another one.
+    if (came === 'ok' && clue.never === null) good++;
+    else if (came === 'never' && (values.trail || clue.never !== null)) never++;
+    else bad++;
   }
   const what = values.trail ? 'trails end with a reward' : 'clues are solved';
-  console.log(`${all.length - bad} of ${all.length} ${what}, seed ${seed}.`);
+  const rest = `${never} ${values.trail ? 'come to a clue that' : 'are of the kind that'} nobody can do`;
+  console.log(
+    `${good} of ${all.length} ${what}${never > 0 ? `, and ${rest}` : ''}, seed ${seed}.${bad > 0 ? ` ${bad} BAD.` : ''}`,
+  );
   process.exitCode = bad === 0 && all.length > 0 ? 0 : 1;
 }
 

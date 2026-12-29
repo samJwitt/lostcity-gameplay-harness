@@ -72,7 +72,7 @@ export async function followRoute(
     }
     if (!route && trouble.last) break;
     if (!route) {
-      const missing = world.missing(me, goal, who);
+      const missing = world.missing(me, goal, who, player.bank ?? {});
       return missing ? blocked(`The way to ${goal.name} takes ${missing}.`) : null;
     }
     const note = route.steps.find((step) => step.by?.note)?.by?.note;

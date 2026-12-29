@@ -54,6 +54,17 @@ const content = openContent(
         ].join('\n'),
         'pack/npc.pack':
           '1=baker\n2=other_baker\n3=teacher\n4=rat\n5=sage\n6=riddler\n7=scholar\n8=sailor',
+        'pack/varp.pack': '1=kept_off_blows\n2=kept_off_spells',
+        'pack/interface.pack': '1=prayer:against_blows\n2=prayer:against_spells',
+        'scripts/interface/prayer.if': [
+          '[against_blows]\nscript1op1=pushvar,kept_off_blows',
+          '[against_spells]\nscript1op1=pushvar,kept_off_spells',
+        ].join('\n'),
+        'scripts/all.dbrow': [
+          '[blows]\ndata=prayer,^against_blows\ndata=name,Protect from Melee\ndata=level,43',
+          '[spells]\ndata=prayer,^against_spells\ndata=name,Protect from Magic\ndata=level,37',
+          '[bolt]\ndata=spell,^bolt\ndata=maxhit,20',
+        ].join('\n'),
         'pack/loc.pack': '1=box_shut\n2=box_open\n3=safe',
         'scripts/minigames/game_trail/all.enum': [
           list('easy', 'easy_1', 'easy_2', 'easy_3'),
@@ -77,7 +88,8 @@ const content = openContent(
           thing('box_open', 'Open box', 'op1=Search'),
           thing('safe', 'Safe', 'op1=Open'),
         ].join('\n'),
-        'scripts/all.constant': '^false = 0\n^stars_complete = 4',
+        'scripts/all.constant':
+          '^false = 0\n^stars_complete = 4\n^bolt = 7\n^against_blows = 1\n^against_spells = 2',
         'scripts/questlist.if': '[stars]\ntype=text\nbuttontype=normal\ntext=Lost Stars',
         'scripts/all.rs2': `
 [opheld1,spade]
@@ -130,6 +142,18 @@ if (%trail_status = 0) {
 if (%trail_status >= 32 & inv_total(inv, watch) = 0) {
   %trail_status = 64;
   inv_add(inv, watch, 1);
+}
+
+[ai_opplayer2,sage]
+if (%kept_off_blows = 1) {
+  ~npc_cast_spell(^bolt, 4);
+  return;
+}
+if (%kept_off_spells = 1 | random(3) > 0) {
+  if (random(20) ! 0) queue(poison_player, 0, 30);
+  ~npc_default_attack;
+} else {
+  ~npc_cast_spell(^bolt, 4);
 }
 
 [ai_queue3,rat]
@@ -193,10 +217,20 @@ describe('clues', () => {
     expect(of('hard_1')).toMatchObject({
       ...{ kind: 'coordinates', isWild: true, guardian: { name: 'Angry sage', level: 70 } },
       steps: [
-        { id: 'guardian', do: [{ kill: 'Angry sage', level: 70 }] },
+        { id: 'guardian', do: [{ kill: 'Angry sage', level: 70, pray: ['Protect from Magic'] }] },
         ...[{ id: 'round_1' }, { id: 'round_2' }, { id: 'round_3' }],
-        { id: 'dig', needs: { Spade: 1, Watch: 1, Map: 1 }, danger: true },
+        {
+          ...{ id: 'dig', needs: { Spade: 1, Watch: 1, Map: 1 }, danger: true },
+          wants: { 'Antipoison(3)': 1 },
+        },
       ],
+    });
+  });
+
+  it('say how a guardian strikes, and are prayed against what hits the hardest', () => {
+    // Whoever keeps off his blows only gets more of the spells, which hit harder.
+    expect(of('hard_1')!.guardian).toEqual({
+      ...{ name: 'Angry sage', level: 70, strikes: ['magic', 'melee'], poisons: true },
     });
   });
 

@@ -126,6 +126,7 @@ export class Atlas implements World {
   readonly quests: QuestFacts[];
   readonly guides: readonly Guide[];
   readonly clues: World['clues'];
+  readonly rewards: World['rewards'];
   readonly #sites: Site[];
   readonly #stations: (Omit<Site, 'item'> & { kind: string })[];
   readonly #lairs: (Omit<Lair, 'way' | 'attackers'> & Pick<Site, 'hunters'>)[];
@@ -190,6 +191,8 @@ export class Atlas implements World {
     );
     const autocast = all<{ value: string }>("SELECT value FROM meta WHERE key = 'autocast'")[0];
     this.autocast = autocast ? (JSON.parse(autocast.value) as Autocast) : null;
+    const rewards = all<{ value: string }>("SELECT value FROM meta WHERE key = 'rewards'")[0];
+    this.rewards = rewards ? (JSON.parse(rewards.value) as World['rewards']) : {};
     this.prayers = Object.fromEntries(
       json<Prayer>('prayer').map(({ name, level, variable }) => [name, { level, variable }]),
     );
@@ -270,28 +273,50 @@ export class Atlas implements World {
     return from.level === to.level && this.#screens.sees(from.level, from, to);
   }
 
-  missing(from: Spot, to: Spot, who: Traveller): string | null {
+  missing(
+    from: Spot,
+    to: Spot,
+    who: Traveller,
+    stored: Readonly<Record<string, number>> = {},
+  ): string | null {
     const levels: Record<string, number> = {};
     const items: Record<string, number> = {};
+    // Some ways are only open to who has a blade, and some only to who has none.
+    const armed: Record<string, number> = {};
     for (const link of this.#links) {
       for (const skill of Object.keys(link.levels)) levels[skill] = 99;
-      for (const item of Object.keys(link.items)) items[item] = 100_000;
+      for (const item of [...Object.keys(link.items), ...(link.oneOf ?? [])]) {
+        armed[item] = 100_000;
+        if (!this.#arms.has(item)) items[item] = 100_000;
+      }
     }
     const quests = this.#links.flatMap((l) => l.quests ?? []);
-    // What can be bought or trained is easier to get than a quest is done.
-    const route =
-      this.#router.route(from, to, { ...who, levels, items }) ??
-      this.#router.route(from, to, { ...who, levels, items, quests });
+    // What can be bought is easier to get than a level, and that is easier than a quest is done.
+    let route: Route | null = null;
+    for (const more of [{ items }, { items: armed }]) {
+      route ??= this.#router.route(from, to, { ...who, ...more });
+    }
+    for (const more of [{ items }, { items: armed }]) {
+      route ??= this.#router.route(from, to, { ...who, levels, ...more });
+    }
+    for (const more of [{ items }, { items: armed }]) {
+      route ??= this.#router.route(from, to, { ...who, levels, quests, ...more });
+    }
     if (!route) return null;
     const needs = new Map<string, number>();
     const lay = new Set<string>();
     let before = from;
     for (const step of route.steps) {
-      const link = step.by?.moves
+      const link = step.by
         ? this.#links.find(
             (l) => far(l.from, before) === 0 && far(l.to, step) === 0 && l.to.level === step.level,
           )
         : undefined;
+      const { oneOf = [] } = link ?? {};
+      if (oneOf.length > 0 && !oneOf.some((item) => (who.items[item] ?? 0) > 0)) {
+        const one = oneOf.find((item) => (stored[item] ?? 0) > 0) ?? oneOf[0]!;
+        needs.set(`1 ${one} (or another that does it)`, 0);
+      }
       for (const [skill, level] of Object.entries(link?.levels ?? {})) {
         if ((who.levels[skill] ?? 1) < level) needs.set(`${skill} level ${level}`, 0);
       }
@@ -302,7 +327,8 @@ export class Atlas implements World {
         for (const item of Object.keys(who.items)) if (this.#arms.has(item)) lay.add(item);
       }
       for (const [item, count] of Object.entries(link?.items ?? {})) {
-        needs.set(item, (needs.get(item) ?? 0) + count);
+        const had = needs.get(item) ?? 0;
+        needs.set(item, link!.keeps ? Math.max(had, count) : had + count);
       }
       before = step;
     }

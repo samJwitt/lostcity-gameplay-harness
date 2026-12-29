@@ -25,10 +25,8 @@ export const CASKET = 'Casket';
 /** As many things at most does the reward bring, and each may take a slot of the bag. */
 export const REWARDS: Readonly<Record<Clue['tier'], number>> = { easy: 4, medium: 5, hard: 6 };
 
-/** What the harness cannot do yet, by kind. */
-const NOT_YET: Partial<Record<Clue['kind'], string>> = {
-  puzzle: 'the puzzle box that is given there',
-};
+/** The step in which whoever guards a place is fought. It comes up once he is there. */
+export const GUARDIAN = 'guardian';
 
 export interface Held {
   /** The name of the scroll, or of the casket. */
@@ -154,16 +152,19 @@ export function perilOf(clue: Clue, ahead: GuideStep[] = clue.steps): string | n
   );
   const perils = [
     wild && `It leads into the Wilderness, level ${depth(wild)}.`,
-    guardian && `${guardian.name}, level ${guardian.level}, comes and attacks whoever digs there.`,
+    guardian &&
+      `${guardian.name}, level ${guardian.level}, comes and attacks whoever digs there, with ${guardian.strikes.join(' and ')}${guardian.poisons ? ', and poisons' : ''}.`,
   ].filter(Boolean);
   return perils.length > 0 ? perils.join(' ') : null;
 }
 
-/** Why the harness cannot do a clue yet, or null if it can. */
-export function whyNotYet({ kind, at, guardian }: Clue): string | null {
-  if (NOT_YET[kind]) return NOT_YET[kind];
-  if (guardian) return 'the fight against whoever guards the place';
-  return at && inWilderness(at) ? 'clues in the Wilderness' : null;
+/** What the end of a trail brings, so that it can be weighed against what a clue costs. */
+export function describeReward({ rewards }: World, tier: Clue['tier']): string | null {
+  const reward = rewards[tier];
+  if (!reward) return null;
+  const { worth, often, mostly } = reward;
+  const say = (n: number) => n.toLocaleString('en-US');
+  return `The reward at the end of a trail that is ${tier} is worth ${say(worth)} coins on average, 8 of 10 times between ${say(often[0])} and ${say(often[1])}, and the most of that is ${mostly.join(', ')}.`;
 }
 
 /** Who will not say what a clue still takes until a quest is done that is under way, or null. */
@@ -206,7 +207,7 @@ export function describeClue(
   const { clue } = held;
   const at = placeOfClue(world, clue, s);
   const way = at && world.route(s.me, at, traveller(s))?.steps.length;
-  const takes = at && !way && world.missing(s.me, at, traveller(s));
+  const takes = at && !way && world.missing(s.me, at, traveller(s), bank ?? {});
   const shut = takes ? `, and the way there takes ${takes}` : ', and no way there is open now';
   const far = way ? `, ${way} steps from here` : shut;
   const needs = Object.entries(lacking(needsOfClue(clue), s)).map(([item, n]) => {
@@ -215,7 +216,6 @@ export function describeClue(
     );
     return `${item} ${isBanked ? 'from BANK' : bank ? '(NOT THERE YET)' : '(not in BAG)'}`;
   });
-  const why = whyNotYet(clue);
   const ahead = stepsAhead(clue, s, bank);
   const silent = whoIsSilent(clue, s, ahead);
   return [
@@ -224,15 +224,21 @@ export function describeClue(
     describeAhead(world, ahead),
     silent && `That CANNOT be done now: ${silent}.`,
     perilOf(clue, ahead),
-    why && `The clue tool CANNOT DO this one yet: ${why}.`,
+    clue.never && `The clue tool CANNOT DO this one: ${clue.never}.`,
+    describeReward(world, clue.tier),
     ONLY_ONE,
   ]
     .filter(Boolean)
     .join(' ');
 }
 
-/** So many meals are wanted for the way, if the model has named some food. */
+/** Whether a step leads into the Wilderness, and not only from one place there to the next. */
+const isWild = ({ id, do: all }: GuideStep) =>
+  id !== GUARDIAN && all.some(({ at }) => at !== undefined && inWilderness(at));
+
+/** So many meals are wanted for the way, and for a fight, if the model has named some food. */
 const MEALS = 5;
+const MEALS_FOR_FIGHT = 10;
 
 /**
  * A clue in the form of a quest guide, so that its steps are carried out as those are. Each ends as
@@ -245,8 +251,14 @@ export function guideOfClue(
   food: string | null,
   /** What to do about weapons and armour, if anything. */
   arms?: GuideStep['arms'],
+  /** Whoever guards the place is dead, so that nothing has to be fetched for the fight any more. */
+  isFree = false,
+  /** He has been called up just now. */
+  isCalled = false,
 ): Guide {
-  const all = clue.steps.flatMap((step): GuideStep[] => {
+  // Whoever comes back to him goes for all that the fight takes first, and he may be gone by then.
+  const open = clue.steps.filter((step) => step.id !== GUARDIAN || isCalled);
+  const all = open.flatMap((step): GuideStep[] => {
     // A closed chest gives the clue as it is opened, and an open one as it is searched. So each is
     // a step of its own, or the second would be done for the next clue.
     if (!step.do.some((d) => d.maybe)) return [step];
@@ -255,16 +267,28 @@ export function guideOfClue(
       return { ...step, id, when: { ...step.when, before: [id] }, do: [d] };
     });
   });
+  const meals = food === null || isFree ? null : clue.guardian ? MEALS_FOR_FIGHT : MEALS;
   const steps = all.map((step): GuideStep => ({
-    ...step,
+    ...(isFree ? without(step) : step),
     when: { ...step.when, has: { ...step.when.has, [clue.item]: 1 } },
-    room: REWARDS[clue.tier],
+    // The food is still needed for the fight.
+    ...(step.id !== GUARDIAN && { room: REWARDS[clue.tier] }),
     note: describeTask(world, clue, s),
-    ...(food !== null && { meals: MEALS }),
+    ...(meals !== null && { meals }),
     ...(arms && { arms }),
+    // Whoever dies there, or is attacked by another player, loses what is in the bag.
+    ...(isWild(step) && { bag: 'none' as const }),
   }));
   return guideOf(clue.item, steps);
 }
+
+/** A step for somebody who has nothing to fear any more. */
+const without = (step: GuideStep): GuideStep => {
+  const safe = { ...step };
+  delete safe.danger;
+  delete safe.wants;
+  return safe;
+};
 
 /** The same for the casket that was dug up. */
 export const guideOfCasket = (room: number): Guide =>

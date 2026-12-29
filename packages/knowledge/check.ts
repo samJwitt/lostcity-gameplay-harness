@@ -49,6 +49,10 @@ const { data, closed, spawns } = world;
 const boards = new Set(
   data.links.filter((l) => spotKey(l.to) === spotKey(l.use)).map((l) => spotKey(l.to)),
 );
+/** Where ways lead through what grows back, and has to be cut down with something. */
+const cut = data.links.filter((l) => l.oneOf && !l.opens);
+const cutFrom = new Set(cut.map((l) => spotKey(l.from)));
+const cutTo = new Set(cut.map((l) => spotKey(l.to)));
 for (const { from, to, use } of data.links) {
   const what = `${use.name} "${use.option}" at ${spotKey(use)}`;
   for (const end of [from, to]) {
@@ -58,7 +62,9 @@ for (const { from, to, use } of data.links) {
       // What hangs on a wall over a pit is used from inside it.
       (end === from && spotKey(end) === spotKey(use)) ||
       (boards.has(spotKey(end)) && data.links.some((l) => spotKey(l.from) === spotKey(end))) ||
-      (end === to && end.level === use.level && closed.exits(end.level, end.x, end.z) !== 0);
+      (end === to && end.level === use.level && closed.exits(end.level, end.x, end.z) !== 0) ||
+      // In a thicket, one plant is cut down after the other.
+      (cutTo.has(spotKey(end)) && cutFrom.has(spotKey(end)));
     if (!free) {
       problems.push(`${what}: nobody can stand at ${spotKey(end)}`);
     }

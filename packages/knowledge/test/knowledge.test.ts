@@ -470,6 +470,7 @@ npc_say("Ha!");
       'Seaman Lorris Talk-to',
       'Trapdoor Climb-down',
       'Wall Open', // of the maze
+      'Web Slash',
     ]);
     const up = data.links.find((l) => l.use.option === 'Climb-up' && l.from.z < 6400)!;
     expect(up.to).toEqual({ ...up.from, level: 1 });
@@ -598,6 +599,20 @@ describe('routes', () => {
     expect(atlas.missing(at(40, 40), island, who)).toBe('30 Coins');
   });
 
+  it('cut a web with whatever cuts it, and name what the bank has for that', () => {
+    const [out, inside] = [at(40, 15), at(50, 10)];
+    const cutter = { ...who, items: { Knife: 1 } };
+    const [by] = atlas.route(out, inside, cutter)!.steps.flatMap((s) => s.by ?? []);
+    expect(by).toMatchObject({ name: 'Web', option: 'Slash', with: 'Knife', moves: false });
+    expect(atlas.route(out, inside, who)).toBeNull();
+    // Whoever goes to the web itself comes before it, and cuts it there.
+    const beside = atlas.route(out, at(46, 10), cutter)!;
+    expect([beside.short, used(beside)]).toEqual([1, []]);
+    const missing = (stored?: Record<string, number>) => atlas.missing(out, inside, who, stored);
+    expect(missing({ Knife: 2 })).toBe('1 Knife (or another that does it)');
+    expect(missing()).toMatch(/^1 .+ \(or another that does it\)$/);
+  });
+
   it('use what a quest opens, once it is done', () => {
     const top = at(46, 57, 2);
     expect(atlas.route(at(40, 58), top, who)).toBeNull();
@@ -618,6 +633,11 @@ describe('routes', () => {
     expect(opens({ stages: { 'A Short Tale': 1 } })).toBe(false);
     expect(opens({ stages: { 'A Short Tale': 2 } })).toBe(true);
     expect(opens({ quests: ['A Short Tale'] })).toBe(true);
+    // Whoever only asks for what is open still finds shut what a quest shuts.
+    expect(opens({ stages: { 'A Short Tale': 2 }, onlyOpen: true })).toBe(false);
+    const gate = { levels: {}, items: {}, shut: { 'A Short Tale': [2] } };
+    const at2 = { ...who, stages: { 'A Short Tale': 2 }, onlyOpen: true as const };
+    expect(canUse(gate, at2, new Set())).toBe(false);
   });
 
   it('do not use magic that would break what is carried', () => {

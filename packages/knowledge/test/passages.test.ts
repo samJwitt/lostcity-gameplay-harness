@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Collision } from '../src/collision.ts';
-import type { Content } from '../src/content.ts';
-import { baxtorianFalls, crandorWall } from '../src/passages.ts';
+import {
+  baxtorianFalls,
+  crandorWall,
+  jungle,
+  ogreCity,
+  shipyardGate,
+  webs,
+} from '../src/passages.ts';
+import { parseConfigs, type Content } from '../src/content.ts';
 import type { Scenery } from '../src/scenery.ts';
 
 const stands = (key: string, name: string, option: string, x: number, z: number) =>
@@ -48,5 +55,79 @@ describe('ways that only their own scripts know', () => {
       ...{ from: { z: 9599 }, to: { z: 9600 } },
       quests: ['A Large Lizard'],
     });
+  });
+
+  const journal = ['legends', 'grandtree', 'mm', 'itwatchtower'].map(
+    (key) => `[${key}]\ntype=text\nbuttontype=normal\ntext=Quest ${key}`,
+  );
+  const objs = parseConfigs(
+    [
+      '[knife]\nname=Knife',
+      '[dagger]\nname=Dagger\nparam=slashattack_anim,cut',
+      '[mace]\nname=Mace',
+      '[iron_axe]\nname=Iron axe',
+      '[machette]\nname=Machete',
+    ].join('\n'),
+    'all.obj',
+  );
+  const content = {
+    files: (kind: string) =>
+      kind === 'if' ? [{ file: 'questlist.if', text: journal.join('\n') }] : [],
+    configs: () => new Map(objs.map((c) => [c.name, c])),
+  } as unknown as Content;
+
+  it('are cut through a web with any blade, and the web is passed after that', () => {
+    const web = stands('bigweb_slashable', 'Web', 'Slash', 3210, 9898);
+    const walls = new Collision();
+    walls.open(0, 3209, 9898);
+    walls.open(0, 3211, 9898);
+    const links = [...webs(content, [web, stands('web', 'Web', 'Look', 1, 1)], walls)];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toMatchObject({ to: { x: 3210, z: 9898 }, opens: true, applied: true });
+      expect(link.oneOf).toEqual(['knife', 'dagger']);
+    }
+  });
+
+  it('are hacked through the thicket with a machete and an axe, tile by tile', () => {
+    const walls = new Collision();
+    walls.open(0, 2799, 2940);
+    walls.open(0, 2802, 2940);
+    const plants = [2800, 2801].map((x) =>
+      stands('kharazi_jungle_tree1', 'Jungle Tree', 'Chop', x, 2940),
+    );
+    const links = [...jungle(content, plants, walls)].filter((l) => l.from.z === l.to.z);
+    // In from either side, and out again.
+    expect(links.map((l) => [l.from.x, l.to.x]).sort()).toEqual([
+      [2799, 2801],
+      [2800, 2802],
+      [2801, 2799],
+      [2802, 2800],
+    ]);
+    expect(links[0]).toMatchObject({
+      ...{ items: { machette: 1 }, keeps: true, oneOf: ['iron_axe'] },
+      quests: ['Quest legends'],
+    });
+  });
+
+  it('lead into the shipyard with its password, but not while its guard wants a seal', () => {
+    const gate = stands('grandtree_fencegate_l', 'Gate', 'Open', 2945, 3041);
+    const [way, ...rest] = [...shipyardGate(content, [gate])];
+    expect(rest).toEqual([]);
+    expect(way).toMatchObject({
+      ...{ from: { x: 2944 }, to: { x: 2945 } },
+      ...{ quests: ['Quest grandtree'], shut: { 'Quest mm': [1] } },
+    });
+    expect(way!.answers).toHaveLength(4);
+  });
+
+  it('lead into the city of the ogres once its guards know the character', () => {
+    const battlement = stands('ganothbattlement', 'Battlement', 'Climb-over', 2507, 3012);
+    const links = [...ogreCity(content, [battlement], new Collision())];
+    expect(links.map((l) => [l.from.x, l.to.x])).toEqual([
+      [2506, 2508],
+      [2508, 2506],
+    ]);
+    expect(links.every((l) => l.quests?.[0] === 'Quest itwatchtower')).toBe(true);
   });
 });

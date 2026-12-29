@@ -96,14 +96,26 @@ describe('two characters that meet', () => {
 
 describe('a window with things in it', () => {
   it('shows what a script puts there, and runs what the menu of one of them says', () => {
-    const windows = new Map([
-      ['frame', { id: 700, parts: [{ key: 'frame:tiles', id: 701, text: '', kind: null }] }],
-    ]);
+    const part = (key: string, id: number, more = {}) => ({
+      ...{ key: `frame:${key}`, id, text: '', kind: null, hidden: false, layer: null },
+      ...{ hasMenus: false, ...more },
+    });
+    const parts = [
+      part('tiles', 701, { hasMenus: true }),
+      // A picture of how it should look, and one that is not shown yet.
+      part('picture', 702),
+      part('page', 703, { hidden: true }),
+      part('later', 704, { hasMenus: true, layer: 'frame:page' }),
+    ];
+    const windows = new Map([['frame', { id: 700, parts }]]);
     const { game } = scene(
       `
       [oploc1,panel]
       inv_setslot(puzzle, 1, tile_1, 1);
       inv_transmit(puzzle, frame:tiles);
+      inv_setslot(model, 0, tile_1, 1);
+      inv_transmit(model, frame:picture);
+      inv_transmit(model, frame:later);
       if_openmain(frame);
       [opheld1,tile_1]
       inv_movetoslot(puzzle, puzzle, last_slot, 0);`,
@@ -113,9 +125,14 @@ describe('a window with things in it', () => {
     );
     const lying = () => game.lying.map(({ part, slot, key }) => [part, slot, key]);
     game.start('oploc1,panel', {});
-    expect(lying()).toEqual([[701, 1, 'tile_1']]);
+    expect(lying()).toEqual([
+      [701, 1, 'tile_1'],
+      [702, 0, 'tile_1'],
+    ]);
+    // Nobody can use what is only shown.
+    expect(game.touch(702, 0, 1)).toBe(false);
     expect(game.touch(701, 2, 1)).toBe(false);
     expect(game.touch(701, 1, 1)).toBe(true);
-    expect(lying()).toEqual([[701, 0, 'tile_1']]);
+    expect(lying()[0]).toEqual([701, 0, 'tile_1']);
   });
 });

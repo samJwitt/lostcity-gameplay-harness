@@ -48,15 +48,20 @@ const MOST_DRIVEN = 60_000;
 /** How far beside a goal that nobody can stand on a way may end. */
 const BESIDE = 3;
 
-type Terms = Pick<Link, 'levels' | 'items' | 'quests' | 'stages' | 'shut' | 'unarmed' | 'breaks'>;
+type Terms = Pick<
+  Link,
+  'levels' | 'items' | 'oneOf' | 'quests' | 'stages' | 'shut' | 'unarmed' | 'breaks'
+>;
 
 export const canUse = (
-  { levels, items, quests = [], stages = {}, shut = {}, unarmed, breaks = [] }: Terms,
+  { levels, items, oneOf, quests = [], stages = {}, shut = {}, unarmed, breaks = [] }: Terms,
   who: Traveller,
   arms: ReadonlySet<string>,
 ) =>
   quests.every(
-    (q) => who.quests?.includes(q) || (who.stages?.[q] ?? -1) >= (stages[q] ?? Infinity),
+    (q) =>
+      who.quests?.includes(q) ||
+      (!who.onlyOpen && (who.stages?.[q] ?? -1) >= (stages[q] ?? Infinity)),
   ) &&
   !Object.entries(shut).some(
     ([q, at]) => !who.quests?.includes(q) && at.includes(who.stages?.[q] ?? 0),
@@ -64,7 +69,8 @@ export const canUse = (
   (!unarmed || !Object.keys(who.items).some((name) => arms.has(name))) &&
   !breaks.some((name) => (who.items[name] ?? 0) > 0) &&
   Object.entries(levels).every(([skill, level]) => (who.levels[skill] ?? 1) >= level) &&
-  Object.entries(items).every(([item, count]) => (who.items[item] ?? 0) >= count);
+  Object.entries(items).every(([item, count]) => (who.items[item] ?? 0) >= count) &&
+  (!oneOf || oneOf.some((item) => (who.items[item] ?? 0) > 0));
 
 /** Every tile of the world, and the quickest way between any two of them. */
 export class Router {
@@ -240,6 +246,8 @@ export class Router {
           if (!canUse(link, who, this.#arms) || isShut(link.use)) continue;
           const next = this.#node(link.to);
           if (!allowed(next)) continue;
+          // Whoever goes to what is in the way wants to use it, and not to stand there.
+          if (link.opens && next === until) continue;
           const coins = link.items['Coins'] ?? 0;
           // Two boats take the fare twice.
           if (this.#spent[node]! + coins > (who.items['Coins'] ?? 0)) continue;
@@ -362,9 +370,12 @@ export class Router {
       .get(a)!
       .filter((l) => this.#node(l.to) === b && canUse(l, who, this.#arms))
       .sort((p, q) => p.cost - q.cost)[0]!;
-    const { use, answers, items, press, note, risky, astray, with: item } = link;
+    const { use, answers, press, note, risky, astray, oneOf = [], applied } = link;
+    const any = oneOf.find((name) => (who.items[name] ?? 0) > 0);
+    const item = link.with ?? (applied && any);
+    const items = { ...link.items, ...(any && { [any]: 1 }) };
     return {
-      ...{ ...use, answers, moves: true, items },
+      ...{ ...use, answers, moves: !link.opens, items },
       ...(press !== undefined && { press }),
       ...(note && { note }),
       ...(astray && { astray }),

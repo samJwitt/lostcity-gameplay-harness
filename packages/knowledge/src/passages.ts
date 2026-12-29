@@ -618,6 +618,10 @@ export function* plankBridges(all: Scenery[], walls: Collision): Generator<Link>
   }
 }
 
+const useOf = ({ level, x, z, type }: Scenery): Link['use'] => ({
+  ...{ level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false },
+});
+
 /** Longer than the way round on foot, so that nobody lets the river carry him as a shortcut. */
 const RAPIDS = 100;
 
@@ -629,9 +633,6 @@ const RAPIDS = 100;
 export function* baxtorianFalls(all: Scenery[], walls: Collision): Generator<Link> {
   const rope = { with: 'rope', answers: [], levels: {}, items: { rope: 1 } };
   const find = (key: string) => all.find((it) => it.type.key === key);
-  const useOf = ({ level, x, z, type }: Scenery): Link['use'] => ({
-    ...{ level, x, z, name: type.name ?? '', option: type.options[0] ?? '', npc: false },
-  });
   const rock = find('crossing_rock_waterfall_quest');
   const tree = find('overhanging_tree1_waterfall_quest');
   if (!rock || !tree) return;
@@ -672,4 +673,99 @@ export function* crandorWall(content: Content, all: Scenery[]): Generator<Link> 
   const rest = { use, answers: [], cost: 6, levels: {}, items: {} };
   yield { from: crandor, to: karamja, ...rest };
   yield { from: karamja, to: crandor, ...rest, quests: [quest] };
+}
+
+/**
+ * Webs across a way, which whatever slashes cuts at the second try on average: the weapon in the
+ * hand by itself, and one from the bag, or a knife, if it is used on them.
+ */
+export function* webs(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const name = (key: string) => get(content.configs('obj').get(key)!, 'name');
+  const blades = [...content.configs('obj').values()].filter((c) => param(c, 'slashattack_anim'));
+  const oneOf = [...new Set(['knife', ...blades.map((c) => c.name)].filter(name))];
+  for (const it of all) {
+    if (it.type.key !== 'bigweb_slashable') continue;
+    const { level, x, z } = it;
+    for (const at of walls.around(it)) {
+      yield {
+        ...{ from: { level, ...at }, to: { level, x, z }, use: useOf(it), cost: 12 },
+        ...{ answers: [], levels: {}, items: {}, oneOf, applied: true, opens: true, risky: true },
+      };
+    }
+  }
+}
+
+const JUNGLE = /^kharazi_jungle_(plant|tree)\d$/;
+/** Each cut takes some swings. */
+const HACK = 25;
+
+/**
+ * The thicket around the Kharazi Jungle. Whoever cuts a bush or a tree in it comes to the tile
+ * behind that, which may be in the thicket too. Without the notes of the Legends Quest nobody
+ * finds the way before that is complete.
+ */
+export function* jungle(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const quest = questNames(content).get('legends');
+  const axes = ['bronze', 'iron', 'steel', 'black', 'mithril', 'adamant', 'rune', 'dragon'];
+  const items = content.configs('obj');
+  const oneOf = axes.map((metal) => `${metal}_axe`).filter((key) => items.has(key));
+  if (!quest || oneOf.length === 0) return;
+  const plants = all.filter((it) => JUNGLE.test(it.type.key));
+  const thick = new Set(plants.map(spotKey));
+  const isOpen = (at: Coord) => walls.canStand(at.level, at.x, at.z);
+  for (const it of plants) {
+    const { level, x, z } = it;
+    for (const [dx, dz] of BEYOND) {
+      const [from, to] = [-1, 1].map((n) => ({ level, x: x + n * dx, z: z + n * dz })) as [
+        Coord,
+        Coord,
+      ];
+      if (![from, to].every((at) => isOpen(at) || thick.has(spotKey(at)))) continue;
+      yield {
+        ...{ from, to, use: useOf(it), cost: HACK, answers: [], levels: {} },
+        ...{ items: { machette: 1 }, keeps: true, oneOf, quests: [quest] },
+      };
+    }
+  }
+}
+
+/** The gate of the shipyard on Karamja, whose guard asks for the password of The Grand Tree. */
+export function* shipyardGate(content: Content, all: Scenery[]): Generator<Link> {
+  const [quest, next] = ['grandtree', 'mm'].map((key) => questNames(content).get(key));
+  if (!quest || !next) return;
+  for (const it of all) {
+    if (!/^grandtree_fencegate_[lr]$/.test(it.type.key)) continue;
+    const { level, x, z } = it;
+    yield {
+      ...{ from: { level, x: x - 1, z }, to: { level, x, z }, use: useOf(it), cost: 20 },
+      answers: ['Glough sent me.', 'Ka.', 'Lu.', 'Min.'],
+      ...{ levels: {}, items: {}, quests: [quest] },
+      // Then he wants to see a seal.
+      shut: { [next]: [1] },
+    };
+  }
+}
+
+/** Into Gu'Tanoth once its guards know the character: over the battlement, and over the chasm. */
+export function* ogreCity(content: Content, all: Scenery[], walls: Collision): Generator<Link> {
+  const quest = questNames(content).get('itwatchtower');
+  if (!quest) return;
+  const quests = [quest];
+  for (const it of all) {
+    const { level, x, z } = it;
+    if (it.type.key === 'ganothbattlement') {
+      const [west, east] = [-1, 1].map((dx) => ({ level, x: x + dx, z })) as [Coord, Coord];
+      const rest = { use: useOf(it), answers: [], cost: 6, levels: {}, items: {}, quests };
+      yield { from: west, to: east, ...rest };
+      yield { from: east, to: west, ...rest };
+    }
+    if (it.type.key !== 'tanothjump1') continue;
+    for (const at of walls.around(it)) {
+      yield {
+        ...{ from: { level, ...at }, to: parseCoord('0_39_47_34_21'), use: useOf(it), cost: 20 },
+        ...{ answers: ["Okay, I'll pay it."], levels: { agility: 25 }, items: { coins: 20 } },
+        quests,
+      };
+    }
+  }
 }

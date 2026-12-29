@@ -1033,12 +1033,18 @@ export async function clear(player: Player, had: string[], wanted: Record<string
   if (isFull(player.now!)) await makeRoom(player);
 }
 
-/** Put a sliding puzzle in the open window in order. The window closes when that is done. */
+/**
+ * Put a sliding puzzle in the open window in order. Some windows close when that is done, and the
+ * others are closed. Nothing says that it is solved but the order of the tiles.
+ */
 async function slide(ctx: Ctx, tile: string): Promise<Problem> {
   const { player } = ctx;
   const read = (s: Snapshot) => {
     const at = (id: string) => Number(id.split('_').at(-1));
-    const tiles = (s.window?.items ?? []).filter((i) => i.name.startsWith(`${tile} (`));
+    // A picture of how it should look has the same tiles, which cannot be moved.
+    const tiles = (s.window?.items ?? []).filter(
+      (i) => i.name.startsWith(`${tile} (`) && i.options.length > 0,
+    );
     const frame = Array.from({ length: tiles.length + 1 }, (_, slot) => {
       const found = tiles.find((i) => at(i.id) === slot);
       return found ? Number(/\((\d+)\)$/.exec(found.name)?.[1]) : null;
@@ -1052,6 +1058,11 @@ async function slide(ctx: Ctx, tile: string): Promise<Problem> {
     if (tiles.length === 0) return `No window with "${tile}" is open.`;
     const clicks = solveSliding(frame, Math.sqrt(frame.length));
     if (!clicks) return 'The puzzle cannot be solved.';
+    if (clicks.length === 0) {
+      for (let i = 0; i < PAUSE_TICKS && player.now!.window; i++) await player.next();
+      await closeWindow(player);
+      return player.now!.window ? 'The window with the puzzle does not close.' : null;
+    }
     let moved = 0;
     for (const slot of clicks) {
       const id = read(player.now!).idOf(slot);
@@ -1219,9 +1230,15 @@ async function one(
         ctx.refuge && !me.moving && news.some((e) => e.type === 'hp' && e.to < e.from)
           ? 'Stopped.'
           : null;
+      // Whoever is called up by it attacks at once, so there is no time to wait for its end.
+      const known = new Set(player.now!.npcs.map((n) => n.id));
+      const isInBag = !use && !cast && player.now!.inventory.some((i) => named(about)(i));
+      const isCalledUp = ({ npcs }: Snapshot) =>
+        isInBag && npcs.some((n) => n.target === 'me' && n.level > 0 && !known.has(n.id));
       const until: Until = into
         ? isThrough(player, into)
-        : (now, news) => (isDone() ? 'Done.' : isStopped(now, news));
+        : (now, news) =>
+            isDone() ? 'Done.' : isCalledUp(now) ? 'Somebody attacks.' : isStopped(now, news);
       const failed = await act(
         ctx,
         about,

@@ -131,7 +131,7 @@ In Run mode the character finishes Tutorial Island by a script, without the mode
 
 **Quest guides** are the files in `guides/`, one for each of the 65 quests. [Section 7.2 of the plan](PLAN.md#72-quest-guides) describes the format.
 
-**Clue scrolls.** The app knows what every clue scroll asks. When the character has one, the model is told where it leads, and decides whether to go. It follows easy trails up to the reward. Medium and hard ones still end at what is not built yet: locked chests, questions, coordinates, puzzle boxes and the Wilderness. [CLUES.md](CLUES.md) has the plan.
+**Clue scrolls.** The app knows what every clue scroll asks. When the character has one, the model is told where it leads, and decides whether to go. It follows easy, medium and hard trails up to the reward: digging, searching, talking, keys, questions, puzzle boxes, coordinates and the wizards who guard them. Before a clue in the Wilderness or such a fight, the model is told once what a death would cost and what the reward is worth on average. One hard clue cannot be done, as it lies inside a ring of the Duel Arena. [CLUES.md](CLUES.md) has the design.
 
 **The journey test.** `pnpm journeys` logs in, travels between 50 random places and then goes back to the goal. A goal set meanwhile is saved until then. It only picks places that can be reached for free, although it may pay the 10-coin toll to Al Kharid where that is shorter, and avoids very dangerous ways. Expect a few hours. Each result is printed in the terminal, and after a break the test goes on where it was.
 

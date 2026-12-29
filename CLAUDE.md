@@ -36,7 +36,7 @@ pnpm sim decide                  # score the real model on recorded situations; 
 - All `pnpm sim` commands and their options are at the top of `packages/sim/cli.ts`. `--seconds` is the real time after which `journeys`, `soak`, `train` and `play` stop, 55 by default; `quests` ignores it. `--trace` prints every action, `--story` how each go at a quest ended.
 - The simulator downloads the pinned game content from GitHub into `cache/` once, and rebuilds its knowledge pack there whenever a file in `packages/knowledge/src` is newer. Another checkout's copy can be used with `--content <folder>` (`pnpm knowledge <folder>` takes one too).
 - After changing the build or a dependency of the app, also run `node apps/desktop/start-check.ts <folder>` on a build: it may bundle well and still not start. It also takes the program inside a packaged app.
-- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, the packaged macOS app, the Docker image, all quest guides (plain and `--broken`), and `sim train`.
+- CI runs `pnpm check`, `pnpm knowledge`, the build and start check, the packaged macOS app, the Docker image, all quest guides (plain and `--broken`), all clue scrolls (alone and as `--trail`), and `sim train`.
 
 What to run for a change: a skill or reflex, the `sim` command that exercises it; a guide, `pnpm knowledge` plus `sim quests <key>` plain and with `--broken` on several seeds (see [guides/README.md](guides/README.md)); a prompt, tool or model setting, `pnpm sim decide` and watch the score.
 

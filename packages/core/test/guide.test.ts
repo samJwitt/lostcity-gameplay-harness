@@ -27,7 +27,7 @@ import { clear, finishTalk, perform } from '../src/quests/perform.ts';
 import { findRecipe } from '../src/recipes.ts';
 import { stagesFor } from '../src/quests/stage.ts';
 import { makeRoom } from '../src/skills/fight.ts';
-import { keepFor } from '../src/skills/step.ts';
+import { fareOf, keepFor } from '../src/skills/step.ts';
 import type { Ctx } from '../src/skills/skill.ts';
 import { Player } from '../src/index.ts';
 import { bankNear, traveller } from '../src/whereabouts.ts';
@@ -1906,6 +1906,14 @@ describe('a shop that was closed when the step was broken off', () => {
 });
 
 describe('the way', () => {
+  it('takes things that can be fetched, also if one of several would do', () => {
+    expect(fareOf('1 Knife (or another that does it) and 2 Coins')).toEqual([
+      { item: 'Knife', amount: 1 },
+      { item: 'Coins', amount: 2 },
+    ]);
+    expect(fareOf('1 Knife and agility level 25')).toBeNull();
+  });
+
   it('leads through doors that open once a quest has begun', () => {
     const quests = { started: ['Nature Spirit', 'Shield'], done: ['Cake'], at: { Shield: 3 } };
     const who = traveller({ ...snapshot(), quests } as never);

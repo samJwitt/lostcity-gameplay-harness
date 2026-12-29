@@ -203,6 +203,8 @@ function* nothing(...values: Value[]): Running {
 const LEFT: Record<string, Record<string, number>> = {
   upass: { ibanmulti: 2 ** 22 - 2 },
   death: { death_map: 8 },
+  // The guards of the ogre city let the character pass from then on.
+  itwatchtower: { itwatchtower_bits: 2 << 10 },
   // Nobody gets to the swamp before Drezel has let him through the barrier.
   druidspirit: { priestperil: 61 },
 };
@@ -420,6 +422,16 @@ export class Scripted implements Host {
     if (wait?.kind === 'ticks') this.#until = this.#world.tick() + wait.ticks;
   }
 
+  /** The parts of the open window that can be seen. What is in a hidden part is not there either. */
+  get #seen(): Part[] {
+    const all = (this.window && this.#land.windows.get(this.window.name)?.parts) ?? [];
+    const isHidden = (p: Part): boolean => {
+      const around = all.find((q) => q.key === p.layer);
+      return (this.#hidden.get(p.key) ?? p.hidden) || (around !== undefined && isHidden(around));
+    };
+    return all.filter((p) => !isHidden(p));
+  }
+
   /** What the open window shows, or null if it is none of the game's own. */
   get parts(): {
     id: number;
@@ -429,14 +441,7 @@ export class Scripted implements Host {
   } | null {
     const all = this.window && this.#land.windows.get(this.window.name);
     if (!all) return null;
-    // What is in a hidden part is not there either.
-    const isHidden = (p: Part): boolean => {
-      const around = all.parts.find((q) => q.key === p.layer);
-      return (this.#hidden.get(p.key) ?? p.hidden) || (around !== undefined && isHidden(around));
-    };
-    const parts = all.parts
-      .filter((p) => !isHidden(p))
-      .map((p) => ({ ...p, text: this.#texts.get(p.key) ?? p.text }));
+    const parts = this.#seen.map((p) => ({ ...p, text: this.#texts.get(p.key) ?? p.text }));
     const pictures = parts.flatMap(({ key, id, picture }): [number, number][] => {
       const now = this.#pictures.get(key) ?? picture;
       return now === null ? [] : [[id, now]];
@@ -450,18 +455,17 @@ export class Scripted implements Host {
   }
 
   /** Things that lie in the open window, by the number of its part and the slot. */
-  get lying(): { part: number; slot: number; key: string; count: number }[] {
-    const all = this.window && this.#land.windows.get(this.window.name);
-    return (all?.parts ?? []).flatMap(({ key, id: part }) =>
+  get lying(): { part: number; slot: number; key: string; count: number; hasMenu: boolean }[] {
+    return this.#seen.flatMap(({ key, id: part, hasMenus: hasMenu }) =>
       (this.#stores.get(this.#shows.get(key) ?? '') ?? []).flatMap((it, slot) =>
-        it ? [{ part, slot, ...it }] : [],
+        it ? [{ part, slot, hasMenu, ...it }] : [],
       ),
     );
   }
 
   /** The player chooses an entry of the menu of one of them. The window stays open meanwhile. */
   touch(part: number, slot: number, entry: number): boolean {
-    const it = this.lying.find((l) => l.part === part && l.slot === slot);
+    const it = this.lying.find((l) => l.hasMenu && l.part === part && l.slot === slot);
     const script =
       it && this.find(`opheld${entry}`, it.key, this.#land.itemParam(it.key, 'category'));
     if (!script) return false;

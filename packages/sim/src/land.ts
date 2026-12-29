@@ -71,6 +71,8 @@ export interface Part {
   /** What the menu says of a button without a text. */
   action: string;
   hidden: boolean;
+  /** Whether the things that lie in it can be used, or are only shown. */
+  hasMenus: boolean;
   /** The part that it is in, or null. */
   layer: string | null;
   /** The number of its picture, if it is one, until a script changes it. */
@@ -217,6 +219,7 @@ export class Land {
               text: get(c, 'text') ?? '',
               action: get(c, 'option') ?? get(c, 'buttontext') ?? '',
               hidden: get(c, 'hide') === 'yes',
+              hasMenus: get(c, 'interactable') === 'yes',
               picture: models.get(get(c, 'model') ?? '') ?? null,
               layer: get(c, 'layer') ? `${name}:${get(c, 'layer')}` : null,
               sets: variable && value ? { variable, value: Number(value) } : null,
