@@ -18,6 +18,33 @@ const ITEMS: Record<string, [name: string, ...settings: string[]][]> = {
     ['Bronze knife(p)', 'model=knife_p', 'category=weapon_thrown'],
     ['Iron knife(p)', 'model=knife_p', 'category=weapon_thrown'],
   ],
+  'skill_combat/daggers.obj': [
+    ['Rune dagger', 'cost=8000'],
+    ['Iron dagger', 'cost=35'],
+    ['Black dagger', 'cost=1'],
+    ['Bronze sword', 'cost=60'],
+    ['Black dagger(p)', 'cost=240'],
+    ['Steel dagger', 'cost=125'],
+  ],
+  'skill_herblore/potions.obj': [
+    ['Attack potion(3)', 'category=potion'],
+    ['Agility potion(4)', 'category=potion'],
+    ['Attack potion(4)', 'category=potion'],
+  ],
+  'skill_cooking/food.obj': [['Shark'], ['Shrimps']],
+  'skill_prayer/bones.obj': [
+    ['Dragon bones', 'category=bones'],
+    ['Bones', 'category=bones'],
+  ],
+  'skill_mining/picks.obj': [
+    ['Iron pickaxe', 'category=weapon_pickaxe'],
+    ['Bronze pickaxe', 'category=weapon_pickaxe'],
+  ],
+  'skill_mining/ores.obj': [
+    ['Coal', 'model=ore', 'cost=45'],
+    ['Silver ore', 'model=ore', 'cost=75'],
+    ['Copper ore', 'model=ore', 'cost=3'],
+  ],
   'skill_crafting/amulets.obj': [
     ['Amulet of power', 'cost=3525'],
     ['Amulet of glory', 'cost=17625'],
@@ -44,25 +71,45 @@ const content: Pick<Content, 'files' | 'configs' | 'pack'> = {
   configs: () => new Map(configs.map((c) => [c.name, c])),
   pack: () => new Map(configs.map((c, id) => [id, c.name])),
 };
-const rune = (product: string, level: number): Known['recipes'][number] => ({
-  ...{ product, skill: 'runecraft', level, xp: 5, makes: 1, materials: [], tools: [] },
+const recipe = (product: string, skill: string, level: number): Known['recipes'][number] => ({
+  ...{ product, skill, level, xp: 5, makes: 1, materials: [], tools: [] },
   ...{ leaves: [], stations: null, chance: null, how: { use: [] } },
 });
-const worn = (slot: number, bonuses: Record<string, number>) => ({
-  ...{ slot, levels: {}, bonuses },
+const worn = (slot: number, bonuses: Record<string, number>, levels = {}) => ({
+  ...{ slot, levels, bonuses },
 });
+const blade = (attack?: number) => worn(3, { stabattack: 5 }, attack ? { attack } : {});
 const known: Known = {
   wearables: {
     'Bronze knife': worn(3, { rangebonus: 3 }),
     'Iron knife': worn(3, { rangebonus: 4 }),
     'Bronze dart': worn(3, { rangebonus: 1 }),
+    'Rune dagger': blade(40),
+    'Iron dagger': blade(1),
+    'Black dagger': blade(),
+    'Black dagger(p)': blade(10),
+    'Bronze sword': blade(1),
+    'Steel dagger': blade(5),
+    'Iron pickaxe': blade(1),
+    'Bronze pickaxe': blade(),
     'Amulet of power': worn(2, { slashattack: 6 }),
     'Amulet of glory': worn(2, { slashattack: 10 }),
     'Amulet of glory(1)': worn(2, { slashattack: 10 }),
     'Amulet of glory(2)': worn(2, { slashattack: 10 }),
   },
-  ...{ foods: {}, bones: {}, gathered: [] },
-  recipes: [rune('Law rune', 54), rune('Earth rune', 9), rune('Air rune', 1)],
+  foods: { Shark: 20, Shrimps: 3 },
+  bones: { 'Dragon bones': 72, Bones: 4.5 },
+  gathered: [
+    { item: 'Coal', skill: 'mining', level: 30 },
+    { item: 'Silver ore', skill: 'mining', level: 20 },
+    { item: 'Copper ore', skill: 'mining', level: 1 },
+  ],
+  recipes: [
+    ...[recipe('Law rune', 'runecraft', 54), recipe('Earth rune', 'runecraft', 9)],
+    ...[recipe('Air rune', 'runecraft', 1), recipe('Iron bar', 'smithing', 15)],
+    ...[recipe('Bronze bar', 'smithing', 1), recipe('Agility potion(3)', 'herblore', 34)],
+    recipe('Attack potion(3)', 'herblore', 3),
+  ],
 };
 
 describe('the order within a part of the bank', () => {
@@ -74,18 +121,34 @@ describe('the order within a part of the bank', () => {
     expect(on('runes')).toEqual(['Air rune', 'Earth rune', 'Law rune', 'Soul rune']);
   });
 
-  it('has what looks alike together, from the simplest to the best', () => {
-    expect(on('supplies')).toEqual(['Logs', 'Oak logs', 'Yew logs', 'Tinderbox']);
+  it('has what looks alike together, by level and else by value', () => {
+    const ores = ['Copper ore', 'Silver ore', 'Coal'];
+    const supplies = on('supplies');
+    expect(supplies.slice(0, 5)).toEqual(['Bronze pickaxe', 'Iron pickaxe', ...ores]);
+    expect(supplies.filter((name) => / logs$|^Logs$/.test(name))).toEqual([
+      ...['Logs', 'Oak logs', 'Yew logs'],
+    ]);
+    expect(supplies.slice(-2)).toEqual(['Bones', 'Dragon bones']);
   });
 
-  it('has the strongest of each kind of ammunition first, the poisoned ones beside it', () => {
-    const knives = ['Iron knife', 'Iron knife(p)', 'Bronze knife', 'Bronze knife(p)'];
+  it('has each kind of ammunition from the weakest up, the poisoned ones beside it', () => {
+    const knives = ['Bronze knife', 'Bronze knife(p)', 'Iron knife', 'Iron knife(p)'];
     expect(on('ammunition')).toEqual([...knives, 'Bronze dart']);
   });
 
-  it('has the dearest arms first, and of those the one with the most charges', () => {
+  it('has arms by the level that they take: bronze, iron, steel, black and so on', () => {
+    // A bronze sword costs more than an iron dagger, and both are for level 1.
+    const metals = ['Bronze sword', 'Iron dagger', 'Steel dagger'];
+    // The game does not say what the plain one takes.
+    const black = ['Black dagger', 'Black dagger(p)'];
     const glories = ['Amulet of glory(2)', 'Amulet of glory(1)', 'Amulet of glory'];
-    expect(on('melee')).toEqual([...glories, 'Amulet of power']);
+    const amulets = ['Amulet of power', ...glories];
+    expect(on('melee')).toEqual([...metals, ...black, 'Rune dagger', ...amulets]);
+  });
+
+  it('has potions by the level for making them, the fullest first, and food by what it heals', () => {
+    expect(on('potions')).toEqual(['Attack potion(4)', 'Attack potion(3)', 'Agility potion(4)']);
+    expect(on('food')).toEqual(['Shrimps', 'Shark']);
   });
 
   it('places a kind by the first of it in the same part, not anywhere in the game', () => {

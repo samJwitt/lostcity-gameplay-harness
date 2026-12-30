@@ -121,12 +121,13 @@ export interface Known {
   bones: Record<string, number>;
   recipes: Recipe[];
   /** What is gathered. */
-  gathered: { item: string; skill: string }[];
+  gathered: { item: string; skill: string; level: number }[];
 }
 
 /**
- * Where everything belongs in a tidy bank, by name. Each shelf has an order of its own, and the
- * number of the item in the game only decides between those that are alike in everything else.
+ * Where everything belongs in a tidy bank, by name. Each shelf has an order of its own, mostly by
+ * level from the lowest up, then by value. The number of the item in the game only decides between
+ * those that are alike in everything else.
  */
 export function readShelves(
   content: Pick<Content, 'files' | 'configs' | 'pack'>,
@@ -155,13 +156,26 @@ export function readShelves(
     }
   }
 
-  // Runes and talismans all cost about the same, but each rune takes a level to make.
+  /** The level that it takes to get or make something, or else to do anything with it. */
   const levels = new Map<string, number>();
-  for (const { product, skill, level, tools: held } of recipes) {
-    if (skill !== 'runecraft') continue;
-    for (const item of [product, ...held]) {
-      levels.set(item, Math.min(levels.get(item) ?? Infinity, level));
+  const sources: [items: string[], level: number][][] = [
+    gathered.map((g) => [[g.item], g.level]),
+    recipes.map((r) => [[r.product], r.level]),
+    recipes.map((r) => [r.materials.map((m) => m.item), r.level]),
+    recipes.map((r) => [r.tools, r.level]),
+  ];
+  for (const ways of sources) {
+    const lowest = new Map<string, number>();
+    for (const [made, level] of ways) {
+      for (const item of made) lowest.set(item, Math.min(lowest.get(item) ?? Infinity, level));
     }
+    for (const [item, level] of lowest) if (!levels.has(item)) levels.set(item, level);
+  }
+  /** The level for the bars of each metal, which tells bronze from iron: both are worn at level 1. */
+  const metals = new Map<string, number>();
+  for (const { product, level } of recipes) {
+    const metal = /^(\w+) bar$/.exec(product)?.[1];
+    if (metal) metals.set(metal, level);
   }
 
   const all = byName(content);
@@ -170,6 +184,13 @@ export function readShelves(
   const valueOf = (name: string) =>
     Math.max(...all.get(name)!.map((c) => Number(get(c, 'cost') ?? 1)));
   const titleOf = (name: string) => name.replace(VARIANT, '');
+  // The game leaves the level out for some variants, so what one of them takes, all do.
+  const wornAt = new Map<string, number>();
+  for (const [name, { levels: takes }] of Object.entries(wearables)) {
+    const level = Math.max(wornAt.get(titleOf(name)) ?? 0, ...Object.values(takes));
+    if (level > 0) wornAt.set(titleOf(name), level);
+  }
+  const metalOf = (name: string) => metals.get(name.split(' ')[0]!) ?? Infinity;
   /** What something is a variant of, such as the dagger without the poison, or else itself. */
   const plainOf = (name: string) => (all.has(titleOf(name)) ? titleOf(name) : name);
   /** Things that look the same but for their colours, such as all bars, have one model. */
@@ -181,30 +202,34 @@ export function readShelves(
   for (const [name, items] of all) {
     const [first] = items as [Config];
     const plain = plainOf(name);
-    const level = levels.get(name) ?? Infinity;
+    const wears = wornAt.get(titleOf(name));
     const category = get(first, 'category') ?? '';
     const isIn = (folder: string) => items.every((c) => c.file.startsWith(folder));
     const worn = wearables[name];
     const ammunition = AMMUNITION.indexOf(category);
     const put = (shelf: Shelf, ...order: Order[]) =>
       sorted.push({ name, shelf, order: [...order, idOf(name)] });
-    /** From the simplest of a kind to the best. */
-    const rising = [{ kind: kindOf(name) }, valueOf(name), level, bones[name] ?? 0];
+    // Bones take no level, but give more or less. What is worn without one is for beginners.
+    const level = bones[name] ?? wears ?? levels.get(name) ?? (worn ? 1 : Infinity);
+    const rising = [{ kind: kindOf(name) }, level, metalOf(name), valueOf(name)];
 
     const isKnown = tools.has(name) || materials.has(name) || foods[name] !== undefined;
     if (name === 'Coins') put('coins');
     else if (!isKnown && isUseless(items, uses)) put('useless', titleOf(name));
     else if (first.file.startsWith('minigames/game_trail/') || dug.has(first.name))
       put('clue', { kind: titleOf(name) });
-    else if (first.file.endsWith('/runes.obj')) put('runes', level, valueOf(name));
+    else if (first.file.endsWith('/runes.obj'))
+      put('runes', levels.get(name) ?? Infinity, valueOf(name));
     else if (ammunition >= 0 || worn?.slot === QUIVER) {
       const kind = ammunition < 0 ? AMMUNITION.length : ammunition;
       const strength = wearables[plain]?.bonuses.rangebonus ?? 0;
-      put('ammunition', kind, { kind: lookOf(name) }, -strength, -valueOf(plain), idOf(plain));
+      const order = [wears ?? 1, strength, valueOf(plain), idOf(plain)];
+      put('ammunition', kind, { kind: lookOf(name) }, ...order);
     } else if (category === 'potion' && DOSES.test(name)) {
       const [, kind, doses] = DOSES.exec(name)!;
-      put('potions', kind!, -Number(doses));
-    } else if (foods[name] !== undefined) put('food', -foods[name]);
+      const brewed = [1, 2, 3, 4].map((n) => levels.get(`${kind}(${n})`) ?? Infinity);
+      put('potions', Math.min(...brewed), kind!, -Number(doses));
+    } else if (foods[name] !== undefined) put('food', foods[name]);
     else {
       const style = worn && styleOf(worn, category);
       const skill =
@@ -219,7 +244,8 @@ export function readShelves(
       } else if (style) {
         // The one with the most charges first, as with potions.
         const charges = Number(DOSES.exec(name)?.[2] ?? 0);
-        put(style, WORN.indexOf(worn!.slot), -valueOf(plain), idOf(plain), -charges);
+        const order = [wears ?? 1, metalOf(name), valueOf(plain), idOf(plain), -charges];
+        put(style, WORN.indexOf(worn!.slot), ...order);
       } else if (skills.has(name) || (skill !== undefined && !worn)) {
         put('supplies', 1, bySkill, ...rising);
       } else if (isOfQuest) {
