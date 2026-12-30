@@ -47,7 +47,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 35;
+export const SCHEMA = 36;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -456,7 +456,8 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const site of findSites(targets, marks, banks, data.hunters, router))
     put('mark', JSON.stringify(site));
   for (const course of readCourses(scenery)) put('course', JSON.stringify(course));
-  for (const [bone, xp] of Object.entries(readBones(content))) put('bone', bone, xp);
+  const bones = readBones(content);
+  for (const [bone, xp] of Object.entries(bones)) put('bone', bone, xp);
   for (const spell of readMagic(content)) put('magic', JSON.stringify(spell));
   for (const { item: kind, ...site } of findSites(kinds, stations, banks, data.hunters, router, 1))
     put('station', JSON.stringify({ kind, ...site }));
@@ -498,7 +499,8 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   }
   const wearables = readWearables(content);
   const { recipes } = made;
-  const shelves = readShelves(content, { wearables, foods, recipes, gathered: resources });
+  const known = { wearables, foods, bones, recipes, gathered: resources };
+  const shelves = readShelves(content, known);
   for (const [name, value] of values) {
     const { shelf = null, place = null } = shelves.get(name) ?? {};
     const [isStack, isArms] = [stacks, data.arms].map((all) => (all.has(name) ? 1 : 0));

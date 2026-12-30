@@ -85,6 +85,8 @@ const QUIVER = 13;
 const AMMUNITION = ['arrows', 'ogre_arrows', 'bolts', 'weapon_thrown', 'weapon_javelin'];
 /** A potion that is ready to drink says how much is in it. */
 const DOSES = /^(.*?)\s*\((\d)\)$/;
+/** What a name has behind it: poison, trimming, a dose, a number. */
+const VARIANT = /\s*\([^()]*\)$/;
 /** Axes and pickaxes can be fought with, but are for work. */
 const FOR_WORK = /^skill_(?:woodcutting|mining)\//;
 /** Supplies by the skill that they belong to, in their order. What has none comes last. */
@@ -108,19 +110,27 @@ function styleOf({ bonuses, isStaff, ways }: Wearable, category: string): Shelf 
   return ranged > Math.max(melee, 0) ? 'ranged' : 'melee';
 }
 
+/** Something to sort by. Things of a kind come together, where the first of them would be. */
+type Order = number | string | { kind: string };
+
 /** What is known about items from elsewhere. */
 export interface Known {
   wearables: Record<string, Wearable>;
   foods: Record<string, number>;
+  /** The experience for burying each kind of bones. */
+  bones: Record<string, number>;
   recipes: Recipe[];
   /** What is gathered. */
   gathered: { item: string; skill: string }[];
 }
 
-/** Where everything belongs in a tidy bank, by name. */
+/**
+ * Where everything belongs in a tidy bank, by name. Each shelf has an order of its own, and the
+ * number of the item in the game only decides between those that are alike in everything else.
+ */
 export function readShelves(
   content: Pick<Content, 'files' | 'configs' | 'pack'>,
-  { wearables, foods, recipes, gathered }: Known,
+  { wearables, foods, bones, recipes, gathered }: Known,
 ): Map<string, Shelved> {
   const ids = new Map([...content.pack('obj')].map(([id, key]) => [key, id]));
   const uses = readUses(content);
@@ -145,25 +155,52 @@ export function readShelves(
     }
   }
 
-  const sorted: { name: string; shelf: Shelf; order: (number | string)[] }[] = [];
-  for (const [name, items] of byName(content)) {
+  // Runes and talismans all cost about the same, but each rune takes a level to make.
+  const levels = new Map<string, number>();
+  for (const { product, skill, level, tools: held } of recipes) {
+    if (skill !== 'runecraft') continue;
+    for (const item of [product, ...held]) {
+      levels.set(item, Math.min(levels.get(item) ?? Infinity, level));
+    }
+  }
+
+  const all = byName(content);
+  const idOf = (name: string) =>
+    Math.min(...all.get(name)!.map((c) => ids.get(c.name) ?? Infinity));
+  const valueOf = (name: string) =>
+    Math.max(...all.get(name)!.map((c) => Number(get(c, 'cost') ?? 1)));
+  const titleOf = (name: string) => name.replace(VARIANT, '');
+  /** What something is a variant of, such as the dagger without the poison, or else itself. */
+  const plainOf = (name: string) => (all.has(titleOf(name)) ? titleOf(name) : name);
+  /** Things that look the same but for their colours, such as all bars, have one model. */
+  const lookOf = (name: string) => get(all.get(plainOf(name))![0]!, 'model') ?? name;
+  /** The game has categories for some of what belongs together, such as all raw fish. */
+  const kindOf = (name: string) => get(all.get(name)![0]!, 'category') ?? lookOf(name);
+
+  const sorted: { name: string; shelf: Shelf; order: Order[] }[] = [];
+  for (const [name, items] of all) {
     const [first] = items as [Config];
-    const id = Math.min(...items.map((c) => ids.get(c.name) ?? Infinity));
-    const value = Math.max(...items.map((c) => Number(get(c, 'cost') ?? 1)));
+    const plain = plainOf(name);
+    const level = levels.get(name) ?? Infinity;
     const category = get(first, 'category') ?? '';
     const isIn = (folder: string) => items.every((c) => c.file.startsWith(folder));
     const worn = wearables[name];
     const ammunition = AMMUNITION.indexOf(category);
-    const put = (shelf: Shelf, ...order: (number | string)[]) =>
-      sorted.push({ name, shelf, order: [...order, id] });
+    const put = (shelf: Shelf, ...order: Order[]) =>
+      sorted.push({ name, shelf, order: [...order, idOf(name)] });
+    /** From the simplest of a kind to the best. */
+    const rising = [{ kind: kindOf(name) }, valueOf(name), level, bones[name] ?? 0];
 
     const isKnown = tools.has(name) || materials.has(name) || foods[name] !== undefined;
     if (name === 'Coins') put('coins');
-    else if (!isKnown && isUseless(items, uses)) put('useless');
-    else if (first.file.startsWith('minigames/game_trail/') || dug.has(first.name)) put('clue');
-    else if (first.file.endsWith('/runes.obj')) put('runes');
+    else if (!isKnown && isUseless(items, uses)) put('useless', titleOf(name));
+    else if (first.file.startsWith('minigames/game_trail/') || dug.has(first.name))
+      put('clue', { kind: titleOf(name) });
+    else if (first.file.endsWith('/runes.obj')) put('runes', level, valueOf(name));
     else if (ammunition >= 0 || worn?.slot === QUIVER) {
-      put('ammunition', ammunition < 0 ? AMMUNITION.length : ammunition);
+      const kind = ammunition < 0 ? AMMUNITION.length : ammunition;
+      const strength = wearables[plain]?.bonuses.rangebonus ?? 0;
+      put('ammunition', kind, { kind: lookOf(name) }, -strength, -valueOf(plain), idOf(plain));
     } else if (category === 'potion' && DOSES.test(name)) {
       const [, kind, doses] = DOSES.exec(name)!;
       put('potions', kind!, -Number(doses));
@@ -175,32 +212,48 @@ export function readShelves(
       const used = usesOf(uses, items);
       const isOfQuest =
         isIn('quests/') || (used.length > 0 && used.every((f) => f.startsWith('quests/')));
-      if (tools.has(name) || (worn && FOR_WORK.test(first.file))) put('supplies', 0);
-      else if (style) put(style, WORN.indexOf(worn!.slot), -value);
-      else if (skills.has(name) || (skill !== undefined && !worn)) {
-        const at = SKILLS.indexOf(skill ?? '');
-        put('supplies', 1 + (at < 0 ? SKILLS.length : at));
-      } else if (isOfQuest) put('quest', first.file.startsWith('quests/') ? first.file : '');
-      else if (worn) put('clothes', WORN.indexOf(worn.slot));
+      const at = SKILLS.indexOf(skill ?? '');
+      const bySkill = at < 0 ? SKILLS.length : at;
+      if (tools.has(name) || (worn && FOR_WORK.test(first.file))) {
+        put('supplies', 0, bySkill, ...rising);
+      } else if (style) {
+        // The one with the most charges first, as with potions.
+        const charges = Number(DOSES.exec(name)?.[2] ?? 0);
+        put(style, WORN.indexOf(worn!.slot), -valueOf(plain), idOf(plain), -charges);
+      } else if (skills.has(name) || (skill !== undefined && !worn)) {
+        put('supplies', 1, bySkill, ...rising);
+      } else if (isOfQuest) {
+        const [quest] = [first.file, ...used.toSorted()].filter((f) => f.startsWith('quests/'));
+        put('quest', quest?.split('/')[1] ?? '', titleOf(name));
+      } else if (worn) put('clothes', WORN.indexOf(worn.slot), { kind: lookOf(name) });
       // What something is done with, though no skill has to do with it, such as a rope.
-      else if (used.length > 0) put('supplies', 2 + SKILLS.length);
-      else put('other');
+      else if (used.length > 0) put('supplies', 2, 0, ...rising);
+      else put('other', titleOf(name));
     }
   }
-  const compare = (a: number | string, b: number | string) =>
-    typeof a === 'number' && typeof b === 'number'
-      ? a - b
-      : String(a) < String(b)
-        ? -1
-        : Number(String(a) > String(b));
-  sorted.sort((a, b) => {
-    const shelves = SHELVES.indexOf(a.shelf) - SHELVES.indexOf(b.shelf);
-    if (shelves !== 0) return shelves;
-    for (const [i, one] of a.order.entries()) {
-      const by = b.order[i] === undefined ? 0 : compare(one, b.order[i]);
-      if (by !== 0) return by;
+  /** The lowest number of each kind, among what is equal in all that comes before it. */
+  const firsts = new Map<string, number>();
+  const among = (shelf: Shelf, order: Order[], i: number) =>
+    JSON.stringify([shelf, ...order.slice(0, i + 1)]);
+  for (const { name, shelf, order } of sorted) {
+    for (const [i, one] of order.entries()) {
+      if (typeof one !== 'object') continue;
+      const key = among(shelf, order, i);
+      firsts.set(key, Math.min(firsts.get(key) ?? Infinity, idOf(name)));
     }
-    return 0;
+  }
+  const ranked = sorted.map(({ name, shelf, order }) => ({
+    ...{ name, shelf },
+    order: [
+      SHELVES.indexOf(shelf),
+      ...order.map((one, i) =>
+        typeof one === 'object' ? firsts.get(among(shelf, order, i))! : one,
+      ),
+    ],
+  }));
+  ranked.sort((a, b) => {
+    const at = a.order.findIndex((one, i) => one !== b.order[i]);
+    return at < 0 ? 0 : a.order[at]! < b.order[at]! ? -1 : 1;
   });
-  return new Map(sorted.map(({ name, shelf }, place) => [name, { shelf, place }]));
+  return new Map(ranked.map(({ name, shelf }, place) => [name, { shelf, place }]));
 }
