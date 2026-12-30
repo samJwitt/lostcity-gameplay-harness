@@ -113,6 +113,76 @@ function styleOf({ bonuses, isStaff, ways }: Wearable, category: string): Shelf 
 /** Something to sort by. Things of a kind come together, where the first of them would be. */
 type Order = number | string | { kind: string };
 
+/** So many tiers two kinds have in common, if they are for the same things: guam, irit and so on. */
+const IN_COMMON = 3;
+
+/** One of the supplies of a skill, with what sort of thing it is and the level that it takes. */
+interface Supply {
+  name: string;
+  kind: string;
+  level: number;
+}
+
+/**
+ * What to sort the supplies of a skill by. Kinds that come in the same tiers, such as uncut gems,
+ * cut gems and rings, are one series: all of sapphire comes together, then all of emerald. A kind
+ * with tiers of its own, such as ores, stays together.
+ */
+function readSeries(supplies: Supply[]): Map<string, Order[]> {
+  const kinds = new Map<string, Supply[]>();
+  for (const one of supplies) kinds.set(one.kind, [...(kinds.get(one.kind) ?? []), one]);
+  /** What tells an item from the others of its kind: "guam" for "Unfinished potion (guam)". */
+  const tiers = new Map<string, string>();
+  /** The lowest level of each, to tell those that take one. */
+  const levels = new Map<string, number>();
+  for (const all of kinds.values()) {
+    const words = all.map(({ name }) => name.toLowerCase().match(/[a-z]+/g) ?? []);
+    const isShared = (word: string) =>
+      all.length > 1 &&
+      words.filter((own) => own.some((one) => one === word)).length * 2 > all.length;
+    for (const [i, { name, level }] of all.entries()) {
+      const tier = words[i]!.find((word) => !isShared(word)) ?? '';
+      tiers.set(name, tier);
+      levels.set(tier, Math.min(levels.get(tier) ?? Infinity, level));
+    }
+  }
+  const tiersOf = (kind: string) => new Set(kinds.get(kind)!.map(({ name }) => tiers.get(name)!));
+  /** The series of each kind that has one, by the name of its first kind. */
+  const series = new Map<string, string>();
+  for (const a of kinds.keys()) {
+    for (const b of kinds.keys()) {
+      if (a === b) continue;
+      const both = [...tiersOf(a)].filter((t) => tiersOf(b).has(t) && levels.get(t)! < Infinity);
+      if (both.length < IN_COMMON) continue;
+      const [from, to] = [series.get(b) ?? b, series.get(a) ?? a];
+      for (const kind of [a, b, ...series.keys()]) {
+        if (kind === a || kind === b || series.get(kind) === from) series.set(kind, to);
+      }
+    }
+  }
+  // A thing that is the only one of its kind, such as dragonstone, belongs to a series if several
+  // kinds there have its tier. One could be by chance: dragon leather and a dragon necklace.
+  const inSeries = [...series];
+  for (const [kind, [one, ...others]] of kinds) {
+    if (series.has(kind) || others.length > 0) continue;
+    const tier = tiers.get(one!.name)!;
+    const alike = inSeries.filter(([other]) => tiersOf(other).has(tier)).map(([, own]) => own);
+    const own = alike.find((one, i) => alike.indexOf(one) < i);
+    if (own && levels.get(tier)! < Infinity) series.set(kind, own);
+  }
+  return new Map(
+    supplies.map(({ name, kind, level }) => {
+      const [own, tier] = [series.get(kind), tiers.get(name)!];
+      if (!own) return [name, [{ kind }, level, '']];
+      // Of the series only: dragon leather says nothing about a dragon necklace.
+      const alike = supplies.filter(
+        (s) => series.get(s.kind) === own && tiers.get(s.name) === tier,
+      );
+      return [name, [{ kind: own }, Math.min(...alike.map((s) => s.level)), tier]];
+    }),
+  );
+}
+
 /** What is known about items from elsewhere. */
 export interface Known {
   wearables: Record<string, Wearable>;
@@ -160,7 +230,10 @@ export function readShelves(
   const levels = new Map<string, number>();
   const sources: [items: string[], level: number][][] = [
     gathered.map((g) => [[g.item], g.level]),
-    recipes.map((r) => [[r.product], r.level]),
+    // Not what is only done to something that has the name already, such as an amulet's string.
+    recipes
+      .filter((r) => !r.materials.some((m) => m.item === r.product))
+      .map((r) => [[r.product], r.level]),
     recipes.map((r) => [r.materials.map((m) => m.item), r.level]),
     recipes.map((r) => [r.tools, r.level]),
   ];
@@ -190,7 +263,18 @@ export function readShelves(
     const level = Math.max(wornAt.get(titleOf(name)) ?? 0, ...Object.values(takes));
     if (level > 0) wornAt.set(titleOf(name), level);
   }
-  const metalOf = (name: string) => metals.get(name.split(' ')[0]!) ?? Infinity;
+  const firstWord = (name: string) => name.split(' ')[0]!;
+  const metalOf = (name: string) => metals.get(firstWord(name)) ?? Infinity;
+  // Arrows say nothing of a level, but all else that is called "Rune" takes the same.
+  const byWord = new Map<string, Set<number>>();
+  for (const [name, level] of wornAt) {
+    byWord.set(firstWord(name), (byWord.get(firstWord(name)) ?? new Set()).add(level));
+  }
+  /** The level for wearing something. What has none, such as an amulet, comes after all tiers. */
+  const tierOf = (name: string) => {
+    const alike = [...(byWord.get(firstWord(name)) ?? [])];
+    return wornAt.get(titleOf(name)) ?? (alike.length === 1 ? alike[0]! : Infinity);
+  };
   /** What something is a variant of, such as the dagger without the poison, or else itself. */
   const plainOf = (name: string) => (all.has(titleOf(name)) ? titleOf(name) : name);
   /** Things that look the same but for their colours, such as all bars, have one model. */
@@ -198,11 +282,19 @@ export function readShelves(
   /** The game has categories for some of what belongs together, such as all raw fish. */
   const kindOf = (name: string) => get(all.get(name)![0]!, 'category') ?? lookOf(name);
 
+  /** The supplies of each skill, which are sorted once all of them are known. */
+  const bySkill = new Map<number, Supply[]>();
+  const lookAt = new Map<string, number>();
+  for (const name of all.keys()) {
+    lookAt.set(lookOf(name), Math.min(lookAt.get(lookOf(name)) ?? Infinity, idOf(name)));
+  }
+
   const sorted: { name: string; shelf: Shelf; order: Order[] }[] = [];
   for (const [name, items] of all) {
     const [first] = items as [Config];
     const plain = plainOf(name);
-    const wears = wornAt.get(titleOf(name));
+    /** All bronze things come together, then all iron ones, and so on. */
+    const tier = [tierOf(name), metalOf(name)];
     const category = get(first, 'category') ?? '';
     const isIn = (folder: string) => items.every((c) => c.file.startsWith(folder));
     const worn = wearables[name];
@@ -210,7 +302,7 @@ export function readShelves(
     const put = (shelf: Shelf, ...order: Order[]) =>
       sorted.push({ name, shelf, order: [...order, idOf(name)] });
     // Bones take no level, but give more or less. What is worn without one is for beginners.
-    const level = bones[name] ?? wears ?? levels.get(name) ?? (worn ? 1 : Infinity);
+    const level = bones[name] ?? levels.get(name) ?? (worn ? 1 : Infinity);
     const rising = [{ kind: kindOf(name) }, level, metalOf(name), valueOf(name)];
 
     const isKnown = tools.has(name) || materials.has(name) || foods[name] !== undefined;
@@ -223,8 +315,8 @@ export function readShelves(
     else if (ammunition >= 0 || worn?.slot === QUIVER) {
       const kind = ammunition < 0 ? AMMUNITION.length : ammunition;
       const strength = wearables[plain]?.bonuses.rangebonus ?? 0;
-      const order = [wears ?? 1, strength, valueOf(plain), idOf(plain)];
-      put('ammunition', kind, { kind: lookOf(name) }, ...order);
+      const type = [kind, lookAt.get(lookOf(name))!];
+      put('ammunition', ...tier, ...type, strength, valueOf(plain), idOf(plain));
     } else if (category === 'potion' && DOSES.test(name)) {
       const [, kind, doses] = DOSES.exec(name)!;
       const brewed = [1, 2, 3, 4].map((n) => levels.get(`${kind}(${n})`) ?? Infinity);
@@ -238,23 +330,34 @@ export function readShelves(
       const isOfQuest =
         isIn('quests/') || (used.length > 0 && used.every((f) => f.startsWith('quests/')));
       const at = SKILLS.indexOf(skill ?? '');
-      const bySkill = at < 0 ? SKILLS.length : at;
-      if (tools.has(name) || (worn && FOR_WORK.test(first.file))) {
-        put('supplies', 0, bySkill, ...rising);
+      const trade = at < 0 ? SKILLS.length : at;
+      if (worn && FOR_WORK.test(first.file)) put('supplies', 0, ...tier, trade, valueOf(name));
+      else if (tools.has(name)) {
+        put('supplies', 1, trade, ...rising);
       } else if (style) {
         // The one with the most charges first, as with potions.
         const charges = Number(DOSES.exec(name)?.[2] ?? 0);
-        const order = [wears ?? 1, metalOf(name), valueOf(plain), idOf(plain), -charges];
-        put(style, WORN.indexOf(worn!.slot), ...order);
+        put(style, ...tier, WORN.indexOf(worn!.slot), valueOf(plain), idOf(plain), -charges);
       } else if (skills.has(name) || (skill !== undefined && !worn)) {
-        put('supplies', 1, bySkill, ...rising);
+        bySkill.set(trade, [...(bySkill.get(trade) ?? []), { name, kind: kindOf(name), level }]);
       } else if (isOfQuest) {
         const [quest] = [first.file, ...used.toSorted()].filter((f) => f.startsWith('quests/'));
         put('quest', quest?.split('/')[1] ?? '', titleOf(name));
       } else if (worn) put('clothes', WORN.indexOf(worn.slot), { kind: lookOf(name) });
       // What something is done with, though no skill has to do with it, such as a rope.
-      else if (used.length > 0) put('supplies', 2, 0, ...rising);
+      else if (used.length > 0) put('supplies', 3, 0, ...rising);
       else put('other', titleOf(name));
+    }
+  }
+  for (const [trade, supplies] of bySkill) {
+    const kindAt = new Map<string, number>();
+    for (const { name, kind } of supplies) {
+      kindAt.set(kind, Math.min(kindAt.get(kind) ?? Infinity, idOf(name)));
+    }
+    const series = readSeries(supplies);
+    for (const { name, kind, level } of supplies) {
+      const order = [...series.get(name)!, kindAt.get(kind)!, level, metalOf(name), valueOf(name)];
+      sorted.push({ name, shelf: 'supplies', order: [2, trade, ...order, idOf(name)] });
     }
   }
   /** The lowest number of each kind, among what is equal in all that comes before it. */
