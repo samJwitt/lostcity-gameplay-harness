@@ -501,7 +501,7 @@ A build script turns the pinned Content repository into one read-only `knowledge
 | Items, NPCs, scenery | `scripts/**/*.obj`, `*.npc`, `*.loc` |
 | Where things are | `maps/*.jm2`: 534 map squares with `MAP`, `LOC`, `NPC` and `OBJ` sections |
 | Shops | `.inv` stock, plus `owned_shop` and price parameters on NPCs |
-| Drops | `scripts/drop tables`, `[ai_queue3,…]` triggers |
+| Drops | `scripts/drop tables`, `[ai_queue3,…]` triggers, followed through every branch with its share (`packages/knowledge/src/drops.ts`), so that shared tables such as the gem table count too. Some things are only left above the ground or under it, such as the nature and the chaos talisman |
 | Skill requirements and XP | `.dbrow`, `.struct` and `.param` files under `scripts/skill_*` |
 | Spells and prayers | `magic_spells.dbrow`, `prayers.dbrow` |
 | Quests | `scripts/quests/quest_*`, `scripts/general/scripts/quests.rs2` |

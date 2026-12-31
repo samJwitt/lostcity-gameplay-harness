@@ -24,7 +24,7 @@ import type { Surplus } from './surplus.ts';
 import { isStrong } from './threats.ts';
 import { traveller } from './whereabouts.ts';
 import { holdings, type Owned } from './uses.ts';
-import { callSpot, danger } from './workplaces.ts';
+import { callSpot, danger, mayLeave } from './workplaces.ts';
 
 /**
  * Tracing back from something that is wanted to all the ways to get it, and to what each of them
@@ -127,7 +127,7 @@ const least = <T>(all: readonly T[], cost: (it: T) => number): T | undefined =>
 /** Whoever leaves an item, from the words of the knowledge pack: "Cow level 2 (1 in 4)". */
 function leavers(text: string | null): { name: string; level: number; share: number }[] {
   return (text ?? '').split(/, (?=[A-Z])/).flatMap((one) => {
-    const [, name, level, share] = /^(.+?) level (\d+) \((?:1 in (\d+)|always)\)/.exec(one) ?? [];
+    const [, name, level, share] = /^(.+?) level (\d+) \((?:1 in (\d+)|always)\b/.exec(one) ?? [];
     return name ? [{ name, level: Number(level), share: 1 / Number(share ?? 1) }] : [];
   });
 }
@@ -616,7 +616,7 @@ export class Tracer {
     const { lairs } = this.#from(so.at);
     const ways = leavers(this.world.leftBy(item)).flatMap(({ name, level, share }) => {
       const lair = least(
-        lairs.filter((l) => l.name === name && l.fights === level),
+        lairs.filter((l) => l.name === name && l.fights === level && mayLeave(l, item)),
         (l) => l.way,
       );
       if (!lair) return [];

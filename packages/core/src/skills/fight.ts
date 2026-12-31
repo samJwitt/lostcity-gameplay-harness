@@ -1352,6 +1352,19 @@ const isAway = ({ npcs }: Snapshot, { id, health }: NpcSeen) =>
 const knownAs = (world: World, npc: string) =>
   Object.keys(world.hits).find((name) => named(npc)({ name })) ?? '';
 
+/** Those whose names have a part of this one, with their levels: "Hill giant" is "Giant" here. */
+const calledLike = (world: World, npc: string): string[] => {
+  const asked = npc.toLowerCase().replace(/s$/, '').split(/\s+/);
+  return Object.entries(world.hits)
+    .filter(([name]) => {
+      const words = name.toLowerCase().split(/\s+/);
+      return words.every((w) => asked.includes(w)) || asked.every((w) => words.includes(w));
+    })
+    .slice(0, MOST_ALIKE)
+    .map(([name, levels]) => `${name} (level ${Object.keys(levels).join(' or ')})`);
+};
+const MOST_ALIKE = 4;
+
 export const fight: Skill<FightArgs> = {
   check(s, args, world) {
     const { npc, area, food, style, spell } = args;
@@ -1385,7 +1398,9 @@ export const fight: Skill<FightArgs> = {
     // One that lies dead may have the same name.
     const seen = all.find((n) => n.options.includes('Attack')) ?? all[0];
     if (!seen && !area && !world?.hits[knownAs(world, npc)]) {
-      return `There is no ${npc} in view, and it is not known where one lives.`;
+      const others = world ? calledLike(world, npc) : [];
+      const hint = others.length > 0 ? ` Known by a name like it: ${others.join(', ')}.` : '';
+      return `There is no ${npc} in view, and it is not known where one lives.${hint}`;
     }
     if (seen && !seen.options.includes('Attack')) return `${npc} cannot be attacked.`;
     if (args.flinch && !isByHand(style)) {

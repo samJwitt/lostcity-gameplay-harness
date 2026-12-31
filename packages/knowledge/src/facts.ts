@@ -1,7 +1,9 @@
 import { CLUE_SCROLL, withoutNumber, type Leaving } from '@harness/protocol';
 import { col, cols, get, param, type Config, type Content } from './content.ts';
 import { deathDrop, type Creature } from './creatures.ts';
+import { merge, readDrops, type Where } from './drops.ts';
 import { readPrayers } from './prayers.ts';
+import type { Library } from './runescript.ts';
 import { shopOf } from './shops.ts';
 import { describeGuard, describeWearable, guardOf, readWearables } from './wearables.ts';
 
@@ -86,15 +88,15 @@ export class Notes {
   }
 
   readonly #sales = new Map<string, { shop: string; price: number }[]>();
-  readonly #drops = new Map<string, { npc: Creature; share: number }[]>();
+  readonly #drops = new Map<string, Drop[]>();
 
   sale(item: string, shop: string, price: number): void {
     this.#sales.set(item, [...(this.#sales.get(item) ?? []), { shop, price }]);
   }
 
-  drop(item: string, npc: Creature, share: number): void {
-    if (npc.level === 0) return;
-    this.#drops.set(item, [...(this.#drops.get(item) ?? []), { npc, share }]);
+  drop(item: string, drop: Drop): void {
+    if (drop.npc.level === 0) return;
+    this.#drops.set(item, [...(this.#drops.get(item) ?? []), drop]);
   }
 
   /** Where to buy an item and who leaves it behind: only the best, or the text gets long. */
@@ -108,15 +110,19 @@ export class Notes {
     }
     for (const [item, all] of this.#drops) {
       const names = new Set<string>();
-      const often = all.filter(({ share }) => share >= SELDOM);
-      const best = (often.length > 0 ? often : all)
+      // Nobody can go and look for those who only turn up in an event or a quest.
+      const settled = all.filter(({ isAtHome }) => isAtHome);
+      const some = settled.length > 0 ? settled : all;
+      const often = some.filter(({ share }) => share >= SELDOM);
+      const best = (often.length > 0 ? often : some)
         // Weak creatures first, of those that leave it often enough.
         .sort((a, b) => b.share / (b.npc.level + 5) - a.share / (a.npc.level + 5))
         .filter(({ npc }) => !names.has(npc.name) && names.add(npc.name))
         .slice(0, MOST_SOURCES);
-      const text = best.map(({ npc, share }) => {
+      const text = best.map(({ npc, share, only }) => {
         const level = npc.level ? ` level ${npc.level}` : '';
-        return `${npc.name}${level} (${share < 1 ? `1 in ${Math.round(1 / share)}` : 'always'})`;
+        const how = [share < 1 ? `1 in ${Math.round(1 / share)}` : 'always', only && ONLY[only]];
+        return `${npc.name}${level} (${list(how)})`;
       });
       this.on('item', item).push(`Dropped by ${text.join(', ')}`);
       for (const { npc } of best) this.see('item', item, `npc:${npc.name}`);
@@ -135,6 +141,17 @@ export class Notes {
   }
 }
 
+/** Somebody who leaves an item behind. */
+interface Drop {
+  npc: Creature;
+  share: number;
+  /** It is only left at such places, though the creature may live at others too. */
+  only: Where | null;
+  /** The creature lives where it leaves this. */
+  isAtHome: boolean;
+}
+
+const ONLY: Record<Where, string> = { above: 'above ground only', below: 'underground only' };
 const MOST_SOURCES = 4;
 /** Whoever leaves something more seldom than this is only named if nobody leaves it more often. */
 const SELDOM = 1 / 200;
@@ -149,6 +166,9 @@ export function facts(
   content: Content,
   npcs: Map<number, Creature>,
   scenery: Map<string, string>,
+  library: Library,
+  /** Where each creature lives, by its key. Without this, all are taken to live everywhere. */
+  homes?: ReadonlyMap<string, ReadonlySet<Where>>,
 ): Notes {
   const notes = new Notes();
   const objs = content.configs('obj');
@@ -371,17 +391,37 @@ export function facts(
     }
   }
 
-  drops(content, byKey, (npc, sayings) => {
+  const read = readDrops(library);
+  const nameOf = namer(content);
+  const livesAt = (npc: Creature, where: Where) => homes?.get(npc.key)?.has(where) ?? !homes;
+  const isSettled = (npc: Creature) => livesAt(npc, 'above') || livesAt(npc, 'below');
+  // One text goes for all of a name, and best for those who can be met.
+  for (const npc of [...byKey.values()].sort((a, b) => +isSettled(b) - +isSettled(a))) {
     const says = notes.on('npc', npc.name);
-    if (says.some((s) => s.startsWith('Drops'))) return;
-    says.push(
-      `Drops ${sayings.map((d) => `${item(d.item)}${d.count > 1 ? `×${d.count}` : ''}${d.share < 1 ? ` (1 in ${Math.round(1 / d.share)})` : ''}`).join(', ')}`,
+    if (says.some((s) => s.startsWith('Drops'))) continue;
+    const left = (['above', 'below'] as const).flatMap((where) =>
+      asNamed(read(npc, where) ?? [], nameOf).map((d) => ({ ...d, where })),
     );
-    for (const d of sayings) {
-      const name = itemName(d.item);
-      if (name) notes.drop(name, npc, d.share);
-    }
-  });
+    const told = [...Map.groupBy(left, (d) => d.item).values()].map((ways) => {
+      const [first, second] = ways as [(typeof ways)[0], (typeof ways)[0]?];
+      const home = ways.find((d) => livesAt(npc, d.where));
+      return {
+        ...(home ?? first),
+        only: second ? null : first.where,
+        isAtHome: home !== undefined,
+      };
+    });
+    if (told.length === 0) continue;
+    const parts = told
+      .sort((a, b) => b.share - a.share)
+      .map(({ item: name, count, share, only }) => {
+        const how = list([share < 1 && `1 in ${Math.round(1 / share)}`, only && ONLY[only]]);
+        return `${withoutNumber(name)}${count > 1 ? `×${count}` : ''}${how && ` (${how})`}`;
+      });
+    says.push(`Drops ${parts.join(', ')}`);
+    for (const { item: name, share, only, isAtHome } of told)
+      notes.drop(withoutNumber(name), { npc, share, only, isAtHome });
+  }
 
   for (const { file, text } of content.files('rs2')) {
     if (!/^quests\/.*journal/.test(file)) continue;
@@ -407,24 +447,37 @@ export function facts(
   return notes;
 }
 
-/** What each creature leaves behind, by the names that players see. */
-export function leavings(content: Content, npcs: Map<string, Creature>): Map<string, Leaving[]> {
-  const objs = content.configs('obj');
-  const all = new Map<string, Leaving[]>();
-  const add = (npc: Creature, left: Leaving[]) => {
-    if (all.has(npc.key)) return;
-    const named = left.flatMap(({ item, ...how }) => {
-      const obj = objs.get(item);
-      const name = item === CLUE_SCROLL ? item : obj && get(obj, 'name');
-      return name ? [{ item: name, ...how }] : [];
-    });
-    all.set(npc.key, named);
-  };
-  drops(content, npcs, add);
-  // Those without a script of their own only leave their bones.
-  for (const npc of npcs.values()) add(npc, [{ item: deathDrop(npc), count: 1, share: 1 }]);
-  return all;
+/** What each creature leaves behind if killed at such a place, by the names that players see. */
+export function leavings(
+  content: Content,
+  npcs: Iterable<Creature>,
+  library: Library,
+  where: Where = 'above',
+): Map<string, Leaving[]> {
+  const nameOf = namer(content);
+  const read = readDrops(library);
+  return new Map(
+    [...npcs].map((npc) => {
+      const left = read(npc, where) ?? [{ item: deathDrop(npc), count: 1, share: 1 }];
+      return [npc.key, asNamed(left, nameOf)];
+    }),
+  );
 }
+
+/** The names of items, of which there is one for all clue scrolls. */
+function namer(content: Content): (key: string) => string | undefined {
+  const objs = content.configs('obj');
+  return (key) => (key === CLUE_SCROLL ? key : get(objs.get(key) ?? NOTHING, 'name'));
+}
+
+/** All herbs look alike until they are identified, so there is one line for them. */
+const asNamed = (left: Leaving[], nameOf: (key: string) => string | undefined): Leaving[] =>
+  merge(
+    left.flatMap((d) => {
+      const name = nameOf(d.item);
+      return name ? [{ ...d, item: name }] : [];
+    }),
+  );
 
 /** What is left on average by several who look alike but do not all leave the same. */
 export function shared(all: Leaving[][]): Leaving[] {
@@ -434,101 +487,6 @@ export function shared(all: Leaving[][]): Leaving[] {
     const part = share / all.length;
     if (known) known.share += part;
     else sums.set(item, { item, count, share: part });
-  }
-  return [...sums.values()].sort((a, b) => b.share - a.share);
-}
-
-/** Clue scrolls come on top of all else, by a procedure that is given how seldom that is. */
-const CLUE = /~trail_\w+cluedrop\(\s*(\d+)/;
-/**
- * A roll of its own for something rare, beside the one that decides about all else. It may end the
- * script, which makes the rest more seldom by so little that it is not reckoned with.
- */
-const RARE = /if\s*\(random\((\d+)\) = 0\)\s*\{([^{}]*)\}/g;
-const DROP =
-  /random\((\d+)\)|<\s*(\d+)\)|obj_add\([^,]+,\s*(npc_param\(death_drop\)|~randomherb|\w+),\s*(\d+|[^,]+)/g;
-
-/** What creatures leave behind, read from the scripts that run when they die. */
-function drops(
-  content: Content,
-  npcs: Map<string, Creature>,
-  use: (npc: Creature, drops: Leaving[]) => void,
-): void {
-  const all = content.files('rs2');
-  const labels = new Map<string, string>();
-  const heads = /^\[(\w+),([^\]]+)\]/gm;
-  const deaths: [string, string][] = [];
-  for (const { text: raw } of all) {
-    if (!raw.includes('obj_add(') && !raw.includes('ai_queue3')) continue;
-    const text = raw.replace(/\/\/.*$/gm, '');
-    const found = [...text.matchAll(heads)];
-    for (const [i, head] of found.entries()) {
-      const body = text.slice(head.index + head[0].length, found[i + 1]?.index);
-      if (head[1] === 'label' || head[1] === 'proc') labels.set(head[2]!, body);
-      if (head[1] === 'ai_queue3') deaths.push([head[2]!, body]);
-    }
-  }
-  // The script of one creature goes before that of its whole category.
-  deaths.sort(([a], [b]) => Number(a.startsWith('_')) - Number(b.startsWith('_')));
-  for (const [who, body] of deaths) {
-    const [label] = [...body.matchAll(/[@~](\w*drop\w*)/g)]
-      .map(([, name]) => name!)
-      .filter((name) => !name.startsWith('trail_'));
-    // Some leave the usual things first, and hand on for the rest.
-    const text = [body, labels.get(label ?? '') ?? '']
-      .filter((t) => t.includes('obj_add('))
-      .join('\n');
-    const kinds = who.startsWith('_')
-      ? [...npcs.values()].filter((n) => `_${n.category}` === who)
-      : [npcs.get(who)].filter((n) => n !== undefined);
-    const rolls = [...text.matchAll(RARE)].map(([, sides, block]) => ({
-      text: block!,
-      share: 1 / Number(sides),
-    }));
-    for (const npc of kinds) {
-      const found: Leaving[] = [];
-      const add = (key: string, amount: string | undefined, share: number) =>
-        found.push({
-          // All herbs look alike until they are identified, so any of them will do.
-          item: key.startsWith('npc_param')
-            ? deathDrop(npc)
-            : key === '~randomherb'
-              ? 'unidentified_guam'
-              : key,
-          count: Number(amount) || 1,
-          share,
-        });
-      for (const roll of rolls) {
-        for (const [, , , key, amount] of roll.text.matchAll(DROP)) {
-          if (key) add(key, amount, roll.share);
-        }
-      }
-      let of = 0;
-      let before = 0;
-      /** The share that the latest comparison gives to what follows it. */
-      let next = 1;
-      for (const [, sides, below, key, amount] of text.replace(RARE, '').matchAll(DROP)) {
-        if (sides) [of, before] = [Number(sides), 0];
-        if (below) {
-          next = (Number(below) - before) / (of || 1);
-          before = Number(below);
-          continue;
-        }
-        if (key) add(key, amount, of > 0 ? next : 1);
-      }
-      const [, seldom] = CLUE.exec(text) ?? [];
-      if (seldom) found.push({ item: CLUE_SCROLL, count: 1, share: 1 / Number(seldom) });
-      if (found.length > 0) use(npc, merge(found));
-    }
-  }
-}
-/** One line for each item, with how often it comes in all. */
-function merge(all: Leaving[]): Leaving[] {
-  const sums = new Map<string, Leaving>();
-  for (const d of all) {
-    const known = sums.get(d.item);
-    if (known) known.share = Math.min(1, known.share + d.share);
-    else sums.set(d.item, { ...d });
   }
   return [...sums.values()].sort((a, b) => b.share - a.share);
 }

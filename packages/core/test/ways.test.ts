@@ -139,6 +139,24 @@ function setup(levels: Record<string, number> = {}, own: Record<string, number> 
 const open = (text: string) => text.split('\n').filter((line) => /^\d\. /.test(line));
 
 describe('the ways to an item', () => {
+  it('lead to those who leave it where they live, not to the nearest of their kind', () => {
+    const { player } = setup();
+    const lair = (steps: number, item: string) => ({
+      ...{ ...placed, ...east(steps), way: steps, name: 'Giant', fights: 1, hitpoints: 35, hit: 1 },
+      leaves: [{ item, count: 1, share: 0.01 }],
+    });
+    const lairs = () => [lair(20, 'Grain'), lair(300, 'Coal')];
+    const leftBy = () => 'Giant level 1 (1 in 100, above ground only)';
+    const there = { ...world, lairs, leftBy, called: () => 'Coal' } as unknown as World;
+    const t = fakeBridge(player.now!, () => ({}));
+    const other = new Player(t.bridge, new AbortController().signal, undefined, () => there);
+    Object.assign(other, { now: player.now, bank: {} });
+    const text = traceGoal(other, 'Coal');
+    expect(text).toContain(`fight Giant (level 1) at ${me.x + 300},${me.z}`);
+    expect(text).toContain('about 100 kills');
+    expect(text).not.toContain(`at ${me.x + 20},`);
+  });
+
   it('are traced back to what there is, and put side by side', () => {
     const { player } = setup({ cooking: 1, thieving: 1 }, { Bucket: 3, Pot: 2, Coins: 100 });
     const text = traceGoal(player, 'Bread');

@@ -1,4 +1,4 @@
-import { aboveGround, inWilderness, isUnderground } from '@harness/protocol';
+import { aboveGround, inWilderness, isUnderground, withoutNumber } from '@harness/protocol';
 import type {
   Attacker,
   FoundPlace,
@@ -164,6 +164,10 @@ export function worthOf(world: World, item: string): number {
   const found = own.reduce((sum, r) => sum + (r.share ?? 0) * (world.value(r.product) ?? 0), 0);
   return Math.max(found, world.value(item) ?? 0);
 }
+
+/** Whether an item may be left at this lair: some are only left above the ground, or under it. */
+export const mayLeave = ({ leaves }: Pick<Lair, 'leaves'>, item: string): boolean =>
+  leaves?.some((d) => d.item === withoutNumber(item)) ?? true;
 
 /** What one kill brings on average, in coins, if all that is left is picked up. */
 const dropsWorth = (world: World, { leaves = [] }: Lair): number =>

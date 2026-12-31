@@ -1,10 +1,11 @@
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { withoutNumber, type Spot, type Traveller } from '@harness/protocol';
+import { isUnderground, withoutNumber, type Spot, type Traveller } from '@harness/protocol';
 import { Collision, TILES, STEPS } from './collision.ts';
 import { readClues } from './clues.ts';
 import { openContent, type Content, type Files } from './content.ts';
 import { creatures, wander, type Creature } from './creatures.ts';
+import type { Where } from './drops.ts';
 import { facts, leavings, shared, shownAs } from './facts.ts';
 import { readFinds } from './finds.ts';
 import { readArms } from './arms.ts';
@@ -47,7 +48,7 @@ import { readPrayers } from './prayers.ts';
 import { courseLinks, readBones, readCourses, readMagic, readThefts } from './training.ts';
 
 /** Goes up whenever a database that was built before has to be built again. */
-export const SCHEMA = 38;
+export const SCHEMA = 39;
 
 const ISLANDS = /^(Entrana|Crandor)$/;
 
@@ -309,6 +310,8 @@ function ways(
   return squares;
 }
 
+const whereIs = (at: Spot): Where => (isUnderground(at) ? 'below' : 'above');
+
 /** Build the database from the files of the pinned content. */
 export function buildKnowledge(files: Files, to: string, commit: string): Built {
   const content = openContent(files);
@@ -323,7 +326,12 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
     if (options.some(Boolean) || WORKSHOP.test(name)) names.set(key, name);
   }
   const plainNames = new Map(names);
-  const notes = facts(content, npcs, names);
+  const library = new Library(content);
+  const homesOf = Map.groupBy(spawns, (s) => s.creature.key);
+  const lives = new Map(
+    [...homesOf].map(([key, all]) => [key, new Set(all.map((s) => whereIs(s)))] as const),
+  );
+  const notes = facts(content, npcs, names, library, lives);
   const where = new Map<string, Spot[]>();
   const add = (subject: string, { x, z, level }: Spot) => {
     const all = where.get(subject);
@@ -425,14 +433,17 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const site of findSites(resources, sources, banks, data.hunters, router))
     put('site', JSON.stringify(site));
   const prey = [...byFoe.keys()].map((item) => ({ item }));
-  const left = leavings(content, new Map([...npcs.values()].map((c) => [c.key, c])));
+  const left = {
+    above: leavings(content, npcs.values(), library, 'above'),
+    below: leavings(content, npcs.values(), library, 'below'),
+  };
   for (const { item, ...site } of findSites(prey, homes, banks, data.hunters, router, 2)) {
     const all = byFoe.get(item)!.map((s) => s.creature);
     const [{ name, level: fights }] = all as [Creature];
     const [hitpoints, hit] = (['hitpoints', 'hit'] as const).map((k) =>
       Math.max(...all.map((c) => c[k])),
     );
-    const leaves = shared(all.map((c) => left.get(c.key) ?? []));
+    const leaves = shared(all.map((c) => left[whereIs(site)].get(c.key) ?? []));
     put('lair', JSON.stringify({ name, fights, hitpoints, hit, leaves, ...site }));
   }
 
@@ -468,7 +479,6 @@ export function buildKnowledge(files: Files, to: string, commit: string): Built 
   for (const spell of readAimed(content)) if (spell.most) put('spell', JSON.stringify(spell));
   for (const prayer of readPrayers(content)) put('prayer', JSON.stringify(prayer));
 
-  const library = new Library(content);
   const quests = readQuests(content, library);
   for (const quest of quests) put('quest', JSON.stringify(quest));
   const setting = { scenery, spawns, npcs, types: made.types };

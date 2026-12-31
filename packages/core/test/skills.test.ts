@@ -783,6 +783,21 @@ describe('fight', () => {
     });
   });
 
+  it('names those whose name is like one that nobody has', async () => {
+    const world = {
+      ...leaving(),
+      hits: { Giant: { 28: 4 }, 'Moss giant': { 42: 6 }, Cow: { 2: 1 } },
+    };
+    const t = fakeBridge(snapshot({ npcs: [] }), () => ({}));
+    const args = { npc: 'Hill giant', area: null, style: 'attack', until: never };
+    const { reason } = await runSkill(
+      new Player(t.bridge, new AbortController().signal, undefined, () => world as World),
+      'fight',
+      args,
+    );
+    expect(reason).toMatch(/where one lives\. Known by a name like it: Giant \(level 28\)\.$/);
+  });
+
   it('waits on its tile for somebody who has faded away', async () => {
     const ghost = (options: string[]) => npc('n1', 'Ghost', options, { level: 5, steps: 1 });
     const start = snapshot({ npcs: [ghost(['Attack'])] });

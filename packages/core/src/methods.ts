@@ -1,6 +1,7 @@
 import { chanceOf, inWilderness, oddsAt } from '@harness/protocol';
 import type {
   Course,
+  Lair,
   Recipe,
   Resource,
   Snapshot,
@@ -15,7 +16,7 @@ import type { Player } from './player.ts';
 import { describeRunes, gives, holdsStaff, runesToBring } from './spells.ts';
 import { describeStaff, stavesFor } from './staves.ts';
 import { traveller } from './whereabouts.ts';
-import { callSpot, describeFights, marksFor, workplacesFor } from './workplaces.ts';
+import { callSpot, describeFights, marksFor, mayLeave, workplacesFor } from './workplaces.ts';
 
 /**
  * The ways to train each skill (PLAN.md, section 7.3), from what the knowledge pack says. It is a
@@ -407,7 +408,8 @@ export function sources(world: World, s: Snapshot): (item: string) => Source {
     const by = (world.leftBy(item) ?? '').split(/, (?=[A-Z])/).flatMap((text) => {
       const [, name, level] = /^(.+?) level (\d+)/.exec(text) ?? [];
       if (!name) return [];
-      const way = lairs.find((l) => l.name === name && l.fights === Number(level))?.way ?? null;
+      const isIt = (l: Lair) => l.name === name && l.fights === Number(level) && mayLeave(l, item);
+      const way = lairs.find(isIt)?.way ?? null;
       const isFit = way !== null && Number(level) <= s.me.combatLevel;
       return [{ text, way, ease: isFit ? (EASE.killed * NEAR) / (NEAR + way) : EASE.hard }];
     });

@@ -35,14 +35,14 @@ export interface Host {
   own?(name: string, args: Value[]): Running | undefined;
 }
 
-type Expr =
+export type Expr =
   | { is: 'value'; value: Value }
   | { is: 'text'; parts: (string | Expr)[] }
   | { is: 'local' | 'variable' | 'constant'; name: string }
   | { is: 'call'; sign: '' | '~' | '@'; name: string; args: Expr[]; bare: boolean }
   | { is: 'two'; sign: string; left: Expr; right: Expr };
 
-type Statement =
+export type Statement =
   | { do: 'set'; targets: string[]; value: Expr }
   | { do: 'if'; test: Expr; then: Statement[]; other: Statement[] }
   | { do: 'while'; test: Expr; body: Statement[] }
@@ -61,7 +61,7 @@ interface Script {
 type Token = { kind: 'text' | 'word' | 'number' | 'coord' | 'sign'; text: string };
 
 /** Of a second character at hand, its own variables are named with a dot, as commands are. */
-const variableOf = (text: string): string | undefined => {
+export const variableOf = (text: string): string | undefined => {
   const [, dot, name] = /^(\.?)%(.+)$/.exec(text) ?? [];
   return name?.startsWith('npc_') ? `${dot}${name}` : name;
 };
@@ -346,7 +346,7 @@ const isCoord = (v: Value): v is Coord => typeof v === 'object' && v !== null;
 export const same = (a: Value, b: Value): boolean =>
   isCoord(a) && isCoord(b) ? a.x === b.x && a.z === b.z && a.level === b.level : a === b;
 
-function two(sign: string, a: Value, b: Value): Value {
+export function two(sign: string, a: Value, b: Value): Value {
   switch (sign) {
     case '=':
       return same(a, b);
@@ -376,7 +376,7 @@ function two(sign: string, a: Value, b: Value): Value {
 const bits = (from: number, to: number) => ((1 << (to - from + 1)) - 1) << from;
 
 /** The commands that only work something out. */
-function pure(name: string, args: Value[]): Value | undefined {
+export function pure(name: string, args: Value[]): Value | undefined {
   const [a, b, c, d] = args;
   const n = Number;
   switch (name) {
@@ -483,6 +483,22 @@ export class Library {
   file = (script: string): string => this.#scripts.get(script)?.file ?? '';
   constant = (name: string): Value | undefined => this.#constants.get(name);
 
+  /** What a script does, statement by statement, for whoever does not want to run it. */
+  parsed(name: string): { params: string[]; body: Statement[] } | null {
+    const script = this.#scripts.get(name);
+    return script ? { params: script.params, body: this.#bodyOf(name, script) } : null;
+  }
+
+  #bodyOf(name: string, script: Script): Statement[] {
+    try {
+      return (script.body ??= new Parser(script.source).all());
+    } catch (error) {
+      throw new Error(`${name}: ${error instanceof Error ? error.message : 'cannot be read'}`, {
+        cause: error,
+      });
+    }
+  }
+
   /** This script and all that it can lead to, by name. */
   reach(script: string, most = 400, skip: (name: string) => boolean = () => false): Set<string> {
     const found = new Set<string>();
@@ -523,17 +539,11 @@ export class Library {
     if (own) return yield* own;
     const script = this.#scripts.get(name);
     if (!script) return [];
-    try {
-      script.body ??= new Parser(script.source).all();
-    } catch (error) {
-      throw new Error(`${name}: ${error instanceof Error ? error.message : 'cannot be read'}`, {
-        cause: error,
-      });
-    }
+    const body = this.#bodyOf(name, script);
     const locals = new Map(script.params.map((p, i) => [p, args[i] ?? null]));
     const run = new Run(this, host, locals, count, (n, a) => this.#call(n, a, host, count));
     try {
-      yield* run.all(script.body);
+      yield* run.all(body);
     } catch (error) {
       if (error instanceof Returned) return error.values;
       throw error;

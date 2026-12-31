@@ -865,6 +865,8 @@ describe('lookup', () => {
     const cellar = { x: 3225, z: 9625, level: 0 };
     expect(atlas.lookup('ogre', cellar, who)).toMatch(/Nearest: above ground at 3225,3230,0, near/);
     expect(atlas.near(cellar)).toEqual(atlas.near(at(25, 25)));
+    // Nobody is called that, but part of it is somebody's name.
+    expect(atlas.lookup('hill ogre', at(5, 5), who)).toMatch(/^Ogre \(npc\)/);
     expect(atlas.lookup('unicorn', at(5, 5), who)).toBe('Nothing is known about "unicorn".');
     expect(atlas.lookup('"; DELETE', at(5, 5), who)).toMatch(/^Nothing/);
     expect(atlas.lookup('???', at(5, 5), who)).toMatch(/^Nothing/);
@@ -873,7 +875,7 @@ describe('lookup', () => {
   it('knows what somebody leaves behind who lives somewhere', () => {
     const content = openContent(files);
     const npcs = [...readWorld(content).npcs.values()];
-    const left = leavings(content, new Map(npcs.map((c) => [c.key, c])));
+    const left = leavings(content, npcs, new Library(content));
     // Its script says nothing of bones. The ogre has no script, and so it leaves them.
     expect(left.get('druid')).toEqual([
       { item: 'Herb', count: 1, share: 0.25 },
@@ -904,18 +906,79 @@ if ($random < 20) {
       list: (folder) => [...files.list(folder), ...(folder === 'scripts' ? ['ogre.rs2'] : [])],
       read: (folder, file) => (file === 'ogre.rs2' ? script : files.read(folder, file)),
     });
-    const npcs = new Map([...readWorld(content).npcs.values()].map((c) => [c.key, c]));
+    const { npcs } = readWorld(content);
+    const library = new Library(content);
     // Nobody leaves gems more often.
-    const [gem] = facts(content, readWorld(content).npcs, new Map())
+    const [gem] = facts(content, npcs, new Map(), library)
       .subjects()
       .filter((s) => s.name === 'Pretty gem');
     expect(gem!.text).toContain('Dropped by Ogre level 53 (1 in 500).');
-    expect(leavings(content, npcs).get('ogre')).toEqual([
+    // Whoever gets the gem gets nothing else.
+    const rest = 499 / 500;
+    expect(leavings(content, npcs.values(), library).get('ogre')).toEqual([
       { item: 'Bones', count: 1, share: 1 },
-      { item: 'Oak logs', count: 1, share: 0.3 },
-      { item: 'Knife', count: 1, share: 0.2 },
+      { item: 'Oak logs', count: 1, share: expect.closeTo(0.3 * rest) },
+      { item: 'Knife', count: 1, share: expect.closeTo(0.2 * rest) },
       { item: 'Pretty gem', count: 1, share: 1 / 500 },
     ]);
+  });
+
+  describe('a table that several share', () => {
+    const script = `
+[ai_queue3,ogre] @ogre_rest;
+
+[label,ogre_rest]
+gosub(npc_death);
+if (npc_findhero = ^false) {
+  return;
+}
+def_int $random = randominc(99);
+if ($random < 20 & map_members = ^true) {
+  obj_add(npc_coord, knife, 1, ^lootdrop_duration);
+} else if ($random < 50) {
+  obj_add(npc_coord, logs, 1, ^lootdrop_duration);
+} else {
+  obj_add(npc_coord, ~jewels, ^lootdrop_duration);
+}
+if (%quest = 3) {
+  obj_add(npc_coord, statue, 1, ^lootdrop_duration);
+}
+
+[proc,jewels]()(namedobj, int)
+if (random(4) = 0) {
+  if (coordz(coord) > 6400) {
+    return (pickaxe, 1);
+  }
+  return (gem, 1);
+}
+`;
+    const content = openContent({
+      list: (folder) => [...files.list(folder), ...(folder === 'scripts' ? ['ogre.rs2'] : [])],
+      read: (folder, file) => (file === 'ogre.rs2' ? script : files.read(folder, file)),
+    });
+    const { npcs } = readWorld(content);
+    const library = new Library(content);
+    const left = (where: 'above' | 'below') =>
+      Object.fromEntries(
+        leavings(content, npcs.values(), library, where)
+          .get('ogre')!
+          .map((d) => [d.item, d.share]),
+      );
+
+    it('counts with its share, and by where somebody is killed', () => {
+      const usual = { Knife: 0.2, 'Oak logs': expect.closeTo(0.3) as number, Statue: 1 };
+      expect(left('above')).toEqual({ ...usual, 'Pretty gem': 0.125 });
+      expect(left('below')).toEqual({ ...usual, 'Bronze pickaxe': 0.125 });
+    });
+
+    it('is told of those who live where it gives a thing', () => {
+      const told = (homes?: ReadonlyMap<string, ReadonlySet<'above' | 'below'>>) =>
+        facts(content, npcs, new Map(), library, homes)
+          .subjects()
+          .find((s) => s.name === 'Pretty gem')!.text;
+      expect(told()).toContain('Dropped by Ogre level 53 (1 in 8, above ground only).');
+      expect(told(new Map([['ogre', new Set(['above'] as const)]]))).toContain('Ogre level 53');
+    });
   });
 
   it('has one entry for all clue scrolls, and knows each by its number', () => {

@@ -619,12 +619,20 @@ export class Atlas implements World {
         )
         .all(words.map((w) => `"${w}"`).join(join)) as unknown as SubjectRow[];
     let found = ask(' ');
-    if (found.length === 0) found = ask(' OR ');
+    const isLoose = found.length === 0;
+    if (isLoose) found = ask(' OR ');
     const wanted = singular(words.join(' '));
     const buying = /\b(buy|sell|shop|store)\b/i.test(query);
+    // "Hill giant" is only called "Giant" here.
+    const asked = new Set(words.map(singular));
+    const isPart = (s: SubjectRow) =>
+      isLoose &&
+      plain(s.name)
+        .split(' ')
+        .every((w) => asked.has(singular(w)));
     const rank = (s: SubjectRow) =>
       (buying && s.kind === 'shop' ? -1 : 0) +
-      (singular(s.name) === wanted ? 0 : plain(s.name).startsWith(wanted) ? 1 : 2) +
+      (singular(s.name) === wanted ? 0 : plain(s.name).startsWith(wanted) || isPart(s) ? 1 : 2) +
       // Some characters only ever appear for a moment, in a quest or an event.
       (s.kind === 'npc' && this.#spawns(s.id).length === 0 ? 3 : 0);
     return found
