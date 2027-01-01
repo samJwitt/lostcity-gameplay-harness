@@ -716,7 +716,7 @@ NOTES bank: Varrock east, 71 tiles
 
 **Thinking a running job over.** A job may run for hours, and what it was chosen on does not stand still. So the model is asked, while the job goes on, whether that is still the best way when the owner has said something, when the plan has new steps, when a level has made another method the best one or has risen by five, five minutes after play was taken up again, and every half hour in any case. It is told what has changed and how the methods compare now. `wait`, or the same job again, lets it go on, except for a fight with other `loot`, `bury` or `meals`; any other job stops it at once and takes its place, along with all that was queued. That is no failure, and leaves nothing under `UNFINISHED`. Until December 27, 2026, a job could only end by itself: the model agreed with the owner that another target was better, and went on with the old one.
 
-**What the owner says** is told to the model at once, in the middle of any job. It has to call `tell_owner` before anything else: another job is sent back twice. Right after that it is asked whether the running job is to go on. The strategist thinks the plan over with it, and both keep what the owner said for a day.
+**What the owner says** is told to the model at once, in the middle of any job. It has to call `tell_owner` before anything else: another job is sent back twice. Right after that it is asked whether the running job is to go on. The strategist thinks the plan over with it, and both keep what the owner said for a day. What was said about a goal of the owner's ends with that goal: once it is done, given up or deleted, the model is not reminded of it any more, and only the next plan still hears of it. What is said while the model follows a goal of its own is about play in general, and stays for the day. Until January 1, 2027, all of it stayed, and the model was told for hours that logs were in the bank that it had long used up. On the Steer tab the owner can also delete messages and what the model has noted with `remember`; the conversation then starts anew, as it still has them in it.
 
 Its tools are the skills in section 6, plus the following:
 
@@ -773,7 +773,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 | `questions` | What Qwen asked the owner, and the answers |
 | `goals` | What comes after the objective, in order, with the reason and steps |
 | `owner_steps` | Steps of quests that wait for the owner |
-| `messages` | What the owner and Qwen said to each other |
+| `messages` | What the owner and Qwen said to each other, with the goal it was about and whether that is over |
 | `fixes` | What worked where a guide did not |
 | `progress` | XP per skill and quest status, every 10 minutes |
 | `bank` | Last seen contents and time |
@@ -792,7 +792,7 @@ One SQLite database per server, `servers/<server>/harness.sqlite` in `~/Library/
 - **Left:** the live game, scalable, with an optional overlay showing the current target and route.
 - **Right, tabs:**
   - *Now:* objective, plan, current skill with progress, Qwen's last reason, time since last progress, and steps waiting for the owner.
-  - *Steer:* chat with Qwen, plus a goal queue to reorder, add to or delete from.
+  - *Steer:* chat with Qwen, plus a goal queue to reorder, add to or delete from, and what Qwen has noted, to delete what is wrong.
   - *Timeline:* decisions, level-ups, deaths and quests; click one to see its trace.
   - *Stats:* the character's levels, as in the game's own tab, with the XP left to the next one. Health and prayer show above the tabs all the time.
   - *Progress:* quests done, all skill levels, XP per hour, estimated time to finish.

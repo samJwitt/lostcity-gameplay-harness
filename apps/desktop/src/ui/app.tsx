@@ -12,6 +12,7 @@ import {
   type AppState,
   type ChatMessage,
   type DecisionTrace,
+  type Lesson,
   type Limits,
   type Mode,
   type PlayState,
@@ -383,6 +384,7 @@ function Steer({ play }: { play: PlayState | null }) {
   const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const messages = usePolled<ChatMessage[]>(() => harness.query('messages'), 2000, sent);
+  const lessons = usePolled<Lesson[]>(() => harness.query('lessons'), 5000, sent);
   if (!play)
     return <p>Once you are connected to your server, you can tell Qwen what to do here.</p>;
 
@@ -397,6 +399,8 @@ function Steer({ play }: { play: PlayState | null }) {
     form.reset();
     setSent((n) => n + 1);
   }
+  const forget = (what: 'deleteMessage' | 'deleteLesson', id: number) =>
+    void harness.command(what, id).then(() => setSent((n) => n + 1));
   return (
     <section>
       <form className="wish" onSubmit={(event) => void submit(event)}>
@@ -489,11 +493,43 @@ function Steer({ play }: { play: PlayState | null }) {
                 <span className="quiet">
                   {m.from === 'owner' ? 'You' : 'Qwen'},{' '}
                   {new Date(m.at).toLocaleTimeString([], { timeStyle: 'short' })}
+                  {m.over && '. Its goal is over, so Qwen is not reminded of it.'}
                 </span>
                 {m.text}
+                <button
+                  aria-label={`Delete message: ${m.text}`}
+                  onClick={() => forget('deleteMessage', m.id)}
+                >
+                  Delete
+                </button>
               </li>
             ))}
           </ol>
+          <p className="quiet">
+            Qwen is reminded of what you say for a day, or until the goal of yours that it was about
+            is over.
+          </p>
+        </>
+      )}
+
+      {lessons && lessons.length > 0 && (
+        <>
+          <h2>What Qwen has noted</h2>
+          <p className="quiet">It is reminded of these when they fit. Delete what is wrong.</p>
+          <ul className="lessons">
+            {lessons.map((lesson) => (
+              <li key={lesson.id}>
+                <strong>{lesson.about}</strong>
+                {lesson.text}
+                <button
+                  aria-label={`Delete note: ${lesson.text}`}
+                  onClick={() => forget('deleteLesson', lesson.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </section>

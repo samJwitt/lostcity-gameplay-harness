@@ -41,6 +41,36 @@ describe('Store', () => {
     ]);
   });
 
+  it('closes what the owner said about a goal once that is over', () => {
+    const store = new Store(':memory:');
+    store.addMessage('owner', 'The logs are in the bank.');
+    expect(store.takeMessages('get 20 fletching')).toEqual(['The logs are in the bank.']);
+    store.addMessage('qwen', 'I see.');
+    store.addMessage('owner', 'Never sell anything.');
+    expect(store.takeMessages(null)).toEqual(['Never sell anything.']);
+    store.addMessage('owner', 'Hello?');
+    store.closeMessages('get 20 fletching');
+    expect(store.messages().map((m) => m.over)).toEqual([true, false, false, false]);
+
+    const [first] = store.messages();
+    expect(store.deleteMessage(first!.id)).toBe('The logs are in the bank.');
+    expect(store.deleteMessage(first!.id)).toBeNull();
+    expect(store.messages()).toHaveLength(3);
+  });
+
+  it('deletes lessons, but no dangers', () => {
+    const store = new Store(':memory:', () => 1000);
+    store.addFact({ kind: 'danger', about: 'Wolf', text: 'A wolf attacks', x: 1, z: 2 });
+    store.addFact({ kind: 'lesson', about: 'Logs', text: 'They are here.', x: null, z: null });
+    const [danger] = store.facts(0).filter((f) => f.kind === 'danger');
+    const [lesson] = store.lessons(0);
+    expect(store.lessons(0)).toMatchObject([{ about: 'Logs', text: 'They are here.', at: 1000 }]);
+    expect(store.lessons(1001)).toEqual([]);
+    for (const id of [1, 2]) store.deleteLesson(id);
+    expect(lesson).toBeDefined();
+    expect(store.facts(0)).toEqual([danger]);
+  });
+
   it('takes the bank over from the version before', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'store-'));
     try {

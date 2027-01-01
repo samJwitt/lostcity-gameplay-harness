@@ -39,7 +39,7 @@ Open <http://localhost:6080> and enter that password. You see the app as it runs
 - `docker compose logs` shows what goes wrong, and the password for watching if you have set none.
 - `docker compose stop` logs the character out and stops. `docker compose up -d` goes on, also after a change in `.env`.
 - Whoever can watch can also play and change the settings, so only this computer can open the page. Do not change that without something safer than this password in front of it.
-- Everything is kept in the volume `data`, the password of the game account **unencrypted**. `docker compose down -v` deletes it all.
+- Everything is kept in the volume `data`, the password of the game account **unencrypted**. `docker compose down -v` deletes it all. Creating the container anew keeps it, goals and messages included.
 
 ## Set up from the source
 
@@ -126,7 +126,7 @@ On first start the app gets the game content of the pinned commit from GitHub an
 
 Closing the window hides it and the game goes on. The icon in the menu bar shows what it does and has the same controls as the window: Run, Pause, Take over and Stop safely, which goes to a bank before it logs out. Quitting the app logs out at once. Settings, records, goals and decisions (the full text for 14 days), recordings of what the character saw and did (kept for 7 days) and one screenshot a minute (kept for 14 days) are in `~/Library/Application Support/lostcity-harness/`, on Linux in `~/.config/lostcity-harness/`. Older ones are removed once a day, and the days can be changed under Settings.
 
-In Run mode the character finishes Tutorial Island by a script, without the model. After that the model makes a plan of three to five goals by itself and works through it. In the Steer tab you can add your own goals, such as "get 15 Mining and 15 Woodcutting" or "do Cook's Assistant", change the order, or write to the model. Your goals come first; "Do it now" interrupts what it is doing. The Progress tab shows quests, levels, experience per hour and the time to the end. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
+In Run mode the character finishes Tutorial Island by a script, without the model. After that the model makes a plan of three to five goals by itself and works through it. In the Steer tab you can add your own goals, such as "get 15 Mining and 15 Woodcutting" or "do Cook's Assistant", change the order, or write to the model. What you write holds for a day, or until your goal that it was about is over. There you can also delete messages, and notes of the model that are wrong. Your goals come first; "Do it now" interrupts what it is doing. The Progress tab shows quests, levels, experience per hour and the time to the end. The Timeline tab shows each decision with its reason; click one for everything the model was told. Health and prayer always show above the tabs, and the Stats tab shows all levels.
 
 **Waiting for you.** The app never trades. When a quest needs a friend, as Shield of Arrav and Hero's Quest do, the Now tab lists the step under "Waiting for you", a notification comes, and the model goes on with something else. Press Take over, do the step with a second account, and press Hand back: the app then looks whether it is done and goes on with the quest.
 

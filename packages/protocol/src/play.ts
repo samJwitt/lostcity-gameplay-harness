@@ -29,6 +29,16 @@ export interface ChatMessage {
   at: number;
   from: 'owner' | 'qwen';
   text: string;
+  /** The owner's goal that it was said about is over, so Qwen is not reminded of it any more. */
+  over: boolean;
+}
+
+/** Something that Qwen has noted for later. */
+export interface Lesson {
+  id: number;
+  at: number;
+  about: string;
+  text: string;
 }
 
 /** What worked where a guide did not, for the owner to look at. */

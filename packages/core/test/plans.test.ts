@@ -350,6 +350,30 @@ describe('the strategist', () => {
     );
   });
 
+  it('keeps what was said during a goal of its own, which is about more than that', async () => {
+    const o = setup(
+      [plan('C1', 'C3', 'C4'), plan('R', 'C1', 'C2'), plan('R', 'C1', 'C2')],
+      [['tell_owner', { text: 'I will.' }], wait, wait, wait, wait],
+    );
+    o.operator.tell('Sell nothing.');
+    await o.playUntil(() => o.asked.jobs.length > 1);
+    o.t.game.now = { ...o.t.game.now, ...quests(["Cook's Assistant"]) };
+    await o.playUntil(() => o.store.pastObjectives(1).length > 0);
+    expect(o.store.messages()[0]).toMatchObject({ text: 'Sell nothing.', over: false });
+  });
+
+  it('plans once with what was said about a goal that is over by then', async () => {
+    const o = setup([plan('C1', 'C2', 'C3')], [['tell_owner', { text: 'I will.' }], wait]);
+    o.operator.setGoal('get 5 fishing');
+    o.store.addMessage('owner', 'Then do something quiet.');
+    o.store.takeMessages('get 5 fishing');
+    o.operator.setGoal(null);
+    expect(o.store.messages()[0]).toMatchObject({ over: true });
+    await o.playUntil(() => o.asked.jobs.length > 0);
+    expect(last(o.asked.plans[0]!)).toContain('"Then do something quiet."');
+    expect(last(o.asked.jobs[0]!)).not.toContain('Then do something quiet.');
+  });
+
   // On December 29, 2026 it agreed with the owner to do a quest first, which was no candidate for
   // want of a level. It could only write that into the steps of "Get 60 Attack and 60 Strength and
   // 60 Defence", and went on fighting.

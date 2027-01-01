@@ -6,6 +6,7 @@ import type {
   DecisionTrace,
   GameEvent,
   GuideFix,
+  Lesson,
   OwnerStep,
   QueuedGoal,
   TimelineEntry,
@@ -97,6 +98,13 @@ const PLANS = `
 const STOCK = `
   ALTER TABLE skill_runs ADD COLUMN stock TEXT;
   PRAGMA user_version = 5;
+`;
+
+/** Added in version 6: the owner's goal that a message was about, and whether that is over. */
+const TOPICS = `
+  ALTER TABLE messages ADD COLUMN goal TEXT;
+  ALTER TABLE messages ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
+  PRAGMA user_version = 6;
 `;
 
 /** Something learned about the world, by the model or by code. */
@@ -224,6 +232,7 @@ export class Store {
     if (Number(version) < 3) this.#db.exec(`BEGIN; ${HISTORY} COMMIT;`);
     if (Number(version) < 4) this.#db.exec(`BEGIN; ${PLANS} COMMIT;`);
     if (Number(version) < 5) this.#db.exec(`BEGIN; ${STOCK} COMMIT;`);
+    if (Number(version) < 6) this.#db.exec(`BEGIN; ${TOPICS} COMMIT;`);
     this.closeDecisions();
     this.prune();
   }
@@ -352,6 +361,23 @@ export class Store {
       z: row['z'] === null ? null : Number(row['z']),
       times: Number(row['times']),
     }));
+  }
+
+  /** What the model has noted since then, newest first. */
+  lessons(since: number): Lesson[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM facts WHERE kind = 'lesson' AND at >= ? ORDER BY at DESC, id DESC")
+      .all(since) as Row[];
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      at: Number(row['at']),
+      about: String(row['about']),
+      text: String(row['text']),
+    }));
+  }
+
+  deleteLesson(id: number): void {
+    this.#db.prepare("DELETE FROM facts WHERE id = ? AND kind = 'lesson'").run(id);
   }
 
   objective(): Objective | null {
@@ -523,15 +549,33 @@ export class Store {
       at: Number(row['at']),
       from: row['sender'] as ChatMessage['from'],
       text: String(row['text']),
+      over: row['over'] === 1,
     }));
   }
 
-  /** What the owner has said that the model has not read, and mark it as read. */
-  takeMessages(): string[] {
+  /** Returns what it said, or null if there is no such message. */
+  deleteMessage(id: number): string | null {
+    const row = this.#db.prepare('DELETE FROM messages WHERE id = ? RETURNING text').get(id) as
+      Row | undefined;
+    return row ? String(row['text']) : null;
+  }
+
+  /** Once the owner's goal is over, what was said about it does not hold any more. */
+  closeMessages(goal: string): void {
+    this.#db.prepare('UPDATE messages SET over = 1 WHERE goal = ?').run(goal);
+  }
+
+  /**
+   * What the owner has said that the model has not read, and mark it as read. `goal` is the
+   * owner's goal that it is about, or null if there is none.
+   */
+  takeMessages(goal: string | null): string[] {
     const rows = this.#db
       .prepare("SELECT text FROM messages WHERE sender = 'owner' AND told = 0 ORDER BY id")
       .all() as Row[];
-    this.#db.exec('UPDATE messages SET told = 1');
+    this.#db
+      .prepare("UPDATE messages SET told = 1, goal = ? WHERE sender = 'owner' AND told = 0")
+      .run(goal);
     return rows.map((row) => String(row['text']));
   }
 

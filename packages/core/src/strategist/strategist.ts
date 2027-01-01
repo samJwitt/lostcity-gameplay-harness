@@ -78,6 +78,8 @@ Reply with one call of steps.
 - EARN lists the ways to get coins, and what each brings in an hour. NOT YET names what opens a better one. What is NOT SPARE is stock for a skill that is to reach 99 as well, so it is no source of coins.
 - What THE OWNER SAID comes before your own ideas.`;
 
+const ownerSays = (text: string) => `The owner says: "${text}"`;
+
 export interface StrategistOptions {
   model: () => ModelProvider | null;
   store: Store;
@@ -128,6 +130,16 @@ export class Strategist {
   ask(why: string, minor = false): void {
     if (minor && this.#now() - this.#plannedAt < APART_MS) return;
     this.#due = this.#due && this.#due !== why ? `${this.#due} ${why}` : why;
+  }
+
+  /** The owner has said something, which is a reason to think the plan over. */
+  hear(text: string): void {
+    this.ask(ownerSays(text));
+  }
+
+  /** The owner has taken it back. */
+  unhear(text: string): void {
+    this.#due = this.#due?.replace(ownerSays(text), '').trim() || null;
   }
 
   /** Have the steps of what goes on thought over soon, but not again and again. */
@@ -320,11 +332,15 @@ export class Strategist {
     return null;
   }
 
-  /** What the owner has said lately, oldest first. */
+  /**
+   * What the owner has said lately, oldest first. What was said about a goal that is over counts
+   * once more if no plan was made since, as it may have been about what comes next.
+   */
   #heeded(): ChatMessage[] {
     return this.#o.store
       .messages()
       .filter((m) => m.from === 'owner' && m.at >= this.#now() - HEED_MS)
+      .filter((m) => !m.over || m.at >= this.#plannedAt)
       .slice(-MOST_HEEDED);
   }
 

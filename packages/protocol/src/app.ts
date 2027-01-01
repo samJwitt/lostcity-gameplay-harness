@@ -1,5 +1,6 @@
 import type {
   ChatMessage,
+  Lesson,
   DecisionTrace,
   ModelSummary,
   PlayState,
@@ -132,6 +133,9 @@ export interface AppCommands {
   deleteGoal(id: number): Promise<string | null>;
   /** Say something to Qwen, which it reads before its next choice. */
   tell(text: string): Promise<string | null>;
+  /** Qwen forgets what was said, or what it has noted. */
+  deleteMessage(id: number): Promise<string | null>;
+  deleteLesson(id: number): Promise<string | null>;
   /** The owner has looked at a proposed fix for a guide. */
   dropFix(id: number): Promise<string | null>;
   /** Answer something that the AI has asked. */
@@ -150,4 +154,6 @@ export interface AppQueries {
   progress(): Promise<ProgressView | null>;
   /** Oldest first. */
   messages(): Promise<ChatMessage[]>;
+  /** What Qwen has noted and is still reminded of, newest first. */
+  lessons(): Promise<Lesson[]>;
 }

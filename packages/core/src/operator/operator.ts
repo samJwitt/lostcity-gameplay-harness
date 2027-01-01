@@ -4,6 +4,7 @@ import {
   operatorToolSchemas,
   parseOperatorCall,
   type GameEvent,
+  type Lesson,
   type Limits,
   type OperatorToolName,
   type PlayState,
@@ -192,6 +193,10 @@ export interface OperatorOptions {
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
+
+const ownerSays = (text: string) =>
+  `THE OWNER SAYS "${text}". Answer with tell_owner now, in a sentence or two: what you make of it, and what you will do. Then act on it.`;
+const ownerSaid = (text: string) => `The owner has said "${text}".`;
 
 /** Asks the model what to do next, does it, and tells the model how it went. */
 export class Operator {
@@ -398,7 +403,10 @@ export class Operator {
     const goal = store.goals().find((g) => g.id === id);
     if (!goal) return;
     store.removeGoal(id);
-    if (goal.source === 'owner') return;
+    if (goal.source === 'owner') {
+      if (goal.text !== this.#objective?.text) store.closeMessages(goal.text);
+      return;
+    }
     // So that it is not planned again at once.
     const { id: ended } = store.startObjective(goal.text, 'qwen', goal);
     store.endObjective(ended, 'dropped', 'The owner took it out of the plan.');
@@ -407,6 +415,28 @@ export class Operator {
   /** The owner says something. The model reads it before its next choice. */
   tell(text: string): void {
     this.#o.store.addMessage('owner', text);
+  }
+
+  /** The owner takes back what was said, or removes an answer. */
+  deleteMessage(id: number): void {
+    const text = this.#o.store.deleteMessage(id);
+    if (text === null) return;
+    this.#owed = this.#owed.filter((said) => said !== text);
+    this.#carried = this.#carried.filter((c) => c.text !== ownerSays(text));
+    this.#doubts = this.#doubts.filter((doubt) => doubt !== ownerSaid(text));
+    this.#strategist?.unhear(text);
+    // The conversation still has it in it.
+    this.#talk = null;
+  }
+
+  /** What the model has noted and may still be reminded of. */
+  get lessons(): Lesson[] {
+    return this.#memory.lessons;
+  }
+
+  deleteLesson(id: number): void {
+    this.#o.store.deleteLesson(id);
+    this.#talk = null;
   }
 
   /** Call when the owner has given the character back. */
@@ -511,7 +541,10 @@ export class Operator {
   #end(status: 'done' | 'dropped' | 'blocked', reason: string, comesBack = false): void {
     this.#o.store.endObjective(this.#objective!.id, status, reason);
     // One that rests or was put off goes on later, and so does what was asked for it.
-    if (status !== 'blocked' && !comesBack) this.#o.store.dropQuestions(this.#objective!.text);
+    if (status !== 'blocked' && !comesBack) {
+      this.#o.store.dropQuestions(this.#objective!.text);
+      this.#o.store.closeMessages(this.#objective!.text);
+    }
     this.#memory.forgetWork();
     this.#objective = null;
     this.#talk = null;
@@ -1137,14 +1170,14 @@ export class Operator {
 
   /** What the owner has said since the model last looked. */
   #hear(): void {
-    for (const text of this.#o.store.takeMessages()) {
-      this.#carry(
-        `THE OWNER SAYS "${text}". Answer with tell_owner now, in a sentence or two: what you make of it, and what you will do. Then act on it.`,
-      );
+    // What is said while the model follows a goal of its own is about play in general.
+    const { source, text: goal = null } = this.#objective ?? {};
+    for (const text of this.#o.store.takeMessages(source === 'owner' ? goal : null)) {
+      this.#carry(ownerSays(text));
       this.#owed.push(text);
       this.#isSwayed = true;
-      this.#doubts.push(`The owner has said "${text}".`);
-      this.#strategist?.ask(`The owner says: "${text}"`);
+      this.#doubts.push(ownerSaid(text));
+      this.#strategist?.hear(text);
     }
   }
 
@@ -1155,8 +1188,10 @@ export class Operator {
     return all
       .flatMap((m, i) => {
         if (m.from !== 'owner' || this.#carried.some((c) => c.text.includes(m.text))) return [];
+        const isOwed = this.#owed.includes(m.text);
+        if (m.over && !isOwed) return [];
         const next = all[i + 1];
-        const answer = this.#owed.includes(m.text)
+        const answer = isOwed
           ? ' It has no answer yet, so call tell_owner first.'
           : next?.from === 'qwen'
             ? ` You answered: "${next.text}"`

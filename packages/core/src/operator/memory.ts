@@ -1,5 +1,5 @@
 import { aboveGround, isUnderground } from '@harness/protocol';
-import type { Snapshot } from '@harness/protocol';
+import type { Lesson, Snapshot } from '@harness/protocol';
 import { distance, findResource, isGathered, nearestPlace } from '../facts.ts';
 import type { Death } from '../player.ts';
 import type { SkillReport } from '../skills/runner.ts';
@@ -177,6 +177,11 @@ export class Memory {
 
   learn(text: string, subject: string): void {
     this.#store.addFact({ kind: 'lesson', about: subject, text, x: null, z: null });
+  }
+
+  /** What the model has noted and may still be reminded of. */
+  get lessons(): Lesson[] {
+    return this.#store.lessons(this.#now() - FACT_DAYS * DAY_MS);
   }
 
   /** What to put before the model with every state. */

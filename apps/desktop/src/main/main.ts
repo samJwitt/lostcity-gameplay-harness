@@ -302,6 +302,12 @@ const commands: {
   async tell(message) {
     current().operator.tell(wish(message));
   },
+  async deleteMessage(id) {
+    current().operator.deleteMessage(Number(id));
+  },
+  async deleteLesson(id) {
+    current().operator.deleteLesson(Number(id));
+  },
   async dropFix(id) {
     current().store.dropFix(Number(id));
   },
@@ -332,6 +338,7 @@ const queries: AppQueries = {
   trace: async (id) => game?.store.trace(String(id)) ?? null,
   progress: async () => game?.operator.progress(knowledge.atlas) ?? null,
   messages: async () => game?.store.messages() ?? [],
+  lessons: async () => game?.operator.lessons ?? [],
 };
 
 function showWindow(): void {

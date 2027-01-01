@@ -311,6 +311,70 @@ describe('Operator', () => {
     expect(o.store.hasMessages).toBe(true);
   });
 
+  // On January 1, 2027 it was told for hours that the logs were in the bank, which had been about
+  // the goal before. They had long been used up.
+  it('does not repeat what was said about a goal that is over', async () => {
+    const o = setup(['tell_owner', { text: 'I see.' }], wait, wait, wait);
+    o.operator.setGoal('get 20 fletching');
+    o.operator.tell('The logs are in the bank.');
+    await o.playUntil(() => o.requests.length === 2);
+    // Put off, it goes on later, and what was said still holds then.
+    o.operator.doNow('get 5 mining');
+    expect(o.store.messages()[0]).toMatchObject({ over: false });
+    o.operator.deleteGoal(o.store.goals()[0]!.id);
+    expect(o.store.messages()[0]).toMatchObject({ over: true });
+    await o.playUntil(() => o.requests.length === 3);
+    expect(JSON.stringify(o.requests[2]!.messages)).not.toContain('The logs are in the bank.');
+  });
+
+  it('still has the owner answered if the goal is over before that', async () => {
+    const o = setup(
+      () => {
+        o.operator.setGoal('get 5 mining');
+        return wait;
+      },
+      ['tell_owner', { text: 'I see.' }],
+      wait,
+    );
+    o.operator.setGoal('get 20 fletching');
+    o.operator.tell('The logs are in the bank.');
+    await o.playUntil(() => o.requests.length === 2);
+    expect(last(o.requests[1]!)).toMatch(
+      /THE OWNER SAID .*"The logs are in the bank\."  ?It has no answer yet/,
+    );
+  });
+
+  it('forgets what the owner deletes', async () => {
+    const o = setup(
+      ['tell_owner', { text: 'I see.' }],
+      ['remember', { fact: 'The yews stand by the mine.', about: 'mining' }],
+      ...[wait, wait, wait],
+    );
+    o.operator.setGoal('get 20 mining');
+    o.operator.tell('The logs are in the bank.');
+    await o.playUntil(() => o.requests.length === 3);
+    expect(JSON.stringify(o.requests[2]!.messages)).toContain('The logs are in the bank.');
+    o.operator.deleteMessage(o.store.messages()[0]!.id);
+    await o.playUntil(() => o.requests.length === 4);
+    const told = JSON.stringify(o.requests[3]!.messages);
+    expect(told).not.toContain('The logs are in the bank.');
+    expect(told).toContain('REMEMBER The yews stand by the mine.');
+    o.operator.deleteLesson(o.operator.lessons[0]!.id);
+    await o.playUntil(() => o.requests.length === 5);
+    expect(JSON.stringify(o.requests[4]!.messages)).not.toContain('The yews stand by the mine.');
+  });
+
+  it('forgets what is deleted before it was answered', async () => {
+    const o = setup(() => {
+      o.operator.deleteMessage(o.store.messages()[0]!.id);
+      return wait;
+    }, wait);
+    o.operator.setGoal('get 20 mining');
+    o.operator.tell('The logs are in the bank.');
+    await o.playUntil(() => o.requests.length === 2);
+    expect(JSON.stringify(o.requests[1]!.messages)).not.toContain('The logs are in the bank.');
+  });
+
   /** Chop until the owner has a word, and see what the model makes of it. */
   async function spokenTo(then: Reply) {
     const o = setup(

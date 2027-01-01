@@ -208,12 +208,14 @@ textarea {
 }
 .queue,
 .messages,
+.lessons,
 .fixes {
   list-style: none;
   margin: 0 0 12px;
   padding: 0;
 }
 .queue li,
+.lessons li,
 .fixes > li {
   display: grid;
   gap: 4px;
@@ -226,11 +228,14 @@ textarea {
 .queue .current {
   border-left: 3px solid var(--act);
 }
-.fixes button {
+.fixes button,
+.lessons button,
+.messages button {
   justify-self: start;
 }
 .messages li {
   display: grid;
+  gap: 4px;
   max-width: 88%;
   margin-bottom: 6px;
   padding: 6px 10px;
