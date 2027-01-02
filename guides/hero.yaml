@@ -62,6 +62,11 @@ steps:
       choose:
         - I'm a hero, may I apply to join?
         - I'll start looking for all those things then.
+  # With all three in the bag, the journal has one and the same page for every stage. The armband is
+  # only there from stage 6 on, so that nothing below is left to do then.
+  - id: hand_in
+    when: { stage: 6, has: &three { Fire feather: 1, Lava eel: 1, Thieves' armband: 1 } }
+    do: &hand_in { talk: Achietties, at: '2903,3510,0' }
   - id: gloves
     note: Clear the rock slide on White Wolf Mountain, and kill the Ice Queen in the caves below for her gloves
     when: { stage: &all [1, 2, 3, 4, 5, 6], lacks: [Ice gloves, Fire feather] }
@@ -221,5 +226,5 @@ steps:
     done: { has: { Thieves' armband: 1 } }
   - id: finish
     when: { stage: 6 }
-    needs: { Fire feather: 1, Lava eel: 1, Thieves' armband: 1 }
-    do: { talk: Achietties, at: '2903,3510,0' }
+    needs: *three
+    do: *hand_in

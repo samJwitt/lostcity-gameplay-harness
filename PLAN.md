@@ -165,11 +165,11 @@ The client must match the server's revision. Use the commits from the server for
 
 | Repository | Commit |
 | --- | --- |
-| LostCityRS/Client-TS | `55331b2c18ab3769c0130d7f34cc2df5fef12225` |
-| LostCityRS/Content | `24911c335772288cc8cf18e1b3d886d72261bf4f` |
-| LostCityRS/Engine-TS | `407eacb13a03237e8c07f49f3725e04fe7e00d40` |
+| LostCityRS/Client-TS | `bd14371aa9cf14050499382cf636a3a7f38a5ad7` |
+| LostCityRS/Content | `8b055829b5e3c4356e35a8f50fed11d921595c8a` |
+| LostCityRS/Engine-TS | `5ff1ee8e5cdee80c5ddd21a0a28a8b75e214bec4` |
 
-These match the `main` branch of the server fork as of December 24, 2026. The upstream branches for revision 289 have newer commits; follow the server's `Dockerfile`, not upstream. Keep the commits in one `game-version.json`. When the server moves to a new revision, update that file and rebuild the client and knowledge pack. A mismatch shows up as login response 6; report it in plain words. All three repositories are MIT licensed.
+These are the newest commits of the upstream branches for revision 289 as of January 1, 2027, and the server fork's `Dockerfile` has to name the same ones. Follow that file, not upstream: the two can only be brought up to date together, and the app cannot always tell that they differ. What the client downloads, and so the checksums of `/crc1`, were the same before this update and after it, though journals, food and a shop had changed. Keep the commits in one `game-version.json`. When the server moves to a new revision, update that file and rebuild the client and knowledge pack. A mismatch shows up as login response 6; report it in plain words. All three repositories are MIT licensed.
 
 ### 4.2 Entry file
 
